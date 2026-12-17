@@ -66,7 +66,7 @@ Press **Esc** to release the mouse, then click **Disconnect**. If the host exits
 Record the exact build/commit, machines, Radmin network, steps, observed result and evidence in the verification handoff. Do not mark NET-01 or NET-02 Verified until these checks are exercised.
 
 
-## Current lifecycle audit — implementation as of 2026-12-18
+## Baseline lifecycle audit — before automatic reconnect implementation (2026-12-18)
 
 This section records what the current branch actually does. It is an audit of the existing implementation, not a claim that the lifecycle is complete or a target architecture.
 
@@ -149,4 +149,35 @@ This order is what the code currently does; it has not been proven to be the cor
 | Does it retry? | No automatic retry or backoff exists. |
 | Is lifecycle behavior tested? | No automated multiplayer lifecycle integration tests; only limited manual host/client and rejoin evidence exists. |
 
-Do not refactor the code based on this audit alone. First reproduce and trace the host-loss freeze, measure the no-host failure timing, and decide the required session states and recovery behavior. Then preview the smallest implementation and its lifecycle tests before changing runtime code.
+This audit records the baseline before the reconnect implementation below. Its observations about the old shutdown and retry paths must not be read as claims about the current branch. The reported host-loss freeze remains unverified after the implementation; manual retesting is required before its cause or resolution can be claimed.
+
+
+## Automatic reconnect — current branch implementation
+
+The client now retains the entered host address and retries after either `ConnectionFailed` or `ServerDisconnected`. This is a client recovery policy; it does not change the host-authoritative movement protocol.
+
+- Session phases are tracked inside `Main`: Disconnected, Connecting, Connected, Reconnecting and Stopping.
+- A failed initial Join and a lost established connection both enter Reconnecting.
+- Each retry creates a fresh `ENetMultiplayerPeer`; the previous peer is detached before another attempt begins.
+- Retry delay starts at approximately 1 second and doubles to a 15-second cap. Each delay receives up to ±20% jitter, capped at 15 seconds.
+- Retries continue without a fixed attempt limit until a connection succeeds or the player presses **Cancel**.
+- While Connecting or Reconnecting, Host/Join and address editing are disabled; the Disconnect button becomes **Cancel**.
+- Cancel stops the retry timer, invalidates the pending recovery state, releases session resources and returns to Disconnected.
+- A successful connection resets the retry counter and returns the button label to **Disconnect**.
+- Recovery cleanup is deferred out of the multiplayer signal callback. Diagnostic messages mark player cleanup and peer detachment so a repeat freeze can be narrowed down from the Output log.
+- A reconnect creates a fresh network session. This prototype does not preserve match state or player state across a host restart.
+
+The backoff policy is intentionally simple and bounded. It is suitable for this private friend-playtest prototype; it is not a matchmaking or production-grade session-resumption protocol.
+
+### Reconnect manual acceptance
+
+- [ ] Join while no host is running; confirm the client keeps retrying and the status reports the attempt/delay.
+- [ ] Start the host at the same address while the client is retrying; confirm the client connects and receives exactly one Player.
+- [ ] Close the host while a client is connected; confirm the client window remains responsive and starts retrying.
+- [ ] Restart the host at the same address; confirm the client reconnects and receives one fresh Player.
+- [ ] Press **Cancel** during the initial connection attempt; confirm retry stops and Join becomes available.
+- [ ] Press **Cancel** during the backoff delay; confirm no later attempt starts.
+- [ ] Press **Cancel** during an in-progress retry; confirm the late failure callback cannot restart retries.
+- [ ] After reconnect, confirm movement/facing replication works and repeated host loss/recovery does not duplicate Players.
+
+Do not mark the host-loss freeze resolved or reconnect behavior Verified until these manual scenarios are exercised on the current build.
