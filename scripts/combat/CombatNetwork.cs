@@ -88,7 +88,6 @@ public partial class CombatNetwork : Node
         if (_lastShotIds.TryGetValue(senderPeerId, out long previousShotId)
             && shotId <= previousShotId)
         {
-            RejectShot(senderPeerId, player, shotId);
             return;
         }
 
