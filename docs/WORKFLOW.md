@@ -43,8 +43,19 @@ For meaningful feature, bug, refactor or architecture work, provide a concise pr
 
 Do not invent problems. If the current approach is sound, say so. Do not expand scope to solve hypothetical future problems.
 
-## 6. Approval Gate
-Wait for owner approval before changes that alter gameplay behavior, architecture/ownership, public contracts, persisted data, save formats, network protocol/compatibility, dependencies or materially expand scope. If the owner already authorized the exact implementation, do not ask again. For low-risk reversible maintenance inside an approved task, state the assumption and proceed.
+## 6. Approval Matrix
+
+| Change type | Approval before implementation |
+|---|---|
+| Repository inspection, explanation, preview or test planning | Not required |
+| Reversible maintenance or documentation correction inside an already approved scope | Not required; state the assumption |
+| Gameplay rules, player-facing behavior or feature scope | Required |
+| Architecture, ownership boundaries, public APIs/contracts or scene/resource contracts | Required |
+| Persisted data, save format, network protocol or compatibility behavior | Required |
+| New dependency, difficult-to-reverse technical choice or material scope expansion | Required |
+| PR merge or any change to the default branch | Explicit owner authorization always required |
+
+If the owner already authorized the exact implementation, do not ask again. When uncertain whether a change crosses an approval boundary, show the smallest decision and its consequences before proceeding.
 
 The owner always retains merge authority. Never merge without explicit authorization.
 
