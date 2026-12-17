@@ -15,7 +15,7 @@ public partial class PlayerHealth : Node
 
     public override void _Ready()
     {
-        _healthLabel = GetNode<Label>("HealthLabel");
+        _healthLabel = GetNode<Label>("../HealthLabel");
         _currentHealth = MaximumHealth;
         UpdateHealthLabel();
     }
