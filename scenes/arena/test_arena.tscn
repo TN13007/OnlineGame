@@ -1,6 +1,6 @@
 [gd_scene load_steps=8 format=3]
 
-[ext_resource type="Script" path="res://scripts/ArenaGrid.cs" id="1_grid"]
+[ext_resource type="Script" path="res://scripts/arena/ArenaGrid.cs" id="1_grid"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_boundary_horizontal"]
 size = Vector2(1640, 40)

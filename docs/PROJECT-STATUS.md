@@ -19,7 +19,7 @@ Verified from the current default-branch tree at `e502219ba1d0ed0766cb9889e1918e
 - Client retry after failed Join or host loss, with per-attempt timeout, exponential backoff, jitter and Cancel.
 - GitHub Actions validation, validator regression tests, Godot import, C# build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
 
-PR #8 was merged into `main`. Its implementation is now part of the baseline. There are no open pull requests or active feature branches.
+PR #8 was merged into `main`. Its implementation is now part of the baseline. There is no active feature implementation branch.
 
 ## Product direction
 

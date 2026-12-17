@@ -151,3 +151,12 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Still deferred:** Radmin two-machine testing, four-player capacity/fifth-peer rejection, explicit Cancel during backoff/retry, and post-reconnect movement/facing plus duplicate-Player verification.
 - **Decision:** Do not expand networking work before the next gameplay feature. Preserve the remaining acceptance checks as deferred follow-up; do not describe them as passed.
 - **Known unrelated warning:** Earlier Godot import reported a size/seek warning for `assets/audio/pistol_shot.wav`; its integrity remains unverified.
+
+
+### 2026-12-18 — Repository folder cleanup
+
+- **PR:** #9, retitled as a chore for repository cleanup and documentation synchronization.
+- **Scope:** Group existing C# scripts by responsibility under `scripts/arena/`, `scripts/combat/` and `scripts/player/`; keep `scripts/Main.cs` at the root as the scene composition entry point.
+- **Resource safety:** Move matching `.uid` sidecars with their scripts and update the affected `res://` script paths in the arena, pistol and player scenes. No scene hierarchy, gameplay code, resource contents, dependencies or project settings are intentionally changed.
+- **Other cleanup:** Clarify the resulting layout in README and the Godot development guide; correct the project-status statement about open pull requests.
+- **Verification:** Pending CI on the resulting PR head SHA. Godot import, static validation, validator tests, C# build, solution generation and main-scene smoke must pass before handoff.
