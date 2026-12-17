@@ -77,11 +77,11 @@ User-tested on branch commit `72cbaac709186e51dd3eac4c3bc17fcef3669642`; detaile
 | Client disconnect and rejoin repeatedly | Passed |
 | Host closes room while client is connected | Latest retest: client pauses briefly, leaves the old room and begins automatic reconnect; client responsiveness during the pause and successful recovery remain to be verified |
 | Join while no host is listening | Retry confirmed — client reports a 10-second timeout and continues retrying (screenshot shows attempt 3); Cancel and successful reconnection remain unverified |
-| Host disconnects then tries to host again in the same instance | Failed — UI reports `Could not host: CantCreate`; Output reports `Couldn't create an ENet host.` Fix and headless regression test added; owner retest pending |
+| Host disconnects then tries to host again in the same instance | Previously failed with `Could not host: CantCreate`; paired teardown and repeated same-process regression coverage are now in PR #8. Owner retest pending |
 | Radmin VPN test across machines | Not run |
 | Four-player capacity and fifth-peer rejection | Not run |
 
-The latest manual screenshot confirms the no-host timeout/retry path. It also reveals that the host cannot recreate its ENet server after Disconnect. The PR branch now explicitly destroys ENet host resources, closes peers on all cleanup/failure paths and caches local Player ownership; a headless same-port host-recreation regression test is added. Push CI #104 and PR CI #105 passed on implementation commit `26697f403144e012758f3bcd7e35f1586fe2215f`, including the new same-port host recreation test. The owner still needs to retest the two-instance reconnect journey. Manual network acceptance remains incomplete.
+The latest manual screenshot confirms the no-host timeout/retry path. It also reveals that the host cannot recreate its ENet server after Disconnect. The PR branch now uses paired `CreateSession` / `DestroySession` ownership paths, unregisters Player events before queued deletion, and releases the C# Host wrapper before `ENetMultiplayerPeer.Close()`. The lifecycle regression test now covers active Join cancellation, three Host/Disconnect cycles, repeated Disconnect, MultiplayerAPI detachment and Player cleanup. CI for this refactor is pending; the owner still needs to retest two-instance reconnect. Manual network acceptance remains incomplete.
 
 ## Known limitations
 
