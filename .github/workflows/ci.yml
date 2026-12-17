@@ -4,14 +4,15 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches:
+      - "**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: godot-ci-${{ github.workflow }}-${{ github.ref }}
+  group: godot-ci-\${{ github.workflow }}-\${{ github.ref }}
   cancel-in-progress: true
 
 env:
