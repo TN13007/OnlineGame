@@ -77,7 +77,14 @@ Choose checks by changed boundary:
 - Godot import, C# Release build, solution generation and headless startup.
 - Manual playtest for affected input, movement, aim, shooting, collision, timing, visuals, UI, audio and player journeys.
 
-Inspect the full diff for scope creep, broken references, generated files, secrets and stale docs. Record exact commands, commit SHA, environment and results in docs/templates/verification.md. Allowed results: Passed, Failed, Blocked, Skipped, Not run. A successful build is not proof of behavior. CI must pass on the exact latest PR head SHA.
+Inspect the full diff for scope creep, broken references, generated files, secrets and stale docs. Record exact commands, commit SHA, environment and results in docs/templates/verification.md. Allowed results: Passed, Failed, Blocked, Skipped, Not run. A successful build is not proof of behavior.
+
+### Autonomous CI feedback loop
+- CI runs on every working-branch push and on pull requests targeting main.
+- After each relevant push, inspect the workflow run for that exact commit. A missing run is not a pass.
+- If a check fails, open the actual job/step log, diagnose from the error, make the smallest correction and rerun the affected checks. Do not stop at the first failed run or report completion while required checks are pending/failing.
+- Do not hand off a task as complete until required CI is green on the latest branch commit. If a required check cannot run, record it as Blocked or Not run with the exact reason.
+- Manual acceptance requiring the owner's machine, network or game-feel judgment is a separate gate. It remains outstanding until the owner supplies the result; CI success alone does not mark the feature Verified.
 
 ### Recovery rule
 If the same defect remains after two focused correction attempts, stop patching. Do not continue by guessing. List assumptions, logs, reproduction steps, changes from both attempts, hypotheses ruled out and missing evidence. Ask for the smallest missing information; resume when the cause or next experiment is clear.
