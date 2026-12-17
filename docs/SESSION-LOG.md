@@ -50,4 +50,6 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **New findings:** NET-LIFE-01 and NET-LIFE-02 above.
 - **Not tested / not established:** Four-player capacity, fifth-peer rejection, Radmin two-machine connection, exact connection timeout duration, cause of client freeze.
 - **Decision:** Design and document system lifecycle/ownership/dependency order before making further multiplayer teardown fixes.
+- **Documentation completed in this work session:** Added `docs/SYSTEM-LIFECYCLE.md` and its template; added this persistent session/error log; updated `docs/WORKFLOW.md`, `AGENTS.md`, `docs/ai/README.md` and `docs/PROJECT-STATUS.md` so the lifecycle design and session-log review are part of the normal workflow.
+- **Automated verification:** PR CI run #60 passed on documentation commit `cb817932c6767faff45b24e49726f0bb33b2bcc0`: repository validator, 13 validator tests, Godot import, .NET Release build, solution generation and main-scene headless smoke. The session-log update itself will be checked by the subsequent CI run on its new commit.
 - **Next step:** Complete the lifecycle inventory and trace the affected network/session/player lifecycle before editing runtime code.
