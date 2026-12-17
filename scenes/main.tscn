@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/Main.cs" id="2_main"]
+[ext_resource type="Script" path="res://scripts/combat/CombatNetwork.cs" id="3_combat_network"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("2_main")
@@ -11,6 +12,9 @@ script = ExtResource("2_main")
 [node name="PlayerSpawner" type="MultiplayerSpawner" parent="."]
 spawn_path = NodePath("../TestArena/SpawnedPlayers")
 spawn_limit = 4
+
+[node name="CombatNetwork" type="Node" parent="."]
+script = ExtResource("3_combat_network")
 
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
 
