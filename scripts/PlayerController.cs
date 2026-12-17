@@ -13,6 +13,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     private int _ownerPeerId;
     private bool _isLocalPlayer;
+    private bool _sessionStopping;
 
     [Export]
     public int OwnerPeerId
@@ -93,7 +94,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (!IsLocalPlayer)
+        if (_sessionStopping || !IsLocalPlayer)
         {
             return;
         }
@@ -169,7 +170,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public override void _PhysicsProcess(double delta)
     {
-        if (_movement is null)
+        if (_sessionStopping || _movement is null)
         {
             return;
         }
@@ -196,6 +197,30 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         if (IsLocalPlayer)
         {
             InputUpdated?.Invoke(this, ReadMovementInput(), _requestedRotation);
+        }
+    }
+
+    public void StopSessionProcessing()
+    {
+        if (_sessionStopping)
+        {
+            return;
+        }
+
+        _sessionStopping = true;
+        _isLocalPlayer = false;
+        SetPhysicsProcess(false);
+        SetProcessUnhandledInput(false);
+
+        if (_camera is not null)
+        {
+            _camera.Enabled = false;
+        }
+
+        if (_captureRequested)
+        {
+            _captureRequested = false;
+            ApplyMouseCapture();
         }
     }
 
