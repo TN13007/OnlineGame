@@ -12,7 +12,14 @@ collision_mask = 1
 
 [node name="WeaponRayVisual" type="Line2D" parent="."]
 visible = false
-z_index = 0
+z_index = 1
 points = PackedVector2Array(0, 0, 0, -700)
-width = 3.0
-default_color = Color(1, 0.82, 0.2, 1)
+width = 1.8
+default_color = Color(0.82, 0.88, 0.94, 0.32)
+antialiased = true
+
+[node name="MuzzleFlash" type="Polygon2D" parent="."]
+visible = false
+z_index = 2
+polygon = PackedVector2Array(0, -3, 2, -9, 4, -4, 8, 0, 4, 2, 2, 7, 0, 4, -2, 7, -4, 2, -8, 0, -4, -4, -2, -9)
+color = Color(1, 0.86, 0.56, 0.95)
