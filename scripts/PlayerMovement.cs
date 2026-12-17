@@ -1,0 +1,29 @@
+using Godot;
+
+/// <summary>
+/// Applies movement to the player body supplied by its composition root.
+/// </summary>
+public partial class PlayerMovement : Node
+{
+    [Export(PropertyHint.Range, "40, 600, 10")]
+    public float MoveSpeed { get; set; } = 240.0f;
+
+    private CharacterBody2D? _body;
+
+    public void Initialize(CharacterBody2D body)
+    {
+        _body = body;
+    }
+
+    public void Move(Vector2 localDirection, float cameraRotation)
+    {
+        if (_body is null)
+        {
+            return;
+        }
+
+        Vector2 worldDirection = localDirection.Rotated(cameraRotation);
+        _body.Velocity = worldDirection * MoveSpeed;
+        _body.MoveAndSlide();
+    }
+}

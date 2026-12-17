@@ -1,7 +1,7 @@
 # Feature Catalog — OnlineGame
 
-- **Status:** Draft catalog — candidate features, not approved scope
-- **Last updated:** 2026-12-17
+- **Status:** Active catalog — confirmed product direction with draft, ready and in-progress features
+- **Last updated:** 2026-12-18
 - **Product source:** docs/PROJECT-VISION.md
 - **Implementation truth:** current default-branch code, scenes, resources and recorded verification
 
@@ -23,31 +23,31 @@ This is the canonical inventory of product capabilities. GitHub Issues track wor
 
 ## Candidate feature catalog
 
-All entries below are **Draft**. Priority is provisional and must not be interpreted as a committed roadmap.
+Priority is provisional and must not be interpreted as a committed delivery roadmap. In-progress entries on PR #6 remain unmerged.
 
 | ID | Area | Candidate feature | Intended player value | Priority | Status | Dependencies / open questions |
 |---|---|---|---|---|---|---|
 | CORE-01 | Core loop | Complete match and round flow | Gives competitive play a clear beginning, stakes and conclusion | Must candidate | Draft | Round count, side switching and match victory condition |
-| PLAYER-01 | Player | Top-down 2D movement | Allows deliberate positioning and dodging in the arena | Must candidate | Draft | Movement speed, acceleration and collision feel |
-| PLAYER-02 | Player | Aim direction and facing | Makes threat direction and firing intent readable | Must candidate | Draft | Exact aim input and whether facing follows aim continuously |
-| PLAYER-03 | Player | Circular player representation | Keeps prototype visuals simple while making player position and identity readable | Must candidate | Draft | Two readable color roles: friendly vs opponent; define exact colors later |
+| PLAYER-01 | Player | Top-down 2D movement | Allows deliberate positioning and dodging in the arena | Must candidate | In Progress | PR #6 adds local WASD movement relative to facing; unmerged; tuning remains open |
+| PLAYER-02 | Player | Aim direction and facing | Makes threat direction and firing intent readable | Must candidate | In Progress | PR #6 adds horizontal mouse-driven facing; vertical aiming and final controls remain open |
+| PLAYER-03 | Player | Circular player representation | Keeps prototype visuals simple while making player position and identity readable | Must candidate | In Progress | PR #6 uses circular player bodies and friendly/opponent test colors; exact team assignment is not implemented |
 | PLAYER-04 | Player | Fast/slow movement with audible movement noise | Lets players trade movement speed for stealth and information control | Must candidate | Draft | Fast movement is audible at longer range; slow movement at shorter range; exact speeds, sound levels and hearing ranges open |
 | PICKUP-01 | Interaction | Pick up a weapon | Lets players acquire weapons from the arena | Could candidate | Draft | Whether pickups remain necessary alongside the buy phase |
 | ECON-01 | Economy | Pre-round buy phase and match economy | Lets players make equipment choices using money earned across rounds | Must candidate | Draft | CS:GO-style categories confirmed: round win/loss payouts, escalating loss-streak bonus, weapon-dependent kill rewards, plant/defuse rewards; exact values, prices, money cap/reset and buy duration open |
-| COMBAT-01 | Combat | Weapon firing | Creates the primary combat interaction | Must candidate | Draft | Hitscan or projectile; fire input and rate of fire |
-| COMBAT-02 | Combat | Hit detection and damage | Makes attacks produce consistent outcomes | Must candidate | Draft | Damage model and hit feedback |
-| COMBAT-03 | Combat | Death and elimination feedback | Makes round state immediately understandable | Must candidate | Draft | No respawn during a round; exact spectator behavior undecided |
+| COMBAT-01 | Combat | Weapon firing | Creates the primary combat interaction | Must candidate | In Progress | PR #6 adds one local hitscan pistol fired by left-click; final weapon behavior and rate of fire remain open |
+| COMBAT-02 | Combat | Hit detection and damage | Makes attacks produce consistent outcomes | Must candidate | In Progress | PR #6 adds local ray hit detection and temporary 1 damage per shot; network authority and final values remain open |
+| COMBAT-03 | Combat | Death and elimination feedback | Makes round state immediately understandable | Must candidate | In Progress | PR #6 adds a 3 HP test target, HP label and removal at zero; round scoring/spectator rules remain open |
 | COMBAT-04 | Combat | Weapon identity and handling | Gives equipment tactical roles | Should candidate | Draft | Initial groups confirmed: pistol, dagger, light rifle, heavy rifle and sniper. Detailed stats, recoil, spread, fire modes, prices and time-to-kill are deferred for later balancing |
 | COMBAT-05 | Combat | Reload weapon | Allows players to replenish ammunition during combat | Must candidate | Draft | Reload input, duration, magazine and reserve ammunition rules |
 | COMBAT-06 | Combat | Aimed fire (ADS) | Improves accuracy at the cost of movement speed | Must candidate | Draft | ADS accuracy benefit, movement-speed penalty and control input open |
 | COMBAT-07 | Combat | Unaimed fire (hip-fire) | Allows mobile firing with reduced accuracy penalty | Must candidate | Draft | Wider spread than ADS; no ADS movement-speed penalty; exact spread open |
 | PLAYER-05 | Player | Left/right lean | Lets players peek and engage around cover by shifting the weapon toward the selected side, with a slight camera shift | Should candidate | Draft | Player remains represented as a circle; exact weapon offset, camera response, projectile origin, visibility and hit-detection behavior open |
-| WORLD-01 | Arena | Compact tactical arena | Creates cover, sightlines and positioning decisions | Must candidate | Draft | Map scale and objective-site layout |
-| WORLD-02 | Arena | Physical cover and projectile obstruction | Allows players to use space tactically and blocks shots where intended | Must candidate | Draft | Which obstacle types block bullets; keep separate from visibility rules |
+| WORLD-01 | Arena | Compact tactical arena | Creates cover, sightlines and positioning decisions | Must candidate | In Progress | PR #6 adds an editor-authored test-arena blockout; unmerged |
+| WORLD-02 | Arena | Physical cover and projectile obstruction | Allows players to use space tactically and blocks shots where intended | Must candidate | In Progress | PR #6 uses existing solid arena geometry to block the hitscan ray; keep separate from vision occlusion |
 | VISION-01 | Visibility | Forward field of view with obstacle-based occlusion | Limits information to the area in front of each player and hides targets behind obstacles | Must candidate | Draft | Bright maps use a 180-degree forward semicircle; dark maps reduce both the angle and vision radius (VISION-02); exact day/night values and unseen-area presentation open |
 | VISION-02 | Visibility | Day/night field-of-view profile | Makes dark maps more restrictive by narrowing each player's forward field of view | Should candidate | Draft | Bright/outdoor maps use a 180-degree forward semicircle; dark/night maps use both a narrower angle and shorter vision radius; exact day/night values are open; visual lighting is separate |
-| TEAM-01 | Teams | 2v2 team assignment and sides | Defines two attackers and two defenders for the first mode | Must candidate | Draft | Team assignment and whether sides switch between halves/rounds |
-| MODE-01 | Game mode | Bomb objective and round victory rules | Gives teams opposing goals and a clear way to win a round | Must candidate | Draft | Elimination before plant; bomb detonation vs successful defuse after plant |
+| TEAM-01 | Teams | 2v2 team assignment and sides | Defines two attackers and two defenders for the first mode | Must candidate | Ready | Two attackers and two defenders confirmed; assignment and side-switching implementation remain open |
+| MODE-01 | Game mode | Bomb objective and round victory rules | Gives teams opposing goals and a clear way to win a round | Must candidate | Ready | Core outcomes confirmed: elimination before plant; detonation or successful defuse after plant; timers/interactions remain open |
 | BOMB-01 | Objective | Plant the bomb | Lets attackers activate the round objective | Must candidate | Draft | Attacking team chooses the carrier; selection procedure/timing, valid plant area, interaction and plant duration remain open |
 | BOMB-02 | Objective | Defuse the bomb | Lets defenders prevent detonation and win the round | Must candidate | Draft | Defuse interaction, duration and whether progress can be interrupted |
 | BOMB-03 | Objective | Bomb countdown and detonation | Creates a timed objective attackers can defend | Must candidate | Draft | Countdown duration and exact round-end handling |
@@ -56,12 +56,17 @@ All entries below are **Draft**. Priority is provisional and must not be interpr
 | NET-01 | Networking | Online session for four players | Enables four human players to join the same match | Must candidate | Draft | Online first playable slice confirmed; connection flow and authority model undecided |
 | NET-02 | Networking | Player state synchronization | Keeps remote player movement and combat state consistent | Must candidate | Draft | Choose networking model only after testing the simplest viable online slice |
 | AI-01 | Opponents | Bot or practice opponent | Enables testing without four human players | Could candidate | Draft | Needed for first slice or use test dummies? |
-| UI-01 | Interface | Combat HUD and status feedback | Communicates health, ammo, team, money and bomb/round state | Should candidate | Draft | Which information is essential to the first mode? |
+| UI-01 | Interface | Combat HUD and status feedback | Communicates essential round and equipment state without exposing exact HP during live combat | Should candidate | Draft | Decide which non-health information is essential to the first mode |
+| UI-02 | Interface | Post-death damage recap | Shows the damage a player dealt after being eliminated | Could candidate | Draft | Presentation, aggregation scope and display duration remain open |
 | AUDIO-01 | Audio | Combat and spatial feedback | Communicates shots, hits, reloads and threats | Could candidate | Draft | 2D audio direction and accessibility |
 | MAP-01 | Content | Additional maps and layouts | Adds variety and replayability | Could candidate | Draft | One strong test arena first |
 | MATCH-01 | Online services | Session creation and joining | Lets four players enter the same match | Should candidate | Draft | Room code, lobby browser or invite flow not decided |
 | META-01 | Meta | Accounts, progression and cosmetics | Supports long-term retention | Won't candidate | Draft | Explicitly outside initial prototype unless re-scoped |
 | DIST-01 | Distribution | itch.io prototype build | Makes the prototype available for external playtesting | Should candidate | Draft | Browser vs downloadable desktop build; export and upload process not decided |
+
+## Current prototype increment
+
+PR #6 contains a local movement/combat test only: one hitscan pistol, a 3 HP target, 1 damage per hit, a temporary debug HP label and static-geometry shot obstruction. The HP label is not intended for live matches; the future direction is to hide exact HP during combat and show damage dealt after elimination. This is not the intended online first playable slice. It remains In Progress until the PR is merged and its acceptance criteria are exercised.
 
 ## Initial weapon groups
 

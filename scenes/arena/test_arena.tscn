@@ -1,0 +1,121 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/ArenaGrid.cs" id="1_grid"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_boundary_horizontal"]
+size = Vector2(1640, 40)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_boundary_vertical"]
+size = Vector2(40, 1040)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_cover_west"]
+size = Vector2(240, 56)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_cover_north"]
+size = Vector2(56, 240)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_cover_east"]
+size = Vector2(200, 56)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_cover_south"]
+size = Vector2(160, 56)
+
+[node name="TestArena" type="Node2D"]
+
+[node name="Floor" type="Polygon2D" parent="."]
+z_index = -10
+polygon = PackedVector2Array(-800, -500, 800, -500, 800, 500, -800, 500)
+color = Color(0.09, 0.11, 0.14, 1)
+
+[node name="Grid" type="Node2D" parent="."]
+z_index = -9
+script = ExtResource("1_grid")
+
+[node name="BoundaryTop" type="StaticBody2D" parent="."]
+position = Vector2(0, -520)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="BoundaryTop"]
+shape = SubResource("RectangleShape2D_boundary_horizontal")
+
+[node name="Visual" type="Polygon2D" parent="BoundaryTop"]
+polygon = PackedVector2Array(-820, -20, 820, -20, 820, 20, -820, 20)
+color = Color(0.28, 0.33, 0.4, 1)
+
+[node name="BoundaryBottom" type="StaticBody2D" parent="."]
+position = Vector2(0, 520)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="BoundaryBottom"]
+shape = SubResource("RectangleShape2D_boundary_horizontal")
+
+[node name="Visual" type="Polygon2D" parent="BoundaryBottom"]
+polygon = PackedVector2Array(-820, -20, 820, -20, 820, 20, -820, 20)
+color = Color(0.28, 0.33, 0.4, 1)
+
+[node name="BoundaryLeft" type="StaticBody2D" parent="."]
+position = Vector2(-820, 0)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="BoundaryLeft"]
+shape = SubResource("RectangleShape2D_boundary_vertical")
+
+[node name="Visual" type="Polygon2D" parent="BoundaryLeft"]
+polygon = PackedVector2Array(-20, -520, 20, -520, 20, 520, -20, 520)
+color = Color(0.28, 0.33, 0.4, 1)
+
+[node name="BoundaryRight" type="StaticBody2D" parent="."]
+position = Vector2(820, 0)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="BoundaryRight"]
+shape = SubResource("RectangleShape2D_boundary_vertical")
+
+[node name="Visual" type="Polygon2D" parent="BoundaryRight"]
+polygon = PackedVector2Array(-20, -520, 20, -520, 20, 520, -20, 520)
+color = Color(0.28, 0.33, 0.4, 1)
+
+[node name="CoverWest" type="StaticBody2D" parent="."]
+position = Vector2(-250, 0)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="CoverWest"]
+shape = SubResource("RectangleShape2D_cover_west")
+
+[node name="Visual" type="Polygon2D" parent="CoverWest"]
+polygon = PackedVector2Array(-120, -28, 120, -28, 120, 28, -120, 28)
+color = Color(0.36, 0.4, 0.46, 1)
+
+[node name="CoverNorth" type="StaticBody2D" parent="."]
+position = Vector2(150, -220)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="CoverNorth"]
+shape = SubResource("RectangleShape2D_cover_north")
+
+[node name="Visual" type="Polygon2D" parent="CoverNorth"]
+polygon = PackedVector2Array(-28, -120, 28, -120, 28, 120, -28, 120)
+color = Color(0.36, 0.4, 0.46, 1)
+
+[node name="CoverEast" type="StaticBody2D" parent="."]
+position = Vector2(400, 150)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="CoverEast"]
+shape = SubResource("RectangleShape2D_cover_east")
+
+[node name="Visual" type="Polygon2D" parent="CoverEast"]
+polygon = PackedVector2Array(-100, -28, 100, -28, 100, 28, -100, 28)
+color = Color(0.36, 0.4, 0.46, 1)
+
+[node name="CoverSouth" type="StaticBody2D" parent="."]
+position = Vector2(0, 300)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="CoverSouth"]
+shape = SubResource("RectangleShape2D_cover_south")
+
+[node name="Visual" type="Polygon2D" parent="CoverSouth"]
+polygon = PackedVector2Array(-80, -28, 80, -28, 80, 28, -80, 28)
+color = Color(0.36, 0.4, 0.46, 1)
+
+[node name="LocalPlayer" parent="." instance=ExtResource("2_player")]
+position = Vector2(-200, -400)
+IsLocalPlayer = true
+
+[node name="RemotePlayer" parent="." instance=ExtResource("2_player")]
+position = Vector2(200, -400)
+BodyColor = Color(0.86, 0.25, 0.25, 1)

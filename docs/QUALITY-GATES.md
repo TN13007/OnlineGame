@@ -1,45 +1,63 @@
 # Quality Gates
 
-Quality gates are evidence requirements, not a fixed list of tools.
+Quality gates are evidence requirements, not a fixed list of tools. Apply the smallest set that proves changed behavior.
 
 ## QA and QC
-
-- **QA (Quality Assurance):** prevent defects through clear requirements, acceptance criteria, design review, coding standards and risk-based test planning.
-- **QC (Quality Control):** detect defects by running tests, importing scenes/resources, inspecting builds, reproducing bugs and performing acceptance checks.
-
-QA starts before implementation; QC produces evidence about a specific change or build.
+- QA (Quality Assurance): prevent defects through requirements, acceptance criteria, design review, coding standards and risk-based test planning.
+- QC (Quality Control): detect defects through tests, imports, builds, reproduction and acceptance checks.
 
 ## Definition of Ready
-
-A work item is ready when its outcome, scope, non-goals and observable acceptance criteria are clear; important dependencies and decisions are known; and a proportionate verification plan exists.
+- Intended outcome and affected player journey are clear.
+- Scope and non-goals are explicit.
+- Acceptance criteria describe observable, testable behavior.
+- Dependencies, assumptions and owner decisions are known or tracked.
+- A proportionate verification plan exists.
 
 ## Definition of Done
+- Acceptance criteria are met.
+- Relevant automated checks pass or gaps are explicitly accepted.
+- Required manual acceptance is recorded; unrun checks remain visible.
+- Full diff is focused and reviewed.
+- Canonical documentation and feature status are synchronized.
+- PR is merged and Issue closed when GitHub tracking is used.
 
-A tracked change is done when acceptance criteria are met; relevant automated checks pass or gaps are explicitly accepted; required manual acceptance is recorded; the diff is focused and reviewed; canonical documentation is synchronized; and the PR is merged and Issue closed when GitHub tracking is used.
+A successful build alone does not establish that a feature is done.
 
 ## Verification levels
 
 | Level | Establishes | Examples |
 |---|---|---|
-| Unit | Deterministic rules in isolation | Pure C# calculations, validators, state rules |
-| Integration | Real collaborating components | Scene composition, resource loading, persistence boundary |
-| Contract | Compatibility with a defined interface/data format | Save schema, resource contract |
+| Static validation | Repository conventions and structure | Naming, Markdown links, scene references, InputMap keys |
+| Unit | Deterministic rules in isolation | Pure C# calculations, state rules |
+| Integration | Real collaborating components | Scene composition, resource loading, lifecycle |
+| Contract | Compatibility with a defined interface/data format | Save schema, resource contract, network message |
 | End-to-end | A complete player journey | Enter area → interact → receive result |
 | Smoke | Critical entry point starts | Import, main scene startup, exported build startup |
-| Manual acceptance | Human judgment | Input feel, visual readability, timing, animation, audio |
+| Manual acceptance | Human judgment | Input feel, visual readability, timing, audio, multiplayer behavior |
 
-Choose levels by risk. Do not add tests merely to increase test count.
+Do not create placeholder tests that assert nothing.
 
 ## Risk-based test design
+Consider normal behavior, invalid/missing input, boundaries, state invariants, nearby regressions and meaningful combinations. A test should fail when intended behavior breaks.
 
-Consider normal behavior, invalid/missing/unavailable input, boundaries, state invariants, regression cases and meaningful combinations of conditions. A test should fail when the intended behavior breaks.
+## Review classifications
+- Definite bug: incorrect behavior demonstrated by code, test, reproduction or runtime evidence.
+- Conditional risk: plausible failure under a stated condition, not yet observed.
+- Optional improvement: non-blocking quality or maintainability suggestion.
+
+Do not present optional improvements as blockers or invent hypothetical defects.
 
 ## Bug triage
+Severity describes impact; Priority describes urgency.
+- Severity: Blocker, Critical, Major, Minor, Trivial.
+- Priority: Critical, High, Medium, Low.
 
-Severity describes impact; Priority describes urgency. A reproducible bug includes version/commit, platform, steps, expected and actual behavior, evidence and affected player journey. Track uncertain reproduction as an investigation rather than inventing a cause.
+A reproducible bug includes version/commit, platform, steps, expected/actual behavior, evidence and affected player journey. Track uncertain reproduction as an investigation, not an assumed cause.
+
+## Recovery after repeated failure
+After two unsuccessful focused attempts to fix the same defect, stop patching. Preserve logs/test evidence, list assumptions and hypotheses checked, then request missing information or a new diagnostic experiment.
 
 ## Evidence
+Record commit SHA, branch, exact command/scenario, Godot/.NET/Python versions, platform, result, logs/screenshots and remaining limitations. Allowed results: Passed, Failed, Blocked, Skipped, Not run.
 
-Record commit SHA, branch, exact command or manual scenario, Godot/.NET versions, platform, result, logs/screenshots and remaining limitations. Distinguish Passed, Failed, Blocked, Skipped and Not run.
-
-A headless startup test does not prove interactive gameplay, visual quality or game feel. See docs/GODOT-TESTING.md.
+A headless startup test does not prove gameplay, visual quality, game feel or multiplayer correctness. See docs/GODOT-TESTING.md and docs/VALIDATION.md.

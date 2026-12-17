@@ -21,11 +21,16 @@ env:
 
 jobs:
   validate:
-    name: Import, build and smoke test
+    name: Validate, import, build and smoke test
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@v4
@@ -41,8 +46,12 @@ jobs:
 
       - name: Verify toolchain
         run: |
+          python --version
           dotnet --version
           godot --version
+
+      - name: Validate repository conventions and references
+        run: python tools/validate_project.py
 
       - name: Import project resources
         run: godot --headless --editor --path . --quit

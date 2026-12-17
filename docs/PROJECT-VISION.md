@@ -1,8 +1,8 @@
 # Project Vision — OnlineGame
 
-- **Status:** Draft — exploration, not a locked specification
+- **Status:** Draft — product direction confirmed; detailed rules and tuning remain exploratory
 - **Owner:** Project owner
-- **Last updated:** 2026-12-17
+- **Last updated:** 2026-12-18
 - **Genre direction:** 2D online multiplayer tactical shooter, inspired by Counter-Strike
 - **Engine:** Godot 4.7.2 .NET / C#
 
@@ -100,6 +100,28 @@ Candidate ingredients for that slice:
 
 These are candidate ingredients, not yet an approved implementation scope. The first playable slice is expected to exercise online multiplayer, not only local combat.
 
+A small local prototype increment can still validate movement and basic combat before networking. It is an intermediate test step only and does not replace the intended online first playable slice.
+
+## Current local prototype increment
+
+PR #6 is testing an interim local slice before the online first playable build:
+- WASD moves relative to player facing.
+- Horizontal mouse movement rotates the player and attached camera.
+- Escape releases the mouse; clicking captures it again.
+- Left mouse fires a basic hitscan pistol while the mouse is captured.
+- The test target has 3 HP, takes 1 damage per hit and is removed at zero.
+- The visible HP label is temporary debug feedback for this local test, not the intended in-match HUD.
+- Existing solid arena geometry blocks the shot ray.
+
+These are temporary prototype values and local behavior. PR #6 is unmerged, and this increment does not implement teams, the bomb objective or online play.
+
+## Health and post-death information
+
+- Exact player HP should not be displayed during live combat.
+- After a player is eliminated, show the damage that player dealt before death.
+- The current HP label exists only to debug the local combat prototype and must not be treated as the final HUD.
+- The presentation, aggregation scope and display duration of the post-death damage recap remain to be designed.
+
 ## Product principles
 
 1. **Gameplay before infrastructure:** prove the combat and decision loop before investing in production-scale systems.
@@ -126,6 +148,7 @@ These are candidate ingredients, not yet an approved implementation scope. The f
 - Exact day/night field-of-view angles and vision radii, fog-of-war presentation, and detailed visibility/lighting implementation.
 - Online session flow, connection method and networking authority model.
 - Browser build vs downloadable desktop build for itch.io.
+- Use of Radmin VPN as a temporary virtual-LAN environment for friend playtests. It is not the game's transport layer and does not decide network architecture.
 
 ### Not assumed for the first prototype
 - Ranked matchmaking, skill rating or competitive seasons.

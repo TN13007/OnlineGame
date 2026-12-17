@@ -1,7 +1,7 @@
 # Project Status and Handoff
 
 **Project:** OnlineGame — 2D tactical shooter prototype  
-**Status:** Product direction Draft; gameplay implementation not started  
+**Status:** Product direction Draft; local movement/combat prototype in progress on PR #6  
 **Last reviewed:** 2026-12-17  
 **Default branch:** main
 
@@ -24,17 +24,27 @@ Canonical product documents:
 - docs/PROJECT-VISION.md
 - docs/FEATURE-CATALOG.md
 
-All candidate features remain Draft until the owner confirms detailed acceptance criteria. Do not treat this status page or a feature catalog entry as proof of implementation.
+Feature states follow the lifecycle in docs/FEATURE-CATALOG.md: confirmed product decisions may be Ready, work on an unmerged PR is In Progress, and implementation is not complete until it is merged and verified. Do not treat this status page or a feature catalog entry as proof of implementation.
+
+## Active work — PR #6
+
+Branch: feat/5-test-arena-player-camera
+
+- Editor-authored top-down test arena and reusable circular Player scene.
+- Local WASD movement relative to facing.
+- Horizontal mouse-driven facing, attached rotating camera and mouse capture/release.
+- User reported the camera/mouse-capture behavior works well in manual playtest.
+- Basic local hitscan pistol, 3 HP target, 1 damage per hit, HP label and target removal at zero are committed on the PR branch.
+- Existing solid arena geometry is used to block shots.
+- PR #6 remains unmerged. Combat CI and manual pistol playtest are pending.
 
 ## Current milestone
 
-- **Milestone:** Define and validate the first playable prototype.
-- **MUST:** Agree on the core player experience and a smallest playable slice before implementing gameplay systems.
-- **SHOULD:** Identify the critical player journey and the minimum evidence needed to evaluate whether the combat is engaging.
-- **COULD:** Explore presentation, maps, weapons and online play options as separate decisions.
-- **WON'T (for now):** Commit to ranked matchmaking, progression, cosmetics, dedicated servers, anti-cheat or production-scale infrastructure without an explicit product decision.
-
-These are planning recommendations, not accepted feature commitments.
+- **Milestone:** Validate local combat foundations while preparing the intended online 2v2 playable slice.
+- **MUST:** movement/facing, one basic pistol, hit detection, damage and target elimination feedback.
+- **SHOULD:** verify static cover blocks shots, then define teams, bomb interaction and round resolution.
+- **COULD:** add hit sound/effect after the basic loop is proven.
+- **WON'T for this PR:** ammo/reload/recoil, full weapon roster, buy phase, round flow, bomb logic, team spawning, online transport, matchmaking and HUD.
 
 ## Verification baseline
 
@@ -56,7 +66,6 @@ These are planning recommendations, not accepted feature commitments.
 
 ## Next handoff
 
-- **Next action:** Define the minimum control mapping, core combat tuning and remaining bomb interaction/timing rules for the 2v2 mode.
-- **Reason:** The first mode and round win conditions are now confirmed; these remaining details are needed to create testable acceptance criteria for the first playable slice.
-- **Acceptance:** The player journey from buy phase → combat → bomb plant → defuse/detonation → round result is specified clearly enough to test, including the pre-plant elimination rules.
-- **Owner decisions required:** exact controls, movement/noise/hearing values, ADS and hip-fire tuning, weapon statistics and balance for the five initial weapon groups, lean weapon offset, camera shift and related visibility/hit-detection rules, item drop/throw rules, starting money, weapon prices and reward values, bomb-carrier selection timing, plant site/timers, match structure, initial visibility rule, session joining flow, and browser-vs-desktop itch.io build.
+- **Next action:** Verify PR #6's new combat code on the exact head, then manually test pistol firing, hit feedback, target elimination and shot obstruction in Godot.
+- **Reason:** The current local increment should prove basic combat before moving to four-player session and bomb-round implementation.
+- **Owner decisions still open:** exact controls, combat tuning, economy values, bomb carrier selection and timers, round structure, network connection/authority strategy, visibility tuning and itch.io delivery target.
