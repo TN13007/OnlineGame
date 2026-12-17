@@ -3,12 +3,12 @@
 - **Status:** Draft — exploration, not a locked specification
 - **Owner:** Project owner
 - **Last updated:** 2026-12-17
-- **Genre direction:** 2D tactical shooter inspired by Counter-Strike
+- **Genre direction:** 2D online multiplayer shooter, inspired by Counter-Strike
 - **Engine:** Godot 4.7.2 .NET / C#
 
 ## One-line vision
 
-Create a 2D tactical shooter prototype that captures the readable, tense, skill-driven combat and team-versus-team decision-making associated with Counter-Strike, expressed through a 2D game.
+Create a small 2D online shooter prototype for up to four players. Players control simple circular characters and shoot one another in compact arenas. Counter-Strike is an inspiration for tactical combat, but the prototype may explore multiple game modes rather than committing to a single mode.
 
 This is a direction to explore, not a claim that the prototype already has these systems.
 
@@ -21,7 +21,7 @@ The intended experience is built around:
 - Team coordination and objective pressure creating decisions beyond simply eliminating opponents.
 - Short, understandable combat encounters where mistakes and successful plays have clear consequences.
 
-The exact camera, perspective, pace, match format and level of simulation remain open decisions.
+The exact camera, perspective, pace, match format and level of simulation remain open decisions. The player representation is intentionally minimal: circles stand in for players so movement, aiming, shooting and multiplayer behavior can be tested before investing in character art.
 
 ## Inspiration and boundaries
 
@@ -52,7 +52,7 @@ Candidate ingredients for that slice:
 - Opposing players or test opponents sufficient to create tactical pressure.
 - A clear encounter start and end condition.
 
-These are candidate ingredients, not yet an approved implementation scope. The exact objective, number of players, and whether the first slice must run over a network need owner confirmation.
+These are candidate ingredients, not yet an approved implementation scope. The confirmed target is an online session supporting up to four human players. The first playable slice is expected to exercise online multiplayer, not only local combat. The exact objective and team split remain open.
 
 ## Product principles
 
@@ -70,13 +70,14 @@ These are candidate ingredients, not yet an approved implementation scope. The e
 - Aim model: mouse-directed, movement-relative or another scheme.
 - Round structure and match objective.
 - Team size and local test setup.
-- Online multiplayer requirements and when networking enters the prototype.
+- Detailed online session flow, connection method and networking authority model.
 - Weapon handling, recoil, spread, reload and equipment depth.
 - Economy and buy phase.
 - Art style, map scale and visual readability.
 
 ### Not assumed for the first prototype
 - Ranked matchmaking, skill rating or competitive seasons.
+- Dedicated servers or production-scale matchmaking unless later required.
 - Accounts, progression, cosmetics or monetization.
 - Dedicated server operations, anti-cheat or production-scale backend.
 - Large weapon roster or many maps.
@@ -98,10 +99,10 @@ Specific metrics and acceptance thresholds will be defined after the first playa
 These decisions materially affect the first slice and must not be silently assumed:
 
 1. **Perspective:** top-down, 3/4 top-down, side view or another 2D presentation?
-2. **Core mode:** bomb-defusal-like objective, team deathmatch, hostage/rescue-like objective or another mode?
-3. **Team scale:** what is the intended match size, and what is the smallest useful prototype size?
-4. **Networking:** must the first playable build support two real networked players, or can combat be validated locally first?
-5. **Opponent model:** human-only, bots, or temporary test dummies for the first slice?
-6. **Combat feel:** how close should movement, aim, recoil, accuracy and time-to-kill feel to Counter-Strike?
+2. **Game modes:** which mode should be built first? Other modes can remain future candidates.
+3. **Team structure:** should four players be free-for-all, 2v2, or another arrangement in the first mode?
+4. **Connection flow:** how should players join a session (for example, room code, lobby browser or direct invite)?
+5. **Combat feel:** how should movement, aim, weapon behavior and time-to-kill work in this simplified 2D format?
+6. **itch.io delivery:** browser build or downloadable desktop build first?
 
 Record accepted answers in this document or a decision record, then update the feature catalog and relevant Issues.
