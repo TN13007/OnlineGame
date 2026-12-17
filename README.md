@@ -1,8 +1,8 @@
-# Godot C# Development Template
+# OnlineGame
 
-A reusable starting point for Godot 4.7.2 .NET projects using C# and .NET 10. It combines a runnable minimal Godot project with a lightweight development workflow, AI-agent instructions, project tracking, QA/QC guidance and GitHub automation.
+A 2D tactical-shooter prototype inspired by Counter-Strike, built with Godot 4.7.2 .NET, C# and .NET 10.
 
-This is a technical and process scaffold. It does not prescribe a gameplay architecture, global managers, event bus, service locator, save system or game-specific domain model.
+The product direction is currently a **Draft**. The repository starts from a minimal Godot scaffold; no gameplay, game mode, team size or networking model should be assumed implemented or finalized.
 
 ## Requirements
 
@@ -10,8 +10,6 @@ This is a technical and process scaffold. It does not prescribe a gameplay archi
 - .NET SDK 10.0.403 or a later patch in the same feature band.
 - Visual Studio Code with C# Dev Kit.
 - Git and GitHub.
-
-The project targets net10.0. Godot 4.4 and newer require .NET 8 or later and support newer .NET versions; this template uses .NET 10 to match the selected development environment.
 
 ## First run
 
@@ -35,42 +33,42 @@ godot --headless --build-solutions --path . --quit
 godot --headless --path . --quit-after 3
 ```
 
-GitHub Actions runs the core import, build and startup checks. These checks do not replace manual playtesting of input, visuals, timing, collisions or gameplay feel.
+GitHub Actions runs the configured core checks. These checks do not replace manual playtesting of input, visuals, timing, collisions, network behavior or gameplay feel.
 
-## Initialize a new project
+## Project documents
 
-1. Rename Game.csproj, assembly and root namespace if needed. Keep names consistent.
-2. Update config/name and run/main_scene in project.godot.
-3. Replace the starter Main scene and script with the first vertical slice.
-4. Replace this README description and document actual setup/run/test commands.
-5. Review docs/PROJECT-STATUS.md and create a Product Brief if scope needs to be explicit.
-6. Configure GitHub Issues, Projects, labels, milestones and repository rules.
-7. Add tests when deterministic logic or important integration boundaries exist.
+Read these in order when starting work:
+
+1. [Project Vision](docs/PROJECT-VISION.md) — intended player experience and product boundaries.
+2. [Feature Catalog](docs/FEATURE-CATALOG.md) — canonical inventory and lifecycle of game features.
+3. [Project Status](docs/PROJECT-STATUS.md) — verified implementation baseline, blockers and next handoff.
+4. [Working Workflow](docs/WORKFLOW.md) — context check, preview, review, approval, implementation and integration.
+5. [Project Management](docs/PROJECT-MANAGEMENT.md) — Issues, epics, priorities and feature tracking.
+6. [Godot Development](docs/GODOT-DEVELOPMENT.md) — C# and Godot conventions.
+7. [Godot Testing](docs/GODOT-TESTING.md) and [Quality Gates](docs/QUALITY-GATES.md) — verification and acceptance evidence.
+8. [Asset Pipeline](docs/ASSET-PIPELINE.md) and [Release](docs/RELEASE.md) — content and delivery guidance.
 
 ## Repository map
 
 - .github/: Issue / PR templates and CI.
 - .vscode/: Recommended editor extensions.
 - assets/: Source art, audio and other game assets.
-- docs/: Workflow, QA, testing, asset and release guidance.
+- docs/: Product, workflow, QA, testing, asset and release guidance.
 - resources/: Authored Godot resources.
 - scenes/: Authored Godot scenes.
 - scripts/: C# scripts attached to scenes or features.
 - tests/: Automated tests when needed.
 - tools/: Project-specific validation/build helpers.
 
-Remove unused placeholder directories after initialization. Do not create empty architecture layers to match this diagram.
+## Development protocol
 
-## Canonical documents
+**Context Check → Preview → Risk Review → Smallest Plan → Owner Approval (when required) → Implement → Verify → PR → Owner Review → Merge**
 
-- [Working Workflow](docs/WORKFLOW.md)
-- [Project Management](docs/PROJECT-MANAGEMENT.md)
-- [Godot Development](docs/GODOT-DEVELOPMENT.md)
-- [Godot Testing](docs/GODOT-TESTING.md)
-- [Quality Gates](docs/QUALITY-GATES.md)
-- [Asset Pipeline](docs/ASSET-PIPELINE.md)
-- [Release](docs/RELEASE.md)
-- [Project Status](docs/PROJECT-STATUS.md)
+- Gameplay-first: prove a meaningful player experience before expanding architecture or content.
+- Keep work small, focused and tied to an observable outcome.
+- Distinguish Draft ideas, implemented code and behavior verified in Godot.
+- Do not introduce online infrastructure, global managers or abstractions before an accepted feature needs them.
+- The project owner reviews and authorizes merges.
 
 ## Security
 

@@ -1,6 +1,6 @@
 # Project Management
 
-Use GitHub Issues and Projects as the operational source of truth. Keep the process lightweight.
+Use GitHub Issues and Projects as the operational source of truth. Keep the process lightweight. The canonical product intent lives in docs/PROJECT-VISION.md; the canonical feature inventory lives in docs/FEATURE-CATALOG.md. GitHub tracks work and evidence, not duplicate copies of the entire design.
 
 ## Work item types
 
@@ -16,6 +16,16 @@ Use GitHub Issues and Projects as the operational source of truth. Keep the proc
 
 An Epic describes the outcome, scope, success criteria, dependencies and child Issues. It is not a giant implementation checklist. Use GitHub sub-issues when available; otherwise link child Issues explicitly.
 
+## Feature catalog and GitHub
+
+- Every meaningful player-facing feature has a stable ID in docs/FEATURE-CATALOG.md.
+- The catalog records intent, priority, status, dependencies and links to Issues/decisions.
+- Use an Issue when work needs ownership, discussion, implementation or verification.
+- Do not create an Issue solely because a catalog row exists.
+- Update the catalog when a feature materially changes state; the catalog is not a second task board.
+- Status values: Draft, Ready, In Progress, Implemented, Verified, Deferred, Rejected.
+- **Implemented** means code/content exists; **Verified** means the acceptance criteria have been exercised with recorded evidence. They are not interchangeable.
+
 ## GitHub Projects
 
 Recommended views:
@@ -27,7 +37,7 @@ Recommended fields:
 - Status: Backlog, Ready, In Progress, In Review, Blocked, Done.
 - Priority: Critical, High, Medium, Low.
 - Type: Epic, Feature, Task, Bug, Spike, QA, Product Decision.
-- Area: Gameplay, UI, Audio, Art, Tools, Build or project-specific areas.
+- Area: Gameplay, UI, Audio, Art, Tools, Build, Networking or project-specific areas.
 - Milestone: target release or delivery increment.
 - Assignee: directly responsible person.
 

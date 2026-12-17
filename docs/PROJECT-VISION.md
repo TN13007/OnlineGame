@@ -1,0 +1,107 @@
+# Project Vision — OnlineGame
+
+- **Status:** Draft — exploration, not a locked specification
+- **Owner:** Project owner
+- **Last updated:** 2026-12-17
+- **Genre direction:** 2D tactical shooter inspired by Counter-Strike
+- **Engine:** Godot 4.7.2 .NET / C#
+
+## One-line vision
+
+Create a 2D tactical shooter prototype that captures the readable, tense, skill-driven combat and team-versus-team decision-making associated with Counter-Strike, expressed through a 2D game.
+
+This is a direction to explore, not a claim that the prototype already has these systems.
+
+## Intended player experience
+
+The intended experience is built around:
+- Reading the arena and anticipating opponents.
+- Positioning, movement, aim and timing mattering more than button-mashing.
+- Weapons having distinct tactical roles and meaningful trade-offs.
+- Team coordination and objective pressure creating decisions beyond simply eliminating opponents.
+- Short, understandable combat encounters where mistakes and successful plays have clear consequences.
+
+The exact camera, perspective, pace, match format and level of simulation remain open decisions.
+
+## Inspiration and boundaries
+
+Counter-Strike is a reference for tactical structure and combat tension, not a requirement to reproduce every system or asset.
+
+Potential reference areas:
+- Team-based competitive encounters.
+- Round-based match flow.
+- Weapon identity and tactical shooting.
+- Map control, sightlines, cover and positioning.
+- Economy and equipment decisions.
+- Objective-driven victory conditions.
+
+Do not assume all of these belong in the first prototype. Select features by whether they help prove the core 2D combat experience.
+
+## Prototype objective
+
+The prototype should answer one central question:
+
+**Can a small 2D arena produce readable, tense and skill-driven tactical encounters that are fun to play repeatedly?**
+
+A first playable slice should be small enough to build and test quickly, but complete enough to evaluate the intended player experience. It should not become a collection of disconnected movement, weapon or networking demos.
+
+Candidate ingredients for that slice:
+- A compact arena with meaningful cover and sightlines.
+- Controllable player movement and aiming.
+- At least one usable weapon and a clear hit/damage/death feedback loop.
+- Opposing players or test opponents sufficient to create tactical pressure.
+- A clear encounter start and end condition.
+
+These are candidate ingredients, not yet an approved implementation scope. The exact objective, number of players, and whether the first slice must run over a network need owner confirmation.
+
+## Product principles
+
+1. **Gameplay before infrastructure:** prove the combat and decision loop before investing in production-scale systems.
+2. **Readable over realistic:** a 2D player must understand aim direction, threats, cover, hits and outcomes quickly.
+3. **Skill expression:** positioning, timing, aim and information should create meaningful decisions.
+4. **Small vertical slices:** each increment should be playable and answer a concrete question.
+5. **Evidence over assumptions:** use playtests and observable criteria to decide whether a feature works.
+6. **Simple until complexity is earned:** avoid speculative architecture, networking layers and content pipelines.
+
+## Scope boundaries
+
+### In exploration
+- Top-down versus another 2D perspective.
+- Aim model: mouse-directed, movement-relative or another scheme.
+- Round structure and match objective.
+- Team size and local test setup.
+- Online multiplayer requirements and when networking enters the prototype.
+- Weapon handling, recoil, spread, reload and equipment depth.
+- Economy and buy phase.
+- Art style, map scale and visual readability.
+
+### Not assumed for the first prototype
+- Ranked matchmaking, skill rating or competitive seasons.
+- Accounts, progression, cosmetics or monetization.
+- Dedicated server operations, anti-cheat or production-scale backend.
+- Large weapon roster or many maps.
+- Full Counter-Strike feature parity.
+
+## Success signals
+
+The prototype should eventually be evaluated through play, not feature count:
+- Players can understand where they are aiming and what hit them.
+- Positioning and timing can change the outcome of an encounter.
+- Weapons feel meaningfully different if multiple weapons are included.
+- A complete match/encounter has a clear beginning, stakes and conclusion.
+- Players want to replay and improve rather than merely inspect the mechanics.
+
+Specific metrics and acceptance thresholds will be defined after the first playable scope is agreed.
+
+## Open product decisions
+
+These decisions materially affect the first slice and must not be silently assumed:
+
+1. **Perspective:** top-down, 3/4 top-down, side view or another 2D presentation?
+2. **Core mode:** bomb-defusal-like objective, team deathmatch, hostage/rescue-like objective or another mode?
+3. **Team scale:** what is the intended match size, and what is the smallest useful prototype size?
+4. **Networking:** must the first playable build support two real networked players, or can combat be validated locally first?
+5. **Opponent model:** human-only, bots, or temporary test dummies for the first slice?
+6. **Combat feel:** how close should movement, aim, recoil, accuracy and time-to-kill feel to Counter-Strike?
+
+Record accepted answers in this document or a decision record, then update the feature catalog and relevant Issues.
