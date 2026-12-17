@@ -1,12 +1,12 @@
 # Contributing
 
-Use docs/WORKFLOW.md as the end-to-end delivery process and docs/PROJECT-STATUS.md as the current verified handoff.
+Use docs/WORKFLOW.md as the end-to-end delivery process, docs/PROJECT-STATUS.md as the current verified handoff, docs/PROJECT-VISION.md for product intent and docs/FEATURE-CATALOG.md for feature scope/status.
 
-**Issue → Branch → Focused commits → Local verification → Pull Request / CI → Owner review → Merge**
+**Context → Preview / Risk Review → Smallest Plan → Owner Approval (when required) → Branch → Implement → Verify → Pull Request → Owner Review → Merge**
 
 ## Before starting
 
-Read the active Issue, project status, workflow and relevant technical/design documents. Inspect the actual branch and worktree. Do not start from stale assumptions or work directly on the default branch.
+Read the active Issue, project status, workflow, project vision, feature catalog and relevant technical documents. Inspect the actual branch and worktree. Do not start from stale assumptions or work directly on the default branch.
 
 ## Branches
 
@@ -17,6 +17,8 @@ Use one focused branch per independently reviewable task:
 - test/<issue>-<description>
 - refactor/<issue>-<description>
 - chore/<issue>-<description>
+
+Start from the latest default branch unless an explicitly documented dependency requires another base.
 
 ## Commits
 
@@ -32,10 +34,10 @@ Use Conventional Commits and keep each commit coherent. Do not bundle unrelated 
 
 ## Verification
 
-Run the local checks in README.md and docs/GODOT-TESTING.md. For scene, resource, input, collision, animation, UI or transition changes, open the project in Godot 4.7.2 .NET and exercise the affected journey. A headless smoke test does not prove gameplay behavior or game feel.
+Run the local checks in README.md and docs/GODOT-TESTING.md. For scene, resource, input, collision, animation, UI or transition changes, open the project in Godot 4.7.2 .NET and exercise the affected player journey. A headless smoke test does not prove gameplay behavior or game feel.
 
 Record exact commands, environment, commit and results. Distinguish automated checks from manual acceptance.
 
 ## Pull Requests
 
-Use the PR template. Explain the problem, outcome, scope, non-goals, implementation, acceptance criteria, verification evidence and documentation impact. Link Issues accurately. The repository owner reviews and merges PRs.
+Use the PR template. Explain the problem, outcome, scope, non-goals, implementation, acceptance criteria, verification evidence and documentation impact. Link Issues accurately. The project owner reviews and merges PRs; do not merge without explicit authorization.
