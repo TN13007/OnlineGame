@@ -1,10 +1,10 @@
 # Project Status and Handoff
 
 **Project:** OnlineGame — 2D tactical shooter prototype  
-**Status:** Product direction Draft; host-authoritative multiplayer slice Implemented; server-authoritative combat In Progress  
+**Status:** Product direction Draft; host-authoritative multiplayer slice Implemented; server-authoritative combat and room lobby In Progress  
 **Last reviewed:** 2026-12-18  
 **Default branch:** main  
-**Active implementation branch:** `feat/10-server-authoritative-combat` (Issue #10; PR #11 open)
+**Active implementation branch:** `feat/12-configurable-room-lobby` (Issue #12; PR #13 open; based on PR #11)
 
 ## Implemented baseline
 
@@ -23,7 +23,7 @@ PR #8 and cleanup PR #9 are merged into `main`. The current baseline includes th
 
 ## Product direction
 
-OnlineGame is a four-player top-down 2D tactical shooter prototype. The current product direction is a 2v2 bomb-plant/defuse mode with a pre-round buy phase, tactical movement/aiming and obstacle-based visibility. Detailed controls, weapon balance, economy values, bomb timings, match structure and delivery target remain exploratory. The full draft GDD and open decisions are maintained in `docs/PROJECT-VISION.md`; the capability inventory and feature lifecycle are maintained in `docs/FEATURE-CATALOG.md`.
+OnlineGame is a top-down 2D tactical shooter prototype. Room capacity is up to 12 Player slots and 6 Spectator slots across two teams. The first intended bomb mode remains 2v2; the 6v6 room capacity is a ceiling, not a claim that the current mode supports 6v6. Detailed controls, weapon balance, economy values, bomb timings, match structure and delivery target remain exploratory. The full draft GDD and open decisions are maintained in `docs/PROJECT-VISION.md`; the capability inventory and feature lifecycle are maintained in `docs/FEATURE-CATALOG.md`.
 
 ## Multiplayer implementation
 
@@ -47,6 +47,16 @@ OnlineGame is a four-player top-down 2D tactical shooter prototype. The current 
 - **Automated coverage added:** local authoritative wall raycast, weapon cooldown, server-owned HP mutation and MultiplayerSpawner elimination in the existing headless lifecycle test.
 - **CI evidence:** PR CI #203 passed on implementation SHA `16029f77c10c49182df58d46dfde823267a2fd66`: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
 - **Manual acceptance still pending:** separate-peer shot replication, hit/HP consistency, forged/replayed requests, late-join HP snapshot and visual de-duplication. CI does not replace these tests.
+
+## Room lobby implementation in progress — Issue #12
+
+- **Branch / PR:** `feat/12-configurable-room-lobby`, PR #13. It is based on PR #11 head `d71cc5bcab062acfc2e7feb11b6da9ff02c05e44`; merge PR #11 first, then retarget PR #13 to `main`.
+- **Room capacity:** 17 remote ENet clients plus the host; up to 12 Player slots and 6 Spectator slots.
+- **Authority:** RoomLobby owns participant roles, Team A/B slot assignments, room configuration, separate locks and Lobby/Match phase. The server validates requests and broadcasts snapshots.
+- **Lifecycle:** No Player character exists during Lobby. The server spawns Player scenes when the host starts a valid locked lineup and despawns them when the host ends the match. Spectators never receive a Player scene.
+- **Configuration:** Test Arena and the draft Bomb objective are the only available entries. Round time, round count, slots/team and Spectator slots are configurable. Bomb/round gameplay is not implemented here.
+- **Spectators:** May join during Match and follow/cycle active Player cameras. Player late-join is rejected. Reconnect does not restore a previous role/slot.
+- **Verification:** CI run #211 passed on exact head SHA `f8120a53e9a98799db16ffd6e676ca693cc6ddb5`. Separate-peer/Radmin and visual acceptance remain outstanding. The verified `main` baseline remains four peers until these changes are merged.
 
 ## Scope boundaries
 
@@ -111,7 +121,7 @@ An earlier Godot import reported that `assets/audio/pistol_shot.wav` was smaller
 
 ## Next handoff
 
-1. Complete Issue #12 on `feat/12-configurable-room-lobby`; inspect CI on the exact final SHA before handoff.
+1. Owner completes manual acceptance on PR #13; merge PR #11 first and retarget PR #13 to `main` before merging.
 2. Owner playtest Player/Spectator join, team slot drag/drop, host permissions, locks, configuration validation, match start/end and spectator camera.
 3. Test 12 Players + 6 Spectators and rejection of the 19th connection; test Player late-join rejection and Spectator late-join acceptance.
 4. Keep Radmin two-machine testing, reconnect role/slot restoration and the existing WAV integrity warning as separate follow-ups.
