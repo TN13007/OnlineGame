@@ -7,5 +7,5 @@ public interface IUsableItem
 {
     void Initialize(CharacterBody2D owner);
 
-    void Use(Vector2 origin, Vector2 direction);
+    ShotResult Use(Vector2 origin, Vector2 direction);
 }
