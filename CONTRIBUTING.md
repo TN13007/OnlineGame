@@ -3,7 +3,7 @@
 Canonical development process: docs/WORKFLOW.md. Product intent: docs/PROJECT-VISION.md. Feature inventory and lifecycle: docs/FEATURE-CATALOG.md. Verified handoff: docs/PROJECT-STATUS.md.
 
 ## Before starting
-Read the active Issue, project status, workflow, vision, feature catalog and relevant technical documents. Inspect the actual branch and worktree. Never work directly on the default branch.
+Follow the Context Check in docs/WORKFLOW.md. Inspect the actual branch and worktree. Never work directly on the default branch.
 
 ## Branches
 Use one focused branch per independently reviewable task, based on the latest default branch unless a documented dependency requires another base:

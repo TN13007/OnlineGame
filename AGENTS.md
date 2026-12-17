@@ -3,14 +3,7 @@
 These are mandatory agent rules. Subject-specific standards have one canonical home; do not copy them into this file.
 
 ## Required context check
-Before proposing or changing anything:
-1. Read README.md, CONTRIBUTING.md, this file, docs/WORKFLOW.md and docs/PROJECT-STATUS.md.
-2. Read docs/PROJECT-VISION.md and docs/FEATURE-CATALOG.md.
-3. Inspect the active Issue, related PRs, branch, latest default-branch commit and actual worktree.
-4. Read only the technical, testing, asset and decision documents relevant to the task.
-5. Inspect affected scripts, scenes, resources, project settings, input actions and tests. An Issue or unmerged PR is not proof of implementation.
-6. Trace input/event → ownership → state change → feedback/presentation.
-7. If documentation and implementation disagree, verify against project data, code, tests or runtime.
+Before proposing or changing anything, complete the Context Check in docs/WORKFLOW.md. That section is the canonical checklist for repository state, Issues/PRs, relevant documents, implementation evidence, scene/resource ownership and the affected player journey. This file adds agent-specific guardrails; it does not repeat the checklist.
 
 ## Required workflow
 Follow docs/WORKFLOW.md for meaningful work. It owns the end-to-end lifecycle, preview, approval matrix, implementation, verification, recovery and integration process.
@@ -40,13 +33,9 @@ Follow docs/GODOT-DEVELOPMENT.md for C#, project structure, scene/resource owner
 - Validate direct scene/resource text edits with Godot import and editor inspection where applicable.
 
 ## Verification and completion
-Follow docs/QUALITY-GATES.md, docs/VALIDATION.md and docs/GODOT-TESTING.md.
-- Run the required local checks, inspect the actual CI run and its logs, and fix concrete failures with the smallest relevant change.
-- CI must run on working-branch pushes and PRs. A task is not ready for handoff until required CI is green on the exact latest branch commit and exact PR head.
-- A missing workflow run is not a pass. Do not report completion while required CI is pending or failing.
+Follow the verification and autonomous CI feedback-loop gates in docs/WORKFLOW.md, the acceptance criteria in docs/QUALITY-GATES.md, commands in docs/VALIDATION.md and playtest strategy in docs/GODOT-TESTING.md.
 - Manual acceptance requiring the owner's machine, network or game-feel judgment remains outstanding until the owner supplies the result.
-- Record exact commands, environment, commit and results. Never claim an unrun check passed.
-- After two unsuccessful focused attempts to fix the same defect, stop patching. List assumptions, logs, reproduction steps, hypotheses and missing evidence; ask for the smallest missing information.
+- Never claim an unrun check passed.
 
 ## Learning-first mode
 Explain problem → responsibility → data flow → outcome. Explain why before syntax. Use short traces or diagrams when useful. AI-generated code is not evidence that the owner understands it.

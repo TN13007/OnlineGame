@@ -22,16 +22,7 @@ The product direction is Draft. The default branch contains a local tactical-com
 Do not hard-code a machine-specific Godot installation path in the repository.
 
 ## Validation
-Run from the repository root:
-
-    py -3 tools/validate_project.py
-    py -3 -m unittest discover -s tests -v
-    godot --headless --editor --path . --quit
-    dotnet build Game.csproj --configuration Release
-    godot --headless --build-solutions --path . --quit
-    godot --headless --path . --quit-after 3
-
-GitHub Actions runs repository validation and Godot/.NET checks. These checks do not replace manual playtesting. See docs/VALIDATION.md and docs/GODOT-TESTING.md.
+Follow docs/VALIDATION.md for the complete automated check sequence. Manual acceptance requirements are maintained in docs/GODOT-TESTING.md.
 
 ## Project documents
 1. docs/PROJECT-VISION.md — draft product intent and player experience.

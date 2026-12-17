@@ -44,9 +44,7 @@ Do not create placeholder tests that assert nothing. docs/VALIDATION.md owns com
 Do not present optional improvements as blockers or invent hypothetical defects.
 
 ## Bug triage and recovery
-Severity and Priority are defined in docs/PROJECT-MANAGEMENT.md. A reproducible bug includes version/commit, platform, steps, expected/actual behavior, evidence and affected player journey.
-
-After two unsuccessful focused attempts to fix the same defect, stop patching. Preserve logs/test evidence, list assumptions and hypotheses checked, then request missing information or a new diagnostic experiment.
+Severity, Priority and bug-report requirements are defined in docs/PROJECT-MANAGEMENT.md. The recovery procedure after repeated failed attempts is defined in docs/WORKFLOW.md.
 
 ## Evidence
 Record commit SHA, branch, exact command/scenario, Godot/.NET/Python versions, platform, result, logs/screenshots and remaining limitations. Allowed result values: Passed, Failed, Blocked, Skipped, Not run.
