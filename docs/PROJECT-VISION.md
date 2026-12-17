@@ -2,7 +2,7 @@
 
 - **Status:** Draft — product direction confirmed; detailed rules and tuning remain exploratory
 - **Owner:** Project owner
-- **Last updated:** 2026-12-17
+- **Last updated:** 2026-12-18
 - **Genre direction:** 2D online multiplayer tactical shooter, inspired by Counter-Strike
 - **Engine:** Godot 4.7.2 .NET / C#
 
