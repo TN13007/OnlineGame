@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Timer = Godot.Timer;
 
 /// <summary>
 /// Owns the multiplayer session and composes the arena's networked players.
