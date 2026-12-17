@@ -37,7 +37,7 @@ All entries below are **Draft**. Priority is provisional and must not be interpr
 | COMBAT-01 | Combat | Weapon firing | Creates the primary combat interaction | Must candidate | Draft | Hitscan or projectile; fire input and rate of fire |
 | COMBAT-02 | Combat | Hit detection and damage | Makes attacks produce consistent outcomes | Must candidate | Draft | Damage model and hit feedback |
 | COMBAT-03 | Combat | Death and elimination feedback | Makes round state immediately understandable | Must candidate | Draft | No respawn during a round; exact spectator behavior undecided |
-| COMBAT-04 | Combat | Weapon identity and handling | Gives equipment tactical roles | Should candidate | Draft | Recoil, spread, fire modes and time-to-kill |
+| COMBAT-04 | Combat | Weapon identity and handling | Gives equipment tactical roles | Should candidate | Draft | Initial groups confirmed: pistol, dagger, light rifle, heavy rifle and sniper. Detailed stats, recoil, spread, fire modes, prices and time-to-kill are deferred for later balancing |
 | COMBAT-05 | Combat | Reload weapon | Allows players to replenish ammunition during combat | Must candidate | Draft | Reload input, duration, magazine and reserve ammunition rules |
 | COMBAT-06 | Combat | Aimed fire (ADS) | Improves accuracy at the cost of movement speed | Must candidate | Draft | ADS accuracy benefit, movement-speed penalty and control input open |
 | COMBAT-07 | Combat | Unaimed fire (hip-fire) | Allows mobile firing with reduced accuracy penalty | Must candidate | Draft | Wider spread than ADS; no ADS movement-speed penalty; exact spread open |
@@ -62,6 +62,17 @@ All entries below are **Draft**. Priority is provisional and must not be interpr
 | MATCH-01 | Online services | Session creation and joining | Lets four players enter the same match | Should candidate | Draft | Room code, lobby browser or invite flow not decided |
 | META-01 | Meta | Accounts, progression and cosmetics | Supports long-term retention | Won't candidate | Draft | Explicitly outside initial prototype unless re-scoped |
 | DIST-01 | Distribution | itch.io prototype build | Makes the prototype available for external playtesting | Should candidate | Draft | Browser vs downloadable desktop build; export and upload process not decided |
+
+## Initial weapon groups
+
+The owner has confirmed five initial weapon groups:
+- Pistol
+- Dagger (melee)
+- Light rifle
+- Heavy rifle
+- Sniper
+
+This is a broad roster definition only. Do not infer exact weapon models, statistics, prices, firing behavior, or balance values yet; those will be decided during later combat tuning.
 
 ## Economy reward conditions
 
@@ -102,4 +113,4 @@ This sequence is a proposal. Do not move entries to Ready until the owner accept
 
 ## Open decisions blocking scope
 
-See docs/PROJECT-VISION.md. Confirmed: four-player online target, top-down player-follow camera, circular player representation, friendly/opponent color roles, first mode is 2v2 bomb plant/defuse, pre-round weapon buying, elimination victory before bomb plant, bomb detonation/defuse resolution after plant, attacker-selected bomb carrier, fast/slow movement with different audible ranges, ADS accuracy vs movement-speed trade-off, hip-fire spread vs mobility, left/right lean, and drop/throw interactions for weapons and bomb. Still open: exact controls and numeric tuning, movement-noise/hearing ranges, weapon offset and slight camera shift for lean, plus visibility and hit-detection rules, eligible droppable/throwable items and throw behavior, carrier selection procedure/timing, buy economy, plant site/timers, match structure, visibility rule details, connection flow and browser-vs-desktop itch.io build.
+See docs/PROJECT-VISION.md. Confirmed: four-player online target, top-down player-follow camera, circular player representation, friendly/opponent color roles, first mode is 2v2 bomb plant/defuse, pre-round weapon buying, elimination victory before bomb plant, bomb detonation/defuse resolution after plant, attacker-selected bomb carrier, fast/slow movement with different audible ranges, ADS accuracy vs movement-speed trade-off, hip-fire spread vs mobility, left/right lean, and drop/throw interactions for weapons and bomb. Still open: exact controls and numeric tuning, movement-noise/hearing ranges, detailed weapon stats and balance for the five confirmed weapon groups, weapon offset and slight camera shift for lean, plus visibility and hit-detection rules, eligible droppable/throwable items and throw behavior, carrier selection procedure/timing, buy economy, plant site/timers, match structure, visibility rule details, connection flow and browser-vs-desktop itch.io build.
