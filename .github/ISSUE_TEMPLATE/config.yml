@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Project documentation
+    url: https://github.com/TN13007/Godot-CSharp-Template
+    about: Read the workflow and project-management guidance before opening broad requests.

@@ -1,0 +1,13 @@
+* text=auto eol=lf
+
+# Keep common binary game assets untouched by Git text normalization.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.wav binary
+*.ogg binary
+*.mp3 binary
+*.mp4 binary
+*.ttf binary
+*.otf binary

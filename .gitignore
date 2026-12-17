@@ -1,0 +1,30 @@
+# Godot generated/import cache
+.godot/
+.mono/
+.android/
+
+# .NET build and IDE output
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Test output
+TestResults/
+coverage/
+
+# Editor / operating system
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+
+# Temporary files
+*.log
+*.tmp
+*.bak

@@ -1,0 +1,57 @@
+# Godot Development Guide
+
+## Supported baseline
+
+- Godot 4.7.2 .NET.
+- .NET SDK 10.0.403 (later patches in the same feature band are accepted).
+- C# targeting net10.0.
+- VS Code with C# Dev Kit.
+
+global.json pins the .NET SDK and Godot.NET.Sdk MSBuild SDK. The csproj intentionally uses <Project Sdk="Godot.NET.Sdk"> without an inline version because the SDK version is resolved through global.json.
+
+## Project structure
+
+Use lowercase snake_case for authored file and directory paths unless an established convention says otherwise. Use PascalCase for C# types and Godot node names when that is the project convention.
+
+- scenes/: authored .tscn files.
+- scripts/: C# scripts.
+- resources/: authored .tres and reusable resources.
+- assets/: source/imported art, audio, fonts and other game assets.
+- tests/: automated tests when deterministic rules or integration boundaries exist.
+- tools/: project-specific validators and developer scripts.
+
+This is a starting point, not a mandatory architecture. Organize by feature when that improves ownership and discoverability. Do not create empty layers.
+
+## Scene and resource workflow
+
+- Treat .tscn and .tres as structured Godot data.
+- Preserve resource UIDs and res:// references when moving or renaming files.
+- Search for references in scenes, resources, scripts, project settings and import configuration.
+- Use the Godot editor for complex scene/resource edits where practical.
+- After direct text edits, run headless import and open affected scenes in the editor.
+- Do not commit .godot/ cache or .NET build output.
+- Do not delete .uid or .import files as generic cleanup.
+
+## C# conventions
+
+- Types, methods, properties, events and constants: PascalCase.
+- Interfaces: I + PascalCase.
+- Private fields: _camelCase.
+- Locals and parameters: camelCase.
+- Use explicit access modifiers.
+- Prefer small cohesive scripts with one clear ownership responsibility.
+- Use XML documentation for public APIs where it improves IntelliSense.
+- Enable nullable reference types and treat compiler warnings as errors unless a documented exception is necessary.
+- Avoid managers, interfaces, factories, service locators and event buses without a concrete use case.
+
+## Input and scene ownership
+
+Define input actions in Project Settings or project.godot; keep action names consistent and trace references before renaming. Keep scene composition/wiring in scenes or composition scripts and place gameplay rules with the feature that owns them. Avoid global autoloads unless a true project-wide lifetime is required.
+
+## Import and generated files
+
+Godot imports source assets and writes generated cache under .godot/. Keep original source assets in version control when licensing permits. Commit .uid and .import metadata when they are part of the authored project's resource-reference workflow.
+
+## Editor integration
+
+Open the repository root in Godot and VS Code. Do not commit machine-specific absolute paths. Configure local executable paths in user-level settings or environment variables.
