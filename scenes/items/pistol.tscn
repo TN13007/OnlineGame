@@ -1,4 +1,4 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/Pistol.cs" id="1_pistol"]
 [ext_resource type="AudioStream" path="res://assets/audio/pistol_shot.wav" id="2_shot"]
