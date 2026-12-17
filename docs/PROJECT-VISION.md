@@ -21,7 +21,20 @@ The intended experience is built around:
 - Team coordination and objective pressure creating decisions beyond simply eliminating opponents.
 - Short, understandable rounds where mistakes and successful plays have clear consequences.
 
-The camera is confirmed as top-down. The player representation is intentionally minimal: circles stand in for players so movement, aiming, shooting and multiplayer behavior can be tested before investing in character art. Use two clear color roles to distinguish friendly players from opponents; in 2v2, teammates share the friendly role.
+The camera is confirmed as top-down and follows the player, following the view approach of the owner's earlier Dev3 robot prototype. The player representation is intentionally minimal: circles stand in for players so movement, aiming, shooting and multiplayer behavior can be tested before investing in character art. Use two clear color roles to distinguish friendly players from opponents; in 2v2, teammates share the friendly role.
+
+
+## Core combat controls and handling
+
+The intended combat behavior takes inspiration from Counter-Strike and Delta Force:
+
+- **Movement pace and sound:** fast movement produces louder movement noise that can be heard from farther away; slow movement produces quieter noise with a shorter hearing range. Exact speeds, sound levels, and detection radii remain open.
+- **Aimed fire (ADS):** aiming improves shot accuracy but reduces movement speed while aiming.
+- **Unaimed fire (hip-fire):** firing without ADS produces a wider bullet spread, but does not apply the ADS movement-speed penalty.
+- **Left/right lean:** players can lean to either side to peek or engage around cover. The exact 2D presentation, input, and interaction with visibility and hit detection remain open.
+- **Drop/throw equipment:** players can drop or throw carried items such as weapons and the bomb. Exact eligible items, input, throw physics/range, and pickup rules remain open.
+
+These are intended player-facing behaviors, not finalized numeric balance or implementation decisions.
 
 ## First mode: 2v2 bomb objective
 
