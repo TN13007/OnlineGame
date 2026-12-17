@@ -3,12 +3,12 @@
 - **Status:** Draft — exploration, not a locked specification
 - **Owner:** Project owner
 - **Last updated:** 2026-12-17
-- **Genre direction:** 2D online multiplayer shooter, inspired by Counter-Strike
+- **Genre direction:** 2D online multiplayer tactical shooter, inspired by Counter-Strike
 - **Engine:** Godot 4.7.2 .NET / C#
 
 ## One-line vision
 
-Create a small 2D online shooter prototype for up to four players. Players control simple circular characters and shoot one another in compact arenas. Counter-Strike is an inspiration for tactical combat, but the prototype may explore multiple game modes rather than committing to a single mode.
+Create a small 2D online tactical shooter prototype for up to four players. Players control simple circular characters and fight in compact arenas. The first mode is a 2v2 bomb-plant-and-defuse mode inspired by Counter-Strike.
 
 This is a direction to explore, not a claim that the prototype already has these systems.
 
@@ -17,11 +17,30 @@ This is a direction to explore, not a claim that the prototype already has these
 The intended experience is built around:
 - Reading the arena and anticipating opponents.
 - Positioning, movement, aim and timing mattering more than button-mashing.
-- Weapons having distinct tactical roles and meaningful trade-offs.
+- Buying weapons before the round and making equipment choices.
 - Team coordination and objective pressure creating decisions beyond simply eliminating opponents.
-- Short, understandable combat encounters where mistakes and successful plays have clear consequences.
+- Short, understandable rounds where mistakes and successful plays have clear consequences.
 
-The exact camera, perspective, pace, match format and level of simulation remain open decisions. The player representation is intentionally minimal: circles stand in for players so movement, aiming, shooting and multiplayer behavior can be tested before investing in character art.
+The camera is confirmed as top-down. The player representation is intentionally minimal: circles stand in for players so movement, aiming, shooting and multiplayer behavior can be tested before investing in character art. Use two clear color roles to distinguish friendly players from opponents; in 2v2, teammates share the friendly role.
+
+## First mode: 2v2 bomb objective
+
+The first mode uses two teams of two:
+- **Attackers** try to eliminate the defenders or plant the bomb and let it detonate before the defenders defuse it.
+- **Defenders** try to eliminate the attackers before the bomb is planted, or successfully defuse a planted bomb.
+- Players buy weapons before the round begins using money earned across the match.
+- The economy follows a CS:GO-style reward model: round-result rewards, a loss-streak bonus, individual kill rewards that may vary by weapon, and objective rewards for planting/defusing.
+- Losing a round does not directly remove a player's existing money; the losing side receives a smaller round payout, with the loss bonus increasing across consecutive losses.
+- A round has a buy phase, active combat, and—if the bomb is planted—a bomb-resolution phase.
+
+Round resolution:
+- If all attackers are eliminated before the bomb is planted, defenders win.
+- If all defenders are eliminated before the bomb is planted, attackers win.
+- Once the bomb is planted, eliminating the opposing team alone does not end the round; the bomb must be defused or detonate.
+- Attackers win if the bomb detonates before a successful defuse.
+- Defenders win if they successfully defuse the bomb.
+
+The exact buy economy, bomb carrier/plant interaction, plant and defuse durations, bomb timer, round count, and whether teams switch sides are not yet defined.
 
 ## Inspiration and boundaries
 
@@ -35,7 +54,7 @@ Potential reference areas:
 - Economy and equipment decisions.
 - Objective-driven victory conditions.
 
-Do not assume all of these belong in the first prototype. Select features by whether they help prove the core 2D combat experience.
+Do not assume full Counter-Strike feature parity. Select features by whether they help prove the core 2D combat experience.
 
 ## Prototype objective
 
@@ -46,13 +65,16 @@ The prototype should answer one central question:
 A first playable slice should be small enough to build and test quickly, but complete enough to evaluate the intended player experience. It should not become a collection of disconnected movement, weapon or networking demos.
 
 Candidate ingredients for that slice:
-- A compact arena with meaningful cover and sightlines.
-- Controllable player movement and aiming.
-- At least one usable weapon and a clear hit/damage/death feedback loop.
-- Opposing players or test opponents sufficient to create tactical pressure.
-- A clear encounter start and end condition.
+- A compact top-down arena with obstacles that block visibility.
+- Four circular players with clear friendly/opponent colors.
+- Player movement and aiming.
+- A pre-round buy phase with a small weapon selection.
+- Firing, ammunition, reloading, hit/damage and elimination feedback.
+- A bomb plant, countdown, defuse and round-resolution loop.
+- Online play for four human players.
+- A clear round start and end condition.
 
-These are candidate ingredients, not yet an approved implementation scope. The confirmed target is an online session supporting up to four human players. The first playable slice is expected to exercise online multiplayer, not only local combat. The exact objective and team split remain open.
+These are candidate ingredients, not yet an approved implementation scope. The first playable slice is expected to exercise online multiplayer, not only local combat.
 
 ## Product principles
 
@@ -66,14 +88,17 @@ These are candidate ingredients, not yet an approved implementation scope. The c
 ## Scope boundaries
 
 ### In exploration
-- Top-down versus another 2D perspective.
+- Exact arena dimensions, movement speed and collision feel.
 - Aim model: mouse-directed, movement-relative or another scheme.
-- Round structure and match objective.
-- Team size and local test setup.
-- Detailed online session flow, connection method and networking authority model.
+- Exact control mapping.
+- Buy economy values: starting funds, weapon prices, exact round/kill/objective rewards, loss-bonus progression, money cap and halftime reset behavior. The CS:GO-style reward categories are confirmed; numeric tuning is open.
 - Weapon handling, recoil, spread, reload and equipment depth.
-- Economy and buy phase.
-- Art style, map scale and visual readability.
+- Bomb carrier, valid plant area and plant interaction.
+- Plant/defuse durations and bomb countdown.
+- Round count, side switching and match victory condition.
+- Initial visibility rule and detailed visibility/lighting implementation.
+- Online session flow, connection method and networking authority model.
+- Browser build vs downloadable desktop build for itch.io.
 
 ### Not assumed for the first prototype
 - Ranked matchmaking, skill rating or competitive seasons.
@@ -88,8 +113,9 @@ These are candidate ingredients, not yet an approved implementation scope. The c
 The prototype should eventually be evaluated through play, not feature count:
 - Players can understand where they are aiming and what hit them.
 - Positioning and timing can change the outcome of an encounter.
-- Weapons feel meaningfully different if multiple weapons are included.
-- A complete match/encounter has a clear beginning, stakes and conclusion.
+- The buy phase creates meaningful but understandable equipment choices.
+- The bomb objective creates tension beyond simply eliminating opponents.
+- A complete round has a clear beginning, stakes and conclusion.
 - Players want to replay and improve rather than merely inspect the mechanics.
 
 Specific metrics and acceptance thresholds will be defined after the first playable scope is agreed.
@@ -98,11 +124,13 @@ Specific metrics and acceptance thresholds will be defined after the first playa
 
 These decisions materially affect the first slice and must not be silently assumed:
 
-1. **Perspective:** top-down, 3/4 top-down, side view or another 2D presentation?
-2. **Game modes:** which mode should be built first? Other modes can remain future candidates.
-3. **Team structure:** should four players be free-for-all, 2v2, or another arrangement in the first mode?
-4. **Connection flow:** how should players join a session (for example, room code, lobby browser or direct invite)?
-5. **Combat feel:** how should movement, aim, weapon behavior and time-to-kill work in this simplified 2D format?
-6. **itch.io delivery:** browser build or downloadable desktop build first?
+1. **Combat controls:** what exact inputs should control movement, aiming, firing, weapon purchase, bomb planting, defusing and reload?
+2. **Combat feel:** what movement speed, weapon behavior and time-to-kill should the first weapon use?
+3. **Buy economy values:** what starting budget, weapon prices, round rewards, kill rewards, objective rewards and loss-bonus progression should be used?
+4. **Bomb rules:** who carries the bomb, where can it be planted, and what are the plant, defuse and detonation durations?
+5. **Match structure:** how many rounds are played, when do teams switch sides, and what wins the match?
+6. **Visibility rules:** should visibility be a circular radius around each player, line-of-sight visibility, or another simple rule for the first slice?
+7. **Connection flow:** how should players join a session (for example, room code, lobby browser or direct invite)?
+8. **itch.io delivery:** browser build or downloadable desktop build first?
 
 Record accepted answers in this document or a decision record, then update the feature catalog and relevant Issues.
