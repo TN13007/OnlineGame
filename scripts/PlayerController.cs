@@ -48,8 +48,6 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         }
     }
 
-    public int SpawnSlot { get; set; }
-
     public bool IsLocalPlayer =>
         OwnerPeerId > 0 && OwnerPeerId == Multiplayer.GetUniqueId();
 

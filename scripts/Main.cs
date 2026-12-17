@@ -222,7 +222,6 @@ public partial class Main : Node2D
         PlayerController player = _playerScene.Instantiate<PlayerController>();
         player.Name = $"Player_{peerId}";
         player.OwnerPeerId = peerId;
-        player.SpawnSlot = spawnSlot;
         player.BodyColor = PlayerColors[spawnSlot];
         player.Position = _spawnPoints[spawnSlot].Position;
 
