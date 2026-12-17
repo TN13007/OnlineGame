@@ -21,7 +21,7 @@ The intended experience is built around:
 - Team coordination and objective pressure creating decisions beyond simply eliminating opponents.
 - Short, understandable combat encounters where mistakes and successful plays have clear consequences.
 
-The exact camera, perspective, pace, match format and level of simulation remain open decisions. The player representation is intentionally minimal: circles stand in for players so movement, aiming, shooting and multiplayer behavior can be tested before investing in character art.
+The camera is confirmed as top-down. The pace, match format and level of simulation remain open decisions. The player representation is intentionally minimal: circles stand in for players so movement, aiming, shooting and multiplayer behavior can be tested before investing in character art. Use two clear color roles to distinguish friendly players from opponents; in Free-for-all, the local player is distinguished from all other players, while in 2v2 teammates share the friendly role.
 
 ## Inspiration and boundaries
 
@@ -46,13 +46,15 @@ The prototype should answer one central question:
 A first playable slice should be small enough to build and test quickly, but complete enough to evaluate the intended player experience. It should not become a collection of disconnected movement, weapon or networking demos.
 
 Candidate ingredients for that slice:
-- A compact arena with meaningful cover and sightlines.
-- Controllable player movement and aiming.
-- At least one usable weapon and a clear hit/damage/death feedback loop.
-- Opposing players or test opponents sufficient to create tactical pressure.
+- A compact top-down arena with obstacles that block visibility.
+- Circular players with clear friendly/opponent colors.
+- Player movement and aiming.
+- Picking up at least one weapon, firing it and reloading it.
+- A clear hit/damage/elimination feedback loop.
+- Online opponents sufficient to create tactical pressure.
 - A clear encounter start and end condition.
 
-These are candidate ingredients, not yet an approved implementation scope. The confirmed target is an online session supporting up to four human players. The first playable slice is expected to exercise online multiplayer, not only local combat. The exact objective and team split remain open.
+These are candidate ingredients, not yet an approved implementation scope. The confirmed target is an online session supporting up to four human players. The first playable slice is expected to exercise online multiplayer, not only local combat. The first mode and whether it uses Free-for-all or 2v2 remain open.
 
 ## Product principles
 
@@ -66,14 +68,15 @@ These are candidate ingredients, not yet an approved implementation scope. The c
 ## Scope boundaries
 
 ### In exploration
-- Top-down versus another 2D perspective.
+- Exact arena dimensions, movement speed and collision feel.
 - Aim model: mouse-directed, movement-relative or another scheme.
 - Round structure and match objective.
 - Team size and local test setup.
 - Detailed online session flow, connection method and networking authority model.
 - Weapon handling, recoil, spread, reload and equipment depth.
 - Economy and buy phase.
-- Art style, map scale and visual readability.
+- Exact friendly/opponent colors and map scale.
+- How much of the map is visible at once and the detailed visibility/lighting implementation.
 
 ### Not assumed for the first prototype
 - Ranked matchmaking, skill rating or competitive seasons.
@@ -98,11 +101,11 @@ Specific metrics and acceptance thresholds will be defined after the first playa
 
 These decisions materially affect the first slice and must not be silently assumed:
 
-1. **Perspective:** top-down, 3/4 top-down, side view or another 2D presentation?
-2. **Game modes:** which mode should be built first? Other modes can remain future candidates.
-3. **Team structure:** should four players be free-for-all, 2v2, or another arrangement in the first mode?
-4. **Connection flow:** how should players join a session (for example, room code, lobby browser or direct invite)?
-5. **Combat feel:** how should movement, aim, weapon behavior and time-to-kill work in this simplified 2D format?
+1. **First game mode:** should Free-for-all or 2v2 be implemented first? The other remains a later mode.
+2. **Connection flow:** how should players join a session (for example, room code, lobby browser or direct invite)?
+3. **Combat controls:** what exact inputs should control movement, aiming, firing, weapon pickup and reload?
+4. **Combat feel:** what movement speed, weapon behavior and time-to-kill should the first weapon use?
+5. **Visibility rules:** should visibility be a circular radius around each player, line-of-sight visibility, or another simple rule for the first slice?
 6. **itch.io delivery:** browser build or downloadable desktop build first?
 
 Record accepted answers in this document or a decision record, then update the feature catalog and relevant Issues.
