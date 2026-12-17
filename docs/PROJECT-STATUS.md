@@ -45,7 +45,8 @@ OnlineGame is a four-player top-down 2D tactical shooter prototype. The current 
 - **Responsibilities:** `Pistol` resolves cooldown/spread/raycast; `PistolPresentation` owns effects/audio; `CombatNetwork` owns RPC routing; `PlayerHealth` owns HP and is replicated by `MultiplayerSynchronizer`.
 - **Security boundary:** client sends only shot ID and aim angle. Server derives origin, target, hit and damage.
 - **Automated coverage added:** local authoritative wall raycast, weapon cooldown, server-owned HP mutation and MultiplayerSpawner elimination in the existing headless lifecycle test.
-- **Not yet verified:** separate-peer shot replication, hit/HP consistency, forged/replayed requests, late join HP snapshot and visual de-duplication. CI on the final branch head is still required.
+- **CI evidence:** PR CI #203 passed on implementation SHA `16029f77c10c49182df58d46dfde823267a2fd66`: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
+- **Manual acceptance still pending:** separate-peer shot replication, hit/HP consistency, forged/replayed requests, late-join HP snapshot and visual de-duplication. CI does not replace these tests.
 
 ## Scope boundaries
 
