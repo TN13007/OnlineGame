@@ -93,7 +93,10 @@ These are candidate ingredients, not yet an approved implementation scope. The f
 - Aim model: mouse-directed, movement-relative or another scheme.
 - Exact control mapping.
 - Buy economy values: starting funds, weapon prices, exact round/kill/objective rewards, loss-bonus progression, money cap and halftime reset behavior. The CS:GO-style reward categories are confirmed; numeric tuning is open.
-- Weapon handling, recoil, spread, reload and equipment depth.
+- Weapon handling, recoil, spread, reload, ADS tuning, hip-fire spread, and equipment depth.
+- Movement speeds, movement-noise levels and hearing ranges.
+- Lean presentation, controls, and interaction with cover, visibility and hit detection.
+- Drop/throw rules for weapons and bomb, including eligible items and throw behavior.
 - Bomb-carrier selection procedure and timing, valid plant area and plant interaction.
 - Plant/defuse durations and bomb countdown.
 - Round count, side switching and match victory condition.
@@ -125,10 +128,10 @@ Specific metrics and acceptance thresholds will be defined after the first playa
 
 These decisions materially affect the first slice and must not be silently assumed:
 
-1. **Combat controls:** what exact inputs should control movement, aiming, firing, weapon purchase, bomb planting, defusing and reload?
-2. **Combat feel:** what movement speed, weapon behavior and time-to-kill should the first weapon use?
+1. **Combat controls:** what exact inputs should control movement, ADS, firing, leaning, dropping/throwing items, weapon purchase, bomb planting, defusing and reload?
+2. **Combat feel:** what movement speeds and sound/hearing ranges should apply to fast/slow movement; how much should ADS slow movement and improve accuracy; what hip-fire spread, weapon behavior and time-to-kill should the first weapon use?
 3. **Buy economy values:** what starting budget, weapon prices, round rewards, kill rewards, objective rewards and loss-bonus progression should be used?
-4. **Bomb rules:** when and how does the attacking team choose its carrier, where can the bomb be planted, and what are the plant, defuse and detonation durations?
+4. **Bomb rules:** when and how does the attacking team choose its carrier, where can the bomb be planted, and what are the plant, defuse and detonation durations? How can the bomb be dropped or thrown?
 5. **Match structure:** how many rounds are played, when do teams switch sides, and what wins the match?
 6. **Visibility rules:** should visibility be a circular radius around each player, line-of-sight visibility, or another simple rule for the first slice?
 7. **Connection flow:** how should players join a session (for example, room code, lobby browser or direct invite)?
