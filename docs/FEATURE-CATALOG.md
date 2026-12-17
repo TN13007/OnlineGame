@@ -28,15 +28,19 @@ All entries below are **Draft**. Priority is provisional and must not be interpr
 | ID | Area | Candidate feature | Intended player value | Priority | Status | Dependencies / open questions |
 |---|---|---|---|---|---|---|
 | CORE-01 | Core loop | Complete encounter or round flow | Gives combat a clear beginning, stakes and conclusion | Must candidate | Draft | What is the game mode and win condition? |
-| PLAYER-01 | Player | 2D movement | Allows deliberate positioning and dodging | Must candidate | Draft | Perspective, movement speed and collision feel |
-| PLAYER-02 | Player | Aim direction and facing | Makes threat direction and firing intent readable | Must candidate | Draft | Mouse aim or another control model? |
-| PLAYER-03 | Player | Circular player representation | Keeps prototype visuals simple while making player position and identity readable | Must candidate | Draft | Color/outline/team readability; avoid investing in character art early |
-| COMBAT-01 | Combat | Weapon firing | Creates the primary combat interaction | Must candidate | Draft | Hitscan, projectile or hybrid? |
+| PLAYER-01 | Player | Top-down 2D movement | Allows deliberate positioning and dodging in the arena | Must candidate | Draft | Movement speed, acceleration and collision feel |
+| PLAYER-02 | Player | Aim direction and facing | Makes threat direction and firing intent readable | Must candidate | Draft | Exact aim input and whether facing follows aim continuously |
+| PLAYER-03 | Player | Circular player representation | Keeps prototype visuals simple while making player position and identity readable | Must candidate | Draft | Two readable color roles: friendly vs opponent; define exact colors later |
+| PICKUP-01 | Interaction | Pick up a weapon | Lets players acquire weapons from the arena | Must candidate | Draft | Pickup range, interaction input and whether players can carry more than one weapon |
+| COMBAT-01 | Combat | Weapon firing | Creates the primary combat interaction | Must candidate | Draft | Hitscan or projectile; fire input and rate of fire |
 | COMBAT-02 | Combat | Hit detection and damage | Makes attacks produce consistent outcomes | Must candidate | Draft | Damage model and hit feedback |
 | COMBAT-03 | Combat | Death and elimination feedback | Makes encounter state immediately understandable | Must candidate | Draft | Respawn or round elimination? |
-| COMBAT-04 | Combat | Weapon identity and handling | Gives equipment tactical roles | Should candidate | Draft | Recoil, spread, reload, fire modes and time-to-kill |
+| COMBAT-04 | Combat | Weapon identity and handling | Gives equipment tactical roles | Should candidate | Draft | Recoil, spread, fire modes and time-to-kill |
+| COMBAT-05 | Combat | Reload weapon | Allows players to replenish ammunition during combat | Must candidate | Draft | Reload input, duration, magazine and reserve ammunition rules |
 | WORLD-01 | Arena | Compact tactical arena | Creates cover, sightlines and positioning decisions | Must candidate | Draft | Camera/perspective and map scale |
-| WORLD-02 | Arena | Cover and obstruction rules | Allows players to use space tactically | Should candidate | Draft | Solid cover, destructible cover or both? |
+| WORLD-02 | Arena | Physical cover and projectile obstruction | Allows players to use space tactically and blocks shots where intended | Must candidate | Draft | Which obstacle types block bullets; keep separate from visibility rules |
+| VISION-01 | Visibility | Obstacle-based line-of-sight occlusion | Prevents players from seeing opponents hidden behind map obstacles | Must candidate | Draft | Define visibility calculation and reveal behavior; exact implementation deferred |
+| VISION-02 | Visibility | Map visibility profile | Makes dark maps more restrictive than outdoor maps | Should candidate | Draft | First pass can use simpler visibility limits; detailed lighting and effects deferred |
 | TEAM-01 | Teams | Team or free-for-all assignment | Defines how up to four players compete in a selected mode | Must candidate | Draft | Four-player capacity confirmed; team split/mode structure still open |
 | MODE-01 | Game mode | Objective and victory conditions | Gives teams a reason to coordinate | Must candidate | Draft | Objective mode not selected |
 | ROUND-01 | Match flow | Round start, active play and end | Structures tension and resets state | Should candidate | Draft | Is a round-based format required? |
@@ -56,12 +60,14 @@ All entries below are **Draft**. Priority is provisional and must not be interpr
 The smallest useful slice should prove the core tactical encounter, not the entire Counter-Strike feature set.
 
 Candidate sequence:
-1. Confirm perspective, first game mode, controls and how four players are assigned within that mode.
-2. Build one compact arena with readable circular players, movement and aim.
-3. Add one weapon and a complete fire → hit → damage → elimination feedback loop.
-4. Connect up to four real players to one online session and verify that each can see the others move and shoot.
-5. Add the minimum mode-specific start, end and victory conditions.
-6. Export a test build suitable for sharing on itch.io, then playtest and decide what most limits fun or readability.
+1. Confirm whether Free-for-all or 2v2 is the first mode; keep the other as a later mode.
+2. Build one compact top-down arena with circular players, two friendly/opponent color roles and basic movement.
+3. Add aiming and one weapon pickup.
+4. Add firing, ammunition, reloading, hit detection and elimination feedback.
+5. Add basic obstacle-based visibility occlusion; keep bullet obstruction as a separate rule.
+6. Connect up to four real players to one online session and verify that movement, aiming and combat are synchronized.
+7. Add the first mode's start, end and victory conditions.
+8. Export a test build suitable for itch.io and playtest it. Later, add a darker map visibility profile with more restrictive sight.
 
 This sequence is a proposal. Do not move entries to Ready until the owner accepts the intended behavior and acceptance criteria.
 
@@ -77,4 +83,4 @@ This sequence is a proposal. Do not move entries to Ready until the owner accept
 
 ## Open decisions blocking scope
 
-See docs/PROJECT-VISION.md. The four-player online target and circle-player representation are confirmed. The first milestone still needs a first mode, perspective, team/free-for-all arrangement, connection flow and itch.io build target (browser or desktop).
+See docs/PROJECT-VISION.md. The four-player online target, top-down perspective, circular player representation, friendly/opponent color roles, basic movement/aim/shoot/reload/pickup loop, and obstacle-based visibility direction are confirmed. The first mode, exact controls, visibility rule details, connection flow and itch.io build target (browser or desktop) remain open.
