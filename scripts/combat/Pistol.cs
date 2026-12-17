@@ -1,7 +1,7 @@
 using Godot;
 
 /// <summary>
-/// Implements the prototype pistol's local hitscan behavior and temporary shot effects.
+/// Resolves authoritative hitscan shots and delegates all transient effects to presentation.
 /// </summary>
 public partial class Pistol : Node2D, IUsableItem
 {
@@ -18,80 +18,21 @@ public partial class Pistol : Node2D, IUsableItem
     [Export(PropertyHint.Range, "0, 30, 0.1")]
     public float SpreadAngleDegrees { get; set; } = 1.5f;
 
-    [ExportGroup("Visuals")]
-    [Export(PropertyHint.Range, "0.01, 1, 0.01")]
-    public float SmokeFadeDuration { get; set; } = 0.22f;
-
-    [Export(PropertyHint.Range, "0.01, 1, 0.01")]
-    public float MuzzleFadeDuration { get; set; } = 0.085f;
-
-    [Export(PropertyHint.Range, "0.01, 1, 0.01")]
-    public float ImpactFadeDuration { get; set; } = 0.14f;
-
-    [Export(PropertyHint.Range, "2, 32, 1")]
-    public int SmokePointCount { get; set; } = 9;
-
-    [Export(PropertyHint.Range, "0, 5, 0.1")]
-    public float SmokeWobble { get; set; } = 1.8f;
-
-    [Export(PropertyHint.Range, "0, 5, 0.05")]
-    public float MuzzleLightEnergy { get; set; } = 1.35f;
-
-    [Export(PropertyHint.Range, "0, 5, 0.05")]
-    public float ImpactLightEnergy { get; set; } = 0.9f;
-
-    [Export(PropertyHint.Range, "0.1, 2, 0.05")]
-    public float MinimumShotPitch { get; set; } = 0.96f;
-
-    [Export(PropertyHint.Range, "0.1, 2, 0.05")]
-    public float MaximumShotPitch { get; set; } = 1.04f;
-
     private RayCast2D? _weaponRay;
-    private Line2D? _weaponRayVisual;
-    private Polygon2D? _muzzleFlash;
-    private Polygon2D? _impactFlash;
-    private PointLight2D? _muzzleLight;
-    private PointLight2D? _impactLight;
-    private AudioStreamPlayer2D? _shotAudio;
-
-    private Tween? _shotVisualTween;
-    private Tween? _impactVisualTween;
-    private CharacterBody2D? _pendingOwner;
-    private bool _ownerExceptionApplied;
-    private double _lastShotTime = -1000.0;
-    private float _shotPhase;
-
-    private Color _weaponRayBaseColor = Colors.White;
-    private Color _muzzleBaseColor = Colors.White;
-    private Color _impactBaseColor = Colors.White;
-
+    private PistolPresentation? _presentation;
+    private CharacterBody2D? _owner;
+    private double _lastAuthoritativeShotTime = -1000.0;
+    private double _lastPredictedShotTime = -1000.0;
     private readonly RandomNumberGenerator _rng = new();
 
     public override void _Ready()
     {
         _weaponRay = GetNode<RayCast2D>("WeaponRay");
-        _weaponRayVisual = GetNode<Line2D>("WeaponRayVisual");
-        _muzzleFlash = GetNode<Polygon2D>("MuzzleFlash");
-        _impactFlash = GetNode<Polygon2D>("ImpactFlash");
-        _muzzleLight = GetNode<PointLight2D>("MuzzleLight");
-        _impactLight = GetNode<PointLight2D>("ImpactLight");
-        _shotAudio = GetNode<AudioStreamPlayer2D>("ShotAudio");
-
+        _presentation = GetNode<PistolPresentation>("Presentation");
         _weaponRay.Enabled = false;
         _weaponRay.TargetPosition = new Vector2(0.0f, -Mathf.Max(Range, 1.0f));
-
-        _weaponRayBaseColor = _weaponRayVisual.Modulate;
-        _muzzleBaseColor = _muzzleFlash.Modulate;
-        _impactBaseColor = _impactFlash.Modulate;
-
-        _weaponRayVisual.Visible = false;
-        _muzzleFlash.Visible = false;
-        _impactFlash.Visible = false;
-        _muzzleLight.Energy = 0.0f;
-        _impactLight.Energy = 0.0f;
-
         _rng.Randomize();
-        TryApplyOwnerException();
+        ApplyOwnerException();
     }
 
     public void Initialize(CharacterBody2D owner)
@@ -102,57 +43,80 @@ public partial class Pistol : Node2D, IUsableItem
             return;
         }
 
-        if (_ownerExceptionApplied && _pendingOwner != owner)
+        if (_owner is not null && _owner != owner)
         {
             GD.PushError($"Pistol at {GetPath()} cannot change owner after initialization.");
             return;
         }
 
-        _pendingOwner = owner;
-        TryApplyOwnerException();
+        _owner = owner;
+        ApplyOwnerException();
     }
 
-    public bool CanUse()
+    public bool PredictShot(long shotId, Vector2 origin, Vector2 direction)
     {
-        double currentTime = Time.GetTicksMsec() * 0.001;
-        return currentTime - _lastShotTime >= Mathf.Max(FireCooldown, 0.0f);
+        if (direction.IsZeroApprox() || !IsFinite(direction) || !IsFinite(origin))
+        {
+            return false;
+        }
+
+        double now = Time.GetTicksMsec() * 0.001;
+        if (now - _lastPredictedShotTime < Mathf.Max(FireCooldown, 0.0f))
+        {
+            return false;
+        }
+
+        _lastPredictedShotTime = now;
+        _presentation?.PredictShot(shotId, origin, direction.Normalized(), Mathf.Max(Range, 1.0f));
+        return true;
     }
 
-    public ShotResult Use(Vector2 origin, Vector2 direction)
+    public ShotResult ResolveAuthoritativeShot(Vector2 origin, Vector2 direction)
     {
-        if (!CanUse()
+        if (!Multiplayer.IsServer()
+            || _weaponRay is null
             || direction.IsZeroApprox()
-            || _weaponRay is null)
+            || !IsFinite(direction)
+            || !IsFinite(origin))
         {
             return ShotResult.NotFired;
         }
 
-        Vector2 aimDirection = ApplySpread(direction.Normalized());
-        ShotResult result = ResolveShot(origin, aimDirection);
-
-        _lastShotTime = Time.GetTicksMsec() * 0.001;
-        ShowShotVisuals(origin, result.HitPosition, aimDirection);
-
-        if (result.Hit)
+        double now = Time.GetTicksMsec() * 0.001;
+        if (now - _lastAuthoritativeShotTime < Mathf.Max(FireCooldown, 0.0f))
         {
-            ShowImpactVisuals(result.HitPosition, result.HitNormal);
+            return ShotResult.NotFired;
         }
 
+        Vector2 shotDirection = ApplySpread(direction.Normalized());
+        ShotResult result = ResolveHit(origin, shotDirection);
+        _lastAuthoritativeShotTime = now;
         return result;
     }
 
-    private void TryApplyOwnerException()
+    public void ConfirmShot(long shotId, ShotResult result)
     {
-        if (_ownerExceptionApplied
-            || _pendingOwner is null
-            || !GodotObject.IsInstanceValid(_pendingOwner)
-            || _weaponRay is null)
+        _presentation?.ConfirmShot(shotId, result);
+    }
+
+    public void ShowRemoteShot(Vector2 origin, ShotResult result)
+    {
+        _presentation?.ShowRemoteShot(origin, result);
+    }
+
+    public void RejectShot(long shotId)
+    {
+        _presentation?.RejectShot(shotId);
+    }
+
+    private void ApplyOwnerException()
+    {
+        if (_owner is null || _weaponRay is null)
         {
             return;
         }
 
-        _weaponRay.AddException(_pendingOwner);
-        _ownerExceptionApplied = true;
+        _weaponRay.AddException(_owner);
     }
 
     private Vector2 ApplySpread(Vector2 direction)
@@ -167,7 +131,7 @@ public partial class Pistol : Node2D, IUsableItem
         return direction.Rotated(_rng.RandfRange(-halfRadians, halfRadians));
     }
 
-    private ShotResult ResolveShot(Vector2 origin, Vector2 direction)
+    private ShotResult ResolveHit(Vector2 origin, Vector2 direction)
     {
         if (_weaponRay is null)
         {
@@ -193,192 +157,20 @@ public partial class Pistol : Node2D, IUsableItem
 
             if (_weaponRay.GetCollider() is IDamageable damageable)
             {
-                int damageAmount = Mathf.Max(Damage, 1);
                 damageable.TakeDamage(new DamageInfo(
-                    damageAmount,
-                    _pendingOwner,
+                    Mathf.Max(Damage, 1),
+                    _owner,
                     hitPosition,
                     hitNormal));
                 damagedTarget = true;
             }
         }
 
-        return new ShotResult(
-            true,
-            hit,
-            damagedTarget,
-            hitPosition,
-            hitNormal,
-            direction);
+        return new ShotResult(true, hit, damagedTarget, hitPosition, hitNormal, direction);
     }
 
-    private void ShowShotVisuals(Vector2 origin, Vector2 rayEnd, Vector2 direction)
+    private static bool IsFinite(Vector2 value)
     {
-        if (_weaponRayVisual is null
-            || _muzzleFlash is null
-            || _muzzleLight is null)
-        {
-            return;
-        }
-
-        _shotVisualTween?.Kill();
-
-        DrawSmokeTrail(
-            _weaponRayVisual.ToLocal(origin),
-            _weaponRayVisual.ToLocal(rayEnd));
-
-        _muzzleFlash.GlobalPosition = origin;
-        _muzzleFlash.GlobalRotation = direction.Angle() + Mathf.Pi / 2.0f;
-        _muzzleFlash.Scale = Vector2.One;
-        _muzzleFlash.Modulate = _muzzleBaseColor;
-        _muzzleFlash.Visible = true;
-
-        _muzzleLight.GlobalPosition = origin;
-        _muzzleLight.Energy = MuzzleLightEnergy;
-
-        _weaponRayVisual.Modulate = _weaponRayBaseColor;
-        _weaponRayVisual.Visible = true;
-
-        if (_shotAudio is not null)
-        {
-            _shotAudio.Stop();
-            float minimumPitch = Mathf.Min(MinimumShotPitch, MaximumShotPitch);
-            float maximumPitch = Mathf.Max(MinimumShotPitch, MaximumShotPitch);
-            _shotAudio.PitchScale = _rng.RandfRange(minimumPitch, maximumPitch);
-            _shotAudio.Play();
-        }
-
-        _shotVisualTween = CreateTween().SetParallel(true);
-        _shotVisualTween
-            .SetTrans(Tween.TransitionType.Quad)
-            .SetEase(Tween.EaseType.Out);
-
-        _shotVisualTween.TweenProperty(
-            _weaponRayVisual,
-            "modulate",
-            WithZeroAlpha(_weaponRayBaseColor),
-            SmokeFadeDuration);
-        _shotVisualTween.TweenProperty(
-            _muzzleFlash,
-            "modulate",
-            WithZeroAlpha(_muzzleBaseColor),
-            MuzzleFadeDuration);
-        _shotVisualTween.TweenProperty(
-            _muzzleFlash,
-            "scale",
-            new Vector2(0.35f, 0.6f),
-            MuzzleFadeDuration);
-        _shotVisualTween.TweenProperty(
-            _muzzleLight,
-            "energy",
-            0.0f,
-            MuzzleFadeDuration);
-
-        _shotVisualTween.Chain().TweenCallback(Callable.From(HideShotVisuals));
-    }
-
-    private void DrawSmokeTrail(Vector2 start, Vector2 end)
-    {
-        if (_weaponRayVisual is null)
-        {
-            return;
-        }
-
-        _weaponRayVisual.ClearPoints();
-
-        Vector2 segment = end - start;
-        Vector2 perpendicular = segment.IsZeroApprox()
-            ? Vector2.Zero
-            : new Vector2(-segment.Y, segment.X).Normalized();
-
-        _shotPhase = Mathf.PosMod(_shotPhase + 0.83f, Mathf.Tau);
-
-        int pointCount = Mathf.Max(SmokePointCount, 2);
-        for (int i = 0; i < pointCount; i++)
-        {
-            float progress = (float)i / (pointCount - 1);
-            float envelope = Mathf.Sin(progress * Mathf.Pi);
-            float wobble = Mathf.Sin(progress * Mathf.Pi * 2.0f + _shotPhase)
-                * SmokeWobble;
-
-            Vector2 point = start.Lerp(end, progress)
-                + perpendicular * (envelope * wobble);
-
-            _weaponRayVisual.AddPoint(point);
-        }
-    }
-
-    private void ShowImpactVisuals(Vector2 position, Vector2 normal)
-    {
-        if (_impactFlash is null || _impactLight is null)
-        {
-            return;
-        }
-
-        _impactVisualTween?.Kill();
-
-        _impactFlash.GlobalPosition = position;
-        _impactFlash.GlobalRotation = normal.Angle();
-        _impactFlash.Scale = new Vector2(0.65f, 0.65f);
-        _impactFlash.Modulate = _impactBaseColor;
-        _impactFlash.Visible = true;
-
-        _impactLight.GlobalPosition = position;
-        _impactLight.Energy = ImpactLightEnergy;
-
-        _impactVisualTween = CreateTween().SetParallel(true);
-        _impactVisualTween
-            .SetTrans(Tween.TransitionType.Quad)
-            .SetEase(Tween.EaseType.Out);
-
-        _impactVisualTween.TweenProperty(
-            _impactFlash,
-            "scale",
-            new Vector2(1.45f, 1.45f),
-            ImpactFadeDuration);
-        _impactVisualTween.TweenProperty(
-            _impactFlash,
-            "modulate",
-            WithZeroAlpha(_impactBaseColor),
-            ImpactFadeDuration);
-        _impactVisualTween.TweenProperty(
-            _impactLight,
-            "energy",
-            0.0f,
-            ImpactFadeDuration);
-
-        _impactVisualTween.Chain().TweenCallback(Callable.From(HideImpactVisuals));
-    }
-
-    private static Color WithZeroAlpha(Color color)
-    {
-        return new Color(color.R, color.G, color.B, 0.0f);
-    }
-
-    private void HideShotVisuals()
-    {
-        if (_weaponRayVisual is not null)
-        {
-            _weaponRayVisual.Visible = false;
-        }
-
-        if (_muzzleFlash is not null)
-        {
-            _muzzleFlash.Visible = false;
-        }
-    }
-
-    private void HideImpactVisuals()
-    {
-        if (_impactFlash is not null)
-        {
-            _impactFlash.Visible = false;
-        }
-    }
-
-    public override void _ExitTree()
-    {
-        _shotVisualTween?.Kill();
-        _impactVisualTween?.Kill();
+        return float.IsFinite(value.X) && float.IsFinite(value.Y);
     }
 }
