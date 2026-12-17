@@ -1,10 +1,9 @@
 using Godot;
 
 /// <summary>
-/// Coordinates local player input, facing and the camera.
-/// Local presentation ownership is separate from multiplayer authority.
+/// Coordinates local player input, component wiring, facing and camera control.
 /// </summary>
-public partial class PlayerController : CharacterBody2D
+public partial class PlayerController : CharacterBody2D, IDamageable
 {
     [Export(PropertyHint.Range, "0.001, 1.0, 0.001")]
     public float RotationSpeedDegreesPerPixel { get; set; } = 0.05f;
@@ -19,35 +18,42 @@ public partial class PlayerController : CharacterBody2D
     private PlayerMovement? _movement;
     private PlayerAim? _aim;
     private PlayerEquipment? _equipment;
+    private PlayerHealth? _health;
+    private PlayerVfx? _vfx;
+    private Label? _healthLabel;
     private bool _captureRequested;
 
     public override void _Ready()
     {
-        Camera2D camera = GetNode<Camera2D>("PlayerCamera");
-        PlayerHealth health = GetNode<PlayerHealth>("Health");
-        PlayerVfx vfx = GetNode<PlayerVfx>("Vfx");
-
-        _camera = camera;
+        _camera = GetNode<Camera2D>("PlayerCamera");
         _movement = GetNode<PlayerMovement>("Movement");
         _aim = GetNode<PlayerAim>("Equipment/AimOrigin");
         _equipment = GetNode<PlayerEquipment>("Equipment");
+        _health = GetNode<PlayerHealth>("Health");
+        _vfx = GetNode<PlayerVfx>("Vfx");
+        _healthLabel = GetNode<Label>("HealthLabel");
 
-        vfx.SetBaseColor(BodyColor);
-        health.HealthChanged += vfx.UpdateHealthFeedback;
+        _movement.Initialize(this);
+        _equipment.Initialize(this);
 
-        camera.Enabled = IsLocalPlayer;
+        _vfx.SetBaseColor(BodyColor);
+        _health.HealthChanged += OnHealthChanged;
+        _health.Depleted += OnPlayerDepleted;
+        OnHealthChanged(_health.CurrentHealth, _health.MaximumHealth);
+
+        _camera.Enabled = IsLocalPlayer;
 
         if (!IsLocalPlayer)
         {
             return;
         }
 
-        camera.MakeCurrent();
+        _camera.MakeCurrent();
         _captureRequested = true;
         ApplyMouseCapture();
     }
 
-    public override void _Input(InputEvent @event)
+    public override void _UnhandledInput(InputEvent @event)
     {
         if (!IsLocalPlayer)
         {
@@ -82,8 +88,6 @@ public partial class PlayerController : CharacterBody2D
 
         if (@event.IsActionPressed("fire"))
         {
-            GD.Print($"[PlayerController] Fire input received: player={GetPath()}, aim_ready={_aim is not null}, equipment_ready={_equipment is not null}.");
-
             if (_aim is not null && _equipment is not null)
             {
                 _equipment.UseEquippedItem(_aim.GetOrigin(), _aim.GetDirection());
@@ -135,10 +139,36 @@ public partial class PlayerController : CharacterBody2D
 
     public override void _ExitTree()
     {
+        if (_health is not null)
+        {
+            _health.HealthChanged -= OnHealthChanged;
+            _health.Depleted -= OnPlayerDepleted;
+        }
+
         if (IsLocalPlayer)
         {
             Input.MouseMode = Input.MouseModeEnum.Visible;
         }
+    }
+
+    public void TakeDamage(int amount)
+    {
+        _health?.TakeDamage(amount);
+    }
+
+    private void OnHealthChanged(int currentHealth, int maximumHealth)
+    {
+        if (_healthLabel is not null)
+        {
+            _healthLabel.Text = $"HP {currentHealth}";
+        }
+
+        _vfx?.UpdateHealthFeedback(currentHealth, maximumHealth);
+    }
+
+    private void OnPlayerDepleted()
+    {
+        QueueFree();
     }
 
     private void ApplyMouseCapture()
