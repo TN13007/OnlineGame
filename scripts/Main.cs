@@ -276,6 +276,7 @@ public partial class Main : Node2D
     private void QueueConnectionRecovery(string reason)
     {
         if (_connectionLossQueued
+            || _networkPeer is null
             || _sessionState is SessionState.Disconnected or SessionState.Stopping)
         {
             return;
