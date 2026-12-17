@@ -290,9 +290,14 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _equipment?.ConfirmShot(shotId, result);
     }
 
-    public void ShowRemoteShot(ShotResult result)
+    public Vector2 GetShotOrigin()
     {
-        _equipment?.ShowRemoteShot(_aim?.GetOrigin() ?? GlobalPosition, result);
+        return _aim?.GetOrigin() ?? GlobalPosition;
+    }
+
+    public void ShowRemoteShot(Vector2 origin, ShotResult result)
+    {
+        _equipment?.ShowRemoteShot(origin, result);
     }
 
     public void RejectShot(long shotId)
