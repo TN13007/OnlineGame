@@ -1,7 +1,9 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/Main.cs" id="2_main"]
+[ext_resource type="Script" path="res://scripts/combat/CombatNetwork.cs" id="3_combat_network"]
+[ext_resource type="PackedScene" path="res://scenes/ui/room_lobby.tscn" id="4_room_lobby"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("2_main")
@@ -10,7 +12,12 @@ script = ExtResource("2_main")
 
 [node name="PlayerSpawner" type="MultiplayerSpawner" parent="."]
 spawn_path = NodePath("../TestArena/SpawnedPlayers")
-spawn_limit = 4
+spawn_limit = 12
+
+[node name="CombatNetwork" type="Node" parent="."]
+script = ExtResource("3_combat_network")
+
+[node name="RoomLobby" parent="." instance=ExtResource("4_room_lobby")]
 
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
 
@@ -18,18 +25,28 @@ spawn_limit = 4
 offset_left = 16.0
 offset_top = 16.0
 offset_right = 316.0
-offset_bottom = 264.0
+offset_bottom = 300.0
 
 [node name="Layout" type="VBoxContainer" parent="CanvasLayer/SessionPanel"]
 
 [node name="SessionStatus" type="Label" parent="CanvasLayer/SessionPanel/Layout"]
 layout_mode = 2
-text = "Disconnected. Host a session or join by IP."
+text = "Disconnected. Host a room or join by IP."
 
 [node name="AddressInput" type="LineEdit" parent="CanvasLayer/SessionPanel/Layout"]
 layout_mode = 2
 text = "127.0.0.1"
 placeholder_text = "Host Radmin VPN IPv4"
+
+[node name="JoinRoleOption" type="OptionButton" parent="CanvasLayer/SessionPanel/Layout"]
+layout_mode = 2
+size_flags_horizontal = 3
+item_count = 2
+selected = 0
+popup/item_0/text = "Player"
+popup/item_0/id = 0
+popup/item_1/text = "Spectator"
+popup/item_1/id = 1
 
 [node name="HostButton" type="Button" parent="CanvasLayer/SessionPanel/Layout"]
 layout_mode = 2

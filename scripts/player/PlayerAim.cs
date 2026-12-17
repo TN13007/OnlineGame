@@ -1,7 +1,7 @@
 using Godot;
 
 /// <summary>
-/// Provides the current aim origin and forward direction.
+/// Provides the current aim origin and a direction derived from authoritative or requested facing.
 /// </summary>
 public partial class PlayerAim : Marker2D
 {
@@ -13,5 +13,10 @@ public partial class PlayerAim : Marker2D
     public Vector2 GetDirection()
     {
         return -GlobalTransform.Y.Normalized();
+    }
+
+    public Vector2 GetDirection(float playerRotation)
+    {
+        return Vector2.Up.Rotated(playerRotation).Normalized();
     }
 }

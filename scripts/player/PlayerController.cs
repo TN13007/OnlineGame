@@ -12,7 +12,9 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public float RotationSpeedDegreesPerPixel { get; set; } = 0.05f;
 
     private int _ownerPeerId;
+    private int _teamId;
     private bool _isLocalPlayer;
+    private bool _spectatorCameraActive;
     private bool _sessionStopping;
 
     [Export]
@@ -29,6 +31,19 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             _ownerPeerId = value;
             RefreshLocalOwnership();
             OwnerPeerIdChanged?.Invoke(this);
+        }
+    }
+
+    [Export]
+    public int TeamId
+    {
+        get => _teamId;
+        set
+        {
+            _teamId = value;
+            BodyColor = _teamId == 0
+                ? new Color(0.2f, 0.72f, 0.92f, 1.0f)
+                : new Color(0.92f, 0.32f, 0.28f, 1.0f);
         }
     }
 
@@ -65,8 +80,9 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private float _pendingRotation;
     private float _requestedRotation;
     private ulong _lastInputReceivedAt;
+    private long _nextShotId;
 
-    public event Action<ShotResult>? ShotResolved;
+    public event Action<PlayerController, long, float>? ShotRequested;
     public event Action<PlayerController>? OwnerPeerIdChanged;
     public event Action<PlayerController, Vector2, float>? InputUpdated;
 
@@ -127,21 +143,17 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
         if (@event.IsActionPressed("fire"))
         {
-            if (OwnerPeerId > 0)
-            {
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-
             if (_aim is not null && _equipment is not null)
             {
-                ShotResult result = _equipment.UseEquippedItem(
-                    _aim.GetOrigin(),
-                    _aim.GetDirection());
+                float aimRotation = Multiplayer.IsServer()
+                    ? Mathf.Wrap(Rotation, -Mathf.Pi, Mathf.Pi)
+                    : _requestedRotation;
+                Vector2 aimDirection = _aim.GetDirection(aimRotation);
+                long shotId = ++_nextShotId;
 
-                if (result.WasFired)
+                if (_equipment.PredictShot(shotId, _aim.GetOrigin(), aimDirection))
                 {
-                    ShotResolved?.Invoke(result);
+                    ShotRequested?.Invoke(this, shotId, aimRotation);
                 }
             }
 
@@ -202,7 +214,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public void StopSessionProcessing()
     {
-        if (_sessionStopping)
+        if (_sessionStopping || !GodotObject.IsInstanceValid(this))
         {
             return;
         }
@@ -221,6 +233,21 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         {
             _captureRequested = false;
             ApplyMouseCapture();
+        }
+    }
+
+    public void SetSpectatorCameraActive(bool active)
+    {
+        _spectatorCameraActive = active;
+        if (_camera is null)
+        {
+            return;
+        }
+
+        _camera.Enabled = _isLocalPlayer || _spectatorCameraActive;
+        if (_camera.Enabled)
+        {
+            _camera.MakeCurrent();
         }
     }
 
@@ -275,6 +302,40 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         }
     }
 
+    public bool IsAlive => _health is not null && _health.CurrentHealth > 0;
+
+    public ShotResult ResolveAuthoritativeShot(float aimRotation)
+    {
+        if (_aim is null || _equipment is null)
+        {
+            return ShotResult.NotFired;
+        }
+
+        return _equipment.ResolveAuthoritativeShot(
+            _aim.GetOrigin(),
+            _aim.GetDirection(aimRotation));
+    }
+
+    public void ConfirmShot(long shotId, ShotResult result)
+    {
+        _equipment?.ConfirmShot(shotId, result);
+    }
+
+    public Vector2 GetShotOrigin()
+    {
+        return _aim?.GetOrigin() ?? GlobalPosition;
+    }
+
+    public void ShowRemoteShot(Vector2 origin, ShotResult result)
+    {
+        _equipment?.ShowRemoteShot(origin, result);
+    }
+
+    public void RejectShot(long shotId)
+    {
+        _equipment?.RejectShot(shotId);
+    }
+
     public void TakeDamage(DamageInfo damageInfo)
     {
         _health?.TakeDamage(damageInfo);
@@ -300,11 +361,15 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             && Multiplayer.HasMultiplayerPeer()
             && OwnerPeerId == Multiplayer.GetUniqueId();
 
-        _camera.Enabled = _isLocalPlayer;
+        _camera.Enabled = _isLocalPlayer || _spectatorCameraActive;
+
+        if (_isLocalPlayer || _spectatorCameraActive)
+        {
+            _camera.MakeCurrent();
+        }
 
         if (_isLocalPlayer)
         {
-            _camera.MakeCurrent();
             _requestedRotation = Rotation;
             _captureRequested = true;
             ApplyMouseCapture();
@@ -328,7 +393,10 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     private void OnPlayerDepleted()
     {
-        QueueFree();
+        if (Multiplayer.IsServer())
+        {
+            QueueFree();
+        }
     }
 
     private void ApplyMouseCapture()

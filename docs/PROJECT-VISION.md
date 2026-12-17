@@ -8,7 +8,7 @@
 
 ## One-line vision
 
-Create a small 2D online tactical shooter prototype for up to four players. Players control simple circular characters and fight in compact arenas. The first mode is a 2v2 bomb-plant-and-defuse mode inspired by Counter-Strike.
+Create a small 2D online tactical shooter prototype with room capacity for up to 12 Players and 6 Spectators. Players control simple circular characters and fight in compact arenas. The first mode remains a 2v2 bomb-plant-and-defuse mode inspired by Counter-Strike.
 
 This is a direction to explore, not a claim that the prototype already has these systems.
 
@@ -21,8 +21,12 @@ The intended experience is built around:
 - Team coordination and objective pressure creating decisions beyond simply eliminating opponents.
 - Short, understandable rounds where mistakes and successful plays have clear consequences.
 
-The camera is confirmed as top-down and follows the player, following the view approach of the owner's earlier Dev3 robot prototype. The player representation is intentionally minimal: circles stand in for players so movement, aiming, shooting and multiplayer behavior can be tested before investing in character art. Use two clear color roles to distinguish friendly players from opponents; in 2v2, teammates share the friendly role.
+The camera is top-down and follows the local Player; Spectators follow a selected active Player and can cycle targets. The player representation is intentionally minimal: circles stand in for players so movement, aiming, shooting and multiplayer behavior can be tested before investing in character art. Team A and Team B use distinct colors.
 
+
+## Room and lobby direction
+
+A room supports up to 12 Player slots across two teams and up to 6 separate Spectator slots (18 connections total). The host configures the supported map/mode, round time, round count and slots per team. Players arrange their own team slots by drag-and-drop; the host can move any Player, lock the lineup, lock room configuration and start the match. Spectators have no Player character or gameplay authority and may join an active match when a Spectator slot is available. The first playable mode remains 2v2; the 6v6 room capacity is a ceiling, not a claim that the current bomb mode supports 6v6.
 
 ## Core combat controls and handling
 

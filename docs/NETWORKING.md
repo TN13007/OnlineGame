@@ -1,6 +1,6 @@
 # Multiplayer test setup
 
-This document describes the current host-authoritative movement prototype. It is not a production deployment or public matchmaking guide.
+This document describes the host-authoritative networking prototype. Issue #10 adds server-authoritative combat on `feat/10-server-authoritative-combat`; that work is not merged or manually verified yet. This is not a production deployment or public matchmaking guide.
 
 ## Requirements
 
@@ -42,13 +42,37 @@ Press **Esc** to release the mouse, then click **Disconnect**. If the host exits
 - `MultiplayerSpawner` replicates Player creation and removal.
 - `MultiplayerSynchronizer` replicates authoritative position and rotation.
 - Input packets use unreliable-ordered delivery because each new physics-frame input supersedes the previous one. The server stops movement if a peer's input becomes stale.
-- The first version has no client prediction or custom interpolation.
+- The first movement version has no client prediction or custom interpolation.
+
+## Combat architecture — Issue #10 (implementation branch)
+
+The combat branch keeps Godot High-level Multiplayer and the existing listen server. It separates presentation from gameplay simulation because they have different authority:
+
+- `PlayerController` reads local fire input, allocates a per-Player shot ID and sends the requested facing angle.
+- `PistolPresentation` predicts only local muzzle flash, sound and a provisional tracer. It does not raycast or apply damage.
+- `CombatNetwork` owns the combat RPC boundary. It resolves the sender through Main's existing Player registry; it does not maintain a second registry.
+- `Pistol` owns authoritative cooldown, spread, raycast and hit resolution. The server derives the ray origin from its own Player scene and derives direction from the validated requested angle.
+- `PlayerHealth` owns HP. Only the server can apply damage; `MultiplayerSynchronizer` replicates `Health:CurrentHealth`, including the spawn value for late joiners.
+- The server removes a depleted Player. `MultiplayerSpawner` propagates the despawn.
+- The server broadcasts accepted shot results. The firing client reconciles its predicted tracer and other peers render the authoritative shot/impact.
+
+### Combat message budget
+
+| Message | Direction | Contents | Delivery |
+|---|---|---|---|
+| Shot request | Client → server | Shot ID, aim angle | Reliable, once per shot |
+| Shot result | Server → clients | Shooter peer ID, shot ID, origin, hit flag, impact position/normal, resolved direction | Reliable, once per accepted shot |
+| Shot rejection | Server → requesting client | Shot ID | Reliable, only when a valid request is rejected |
+| Health | Server → clients | Current HP | On change through MultiplayerSynchronizer |
+
+Clients do not submit position, origin, target, collision result, damage or HP. The server does not stream muzzle particles or tracer animation. Movement remains on its existing unreliable-ordered input path; combat is a discrete event and uses reliable delivery.
+
+This is a prototype authority boundary, not anti-cheat hardening for public clients. Server raycasts use the server's current world state; lag compensation/server rewind is intentionally deferred until playtests show it is needed.
 
 ## Current limitations
 
-- The network slice covers connection, spawn, movement and facing only.
-- Firing is disabled for networked Players. The existing pistol directly applies local damage and is not server-authoritative yet.
-- Health, damage, teams, objectives, rounds and economy are not replicated.
+- On `main`, network combat is not yet merged. Issue #10 implements firing, hit resolution, HP replication and elimination on a working branch; PR CI #203 passed on implementation SHA `16029f77c10c49182df58d46dfde823267a2fd66`; separate-peer and owner multiplayer acceptance are still pending.
+- Teams, objectives, rounds and economy are not replicated.
 - There is no lobby browser, matchmaking, authentication or dedicated server.
 - This friend-playtest setup is not hardened for untrusted public clients.
 
@@ -66,6 +90,21 @@ Evidence below reflects owner reports from local two-instance testing. Do not ge
 - [ ] A fifth peer is rejected by the four-player session.
 
 Record the exact build/commit, machines, Radmin network, steps, observed result and evidence in the verification handoff. NET-01 and NET-02 remain Implemented until the complete acceptance criteria are exercised; do not mark them Verified from the partial local test.
+
+### Combat acceptance — Issue #10
+
+- [ ] Host can fire and resolve hits on the server.
+- [ ] A remote client can fire; the server validates sender ownership and aim.
+- [ ] Client prediction shows muzzle/audio/tracer immediately without client-side raycast or damage.
+- [ ] Other peers see one authoritative shot effect; the shooter does not replay muzzle/audio on confirmation.
+- [ ] Walls stop shots; a target hit changes HP on every peer.
+- [ ] Cooldown and request rate limits reject spam.
+- [ ] Invalid aim, replayed shot IDs, dead shooters and forged sender ownership cannot change gameplay state.
+- [ ] Server elimination despawns the Player on every peer.
+- [ ] A late joiner receives the current HP of already-spawned Players.
+- [ ] Reconnect does not retain stale shot IDs or duplicate Players.
+
+Automated CI can verify import, compilation, the local authoritative raycast/cooldown/health/elimination integration path and existing session lifecycle regression. Separate-peer replication, rejection and late-join behavior still require a host/client playtest.
 
 
 ## Baseline lifecycle audit — before automatic reconnect implementation (2026-12-18)
@@ -199,3 +238,18 @@ The backoff policy is intentionally simple and bounded. It is suitable for this 
 - [ ] Test four-player capacity and fifth-peer rejection.
 
 The automated same-process lifecycle test does not create two isolated MultiplayerAPI instances and does not replace Radmin or four-player manual acceptance. The original client-freeze root cause was not isolated; the owner confirmed successful reconnect after the fix, with a brief pause still observed.
+
+## Configurable room lobby — Issue #12 feature branch
+
+The room/lobby implementation is being developed on `feat/12-configurable-room-lobby`, based on the server-authoritative combat branch. It is not part of `main` until PR #12 is merged.
+
+- `Main` owns the ENet peer and Player scene lifecycle. `RoomLobby` owns room participants, roles, Team A/B slot assignments, configuration, locks, match phase, room RPCs and lobby presentation. Main injects Player spawn/despawn and lookup callbacks into RoomLobby.
+- `ENetMultiplayerPeer.CreateServer` is configured for 17 remote clients; the host is an additional connection. The application room limit is 18 participants: up to 12 Players and 6 Spectators.
+- The host starts as a Player in Team A slot 1. Joining clients explicitly request Player or Spectator. The server assigns an available Player slot or validates Spectator capacity; rejected requests do not create participants.
+- Room snapshots are serialized as JSON strings and sent by an authority-only RPC. Client requests contain only role, target peer, slot or configuration intent; the server derives the sender from `GetRemoteSenderId` and validates host/self permissions, phase, locks, capacity and slot occupancy.
+- Player scenes are spawned only after the host locks a valid lineup and starts the match. Ending the match despawns those Player scenes and returns all participants to Lobby. This prevents movement and combat during the lobby phase; bomb/round gameplay itself remains out of scope.
+- Player slots are two separate editor-authored spawn groups with six markers each. Spectators have no Player scene and follow a selected active Player camera, with previous/next target controls. Free camera and voice/chat are not included.
+- Player late-join during Match is rejected. Spectator late-join is accepted and receives the current room snapshot. Reconnect does not restore a previous role/slot; the client requests its selected role again.
+- The only available map/mode entries are Test Arena and the draft Bomb objective. Numeric settings are validated (round time 30–300 seconds, 1–30 rounds, 1–6 slots/team, 0–6 Spectators). The 2v2 bomb-mode design remains distinct from the room's 6v6 capacity ceiling.
+
+Automated lifecycle coverage checks that Host creates a Lobby without spawning a Player, that an unlocked lineup cannot start, and that a locked lineup can start and spawn the host Player. Separate-peer role/capacity, late-join Spectator, drag/drop, spectator camera and Radmin tests remain manual acceptance requirements.

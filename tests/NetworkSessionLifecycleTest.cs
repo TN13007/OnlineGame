@@ -62,11 +62,14 @@ public partial class NetworkSessionLifecycleTest : Node
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             AssertSessionDestroyed(main, spawnedPlayers, status);
 
-            // Cancel immediately after Host, while its local Player is still in the tree.
+            // Cancel immediately after Host, before the Lobby has started a match.
             hostButton.EmitSignal(BaseButton.SignalName.Pressed);
-            PlayerController immediateCancelPlayer = GetOnlyPlayer(spawnedPlayers);
+            if (spawnedPlayers.GetChildCount() != 0)
+            {
+                throw new InvalidOperationException("Host created a Player character before the match started.");
+            }
+
             disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
-            AssertPlayerProcessingStopped(immediateCancelPlayer);
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             AssertSessionDestroyed(main, spawnedPlayers, status);
@@ -81,7 +84,74 @@ public partial class NetworkSessionLifecycleTest : Node
                         $"Host attempt {attempt} failed: {status.Text}");
                 }
 
-                _ = GetOnlyPlayer(spawnedPlayers);
+                Button lineupLockButton = main.GetNode<Button>(
+                    "RoomLobby/LobbyPanel/Layout/Actions/LineupLockButton");
+                Button startMatchButton = main.GetNode<Button>(
+                    "RoomLobby/LobbyPanel/Layout/Actions/StartMatchButton");
+
+                if (!status.Text.Contains("1/4 Players")
+                    || !status.Text.Contains("0/6 Spectators"))
+                {
+                    throw new InvalidOperationException(
+                        $"Unexpected default room configuration: {status.Text}");
+                }
+
+                startMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                if (spawnedPlayers.GetChildCount() != 0)
+                {
+                    throw new InvalidOperationException("An unlocked lineup started a match.");
+                }
+
+                lineupLockButton.EmitSignal(BaseButton.SignalName.Pressed);
+                startMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+                PlayerController hostedPlayer = GetOnlyPlayer(spawnedPlayers);
+
+                if (attempt == 1)
+                {
+                    ShotResult wallShot = hostedPlayer.ResolveAuthoritativeShot(hostedPlayer.Rotation);
+                    if (!wallShot.WasFired || !wallShot.Hit || wallShot.DamagedTarget)
+                    {
+                        throw new InvalidOperationException(
+                            "Authoritative pistol shot did not resolve against the arena boundary.");
+                    }
+
+                    ShotResult cooldownShot = hostedPlayer.ResolveAuthoritativeShot(hostedPlayer.Rotation);
+                    if (cooldownShot.WasFired)
+                    {
+                        throw new InvalidOperationException(
+                            "Authoritative pistol accepted a second shot inside its cooldown.");
+                    }
+
+                    PlayerHealth health = hostedPlayer.GetNode<PlayerHealth>("Health");
+                    health.TakeDamage(new DamageInfo(1, null, Vector2.Zero, Vector2.Up));
+                    if (health.CurrentHealth != 2)
+                    {
+                        throw new InvalidOperationException(
+                            $"Expected server-owned health to become 2, got {health.CurrentHealth}.");
+                    }
+
+                    health.TakeDamage(new DamageInfo(1, null, Vector2.Zero, Vector2.Up));
+                    health.TakeDamage(new DamageInfo(1, null, Vector2.Zero, Vector2.Up));
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+                    if (spawnedPlayers.GetChildCount() != 0)
+                    {
+                        throw new InvalidOperationException(
+                            "Server-depleted Player was not despawned by the MultiplayerSpawner.");
+                    }
+
+                    if (GodotObject.IsInstanceValid(hostedPlayer))
+                    {
+                        throw new InvalidOperationException(
+                            "Server-depleted Player remained valid after its despawn frame.");
+                    }
+
+                    // A late disconnect callback may still hold this managed wrapper.
+                    hostedPlayer.StopSessionProcessing();
+                }
 
                 disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
                 PlayerController? queuedPlayer = spawnedPlayers.GetChildCount() > 0

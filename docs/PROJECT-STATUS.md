@@ -1,14 +1,14 @@
 # Project Status and Handoff
 
 **Project:** OnlineGame — 2D tactical shooter prototype  
-**Status:** Product direction Draft; host-authoritative multiplayer slice Implemented and merged  
+**Status:** Product direction Draft; host-authoritative multiplayer slice Implemented; server-authoritative combat In Progress  
 **Last reviewed:** 2026-12-18  
 **Default branch:** main  
-**Active implementation branch:** None
+**Active implementation branch:** `feat/10-server-authoritative-combat` (Issue #10; PR #11 open)
 
 ## Implemented baseline
 
-Verified from the current default-branch tree at `e502219ba1d0ed0766cb9889e1918eea72db8ce3`:
+Verified from the current default-branch tree at `5715e0ffcae9810a02eb2c2577fdd3a0091006d7`:
 
 - Godot 4.7.2 .NET project using C# and .NET 10.
 - Editor-authored top-down test arena and reusable circular Player scene.
@@ -19,7 +19,7 @@ Verified from the current default-branch tree at `e502219ba1d0ed0766cb9889e1918e
 - Client retry after failed Join or host loss, with per-attempt timeout, exponential backoff, jitter and Cancel.
 - GitHub Actions validation, validator regression tests, Godot import, C# build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
 
-PR #8 was merged into `main`. Its implementation is now part of the baseline. There is no active feature implementation branch.
+PR #8 and cleanup PR #9 are merged into `main`. The current baseline includes the reorganized `scripts/combat/` and `scripts/player/` folders. Issue #10 is being implemented on a focused branch; it is not part of `main`.
 
 ## Product direction
 
@@ -38,6 +38,16 @@ OnlineGame is a four-player top-down 2D tactical shooter prototype. The current 
 - **Reconnect:** clients automatically retry failed joins and lost host connections without an attempt limit. Each attempt times out after 10 seconds; retry backoff grows from about 1 second to a 15-second cap with ±20% jitter. Players can Cancel during connection attempts or backoff.
 - **Feature status:** NET-01 and NET-02 are Implemented, not fully Verified. Radmin two-machine testing and four-player capacity/fifth-peer rejection remain deferred.
 
+## Combat implementation in progress — Issue #10
+
+- **Branch:** `feat/10-server-authoritative-combat`.
+- **Architecture:** server-authoritative simulation, client-side presentation prediction, reliable shot request/result events.
+- **Responsibilities:** `Pistol` resolves cooldown/spread/raycast; `PistolPresentation` owns effects/audio; `CombatNetwork` owns RPC routing; `PlayerHealth` owns HP and is replicated by `MultiplayerSynchronizer`.
+- **Security boundary:** client sends only shot ID and aim angle. Server derives origin, target, hit and damage.
+- **Automated coverage added:** local authoritative wall raycast, weapon cooldown, server-owned HP mutation and MultiplayerSpawner elimination in the existing headless lifecycle test.
+- **CI evidence:** PR CI #203 passed on implementation SHA `16029f77c10c49182df58d46dfde823267a2fd66`: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
+- **Manual acceptance still pending:** separate-peer shot replication, hit/HP consistency, forged/replayed requests, late-join HP snapshot and visual de-duplication. CI does not replace these tests.
+
 ## Scope boundaries
 
 Included:
@@ -48,9 +58,9 @@ Included:
 - Client reconnect after failed Join or host loss.
 
 Not included:
-- Network-authoritative firing, damage, health or elimination.
+- On `main`, network-authoritative firing, damage, health or elimination remain unmerged; Issue #10 is implementing them on the active branch.
 - Client prediction or custom interpolation.
-- Team assignment, buy phase, bomb objective, round flow or economy.
+- Buy phase, bomb objective, round flow or economy.
 - Matchmaking, authentication, dedicated server or public Internet hosting.
 
 Network firing is disabled in this slice because the current pistol applies damage locally and is not server-authoritative.
@@ -92,7 +102,7 @@ An earlier Godot import reported that `assets/audio/pistol_shot.wav` was smaller
 
 ## Known limitations
 
-- No network combat authority or replicated health/damage.
+- Network combat is not yet merged to `main`; Issue #10 implementation and CI are in progress.
 - No client prediction or custom interpolation; movement responsiveness must be judged in manual tests.
 - Radmin/firewall setup is a private friend-playtest path, not public-client security.
 - The current prototype has no matchmaking, lobby browser or dedicated server.
@@ -101,7 +111,7 @@ An earlier Godot import reported that `assets/audio/pistol_shot.wav` was smaller
 
 ## Next handoff
 
-1. Start the next approved gameplay feature from the current `main` baseline.
-2. Keep Radmin two-machine testing, four-player capacity/fifth-peer rejection and post-reconnect movement/duplicate checks as deferred multiplayer acceptance work.
-3. Revisit networking only when one of those checks is needed or a new defect is observed.
-4. Investigate the existing WAV integrity warning separately; do not replace the asset without inspecting its source.
+1. Complete Issue #12 on `feat/12-configurable-room-lobby`; inspect CI on the exact final SHA before handoff.
+2. Owner playtest Player/Spectator join, team slot drag/drop, host permissions, locks, configuration validation, match start/end and spectator camera.
+3. Test 12 Players + 6 Spectators and rejection of the 19th connection; test Player late-join rejection and Spectator late-join acceptance.
+4. Keep Radmin two-machine testing, reconnect role/slot restoration and the existing WAV integrity warning as separate follow-ups.

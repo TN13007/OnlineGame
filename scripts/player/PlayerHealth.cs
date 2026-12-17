@@ -2,11 +2,12 @@ using System;
 using Godot;
 
 /// <summary>
-/// Owns player health state and emits changes for presentation and elimination.
+/// Owns authoritative player health and emits changes for presentation and elimination.
 /// </summary>
 public partial class PlayerHealth : Node
 {
     private const int StartingHealth = 3;
+    private int _currentHealth = StartingHealth;
 
     [Signal]
     public delegate void HealthChangedEventHandler(int currentHealth, int maximumHealth);
@@ -16,24 +17,41 @@ public partial class PlayerHealth : Node
 
     public event Action<DamageInfo>? DamageReceived;
 
-    public int CurrentHealth { get; private set; } = StartingHealth;
+    [Export]
+    public int CurrentHealth
+    {
+        get => _currentHealth;
+        set
+        {
+            int nextHealth = Mathf.Clamp(value, 0, MaximumHealth);
+            if (_currentHealth == nextHealth)
+            {
+                return;
+            }
+
+            bool wasAlive = _currentHealth > 0;
+            _currentHealth = nextHealth;
+            EmitSignal(SignalName.HealthChanged, _currentHealth, MaximumHealth);
+
+            if (wasAlive && _currentHealth == 0)
+            {
+                EmitSignal(SignalName.Depleted);
+            }
+        }
+    }
 
     public int MaximumHealth => StartingHealth;
 
     public void TakeDamage(DamageInfo damageInfo)
     {
-        if (damageInfo.Amount <= 0 || CurrentHealth <= 0)
+        if (!Multiplayer.IsServer()
+            || damageInfo.Amount <= 0
+            || CurrentHealth <= 0)
         {
             return;
         }
 
-        CurrentHealth = Mathf.Max(CurrentHealth - damageInfo.Amount, 0);
         DamageReceived?.Invoke(damageInfo);
-        EmitSignal(SignalName.HealthChanged, CurrentHealth, MaximumHealth);
-
-        if (CurrentHealth == 0)
-        {
-            EmitSignal(SignalName.Depleted);
-        }
+        CurrentHealth -= damageInfo.Amount;
     }
 }

@@ -113,16 +113,44 @@ color = Color(0.36, 0.4, 0.46, 1)
 
 [node name="SpawnPoints" type="Node2D" parent="."]
 
-[node name="Spawn1" type="Marker2D" parent="SpawnPoints"]
+[node name="TeamA" type="Node2D" parent="SpawnPoints"]
+
+[node name="Spawn1" type="Marker2D" parent="SpawnPoints/TeamA"]
 position = Vector2(-500, -350)
 
-[node name="Spawn2" type="Marker2D" parent="SpawnPoints"]
+[node name="Spawn2" type="Marker2D" parent="SpawnPoints/TeamA"]
+position = Vector2(0, -350)
+
+[node name="Spawn3" type="Marker2D" parent="SpawnPoints/TeamA"]
 position = Vector2(500, -350)
 
-[node name="Spawn3" type="Marker2D" parent="SpawnPoints"]
+[node name="Spawn4" type="Marker2D" parent="SpawnPoints/TeamA"]
+position = Vector2(-500, -200)
+
+[node name="Spawn5" type="Marker2D" parent="SpawnPoints/TeamA"]
+position = Vector2(0, -200)
+
+[node name="Spawn6" type="Marker2D" parent="SpawnPoints/TeamA"]
+position = Vector2(500, -200)
+
+[node name="TeamB" type="Node2D" parent="SpawnPoints"]
+
+[node name="Spawn1" type="Marker2D" parent="SpawnPoints/TeamB"]
 position = Vector2(-500, 350)
 
-[node name="Spawn4" type="Marker2D" parent="SpawnPoints"]
+[node name="Spawn2" type="Marker2D" parent="SpawnPoints/TeamB"]
+position = Vector2(0, 350)
+
+[node name="Spawn3" type="Marker2D" parent="SpawnPoints/TeamB"]
 position = Vector2(500, 350)
+
+[node name="Spawn4" type="Marker2D" parent="SpawnPoints/TeamB"]
+position = Vector2(-500, 200)
+
+[node name="Spawn5" type="Marker2D" parent="SpawnPoints/TeamB"]
+position = Vector2(0, 200)
+
+[node name="Spawn6" type="Marker2D" parent="SpawnPoints/TeamB"]
+position = Vector2(500, 200)
 
 [node name="SpawnedPlayers" type="Node2D" parent="."]
