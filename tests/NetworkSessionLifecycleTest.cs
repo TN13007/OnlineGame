@@ -43,6 +43,25 @@ public partial class NetworkSessionLifecycleTest : Node
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             AssertSessionDestroyed(main, spawnedPlayers, status);
 
+            // Let a failed connection callback close an already-inactive ENet peer.
+            joinButton.EmitSignal(BaseButton.SignalName.Pressed);
+            for (int frame = 0;
+                 frame < 900 && !status.Text.StartsWith("Connection attempt failed.");
+                 frame++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            }
+
+            if (!status.Text.StartsWith("Connection attempt failed."))
+            {
+                throw new InvalidOperationException(
+                    $"Unreachable Join did not enter reconnect recovery: {status.Text}");
+            }
+
+            disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            AssertSessionDestroyed(main, spawnedPlayers, status);
+
             // Cancel immediately after Host, while its local Player is still in the tree.
             hostButton.EmitSignal(BaseButton.SignalName.Pressed);
             PlayerController immediateCancelPlayer = GetOnlyPlayer(spawnedPlayers);
@@ -84,8 +103,8 @@ public partial class NetworkSessionLifecycleTest : Node
             }
 
             GD.Print(
-                "PASS: active Join cancellation, immediate Host cancellation, " +
-                "three Host/Disconnect cycles and repeated post-cleanup Disconnect " +
+                "PASS: active Join cancellation, failed-connection recovery, immediate Host " +
+                "cancellation, three Host/Disconnect cycles and repeated post-cleanup Disconnect " +
                 "release Players, detach MultiplayerAPI and reuse UDP 7000.");
 
             GetTree().Quit();
