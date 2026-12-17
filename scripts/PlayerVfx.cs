@@ -1,0 +1,32 @@
+using Godot;
+
+/// <summary>
+/// Owns player visual feedback driven by gameplay state.
+/// </summary>
+public partial class PlayerVfx : Node
+{
+    private Polygon2D? _body;
+    private Color _baseColor = Colors.White;
+
+    public override void _Ready()
+    {
+        _body = GetNode<Polygon2D>("Body");
+    }
+
+    public void SetBaseColor(Color color)
+    {
+        _baseColor = color;
+        UpdateHealthFeedback(3, 3);
+    }
+
+    public void UpdateHealthFeedback(int currentHealth, int maximumHealth)
+    {
+        if (_body is null || maximumHealth <= 0)
+        {
+            return;
+        }
+
+        float damageRatio = 1.0f - (float)currentHealth / maximumHealth;
+        _body.Color = _baseColor.Lerp(Colors.White, Mathf.Clamp(damageRatio, 0.0f, 1.0f) * 0.45f);
+    }
+}
