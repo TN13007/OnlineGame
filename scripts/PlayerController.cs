@@ -159,7 +159,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             }
             else
             {
-                _requestedRotation = Mathf.Wrapf(
+                _requestedRotation = Mathf.Wrap(
                     _requestedRotation + rotationDelta,
                     -Mathf.Pi,
                     Mathf.Pi);
@@ -214,7 +214,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         }
 
         _pendingMovementDirection = localDirection;
-        _pendingRotation = Mathf.Wrapf(targetRotation, -Mathf.Pi, Mathf.Pi);
+        _pendingRotation = Mathf.Wrap(targetRotation, -Mathf.Pi, Mathf.Pi);
         _lastInputReceivedAt = Time.GetTicksMsec();
     }
 
