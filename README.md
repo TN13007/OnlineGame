@@ -2,7 +2,7 @@
 
 A 2D tactical-shooter prototype inspired by Counter-Strike, built with Godot 4.7.2 .NET, C# and .NET 10.
 
-The product direction is Draft. The repository has a minimal Godot scaffold plus an in-progress test-arena prototype. An open PR or draft feature is not merged or verified behavior.
+The product direction is Draft. The default branch contains a local tactical-combat prototype; host-authoritative multiplayer is being implemented on Issue #7 and is not yet merged.
 
 ## Requirements
 - Godot 4.7.2 .NET.
@@ -40,8 +40,8 @@ GitHub Actions runs repository validation and Godot/.NET checks. These checks do
 5. docs/PROJECT-MANAGEMENT.md — Issues, epics, priorities and feature tracking.
 6. docs/GODOT-DEVELOPMENT.md — naming, C# and scene/resource conventions.
 7. docs/NETWORKING.md — host/client setup, Radmin VPN and current multiplayer limitations.
-7. docs/QUALITY-GATES.md, docs/VALIDATION.md and docs/GODOT-TESTING.md — quality and evidence requirements.
-8. docs/ASSET-PIPELINE.md, docs/RELEASE.md and docs/decisions/README.md.
+8. docs/QUALITY-GATES.md, docs/VALIDATION.md and docs/GODOT-TESTING.md — quality and evidence requirements.
+9. docs/ASSET-PIPELINE.md, docs/RELEASE.md and docs/decisions/README.md.
 
 ## Repository map
 - .github/: Issue / PR templates and CI.
