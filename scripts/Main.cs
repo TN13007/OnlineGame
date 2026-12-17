@@ -49,6 +49,7 @@ public partial class Main : Node2D
     private Button _disconnectButton = null!;
 
     private ENetMultiplayerPeer? _networkPeer;
+    private ENetConnection? _networkHost;
     private Timer? _reconnectTimer;
     private Timer? _connectionTimeoutTimer;
     private SessionState _sessionState = SessionState.Disconnected;
@@ -176,7 +177,7 @@ public partial class Main : Node2D
 
         if (error != Error.Ok)
         {
-            CloseEnetPeer(peer);
+            CloseEnetPeer(peer, null);
             SetStatus($"Could not host: {error}");
             return;
         }
@@ -287,7 +288,7 @@ public partial class Main : Node2D
 
         if (error != Error.Ok)
         {
-            CloseEnetPeer(peer);
+            CloseEnetPeer(peer, null);
             ScheduleReconnect($"Could not start connection: {error}.");
             return;
         }
@@ -572,10 +573,12 @@ public partial class Main : Node2D
     {
         if (_networkPeer is not null)
         {
-            CloseEnetPeer(peer);
+            CloseEnetPeer(peer, peer.Host);
             return false;
         }
 
+        // Cache Host while the peer is active; GetHost() is invalid after ENet closes it.
+        _networkHost = peer.Host;
         _networkPeer = peer;
         Multiplayer.MultiplayerPeer = peer;
         return true;
@@ -607,10 +610,13 @@ public partial class Main : Node2D
         _spawnSlotsByPeer.Clear();
 
         ENetMultiplayerPeer? peer = _networkPeer;
+        ENetConnection? host = _networkHost;
         _networkPeer = null;
+        _networkHost = null;
 
         if (peer is null)
         {
+            host?.Dispose();
             return;
         }
 
@@ -621,19 +627,18 @@ public partial class Main : Node2D
             Multiplayer.MultiplayerPeer = null;
         }
 
-        CloseEnetPeer(peer);
+        CloseEnetPeer(peer, host);
         GD.Print("Multiplayer peer detached and ENet resources released.");
     }
 
-    private static void CloseEnetPeer(ENetMultiplayerPeer peer)
+    private static void CloseEnetPeer(
+        ENetMultiplayerPeer peer,
+        ENetConnection? host)
     {
-        // Dispose the C# wrapper so it does not retain an extra reference to Host.
-        if (peer.Host is { } host)
-        {
-            host.Dispose();
-        }
+        // Use the wrapper captured while the peer was active; peer.Host throws after ENet closes.
+        host?.Dispose();
 
-        // ENetMultiplayerPeer.Close() destroys its owned ENetConnection.
+        // ENetMultiplayerPeer.Close() destroys its owned ENetConnection when still active.
         peer.Close();
     }
 
