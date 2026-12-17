@@ -23,6 +23,7 @@ public partial class PlayerController : CharacterBody2D
 
     private Camera2D? _camera;
     private RayCast2D? _weaponRay;
+    private Line2D? _weaponRayVisual;
     private Polygon2D? _body;
     private Label? _healthLabel;
     private int _currentHealth;
@@ -33,6 +34,7 @@ public partial class PlayerController : CharacterBody2D
         Camera2D camera = GetNode<Camera2D>("PlayerCamera");
         _camera = camera;
         _weaponRay = GetNode<RayCast2D>("WeaponRay");
+        _weaponRayVisual = GetNode<Line2D>("WeaponRayVisual");
 
         Polygon2D body = GetNode<Polygon2D>("Body");
         _body = body;
@@ -146,12 +148,22 @@ public partial class PlayerController : CharacterBody2D
 
     private void Fire()
     {
-        if (_weaponRay is null)
+        if (_weaponRay is null || _weaponRayVisual is null)
         {
             return;
         }
 
         _weaponRay.ForceRaycastUpdate();
+
+        Vector2 rayEnd = _weaponRay.TargetPosition;
+
+        if (_weaponRay.IsColliding())
+        {
+            rayEnd = ToLocal(_weaponRay.GetCollisionPoint());
+        }
+
+        _weaponRayVisual.SetPointPosition(1, rayEnd);
+        _weaponRayVisual.Visible = true;
 
         if (_weaponRay.GetCollider() is PlayerController target)
         {
