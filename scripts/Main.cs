@@ -625,7 +625,7 @@ public partial class Main : Node2D
         peer.Close();
     }
 
-    private static void UnregisterPlayer(PlayerController player)
+    private void UnregisterPlayer(PlayerController player)
     {
         player.OwnerPeerIdChanged -= OnPlayerOwnerPeerIdChanged;
         player.InputUpdated -= OnPlayerInputUpdated;
