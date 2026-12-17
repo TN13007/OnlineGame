@@ -3,7 +3,7 @@ using Godot;
 /// <summary>
 /// Owns player visual feedback driven by gameplay state.
 /// </summary>
-public partial class PlayerVfx : Node
+public partial class PlayerVfx : Node2D
 {
     private Polygon2D? _body;
     private Color _baseColor = Colors.White;
