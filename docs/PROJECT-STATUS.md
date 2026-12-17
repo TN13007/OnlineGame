@@ -31,6 +31,7 @@ OnlineGame is a four-player top-down 2D tactical shooter prototype. The current 
 - **Replication:** Godot `MultiplayerSpawner` and `MultiplayerSynchronizer`.
 - **Input:** clients send movement direction and facing intent; server performs basic finite-value and movement-magnitude validation before simulating movement. This is prototype input validation, not public-client security hardening.
 - **NET-01 / NET-02:** In Progress on this unmerged branch. NET-03/NET-04 movement and facing are included in the same Issue implementation slice.
+- **Reconnect policy:** Clients automatically retry failed joins and lost host connections without an attempt limit. Each attempt times out after 10 seconds; retry backoff grows from about 1 second to a 15-second cap with ±20% jitter. Players can Cancel during connection attempts or backoff. This implementation is awaiting manual multiplayer verification.
 
 The active branch is not merged. Do not treat its code as part of the default-branch baseline.
 
@@ -79,7 +80,7 @@ User-tested on branch commit `72cbaac709186e51dd3eac4c3bc17fcef3669642`; detaile
 | Radmin VPN test across machines | Not run |
 | Four-player capacity and fifth-peer rejection | Not run |
 
-The client freeze and no-host connection feedback are open findings, not diagnosed causes. Do not change teardown order based only on a hypothesis. Manual network acceptance remains incomplete.
+The client freeze and no-host connection feedback were observed on an earlier build. The PR branch now includes deferred recovery, diagnostics, automatic retry and a per-attempt timeout, but neither finding is considered resolved until the new build is manually tested. Manual network acceptance remains incomplete.
 
 ## Known limitations
 
@@ -92,11 +93,10 @@ The client freeze and no-host connection feedback are open findings, not diagnos
 
 ## Next handoff
 
-1. Read the open findings in docs/SESSION-LOG.md before further debugging.
-2. Inventory multiplayer system ownership/dependencies and document session, peer, player-spawn and player lifecycles using docs/SYSTEM-LIFECYCLE.md.
-3. Trace host-disconnect and failed-join callbacks against the documented lifecycle and actual Godot behavior; collect logs/timing before editing.
-4. After the cause is established, preview the smallest code change and focused lifecycle regression tests.
-5. Test a separate machine over Radmin VPN, then capacity limits.
-6. Record exact build/commit, machines, steps, observed results and evidence.
-7. Record the outstanding WAV integrity result; do not silently replace the asset.
-8. Change NET-01/NET-02 to Verified only after their acceptance criteria have actually been exercised.
+1. Read the reconnect checklist in docs/NETWORKING.md and open findings in docs/SESSION-LOG.md.
+2. Verify host shutdown, host restart, no-host retry, Cancel during connection and Cancel during backoff on the latest PR build.
+3. If the client freezes again, capture the diagnostic Output markers and exact elapsed time before changing teardown code.
+4. Test a separate machine over Radmin VPN, then four-player capacity and fifth-peer rejection.
+5. Record exact build/commit, machines, steps, observed results and evidence.
+6. Record the outstanding WAV integrity result; do not silently replace the asset.
+7. Change NET-01/NET-02 to Verified only after their acceptance criteria have actually been exercised.
