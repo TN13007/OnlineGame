@@ -71,7 +71,7 @@ public partial class CombatNetwork : Node
             return;
         }
 
-        if (!_resolvePlayer(senderPeerId) is PlayerController player)
+        if (_resolvePlayer(senderPeerId) is not PlayerController player)
         {
             return;
         }
@@ -80,7 +80,6 @@ public partial class CombatNetwork : Node
         if (_lastRequestTimes.TryGetValue(senderPeerId, out double previousRequest)
             && now - previousRequest < MinimumRequestIntervalSeconds)
         {
-            RejectShot(senderPeerId, player, shotId);
             return;
         }
 
@@ -145,7 +144,7 @@ public partial class CombatNetwork : Node
         Vector2 direction)
     {
         if (_resolvePlayer is null
-            || !_resolvePlayer(shooterPeerId) is PlayerController player)
+            || _resolvePlayer(shooterPeerId) is not PlayerController player)
         {
             return;
         }
