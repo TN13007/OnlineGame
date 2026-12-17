@@ -23,7 +23,7 @@ This is the canonical inventory of product capabilities. GitHub Issues track wor
 
 ## Candidate feature catalog
 
-Priority is provisional and must not be interpreted as a committed delivery roadmap. PR #6 and PR #8 are merged; no feature is currently in progress on an open branch.
+Priority is provisional and must not be interpreted as a committed delivery roadmap. PR #6, #8 and #9 are merged. Issue #10 is in progress on `feat/10-server-authoritative-combat`; its changes are not merged or verified.
 
 | ID | Area | Candidate feature | Intended player value | Priority | Status | Dependencies / open questions |
 |---|---|---|---|---|---|---|
@@ -34,9 +34,9 @@ Priority is provisional and must not be interpreted as a committed delivery road
 | PLAYER-04 | Player | Fast/slow movement with audible movement noise | Lets players trade movement speed for stealth and information control | Must candidate | Draft | Fast movement is audible at longer range; slow movement at shorter range; exact speeds, sound levels and hearing ranges open |
 | PICKUP-01 | Interaction | Pick up a weapon | Lets players acquire weapons from the arena | Could candidate | Draft | Whether pickups remain necessary alongside the buy phase |
 | ECON-01 | Economy | Pre-round buy phase and match economy | Lets players make equipment choices using money earned across rounds | Must candidate | Draft | CS:GO-style categories confirmed: round win/loss payouts, escalating loss-streak bonus, weapon-dependent kill rewards, plant/defuse rewards; exact values, prices, money cap/reset and buy duration open |
-| COMBAT-01 | Combat | Weapon firing | Creates the primary combat interaction | Must candidate | Implemented | PR #6 is merged; one local hitscan pistol is implemented. Network-authoritative firing and final weapon behavior remain open. |
-| COMBAT-02 | Combat | Hit detection and damage | Makes attacks produce consistent outcomes | Must candidate | Implemented | PR #6 is merged; local ray hit detection and temporary 1 damage per shot are implemented. Network authority and final values remain open. |
-| COMBAT-03 | Combat | Death and elimination feedback | Makes round state immediately understandable | Must candidate | Implemented | PR #6 is merged; the local 3 HP test target, HP label and removal at zero are implemented. Round scoring and spectator rules remain open. |
+| COMBAT-01 | Combat | Weapon firing | Creates the primary combat interaction | Must candidate | Implemented | PR #6 is merged; one local hitscan pistol is implemented. Network-authoritative firing is being implemented under NET-03 / Issue #10; final weapon behavior remains open. |
+| COMBAT-02 | Combat | Hit detection and damage | Makes attacks produce consistent outcomes | Must candidate | Implemented | PR #6 is merged; local ray hit detection and temporary 1 damage per shot are implemented. Server-authoritative raycast and damage are being implemented under NET-03 / Issue #10; final values remain open. |
+| COMBAT-03 | Combat | Death and elimination feedback | Makes round state immediately understandable | Must candidate | Implemented | PR #6 is merged; the local 3 HP test target, HP label and removal at zero are implemented. Server-owned elimination and HP replication are being implemented under NET-03 / Issue #10; round scoring and spectator rules remain open. |
 | COMBAT-04 | Combat | Weapon identity and handling | Gives equipment tactical roles | Should candidate | Draft | Initial groups confirmed: pistol, dagger, light rifle, heavy rifle and sniper. Detailed stats, recoil, spread, fire modes, prices and time-to-kill are deferred for later balancing |
 | COMBAT-05 | Combat | Reload weapon | Allows players to replenish ammunition during combat | Must candidate | Draft | Reload input, duration, magazine and reserve ammunition rules |
 | COMBAT-06 | Combat | Aimed fire (ADS) | Improves accuracy at the cost of movement speed | Must candidate | Draft | ADS accuracy benefit, movement-speed penalty and control input open |
@@ -54,7 +54,8 @@ Priority is provisional and must not be interpreted as a committed delivery road
 | ITEM-01 | Interaction | Drop or throw carried items | Lets players relinquish or toss weapons and the bomb during a round | Should candidate | Draft | Eligible items, controls, throw behavior/range and pickup rules open |
 | ROUND-01 | Match flow | Buy, combat and objective phases | Structures each round and its state transitions | Must candidate | Draft | Buy-phase duration, phase transition rules and round reset |
 | NET-01 | Networking | Online session for four players | Enables four human players to join the same match | Must candidate | Implemented | PR #8 is merged: host-authoritative ENet listen server, direct IP/UDP joining and automatic client retry with Cancel. Host-loss recovery was manually retested successfully. Radmin two-machine testing and four-player/fifth-peer acceptance remain deferred. |
-| NET-02 | Networking | Player state synchronization | Keeps remote player movement and combat state consistent | Must candidate | Implemented | PR #8 is merged: MultiplayerSpawner and MultiplayerSynchronizer replicate server-owned Player spawn, movement and facing. Full four-peer acceptance and movement/facing verification after reconnect remain outstanding; combat replication, prediction and interpolation are deferred. |
+| NET-02 | Networking | Player movement synchronization | Keeps remote player movement and facing consistent | Must candidate | Implemented | PR #8 is merged: MultiplayerSpawner and MultiplayerSynchronizer replicate server-owned Player spawn, movement and facing. Full four-peer acceptance and movement/facing verification after reconnect remain outstanding. |
+| NET-03 | Networking | Server-authoritative combat | Makes firing, hit detection, health and elimination consistent across peers | Must candidate | In Progress | Issue #10 / `feat/10-server-authoritative-combat`: client sends shot intent, server resolves cooldown/spread/raycast/damage, client predicts presentation, HP uses MultiplayerSynchronizer and server despawns depleted Players. CI and separate-peer/late-join manual acceptance pending. |
 | AI-01 | Opponents | Bot or practice opponent | Enables testing without four human players | Could candidate | Draft | Needed for first slice or use test dummies? |
 | UI-01 | Interface | Combat HUD and status feedback | Communicates essential round and equipment state without exposing exact HP during live combat | Should candidate | Draft | Decide which non-health information is essential to the first mode |
 | UI-02 | Interface | Post-death damage recap | Shows the damage a player dealt after being eliminated | Could candidate | Draft | Presentation, aggregation scope and display duration remain open |
@@ -66,7 +67,7 @@ Priority is provisional and must not be interpreted as a committed delivery road
 
 ## Current prototype increment
 
-PR #6 provides the local movement/combat test: one hitscan pistol, a 3 HP target, 1 damage per hit, a temporary debug HP label and static-geometry shot obstruction. PR #8 adds the host-authoritative multiplayer session and Player replication layer. These features are Implemented, not automatically Verified. The HP label is not intended for live matches; the future direction is to hide exact HP during combat and show damage dealt after elimination.
+PR #6 provides the local movement/combat test: one hitscan pistol, a 3 HP target, 1 damage per hit, a temporary debug HP label and static-geometry shot obstruction. PR #8 adds the host-authoritative multiplayer session and Player replication layer. These features are Implemented, not automatically Verified. Issue #10 adds the next multiplayer increment—server-authoritative combat—and remains In Progress until merged. The HP label is not intended for live matches; the future direction is to hide exact HP during combat and show damage dealt after elimination.
 
 ## Product detail
 
