@@ -43,7 +43,7 @@ The first mode uses two teams of two:
 - **Defenders** try to eliminate the attackers before the bomb is planted, or successfully defuse a planted bomb.
 - The attacking team chooses which of its players carries the bomb; the selection procedure and timing are not yet defined.
 - Players buy weapons before the round begins using money earned across the match.
-- The economy follows a CS:GO-style reward model: round-result rewards, a loss-streak bonus, individual kill rewards that may vary by weapon, and objective rewards for planting/defusing.
+- The initial weapon groups are pistol, dagger, light rifle, heavy rifle, and sniper. Their detailed handling and balance are intentionally deferred. The economy follows a CS:GO-style reward model: round-result rewards, a loss-streak bonus, individual kill rewards that may vary by weapon, and objective rewards for planting/defusing.
 - Losing a round does not directly remove a player's existing money; the losing side receives a smaller round payout, with the loss bonus increasing across consecutive losses.
 - A round has a buy phase, active combat, and—if the bomb is planted—a bomb-resolution phase.
 
@@ -106,7 +106,7 @@ These are candidate ingredients, not yet an approved implementation scope. The f
 - Aim model: mouse-directed, movement-relative or another scheme.
 - Exact control mapping.
 - Buy economy values: starting funds, weapon prices, exact round/kill/objective rewards, loss-bonus progression, money cap and halftime reset behavior. The CS:GO-style reward categories are confirmed; numeric tuning is open.
-- Weapon handling, recoil, spread, reload, ADS tuning, hip-fire spread, and equipment depth.
+- Weapon handling, recoil, spread, reload, ADS tuning, hip-fire spread, and equipment depth. Initial weapon groups are confirmed as pistol, dagger, light rifle, heavy rifle, and sniper; detailed stats and balance are deferred.
 - Movement speeds, movement-noise levels and hearing ranges.
 - Lean controls, weapon offset, slight camera shift, and interaction with cover, visibility, projectile origin and hit detection.
 - Drop/throw rules for weapons and bomb, including eligible items and throw behavior.
