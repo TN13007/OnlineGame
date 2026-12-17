@@ -53,3 +53,18 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Documentation completed in this work session:** Added `docs/SYSTEM-LIFECYCLE.md` and its template; added this persistent session/error log; updated `docs/WORKFLOW.md`, `AGENTS.md`, `docs/ai/README.md` and `docs/PROJECT-STATUS.md` so the lifecycle design and session-log review are part of the normal workflow.
 - **Automated verification:** PR CI run #60 passed on documentation commit `cb817932c6767faff45b24e49726f0bb33b2bcc0`: repository validator, 13 validator tests, Godot import, .NET Release build, solution generation and main-scene headless smoke. The session-log update itself will be checked by the subsequent CI run on its new commit.
 - **Next step:** Complete the lifecycle inventory and trace the affected network/session/player lifecycle before editing runtime code.
+
+
+### 2026-12-18 — Multiplayer lifecycle code audit
+
+- **Branch / commit reviewed:** `feat/7-host-authoritative-multiplayer` / `c7cb4c1335c1d4659544ef83d279945ec575de88`
+- **Scope:** Inspect actual creation, readiness, active event flow, shutdown, cleanup, assumptions, failure handling, recovery and retry for Main/ENet/MultiplayerSpawner/Player.
+- **Code changed:** None. This was an inspection and documentation update only.
+- **Audit document:** Added the as-implemented lifecycle audit to `docs/NETWORKING.md`. It records current owners, startup/event/shutdown order, assumptions, recovery paths and test gaps. It is explicitly not a proposed refactor.
+- **Confirmed gap:** If `GD.Load<PackedScene>(PlayerScenePath)` returns null, `Main._Ready` logs an error and returns before disabling the scene-authored Host/Join buttons or wiring their handlers. The UI therefore remains visually enabled but inert in this failure case.
+- **Confirmed design gap:** No application-level session phase/state or automatic retry/backoff exists. `_networkPeer != null` is the primary active-session guard. Immediate peer creation errors can be retried manually; connection retry is manual only after the failure callback completes cleanup.
+- **Conditional gaps:** Required child node paths are assumed to exist; PlayerEquipment initialization failure is logged but not propagated as Player initialization failure; a spawn-slot failure leaves the peer connected without a Player; partial startup has no common rollback path.
+- **Shutdown risk, not proven cause:** `CloseSession` detaches `Multiplayer.MultiplayerPeer` before QueueFree of spawned Players. No evidence yet proves this ordering causes the observed freeze.
+- **Existing manual evidence:** Host + one client, unique Player per join, and repeated client disconnect/rejoin passed according to the owner. Host shutdown freezes the client. No-host join behavior remains inconclusive because wait duration and ConnectionFailed callback were not recorded.
+- **Test gap:** Existing CI does not exercise multiplayer session lifecycle integration. No automated coverage was found for partial initialization, host loss, failed connection timeout, late callbacks, spawn failure or retry.
+- **Next step:** Reproduce and trace the host-loss freeze and measure no-host connection failure timing. Agree the required lifecycle/recovery behavior, then preview code and focused integration tests before implementation.
