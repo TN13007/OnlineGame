@@ -81,7 +81,7 @@ User-tested on branch commit `72cbaac709186e51dd3eac4c3bc17fcef3669642`; detaile
 | Radmin VPN test across machines | Not run |
 | Four-player capacity and fifth-peer rejection | Not run |
 
-The latest manual screenshot confirms the no-host timeout/retry path. It also reveals that the host cannot recreate its ENet server after Disconnect. The PR branch now explicitly destroys ENet host resources, closes peers on all cleanup/failure paths and caches local Player ownership; a headless same-port host-recreation regression test is added. The new code still requires CI and owner retest. Manual network acceptance remains incomplete.
+The latest manual screenshot confirms the no-host timeout/retry path. It also reveals that the host cannot recreate its ENet server after Disconnect. The PR branch now explicitly destroys ENet host resources, closes peers on all cleanup/failure paths and caches local Player ownership; a headless same-port host-recreation regression test is added. Push CI #104 and PR CI #105 passed on implementation commit `26697f403144e012758f3bcd7e35f1586fe2215f`, including the new same-port host recreation test. The owner still needs to retest the two-instance reconnect journey. Manual network acceptance remains incomplete.
 
 ## Known limitations
 
