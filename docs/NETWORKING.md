@@ -165,20 +165,26 @@ The client now retains the entered host address and retries after either `Connec
 - While Connecting or Reconnecting, Host/Join and address editing are disabled; the Disconnect button becomes **Cancel**.
 - Cancel stops the retry timer, invalidates the pending recovery state, releases session resources and returns to Disconnected.
 - A successful connection resets the retry counter and returns the button label to **Disconnect**.
-- Recovery cleanup is deferred out of the multiplayer signal callback. Diagnostic messages mark player cleanup and peer detachment so a repeat freeze can be narrowed down from the Output log.
+- Recovery cleanup is deferred out of the multiplayer signal callback. Diagnostic messages mark player cleanup, ENet host destruction, peer closure and MultiplayerAPI detachment.
+- Session teardown destroys the underlying `ENetConnection` exposed by `ENetMultiplayerPeer.Host`, calls `ENetMultiplayerPeer.Close()`, then detaches the closed peer from `MultiplayerAPI`. This explicit host destruction is required by a reported Godot ENet port-reuse case; the in-repository headless regression test now verifies that the same UDP port can be hosted again after Disconnect.
+- Failed `CreateServer` and `CreateClient` attempts also close their candidate peer so partial startup does not retain native networking resources.
+- Player local ownership is cached when ownership is initialized/changed. Notifications and input processing no longer call `Multiplayer.GetUniqueId()` repeatedly while the session is being torn down.
 - A reconnect creates a fresh network session. This prototype does not preserve match state or player state across a host restart.
 
 The backoff policy is intentionally simple and bounded. It is suitable for this private friend-playtest prototype; it is not a matchmaking or production-grade session-resumption protocol.
 
-### Reconnect manual acceptance
+### Reconnect and session-lifecycle acceptance
 
+- [ ] Host, Disconnect, then Host again in the same application; confirm UDP port 7000 is reused successfully.
 - [ ] Join while no host is running; confirm each attempt times out after about 10 seconds (or fails earlier), then the client keeps retrying and the status reports the attempt/delay.
 - [ ] Start the host at the same address while the client is retrying; confirm the client connects and receives exactly one Player.
-- [ ] Close the host while a client is connected; confirm the client window remains responsive and starts retrying.
+- [ ] Close the host while a client is connected; confirm the client remains responsive, leaves the old session and starts retrying.
 - [ ] Restart the host at the same address; confirm the client reconnects and receives one fresh Player.
 - [ ] Press **Cancel** during the initial connection attempt; confirm retry stops and Join becomes available.
 - [ ] Press **Cancel** during the backoff delay; confirm no later attempt starts.
 - [ ] Press **Cancel** during an in-progress retry; confirm the late failure callback cannot restart retries.
 - [ ] After reconnect, confirm movement/facing replication works and repeated host loss/recovery does not duplicate Players.
+
+The same-process host/Disconnect/Host sequence is also exercised automatically by `scenes/tests/network_session_lifecycle_test.tscn` in CI. This automated test does not replace the two-instance manual scenarios.
 
 Do not mark the host-loss freeze resolved or reconnect behavior Verified until these manual scenarios are exercised on the current build.
