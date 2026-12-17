@@ -1,7 +1,49 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
+[ext_resource type="Script" path="res://scripts/Main.cs" id="2_main"]
 
 [node name="Main" type="Node2D"]
+script = ExtResource("2_main")
 
 [node name="TestArena" parent="." instance=ExtResource("1_arena")]
+
+[node name="PlayerSpawner" type="MultiplayerSpawner" parent="."]
+spawn_path = NodePath("../TestArena/SpawnedPlayers")
+spawn_limit = 4
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+
+[node name="SessionPanel" type="PanelContainer" parent="CanvasLayer"]
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 316.0
+offset_bottom = 264.0
+
+[node name="Layout" type="VBoxContainer" parent="CanvasLayer/SessionPanel"]
+
+[node name="SessionStatus" type="Label" parent="CanvasLayer/SessionPanel/Layout"]
+layout_mode = 2
+text = "Disconnected. Host a session or join by IP."
+
+[node name="AddressInput" type="LineEdit" parent="CanvasLayer/SessionPanel/Layout"]
+layout_mode = 2
+text = "127.0.0.1"
+placeholder_text = "Host Radmin VPN IPv4"
+
+[node name="HostButton" type="Button" parent="CanvasLayer/SessionPanel/Layout"]
+layout_mode = 2
+text = "Host (UDP 7000)"
+
+[node name="JoinButton" type="Button" parent="CanvasLayer/SessionPanel/Layout"]
+layout_mode = 2
+text = "Join"
+
+[node name="DisconnectButton" type="Button" parent="CanvasLayer/SessionPanel/Layout"]
+layout_mode = 2
+disabled = true
+text = "Disconnect"
+
+[node name="MouseHint" type="Label" parent="CanvasLayer/SessionPanel/Layout"]
+layout_mode = 2
+text = "Esc: release mouse · click: capture"

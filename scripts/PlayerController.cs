@@ -2,18 +2,56 @@ using System;
 using Godot;
 
 /// <summary>
-/// Coordinates local player input, component wiring, facing and camera control.
+/// Coordinates player input, server-side movement, component wiring and camera control.
 /// </summary>
 public partial class PlayerController : CharacterBody2D, IDamageable
 {
+    private const ulong InputTimeoutMilliseconds = 300;
+
     [Export(PropertyHint.Range, "0.001, 1.0, 0.001")]
     public float RotationSpeedDegreesPerPixel { get; set; } = 0.05f;
 
-    [Export]
-    public bool IsLocalPlayer { get; set; }
+    private int _ownerPeerId;
 
     [Export]
-    public Color BodyColor { get; set; } = new(0.2f, 0.72f, 0.92f, 1.0f);
+    public int OwnerPeerId
+    {
+        get => _ownerPeerId;
+        set
+        {
+            if (_ownerPeerId == value)
+            {
+                return;
+            }
+
+            _ownerPeerId = value;
+            RefreshLocalOwnership();
+            OwnerPeerIdChanged?.Invoke(this);
+        }
+    }
+
+    private Color _bodyColor = new(0.2f, 0.72f, 0.92f, 1.0f);
+
+    [Export]
+    public Color BodyColor
+    {
+        get => _bodyColor;
+        set
+        {
+            _bodyColor = value;
+            _vfx?.SetBaseColor(_bodyColor);
+
+            if (_health is not null)
+            {
+                OnHealthChanged(_health.CurrentHealth, _health.MaximumHealth);
+            }
+        }
+    }
+
+    public int SpawnSlot { get; set; }
+
+    public bool IsLocalPlayer =>
+        OwnerPeerId > 0 && OwnerPeerId == Multiplayer.GetUniqueId();
 
     private Camera2D? _camera;
     private PlayerMovement? _movement;
@@ -24,7 +62,13 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private Label? _healthLabel;
     private bool _captureRequested;
 
+    private Vector2 _pendingMovementDirection;
+    private float _pendingRotation;
+    private ulong _lastInputReceivedAt;
+
     public event Action<ShotResult>? ShotResolved;
+    public event Action<PlayerController>? OwnerPeerIdChanged;
+    public event Action<PlayerController, Vector2, float>? InputUpdated;
 
     public override void _Ready()
     {
@@ -44,16 +88,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _health.Depleted += OnPlayerDepleted;
         OnHealthChanged(_health.CurrentHealth, _health.MaximumHealth);
 
-        _camera.Enabled = IsLocalPlayer;
-
-        if (!IsLocalPlayer)
-        {
-            return;
-        }
-
-        _camera.MakeCurrent();
-        _captureRequested = true;
-        ApplyMouseCapture();
+        RefreshLocalOwnership();
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -91,6 +126,12 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
         if (@event.IsActionPressed("fire"))
         {
+            if (OwnerPeerId > 0)
+            {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
             if (_aim is not null && _equipment is not null)
             {
                 ShotResult result = _equipment.UseEquippedItem(
@@ -116,18 +157,53 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public override void _PhysicsProcess(double delta)
     {
-        if (!IsLocalPlayer || _camera is null || _movement is null)
+        if (_movement is null)
         {
             return;
         }
 
-        Vector2 localDirection = Input.GetVector(
-            "move_left",
-            "move_right",
-            "move_up",
-            "move_down");
+        if (Multiplayer.IsServer())
+        {
+            if (IsLocalPlayer)
+            {
+                QueueAuthoritativeInput(ReadMovementInput(), Rotation);
+            }
 
-        _movement.Move(localDirection, _camera.GlobalRotation);
+            ulong now = Time.GetTicksMsec();
+
+            if (now - _lastInputReceivedAt > InputTimeoutMilliseconds)
+            {
+                _pendingMovementDirection = Vector2.Zero;
+            }
+
+            Rotation = _pendingRotation;
+            _movement.Move(_pendingMovementDirection, Rotation);
+            return;
+        }
+
+        if (IsLocalPlayer)
+        {
+            InputUpdated?.Invoke(this, ReadMovementInput(), Rotation);
+        }
+    }
+
+    public void QueueAuthoritativeInput(Vector2 localDirection, float targetRotation)
+    {
+        if (!float.IsFinite(localDirection.X)
+            || !float.IsFinite(localDirection.Y)
+            || !float.IsFinite(targetRotation))
+        {
+            return;
+        }
+
+        if (localDirection.LengthSquared() > 1.0f)
+        {
+            localDirection = localDirection.Normalized();
+        }
+
+        _pendingMovementDirection = localDirection;
+        _pendingRotation = Mathf.Wrapf(targetRotation, -Mathf.Pi, Mathf.Pi);
+        _lastInputReceivedAt = Time.GetTicksMsec();
     }
 
     public override void _Notification(int what)
@@ -155,15 +231,47 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             _health.Depleted -= OnPlayerDepleted;
         }
 
-        if (IsLocalPlayer)
+        if (_captureRequested)
         {
             Input.MouseMode = Input.MouseModeEnum.Visible;
+            _captureRequested = false;
         }
     }
 
     public void TakeDamage(DamageInfo damageInfo)
     {
         _health?.TakeDamage(damageInfo);
+    }
+
+    private Vector2 ReadMovementInput()
+    {
+        return Input.GetVector(
+            "move_left",
+            "move_right",
+            "move_up",
+            "move_down");
+    }
+
+    private void RefreshLocalOwnership()
+    {
+        if (_camera is null)
+        {
+            return;
+        }
+
+        _camera.Enabled = IsLocalPlayer;
+
+        if (IsLocalPlayer)
+        {
+            _camera.MakeCurrent();
+            _captureRequested = true;
+            ApplyMouseCapture();
+        }
+        else if (_captureRequested)
+        {
+            _captureRequested = false;
+            ApplyMouseCapture();
+        }
     }
 
     private void OnHealthChanged(int currentHealth, int maximumHealth)
