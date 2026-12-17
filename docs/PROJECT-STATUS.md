@@ -1,62 +1,81 @@
 # Project Status and Handoff
 
-**Project:** OnlineGame — 2D tactical shooter prototype  
-**Status:** Product direction Draft; gameplay implementation not started  
+**Project:** OnlineGame — 2D top-down tactical shooter prototype  
+**Status:** Product direction partly confirmed; first local combat slice in progress on PR #6  
 **Last reviewed:** 2026-12-17  
 **Default branch:** main
 
-## Implemented baseline
+## Confirmed product direction
 
-Verified from the current default-branch tree:
-- Godot 4.7.2 .NET project using C# and .NET 10.
-- Minimal main scene at scenes/main.tscn and starter script at scripts/main.cs.
-- Repository-level agent instructions, contribution guide and general development/QA documentation.
-- GitHub Actions workflow exists at .github/workflows/ci.yml.
-- Issue and pull-request templates exist.
+- 2D top-down tactical shooter.
+- 2v2 bomb plant/defuse mode; maximum four players.
+- Attackers win by eliminating defenders before plant or by bomb detonation.
+- Defenders win by eliminating attackers before plant or by defusing the planted bomb.
+- After plant, eliminating the opposing team alone does not automatically end the round.
+- Intended weapon roster: pistol, dagger, light rifle, heavy rifle and sniper.
+- Economy is Counter-Strike-inspired; exact rules and values are open.
+- Online play for up to four players is the product goal. Network transport, topology, authority and replication are not selected.
 
-This is a repository inspection summary, not a claim that the project has been imported, built or playtested in this environment.
+See docs/PROJECT-VISION.md for the complete direction and remaining decisions.
 
-## Product direction
+## Default branch baseline
 
-The owner intends to build a 2D prototype inspired by Counter-Strike. The exact camera/presentation, game mode, team size, online requirements, networking model, round economy and weapon rules are not yet confirmed.
+The current main branch contains the repository scaffold, product/workflow documentation, a minimal main scene and starter C# script. The test arena and player prototype described below are still in an unmerged pull request; do not describe them as implemented on main.
 
-Canonical product documents:
-- docs/PROJECT-VISION.md
-- docs/FEATURE-CATALOG.md
+## Active work — PR #6
 
-All candidate features remain Draft until the owner confirms scope. Do not treat this status page or a feature catalog entry as proof of implementation.
+Branch: feat/5-test-arena-player-camera
 
-## Current milestone
+- Editor-authored top-down test arena and reusable circular Player scene.
+- Local WASD movement relative to facing.
+- Horizontal mouse-driven facing and attached rotating camera with a fixed upward offset.
+- Mouse capture/release and focus handling.
+- User reported the camera and mouse-capture behavior works well in manual playtest.
+- GitHub Actions run #19 passed on commit 3756f9229aed07d1623cfa816a747ab7e58157e6.
+- Basic pistol hitscan, damage and elimination feedback are now being added to the same PR; verification is pending.
 
-- **Milestone:** Define and validate the first playable prototype.
-- **MUST:** Agree on the core player experience and a smallest playable slice before implementing gameplay systems.
-- **SHOULD:** Identify the critical player journey and the minimum evidence needed to evaluate whether the combat is engaging.
-- **COULD:** Explore presentation, maps, weapons and online play options as separate decisions.
-- **WON'T (for now):** Commit to ranked matchmaking, progression, cosmetics, dedicated servers, anti-cheat or production-scale infrastructure without an explicit product decision.
+PR #6 is open and must not be merged without explicit owner authorization.
 
-These are planning recommendations, not accepted feature commitments.
+## Current milestone: local combat slice
 
-## Verification baseline
+- **MUST:** movement/facing, one basic pistol, hit detection, damage and target elimination feedback.
+- **SHOULD:** static arena geometry blocks shots as well as movement.
+- **COULD:** simple hit effects or sound after the basic interaction is proven.
+- **WON'T for this slice:** ammo, reload, recoil, multiple weapons, round flow, bomb logic, team assignment, networking, matchmaking and HUD.
 
-| Check | Command / evidence | Result |
+Current pistol test values are temporary: one hit per left click, 1 damage and a 3 HP test target.
+
+## Verification
+
+| Check | Evidence | Result |
 |---|---|---|
-| Godot import | `godot --headless --editor --path . --quit` | Not run in this environment |
-| C# build | `dotnet build Game.csproj --configuration Release` | Not run in this environment |
-| Godot solution build | `godot --headless --build-solutions --path . --quit` | Not run in this environment |
-| Main scene smoke | `godot --headless --path . --quit-after 3` | Not run in this environment |
-| Manual editor/playtest | Open project in Godot 4.7.2 .NET and run main scene | Not run in this environment |
+| Repository validator | GitHub Actions run #19 on commit 3756f9229aed07d1623cfa816a747ab7e58157e6 | Passed |
+| Godot resource import | Same CI run | Passed |
+| C# Release build | Same CI run | Passed |
+| Godot solution generation | Same CI run | Passed |
+| Headless main-scene smoke | Same CI run | Passed |
+| Manual camera/mouse-capture playtest | Owner report | Passed |
+| Combat implementation CI | New PR head after combat changes | Pending |
+| Manual pistol/hit/damage playtest | Not yet run | Not run |
+| Two-client online playtest | No network harness yet | Not run |
 
 ## Known limitations
 
-- No gameplay feature is currently established by the starter scene/script.
-- No multiplayer/networking implementation or architecture has been selected.
-- No test framework is configured; introduce one when deterministic gameplay rules justify it.
-- CI configuration exists, but its current run status has not been checked as part of this handoff.
-- Headless checks cannot establish input feel, visual readability, balance or online behavior.
+- PR #6 is unmerged; its work is not part of main.
+- Combat is a local prototype. Damage is not server-authoritative.
+- No team filtering, team assignment, player spawning, bomb objective, round scoring or reset flow exists yet.
+- No ammo, reload, recoil, rate-of-fire tuning or weapon selection.
+- No transport, replication, prediction, matchmaking or production networking decision.
+- The headless smoke test cannot establish game feel or manual combat behavior.
 
 ## Next handoff
 
-- **Next action:** Review docs/PROJECT-VISION.md and docs/FEATURE-CATALOG.md; confirm the key product decisions listed there.
-- **Reason:** Avoid implementing the wrong shooter format or prematurely committing to a networking model.
-- **Acceptance:** The first prototype objective and its minimum player journey are agreed and represented in the feature catalog.
-- **Owner decisions required:** camera/perspective, core mode/objective, team/player count, whether the first playable slice must already be online, and intended multiplayer scope.
+1. Run the new CI checks on the exact latest PR head.
+2. Open the project in Godot 4.7.2 .NET and test:
+   - Left mouse fires only while captured.
+   - The shot follows the current facing direction.
+   - The test target loses one HP per hit and visibly updates its label.
+   - The target disappears after three hits.
+   - Existing solid cover blocks shots.
+   - WASD, camera rotation, mouse release and recapture still work.
+3. Record the manual result. Do not mark combat Verified until these checks are exercised.

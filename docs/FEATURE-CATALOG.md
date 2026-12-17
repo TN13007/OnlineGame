@@ -1,17 +1,17 @@
 # Feature Catalog — OnlineGame
 
-- **Status:** Draft catalog — candidate features, not approved scope
+- **Status:** Active catalog — confirmed product direction with draft and in-progress features
 - **Last updated:** 2026-12-17
 - **Product source:** docs/PROJECT-VISION.md
-- **Implementation truth:** current default-branch code, scenes, resources and recorded verification
+- **Implementation truth:** merged default-branch code is implemented; unmerged PR work remains In Progress
 
-This is the canonical inventory of product capabilities. GitHub Issues track work; this catalog tracks what the game may contain and the verified lifecycle of each feature.
+This is the canonical inventory of product capabilities. GitHub Issues track work; this catalog tracks product scope and feature lifecycle.
 
 ## Status definitions
 
 | Status | Meaning |
 |---|---|
-| Draft | Idea or candidate capability; scope and behavior are not approved |
+| Draft | Idea or candidate capability; behavior or scope is not ready |
 | Ready | Owner-approved outcome and acceptance criteria are clear enough to implement |
 | In Progress | Active implementation exists on a working branch |
 | Implemented | Code/content has been merged into the default branch |
@@ -19,60 +19,56 @@ This is the canonical inventory of product capabilities. GitHub Issues track wor
 | Deferred | Intentionally postponed |
 | Rejected | Explicitly decided not to include |
 
-**Implemented is not Verified.** A feature does not become Verified merely because it compiles or its Issue is closed. Record the relevant Issue/PR and test evidence when a feature changes state.
+**Implemented is not Verified.** An open PR does not count as merged implementation. A successful build alone does not make a feature Verified.
 
-## Candidate feature catalog
+## Feature catalog
 
-All entries below are **Draft**. Priority is provisional and must not be interpreted as a committed roadmap.
+Priorities are provisional and describe the intended first playable journey, not a delivery promise.
 
-| ID | Area | Candidate feature | Intended player value | Priority | Status | Dependencies / open questions |
+| ID | Area | Feature | Player value | Priority | Status | Dependencies / notes |
 |---|---|---|---|---|---|---|
-| CORE-01 | Core loop | Complete encounter or round flow | Gives combat a clear beginning, stakes and conclusion | Must candidate | Draft | What is the game mode and win condition? |
-| PLAYER-01 | Player | 2D movement | Allows deliberate positioning and dodging | Must candidate | Draft | Perspective, movement speed and collision feel |
-| PLAYER-02 | Player | Aim direction and facing | Makes threat direction and firing intent readable | Must candidate | Draft | Mouse aim or another control model? |
-| COMBAT-01 | Combat | Weapon firing | Creates the primary combat interaction | Must candidate | Draft | Hitscan, projectile or hybrid? |
-| COMBAT-02 | Combat | Hit detection and damage | Makes attacks produce consistent outcomes | Must candidate | Draft | Damage model and hit feedback |
-| COMBAT-03 | Combat | Death and elimination feedback | Makes encounter state immediately understandable | Must candidate | Draft | Respawn or round elimination? |
-| COMBAT-04 | Combat | Weapon identity and handling | Gives equipment tactical roles | Should candidate | Draft | Recoil, spread, reload, fire modes and time-to-kill |
-| WORLD-01 | Arena | Compact tactical arena | Creates cover, sightlines and positioning decisions | Must candidate | Draft | Camera/perspective and map scale |
-| WORLD-02 | Arena | Cover and obstruction rules | Allows players to use space tactically | Should candidate | Draft | Solid cover, destructible cover or both? |
-| TEAM-01 | Teams | Opposing teams | Establishes team-versus-team play | Must candidate | Draft | Team size and faction differentiation |
-| MODE-01 | Game mode | Objective and victory conditions | Gives teams a reason to coordinate | Must candidate | Draft | Objective mode not selected |
-| ROUND-01 | Match flow | Round start, active play and end | Structures tension and resets state | Should candidate | Draft | Is a round-based format required? |
-| ECON-01 | Economy | Buy phase and equipment budget | Adds strategic trade-offs between rounds | Could candidate | Draft | Include in prototype or later? |
-| NET-01 | Networking | Networked player session | Enables real players to compete remotely | TBD | Draft | Must first playable slice be online? Topology/authority undecided |
-| NET-02 | Networking | State synchronization and latency handling | Keeps remote combat consistent and responsive | TBD | Draft | Depends on approved online scope and protocol |
-| AI-01 | Opponents | Bot or practice opponent | Enables testing without a second human player | Could candidate | Draft | Needed for first slice or use test dummies? |
-| UI-01 | Interface | Combat HUD and status feedback | Communicates health, ammo, team and round state | Should candidate | Draft | Which information is essential to the chosen mode? |
-| AUDIO-01 | Audio | Combat and spatial feedback | Communicates shots, hits, reloads and threats | Could candidate | Draft | 2D audio direction and accessibility |
-| MAP-01 | Content | Additional maps and layouts | Adds variety and replayability | Could candidate | Draft | One strong test arena first |
-| MATCH-01 | Online services | Lobby, room discovery and joining | Lets players form matches | TBD | Draft | Depends on online multiplayer scope |
-| META-01 | Meta | Accounts, progression and cosmetics | Supports long-term retention | Won't candidate | Draft | Explicitly outside initial prototype unless re-scoped |
+| CORE-01 | Core loop | Complete encounter and round flow | Gives combat a beginning, stakes and conclusion | Must | Draft | Depends on team, bomb objective and round rules |
+| PLAYER-01 | Player | WASD movement relative to facing | Enables positioning and strafing | Must | In Progress | PR #6; local prototype only, unmerged |
+| PLAYER-02 | Player | Mouse-driven facing and camera | Makes facing and movement direction readable | Must | In Progress | PR #6; user-reported manual playtest passed, unmerged |
+| COMBAT-01 | Combat | Basic pistol firing | Creates the first direct combat interaction | Must | In Progress | PR #6; one hitscan shot per click, temporary test values |
+| COMBAT-02 | Combat | Hit detection and damage | Makes attacks change target state | Must | In Progress | PR #6; 1 damage per hit, 3 HP test target; local only |
+| COMBAT-03 | Combat | Health and elimination feedback | Makes successful hits and elimination readable | Must | In Progress | PR #6; HP label and target removal at zero; no round scoring |
+| COMBAT-04 | Combat | Weapon identity and handling | Gives equipment tactical roles | Should | Draft | Intended roster: pistol, dagger, light rifle, heavy rifle, sniper; handling/tuning open |
+| WORLD-01 | Arena | Compact tactical test arena | Creates space for movement and combat tests | Must | In Progress | PR #6; editor-authored blockout |
+| WORLD-02 | Arena | Static cover and shot obstruction | Makes positioning and line of sight matter | Should | In Progress | PR #6; existing solid geometry blocks the pistol ray |
+| TEAM-01 | Teams | Two opposing teams, two players each | Establishes 2v2 team play | Must | Ready | Maximum four players confirmed; assignment/spawning not implemented |
+| MODE-01 | Game mode | Bomb plant and defuse victory conditions | Gives teams an objective beyond elimination | Must | Ready | Round outcomes confirmed in Project Vision; interaction/timers remain to be specified |
+| ROUND-01 | Match flow | Round start, active play and end | Structures tension and resets state | Should | Draft | Timers, transitions and reset rules remain open |
+| ECON-01 | Economy | Buy phase and equipment budget | Adds strategic trade-offs | Could | Draft | Counter-Strike-inspired; values and rules not set |
+| NET-01 | Networking | Online player sessions for up to four players | Enables real 2v2 play | Must | Draft | Product intent confirmed; transport and authority architecture undecided |
+| NET-02 | Networking | State synchronization and latency handling | Keeps online combat consistent | Must | Draft | Depends on NET-01 and an explicit network design |
+| AI-01 | Opponents | Bots or practice opponents | Enables testing without another human | Could | Draft | Current test target is not AI |
+| UI-01 | Interface | Combat and round HUD | Communicates health, ammo, team and objective state | Should | Draft | Final information layout not designed |
+| AUDIO-01 | Audio | Combat and spatial feedback | Communicates shots, hits and threats | Could | Draft | Not part of the current slice |
+| MAP-01 | Content | Additional arena layouts | Adds tactical variety | Could | Draft | One test arena first |
+| MATCH-01 | Online services | Lobby and room joining | Lets players form matches | Must | Draft | Depends on online session design |
+| META-01 | Meta | Accounts, progression and cosmetics | Supports long-term retention | Won't | Draft | Outside the current prototype |
 
-## Candidate first playable slice
+## Candidate first playable journey
 
-The smallest useful slice should prove the core tactical encounter, not the entire Counter-Strike feature set.
+1. **Movement and facing:** navigate the test arena and control the direction of travel.
+2. **Basic combat:** fire the pistol, hit a target, reduce its health and eliminate it.
+3. **Two-player setup:** assign two teams and spawn two players per team.
+4. **Objective round:** implement bomb pickup, planting, defusing, detonation and the agreed round outcomes.
+5. **Online play:** support up to four players after network topology and authority decisions are made.
 
-Candidate sequence:
-1. Confirm perspective, controls, mode and whether networking is required immediately.
-2. Build one compact arena with readable movement and aim.
-3. Add one weapon and a complete fire → hit → damage → elimination feedback loop.
-4. Add the minimum opponent/team setup needed to create tactical pressure.
-5. Add encounter/round start and end conditions.
-6. Playtest and decide what most limits tactical depth or readability.
+Steps 1–2 are being prototyped in PR #6. The remaining steps are not implemented.
 
-This sequence is a proposal. Do not move entries to Ready until the owner accepts the intended behavior and acceptance criteria.
+## Lifecycle rules
 
-## Feature lifecycle rules
+- Keep one stable ID per capability; do not renumber IDs when titles change.
+- Split a feature when it has independently testable player outcomes or separate dependencies.
+- Link Issues/PRs when work begins.
+- Update status from repository evidence and owner decisions, not from plans.
+- Keep implementation detail in Issues and technical documents, not in this catalog.
+- Record difficult-to-reverse product or technical choices in docs/decisions.
+- Mark a feature Implemented only after merge; mark it Verified only after its acceptance criteria are exercised and evidence is recorded.
 
-- Keep one stable ID per capability. Do not renumber IDs when titles change.
-- Split a feature when it contains independently testable player outcomes or separate dependencies.
-- Merge duplicate entries rather than creating parallel names for the same behavior.
-- Link Issues/PRs in the row or in a short detail section when work begins.
-- Update status only from repository evidence and recorded owner decisions.
-- Keep implementation detail in technical documents or Issues, not in this catalog.
-- Record important, difficult-to-reverse product/technical choices in docs/decisions using the decision template.
+## Remaining product and technical decisions
 
-## Open decisions blocking scope
-
-See docs/PROJECT-VISION.md. In particular, the first milestone cannot be finalized until perspective, game mode, team scale and first-slice networking requirements are decided.
+See docs/PROJECT-VISION.md. Confirmed decisions include top-down 2D, 2v2 bomb defusal, four players maximum and the intended weapon roster. Network architecture, round timings, weapon tuning, movement tuning and visibility values remain open.
