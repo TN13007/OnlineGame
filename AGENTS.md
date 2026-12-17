@@ -47,10 +47,19 @@ When workflow corrections are needed to complete an already-open prototype PR, u
 - Avoid unrelated refactoring, dependency changes and generated-file churn.
 - Add tests for deterministic rules and meaningful integration boundaries.
 
+## Autonomous execution and completion gate
+- Own the task from Issue/context inspection through implementation, debugging, verification and PR preparation; do not stop after merely proposing code when the requested work is authorized.
+- Run the required local checks, inspect the actual CI run and its logs, fix concrete failures with the smallest relevant change, and rerun affected checks. Do not guess from a summary or treat a failed CI run as complete.
+- CI must run on pushes to working branches as well as PRs. A task is not ready for handoff or described as complete until required CI is green on the exact latest branch commit.
+- Do not send a completion report while required CI is still pending or failing. If execution is blocked by unavailable tools, permissions or missing evidence, report the exact blocker and mark the check Blocked/Not run; never imply success.
+- Ask the owner only for information or decisions that cannot be established from repository evidence, such as game feel, missing reproduction details, product/architecture choices requiring approval, or manual runtime acceptance that only the owner can perform.
+- Manual acceptance that requires the owner's machine or judgment must remain explicitly outstanding until the owner reports the result. Automated CI passing does not convert it to Verified.
+
 ## Verification and recovery
 - Run the project validator, relevant Godot import/build/smoke checks and focused tests.
 - Manually playtest affected input, movement, collision, camera, visuals, timing, UI, audio and player journeys.
-- Verify CI on the exact latest PR head SHA.
+- Verify CI on the exact latest branch commit and, when a PR exists, the exact latest PR head SHA.
+- On CI failure, inspect the failing job and step logs, identify the cause from evidence, make a focused correction and rerun. Continue until all required checks pass or a concrete blocker is established.
 - Record exact commands, environment, commit and results. Never claim an unrun check passed.
 - After two unsuccessful attempts to fix the same defect, stop patching. List assumptions, evidence and checks; identify missing information and ask for it.
 
