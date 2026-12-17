@@ -118,3 +118,14 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **First CI result:** Push CI #121 failed in the new test because `Multiplayer.HasMultiplayerPeer()` is true for Godot's engine-managed offline peer in the disconnected state. The code incorrectly treated that baseline as an active session. Updated the guard to use Main's owned `_networkPeer` and the test to assert the API has returned to `OfflineMultiplayerPeer`.
 - **Second CI result:** The client-cancel path completed and the peer was detached, but the test's exact `OfflineMultiplayerPeer` type assertion failed. Godot 4.7.2 leaves the MultiplayerAPI peer null after explicit `MultiplayerPeer = null`; the test now checks that no `ENetMultiplayerPeer` remains instead of requiring a specific offline wrapper.
 - **Verification:** Push CI #134 and PR CI #135 both passed on `f4bde3802a7cde8dcffafda1612a5d138ce219d8`. All checks passed, including the expanded session lifecycle integration test. Manual two-instance reconnect, client responsiveness and Radmin tests remain separate.
+
+
+### 2026-12-18 — Player processing after immediate Host cancellation
+
+- **Branch:** `feat/7-host-authoritative-multiplayer`; owner-reported manual build SHA not captured.
+- **Observation:** Creating a Host and pressing Cancel immediately produces `No multiplayer peer is assigned. Unable to get unique ID.` The stack trace identifies `PlayerController._PhysicsProcess → MultiplayerApi.IsServer()` at `PlayerController.cs:177`.
+- **Cause established by trace and code:** `DestroySession` queued the spawned Player for deletion, then detached the MultiplayerAPI peer. `QueueFree()` is deferred, so the Player could receive another physics callback before it left the scene tree and query `Multiplayer.IsServer()` with no peer assigned.
+- **Change:** Added idempotent `PlayerController.StopSessionProcessing()`. Main calls it before unregistering and queueing each Player. It marks the Player as stopping, disables physics and unhandled-input processing, disables its camera and releases mouse capture. Both processing callbacks also guard the stopping state.
+- **Test correction:** The lifecycle integration test now explicitly covers Host → immediate Cancel while the Player is still present, asserts processing is disabled before yielding, then waits across physics/process frames. Repeated Disconnect is tested after the first cleanup completes rather than invoking both signals in the same synchronous stack.
+- **Verification:** Pending CI on the resulting branch head. Owner manual retest is still required.
+- **Next manual test:** Start Host and immediately Cancel; confirm no MultiplayerAPI error appears. Repeat with a client connected, then test host recreation and reconnect separately.
