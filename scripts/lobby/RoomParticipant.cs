@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 public sealed class RoomParticipant
 {
     public int PeerId { get; set; }
@@ -6,7 +8,6 @@ public sealed class RoomParticipant
     public int Slot { get; set; } = -1;
 }
 
-using System.Collections.Generic;
 
 public static class RoomRoles
 {
