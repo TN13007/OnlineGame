@@ -32,7 +32,7 @@ Branch: feat/5-test-arena-player-camera
 - Mouse capture/release and focus handling.
 - User reported the camera and mouse-capture behavior works well in manual playtest.
 - GitHub Actions run #19 passed on commit 3756f9229aed07d1623cfa816a747ab7e58157e6.
-- Basic pistol hitscan, damage and elimination feedback are now being added to the same PR; verification is pending.
+- Basic pistol hitscan, damage and elimination feedback are committed to the same PR at head 0639fc85f4c2789adf3f419fc0ac4a6e43f4f877; CI and manual combat verification are pending.
 
 PR #6 is open and must not be merged without explicit owner authorization.
 
