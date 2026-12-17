@@ -9,6 +9,7 @@ public partial class CombatNetwork : Node
 {
     private const double MinimumRequestIntervalSeconds = 0.05;
     private Func<int, PlayerController?>? _resolvePlayer;
+    private bool _sessionActive;
     private readonly Dictionary<int, long> _lastShotIds = new();
     private readonly Dictionary<int, double> _lastRequestTimes = new();
 
@@ -19,7 +20,7 @@ public partial class CombatNetwork : Node
 
     public void SubmitShot(PlayerController player, long shotId, float aimRotation)
     {
-        if (_resolvePlayer is null || shotId <= 0 || !float.IsFinite(aimRotation))
+        if (!_sessionActive || _resolvePlayer is null || shotId <= 0 || !float.IsFinite(aimRotation))
         {
             return;
         }
@@ -33,6 +34,11 @@ public partial class CombatNetwork : Node
         RpcId(1, MethodName.SubmitShotRequest, shotId, aimRotation);
     }
 
+    public void SetSessionActive(bool active)
+    {
+        _sessionActive = active;
+    }
+
     public void ForgetPlayer(int peerId)
     {
         _lastShotIds.Remove(peerId);
@@ -41,6 +47,7 @@ public partial class CombatNetwork : Node
 
     public void ResetSession()
     {
+        _sessionActive = false;
         _lastShotIds.Clear();
         _lastRequestTimes.Clear();
     }
@@ -61,7 +68,7 @@ public partial class CombatNetwork : Node
 
     private void ProcessShot(int senderPeerId, long shotId, float aimRotation)
     {
-        if (_resolvePlayer is null || senderPeerId <= 0 || shotId <= 0)
+        if (!_sessionActive || _resolvePlayer is null || senderPeerId <= 0 || shotId <= 0)
         {
             return;
         }
