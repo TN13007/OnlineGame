@@ -192,6 +192,7 @@ public partial class Main : Node2D
         }
 
         _sessionState = SessionState.Connected;
+        _combatNetwork.SetSessionActive(true);
         SetSessionControls(true);
 
         SpawnPlayer(Multiplayer.GetUniqueId());
@@ -257,6 +258,7 @@ public partial class Main : Node2D
 
         _connectionTimeoutTimer?.Stop();
         _sessionState = SessionState.Connected;
+        _combatNetwork.SetSessionActive(true);
         _reconnectAttempt = 0;
         _connectionLossQueued = false;
         SetSessionControls(true);
@@ -591,6 +593,7 @@ public partial class Main : Node2D
 
     private void DestroySession()
     {
+        _combatNetwork?.SetSessionActive(false);
         _reconnectTimer?.Stop();
         _connectionTimeoutTimer?.Stop();
 
