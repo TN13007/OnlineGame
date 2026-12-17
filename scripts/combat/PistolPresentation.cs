@@ -72,15 +72,15 @@ public partial class PistolPresentation : Node2D
 
     public void ConfirmShot(long shotId, ShotResult result)
     {
-        if (!_hasPredictedShot || _predictedShotId != shotId)
+        if (_hasPredictedShot && _predictedShotId == shotId)
         {
-            return;
-        }
-
-        _hasPredictedShot = false;
-        if (_weaponRayVisual is not null)
-        {
-            DrawSmokeTrail(_weaponRayVisual.ToLocal(_predictedOrigin), _weaponRayVisual.ToLocal(result.HitPosition));
+            _hasPredictedShot = false;
+            if (_weaponRayVisual is not null)
+            {
+                DrawSmokeTrail(
+                    _weaponRayVisual.ToLocal(_predictedOrigin),
+                    _weaponRayVisual.ToLocal(result.HitPosition));
+            }
         }
 
         if (result.Hit)
