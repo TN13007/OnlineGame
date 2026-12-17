@@ -39,6 +39,7 @@ GitHub Actions runs repository validation and Godot/.NET checks. These checks do
 4. docs/WORKFLOW.md — context, preview, approval, implementation and integration.
 5. docs/PROJECT-MANAGEMENT.md — Issues, epics, priorities and feature tracking.
 6. docs/GODOT-DEVELOPMENT.md — naming, C# and scene/resource conventions.
+7. docs/NETWORKING.md — host/client setup, Radmin VPN and current multiplayer limitations.
 7. docs/QUALITY-GATES.md, docs/VALIDATION.md and docs/GODOT-TESTING.md — quality and evidence requirements.
 8. docs/ASSET-PIPELINE.md, docs/RELEASE.md and docs/decisions/README.md.
 

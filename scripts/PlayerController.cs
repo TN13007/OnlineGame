@@ -64,6 +64,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     private Vector2 _pendingMovementDirection;
     private float _pendingRotation;
+    private float _requestedRotation;
     private ulong _lastInputReceivedAt;
 
     public event Action<ShotResult>? ShotResolved;
@@ -82,6 +83,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
         _movement.Initialize(this);
         _equipment.Initialize(this);
+        _requestedRotation = Rotation;
 
         _vfx.SetBaseColor(BodyColor);
         _health.HealthChanged += OnHealthChanged;
@@ -150,8 +152,20 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
         if (@event is InputEventMouseMotion mouseMotion)
         {
-            Rotation += Mathf.DegToRad(
+            float rotationDelta = Mathf.DegToRad(
                 mouseMotion.Relative.X * RotationSpeedDegreesPerPixel);
+
+            if (Multiplayer.IsServer())
+            {
+                Rotation += rotationDelta;
+            }
+            else
+            {
+                _requestedRotation = Mathf.Wrapf(
+                    _requestedRotation + rotationDelta,
+                    -Mathf.Pi,
+                    Mathf.Pi);
+            }
         }
     }
 
@@ -183,7 +197,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
         if (IsLocalPlayer)
         {
-            InputUpdated?.Invoke(this, ReadMovementInput(), Rotation);
+            InputUpdated?.Invoke(this, ReadMovementInput(), _requestedRotation);
         }
     }
 
@@ -264,6 +278,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         if (IsLocalPlayer)
         {
             _camera.MakeCurrent();
+            _requestedRotation = Rotation;
             _captureRequested = true;
             ApplyMouseCapture();
         }
