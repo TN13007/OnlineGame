@@ -110,9 +110,17 @@ PR #6 is testing an interim local slice before the online first playable build:
 - Escape releases the mouse; clicking captures it again.
 - Left mouse fires a basic hitscan pistol while the mouse is captured.
 - The test target has 3 HP, takes 1 damage per hit and is removed at zero.
+- The visible HP label is temporary debug feedback for this local test, not the intended in-match HUD.
 - Existing solid arena geometry blocks the shot ray.
 
 These are temporary prototype values and local behavior. PR #6 is unmerged, and this increment does not implement teams, the bomb objective or online play.
+
+## Health and post-death information
+
+- Exact player HP should not be displayed during live combat.
+- After a player is eliminated, show the damage that player dealt before death.
+- The current HP label exists only to debug the local combat prototype and must not be treated as the final HUD.
+- The presentation, aggregation scope and display duration of the post-death damage recap remain to be designed.
 
 ## Product principles
 
