@@ -16,7 +16,11 @@ public partial class PlayerVfx : Node
     public void SetBaseColor(Color color)
     {
         _baseColor = color;
-        UpdateHealthFeedback(3, 3);
+
+        if (_body is not null)
+        {
+            _body.Color = _baseColor;
+        }
     }
 
     public void UpdateHealthFeedback(int currentHealth, int maximumHealth)
@@ -27,6 +31,8 @@ public partial class PlayerVfx : Node
         }
 
         float damageRatio = 1.0f - (float)currentHealth / maximumHealth;
-        _body.Color = _baseColor.Lerp(Colors.White, Mathf.Clamp(damageRatio, 0.0f, 1.0f) * 0.45f);
+        _body.Color = _baseColor.Lerp(
+            Colors.White,
+            Mathf.Clamp(damageRatio, 0.0f, 1.0f) * 0.45f);
     }
 }

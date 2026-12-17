@@ -19,30 +19,30 @@ public partial class PlayerController : CharacterBody2D
     private PlayerMovement? _movement;
     private PlayerAim? _aim;
     private PlayerEquipment? _equipment;
-    private PlayerHealth? _health;
-    private PlayerVfx? _vfx;
     private bool _captureRequested;
 
     public override void _Ready()
     {
-        _camera = GetNode<Camera2D>("PlayerCamera");
+        Camera2D camera = GetNode<Camera2D>("PlayerCamera");
+        PlayerHealth health = GetNode<PlayerHealth>("Health");
+        PlayerVfx vfx = GetNode<PlayerVfx>("Vfx");
+
+        _camera = camera;
         _movement = GetNode<PlayerMovement>("Movement");
         _aim = GetNode<PlayerAim>("Equipment/AimOrigin");
         _equipment = GetNode<PlayerEquipment>("Equipment");
-        _health = GetNode<PlayerHealth>("Health");
-        _vfx = GetNode<PlayerVfx>("Vfx");
 
-        _vfx.SetBaseColor(BodyColor);
-        _health.HealthChanged += _vfx.UpdateHealthFeedback;
+        vfx.SetBaseColor(BodyColor);
+        health.HealthChanged += vfx.UpdateHealthFeedback;
 
-        _camera.Enabled = IsLocalPlayer;
+        camera.Enabled = IsLocalPlayer;
 
         if (!IsLocalPlayer)
         {
             return;
         }
 
-        _camera.MakeCurrent();
+        camera.MakeCurrent();
         _captureRequested = true;
         ApplyMouseCapture();
     }
