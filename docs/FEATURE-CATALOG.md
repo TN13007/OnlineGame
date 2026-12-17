@@ -1,7 +1,7 @@
 # Feature Catalog — OnlineGame
 
 - **Status:** Active catalog — confirmed product direction with draft, ready and in-progress features
-- **Last updated:** 2026-12-17
+- **Last updated:** 2026-12-18
 - **Product source:** docs/PROJECT-VISION.md
 - **Implementation truth:** current default-branch code, scenes, resources and recorded verification
 
