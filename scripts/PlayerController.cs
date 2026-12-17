@@ -90,7 +90,15 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         {
             if (_aim is not null && _equipment is not null)
             {
-                _equipment.UseEquippedItem(_aim.GetOrigin(), _aim.GetDirection());
+                ShotResult result = _equipment.UseEquippedItem(
+                    _aim.GetOrigin(),
+                    _aim.GetDirection());
+
+                // The result is available here for hit markers and shot feedback.
+                if (result.WasFired && result.Hit)
+                {
+                    GetViewport().SetInputAsHandled();
+                }
             }
 
             GetViewport().SetInputAsHandled();
@@ -151,9 +159,9 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         }
     }
 
-    public void TakeDamage(int amount)
+    public void TakeDamage(DamageInfo damageInfo)
     {
-        _health?.TakeDamage(amount);
+        _health?.TakeDamage(damageInfo);
     }
 
     private void OnHealthChanged(int currentHealth, int maximumHealth)
