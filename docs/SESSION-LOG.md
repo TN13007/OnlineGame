@@ -174,3 +174,31 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **First CI result:** PR CI #200 failed during .NET compilation with `CS0067`: `PlayerController.ShotResolved` was no longer raised after firing moved to the request/result flow. The event had no subscribers in the repository and was removed rather than kept as a dead API.
 - **Verification:** PR CI #203 passed on exact implementation SHA `16029f77c10c49182df58d46dfde823267a2fd66`. Passed repository validation, 13 validator tests, Godot 4.7.2 import, .NET Release build, Godot solution generation, main-scene smoke and the multiplayer lifecycle integration test (including the new local authoritative wall-shot, cooldown, HP and despawn assertions). This run does not simulate separate peers. Owner host/client, late-join and reconnect combat acceptance remains outstanding.
 
+
+
+### 2026-12-18 — Configurable room lobby and spectator roles (Issue #12)
+
+- **Branch / base:** `feat/12-configurable-room-lobby`, created from PR #11 head `d71cc5bcab062acfc2e7feb11b6da9ff02c05e44`. PR #11 remains unchanged and unmerged.
+- **Owner-approved scope:** Up to 12 Player slots across Team A/B, up to 6 Spectator slots, 18 total connections, editable room settings, separate lineup/config locks, host start/end, late-join Spectators and selected-Player spectator camera.
+- **Implementation direction:** Main retains ENet and Player lifecycle ownership. RoomLobby owns room state, role/slot/config validation, RPC requests/snapshots and lobby UI. The server derives the sender peer ID and validates every mutation.
+- **Player lifecycle assumption:** No Player character is spawned during Lobby. The server spawns Player scenes when a valid lineup is locked and the host starts Match; ending Match despawns them and returns participants to Lobby. This prevents movement and combat before match start.
+- **Available content:** Test Arena is the only map and the draft Bomb objective is the only mode entry. The room exposes numeric configuration; this does not implement bomb or round gameplay and does not claim the current mode supports 6v6.
+- **Changes prepared:** 12 remote ENet clients plus host capacity; two six-marker team spawn groups; Player/Spectator role and slot UI; drag/drop Player slots; host-validated configuration and lock/start/end requests; Spectator follow/cycle camera; lifecycle test updated for Lobby-before-Match behavior; vision/catalog/status/networking docs updated.
+- **Commits:** Implementation `c0ac255f67203ba90bec742dcd8c63af6fd9499d`; compile fix `f8120a53e9a98799db16ffd6e676ca693cc6ddb5` corrected a misplaced `using` directive reported by CI #210.
+- **PR:** #13 is open against `feat/10-server-authoritative-combat`; merge PR #11 first, then retarget PR #13 to `main`.
+- **Verification:** CI run #211 passed on exact head SHA `f8120a53e9a98799db16ffd6e676ca693cc6ddb5`: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer host shutdown/port reuse. No local Godot/.NET run is claimed in this session.
+- **Manual acceptance still required:** Separate-peer role requests and authority, 12+6 capacity and 19th-peer rejection, late-join Spectator snapshot/camera, drag/drop, Radmin networking, reconnect behavior and visual usability.
+
+
+### 2026-12-18 — Room lobby playtest: disposed Player on client disconnect
+
+- **Reported branch/build:** PR #13 / `feat/12-configurable-room-lobby`; the exact executable commit was not supplied. PR head at investigation time: `84595686f335f2e328934ffb6c8a5bbed3278fa6`.
+- **Owner observation:** Room configuration, lineup lock and map/config editing worked in manual playtest. When a client closed the game, the host logged:
+  `System.ObjectDisposedException: Cannot access a disposed object. Object name: 'PlayerController'.`
+  Stack: `PlayerController.StopSessionProcessing → Main.RemovePlayer → RoomLobby.RemovePeer → Main.OnPeerDisconnected`.
+- **Code path confirmed:** `Main.OnPeerDisconnected` calls `RoomLobby.RemovePeer`; when the disconnected participant is a Player during Match, RoomLobby invokes Main's `RemovePlayer` callback. `RemovePlayer` previously called native Node methods without checking whether the Player's Godot instance was still valid.
+- **Hypothesis (not yet proven):** MultiplayerSpawner or an earlier death/despawn path may have invalidated the Player before the peer-disconnect callback reached Main. The stack proves the invalid native call, not which earlier event disposed the node.
+- **Focused fix:** Make `Main.RemovePlayer` skip native calls for an invalid Godot object, and make `PlayerController.StopSessionProcessing` safe when invoked on a disposed wrapper. Extend the lifecycle test to invoke StopSessionProcessing on a Player after its despawn frame.
+- **Round-flow observation:** RoomConfiguration stores `RoundTimeSeconds` and `RoundCount`, but runtime state currently only has Lobby/Match phases. There is no round index/score/timer, no round-end condition, and no respawn/reset between rounds. PlayerHealth depletion currently queues the Player node for deletion. This is a missing feature, not a failure of the room-config UI.
+- **Round design remains open:** The first mode's vision describes bomb-objective win conditions, but bomb plant/defuse is not implemented; side switching and round-count victory semantics are also undecided. Do not invent these rules while fixing the disconnect bug.
+- **Verification:** Fix and regression test pending CI on the resulting exact branch head. Manual client-exit retest pending.

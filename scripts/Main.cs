@@ -4,12 +4,13 @@ using Godot;
 using Timer = Godot.Timer;
 
 /// <summary>
-/// Owns the multiplayer session and composes the arena's networked players.
+/// Owns the ENet session and composes room, combat and networked Player lifecycles.
 /// </summary>
 public partial class Main : Node2D
 {
     private const int ServerPort = 7000;
-    private const int MaxRemoteClients = 3;
+    private const int MaxRemoteClients = 17;
+    private const int MaximumPlayersPerTeam = 6;
     private const string PlayerScenePath = "res://scenes/player/player.tscn";
     private const double ConnectionAttemptTimeoutSeconds = 10.0;
     private const double InitialReconnectDelaySeconds = 1.0;
@@ -25,29 +26,27 @@ public partial class Main : Node2D
         Stopping
     }
 
-    private static readonly Color[] PlayerColors =
-    {
-        new(0.2f, 0.72f, 0.92f, 1.0f),
-        new(0.92f, 0.32f, 0.28f, 1.0f),
-        new(0.42f, 0.82f, 0.48f, 1.0f),
-        new(0.86f, 0.68f, 0.25f, 1.0f)
-    };
+    private static readonly Color TeamAColor = new(0.2f, 0.72f, 0.92f, 1.0f);
+    private static readonly Color TeamBColor = new(0.92f, 0.32f, 0.28f, 1.0f);
 
     private readonly Dictionary<int, PlayerController> _playersByPeer = new();
-    private readonly Dictionary<int, int> _spawnSlotsByPeer = new();
     private readonly RandomNumberGenerator _random = new();
 
     private PackedScene _playerScene = null!;
     private MultiplayerSpawner _playerSpawner = null!;
     private Node2D _spawnedPlayers = null!;
     private CombatNetwork _combatNetwork = null!;
-    private Marker2D[] _spawnPoints = new Marker2D[4];
+    private RoomLobby _roomLobby = null!;
+    private Marker2D[] _teamASpawnPoints = new Marker2D[MaximumPlayersPerTeam];
+    private Marker2D[] _teamBSpawnPoints = new Marker2D[MaximumPlayersPerTeam];
 
+    private PanelContainer _sessionPanel = null!;
     private LineEdit _addressInput = null!;
     private Label _sessionStatus = null!;
     private Button _hostButton = null!;
     private Button _joinButton = null!;
     private Button _disconnectButton = null!;
+    private OptionButton _joinRoleOption = null!;
 
     private ENetMultiplayerPeer? _networkPeer;
     private ENetConnection? _networkHost;
@@ -61,18 +60,20 @@ public partial class Main : Node2D
 
     public override void _Ready()
     {
-        PackedScene? playerScene = GD.Load<PackedScene>(PlayerScenePath);
+        _sessionPanel = GetNode<PanelContainer>("CanvasLayer/SessionPanel");
+        _addressInput = GetNode<LineEdit>("CanvasLayer/SessionPanel/Layout/AddressInput");
+        _sessionStatus = GetNode<Label>("CanvasLayer/SessionPanel/Layout/SessionStatus");
+        _hostButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/HostButton");
+        _joinButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton");
+        _disconnectButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton");
+        _joinRoleOption = GetNode<OptionButton>("CanvasLayer/SessionPanel/Layout/JoinRoleOption");
 
+        PackedScene? playerScene = GD.Load<PackedScene>(PlayerScenePath);
         if (playerScene is null)
         {
-            _addressInput = GetNode<LineEdit>("CanvasLayer/SessionPanel/Layout/AddressInput");
-            _sessionStatus = GetNode<Label>("CanvasLayer/SessionPanel/Layout/SessionStatus");
-            _hostButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/HostButton");
-            _joinButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton");
-            _disconnectButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton");
-
             _hostButton.Disabled = true;
             _joinButton.Disabled = true;
+            _joinRoleOption.Disabled = true;
             _addressInput.Editable = false;
             _disconnectButton.Disabled = true;
             SetStatus($"Unavailable: could not load player scene {PlayerScenePath}.");
@@ -84,18 +85,22 @@ public partial class Main : Node2D
         _playerSpawner = GetNode<MultiplayerSpawner>("PlayerSpawner");
         _spawnedPlayers = GetNode<Node2D>("TestArena/SpawnedPlayers");
         _combatNetwork = GetNode<CombatNetwork>("CombatNetwork");
+        _roomLobby = GetNode<RoomLobby>("RoomLobby");
         _combatNetwork.Initialize(ResolvePlayer);
+        _roomLobby.Initialize(
+            SpawnPlayer,
+            RemovePlayer,
+            ResolvePlayer,
+            _teamASpawnPoints.Length,
+            _teamBSpawnPoints.Length);
 
-        _spawnPoints[0] = GetNode<Marker2D>("TestArena/SpawnPoints/Spawn1");
-        _spawnPoints[1] = GetNode<Marker2D>("TestArena/SpawnPoints/Spawn2");
-        _spawnPoints[2] = GetNode<Marker2D>("TestArena/SpawnPoints/Spawn3");
-        _spawnPoints[3] = GetNode<Marker2D>("TestArena/SpawnPoints/Spawn4");
-
-        _addressInput = GetNode<LineEdit>("CanvasLayer/SessionPanel/Layout/AddressInput");
-        _sessionStatus = GetNode<Label>("CanvasLayer/SessionPanel/Layout/SessionStatus");
-        _hostButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/HostButton");
-        _joinButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton");
-        _disconnectButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton");
+        for (int slot = 0; slot < MaximumPlayersPerTeam; slot++)
+        {
+            _teamASpawnPoints[slot] = GetNode<Marker2D>(
+                $"TestArena/SpawnPoints/TeamA/Spawn{slot + 1}");
+            _teamBSpawnPoints[slot] = GetNode<Marker2D>(
+                $"TestArena/SpawnPoints/TeamB/Spawn{slot + 1}");
+        }
 
         _reconnectTimer = new Timer
         {
@@ -114,7 +119,7 @@ public partial class Main : Node2D
         _random.Randomize();
 
         _playerSpawner.AddSpawnableScene(PlayerScenePath);
-        _playerSpawner.SpawnLimit = 4;
+        _playerSpawner.SpawnLimit = MaximumPlayersPerTeam * 2;
         _playerSpawner.Spawned += OnPlayerSpawned;
         _playerSpawner.Despawned += OnPlayerDespawned;
 
@@ -127,9 +132,11 @@ public partial class Main : Node2D
         _hostButton.Pressed += OnHostPressed;
         _joinButton.Pressed += OnJoinPressed;
         _disconnectButton.Pressed += OnDisconnectPressed;
+        _roomLobby.MatchActiveChanged += OnMatchActiveChanged;
+        _roomLobby.RoomChanged += UpdateSessionStatus;
 
         SetSessionControls(false);
-        SetStatus("Disconnected. Host a session or join by IP.");
+        SetStatus("Disconnected. Host a room or join by IP.");
     }
 
     public override void _ExitTree()
@@ -163,6 +170,12 @@ public partial class Main : Node2D
             _disconnectButton.Pressed -= OnDisconnectPressed;
         }
 
+        if (_roomLobby is not null)
+        {
+            _roomLobby.MatchActiveChanged -= OnMatchActiveChanged;
+            _roomLobby.RoomChanged -= UpdateSessionStatus;
+        }
+
         _sessionState = SessionState.Stopping;
         _connectionLossQueued = false;
         DestroySession();
@@ -192,10 +205,8 @@ public partial class Main : Node2D
         }
 
         _sessionState = SessionState.Connected;
-        _combatNetwork.SetSessionActive(true);
         SetSessionControls(true);
-
-        SpawnPlayer(Multiplayer.GetUniqueId());
+        _roomLobby.CreateHostRoom(Multiplayer.GetUniqueId());
         UpdateSessionStatus();
     }
 
@@ -207,7 +218,6 @@ public partial class Main : Node2D
         }
 
         string address = _addressInput.Text.Trim();
-
         if (string.IsNullOrWhiteSpace(address))
         {
             SetStatus("Enter the host's Radmin VPN IPv4 address.");
@@ -234,7 +244,7 @@ public partial class Main : Node2D
             return;
         }
 
-        SpawnPlayer((int)peerId);
+        // A peer is not a room participant until the server accepts its role request.
         UpdateSessionStatus();
     }
 
@@ -245,7 +255,7 @@ public partial class Main : Node2D
             return;
         }
 
-        RemovePlayer((int)peerId);
+        _roomLobby.RemovePeer((int)peerId);
         UpdateSessionStatus();
     }
 
@@ -258,11 +268,15 @@ public partial class Main : Node2D
 
         _connectionTimeoutTimer?.Stop();
         _sessionState = SessionState.Connected;
-        _combatNetwork.SetSessionActive(true);
         _reconnectAttempt = 0;
         _connectionLossQueued = false;
         SetSessionControls(true);
-        SetStatus($"Connected as peer {Multiplayer.GetUniqueId()}. Waiting for players...");
+
+        string requestedRole = _joinRoleOption.Selected == 1
+            ? RoomRoles.Spectator
+            : RoomRoles.Player;
+        _roomLobby.JoinRoom(requestedRole);
+        SetStatus($"Connected as peer {Multiplayer.GetUniqueId()}. Requesting room access...");
     }
 
     private void OnConnectionFailed()
@@ -332,7 +346,6 @@ public partial class Main : Node2D
     private void ProcessConnectionRecovery()
     {
         _connectionLossQueued = false;
-
         if (_sessionState is not (SessionState.Connecting or SessionState.Connected))
         {
             return;
@@ -394,46 +407,39 @@ public partial class Main : Node2D
         }
     }
 
-    private void SpawnPlayer(int peerId)
+    private bool SpawnPlayer(RoomParticipant participant)
     {
         if (_sessionState != SessionState.Connected
             || !Multiplayer.IsServer()
             || _networkPeer is null
-            || _playersByPeer.ContainsKey(peerId))
+            || participant.Role != RoomRoles.Player
+            || participant.PeerId <= 0
+            || participant.Team is < 0 or > 1
+            || participant.Slot < 0
+            || participant.Slot >= MaximumPlayersPerTeam)
         {
-            return;
+            return false;
         }
 
-        int spawnSlot = FindAvailableSpawnSlot();
-
-        if (spawnSlot < 0)
+        if (_playersByPeer.ContainsKey(participant.PeerId))
         {
-            GD.PushWarning($"No free player spawn slot for peer {peerId}.");
-            return;
+            return true;
         }
+
+        Marker2D spawnPoint = participant.Team == 0
+            ? _teamASpawnPoints[participant.Slot]
+            : _teamBSpawnPoints[participant.Slot];
 
         PlayerController player = _playerScene.Instantiate<PlayerController>();
-        player.Name = $"Player_{peerId}";
-        player.OwnerPeerId = peerId;
-        player.BodyColor = PlayerColors[spawnSlot];
-        player.Position = _spawnPoints[spawnSlot].Position;
+        player.Name = $"Player_{participant.PeerId}";
+        player.OwnerPeerId = participant.PeerId;
+        player.TeamId = participant.Team;
+        player.BodyColor = participant.Team == 0 ? TeamAColor : TeamBColor;
+        player.Position = spawnPoint.Position;
 
         _spawnedPlayers.AddChild(player);
-        _spawnSlotsByPeer[peerId] = spawnSlot;
         RegisterPlayer(player);
-    }
-
-    private int FindAvailableSpawnSlot()
-    {
-        for (int slot = 0; slot < _spawnPoints.Length; slot++)
-        {
-            if (!_spawnSlotsByPeer.ContainsValue(slot))
-            {
-                return slot;
-            }
-        }
-
-        return -1;
+        return true;
     }
 
     private void OnPlayerSpawned(Node node)
@@ -441,6 +447,7 @@ public partial class Main : Node2D
         if (node is PlayerController player)
         {
             RegisterPlayer(player);
+            _roomLobby?.RefreshPresentation();
         }
     }
 
@@ -452,15 +459,13 @@ public partial class Main : Node2D
         }
 
         UnregisterPlayer(player);
-
-        if (player.OwnerPeerId > 0
-            && _playersByPeer.TryGetValue(player.OwnerPeerId, out PlayerController? registeredPlayer)
+        if (_playersByPeer.TryGetValue(player.OwnerPeerId, out PlayerController? registeredPlayer)
             && registeredPlayer == player)
         {
             _playersByPeer.Remove(player.OwnerPeerId);
-            _spawnSlotsByPeer.Remove(player.OwnerPeerId);
         }
 
+        _roomLobby?.RefreshPresentation();
         UpdateSessionStatus();
     }
 
@@ -490,6 +495,7 @@ public partial class Main : Node2D
         player.ShotRequested -= OnPlayerShotRequested;
         player.ShotRequested += OnPlayerShotRequested;
 
+        _roomLobby?.RefreshPresentation();
         UpdateSessionStatus();
     }
 
@@ -502,12 +508,18 @@ public partial class Main : Node2D
     {
         if (!_playersByPeer.Remove(peerId, out PlayerController? player))
         {
-            _spawnSlotsByPeer.Remove(peerId);
             return;
         }
 
         UnregisterPlayer(player);
-        _spawnSlotsByPeer.Remove(peerId);
+
+        // MultiplayerSpawner may already have disposed the replicated Player when its peer disconnects.
+        if (!GodotObject.IsInstanceValid(player))
+        {
+            return;
+        }
+
+        player.StopSessionProcessing();
         player.QueueFree();
     }
 
@@ -542,7 +554,6 @@ public partial class Main : Node2D
         }
 
         int senderPeerId = Multiplayer.GetRemoteSenderId();
-
         if (!_playersByPeer.TryGetValue(senderPeerId, out PlayerController? player)
             || player.OwnerPeerId != senderPeerId)
         {
@@ -550,6 +561,18 @@ public partial class Main : Node2D
         }
 
         player.QueueAuthoritativeInput(localDirection, targetRotation);
+    }
+
+    private void OnMatchActiveChanged(bool active)
+    {
+        if (active)
+        {
+            _combatNetwork.SetSessionActive(true);
+        }
+        else
+        {
+            _combatNetwork.ResetSession();
+        }
     }
 
     private void UpdateSessionStatus()
@@ -560,9 +583,7 @@ public partial class Main : Node2D
         }
 
         string role = Multiplayer.IsServer() ? "Hosting" : "Connected";
-        SetStatus(
-            $"{role} · {_playersByPeer.Count}/4 players. " +
-            "Server-authoritative movement and combat.");
+        SetStatus($"{role} · {_roomLobby.GetSummary()}.");
     }
 
     private void CloseSession(string status)
@@ -593,12 +614,12 @@ public partial class Main : Node2D
 
     private void DestroySession()
     {
-        _combatNetwork?.SetSessionActive(false);
+        _roomLobby?.ResetSession();
+        _combatNetwork?.ResetSession();
         _reconnectTimer?.Stop();
         _connectionTimeoutTimer?.Stop();
 
         GD.Print("Releasing multiplayer session players.");
-
         if (_spawnedPlayers is not null)
         {
             foreach (Node node in _spawnedPlayers.GetChildren())
@@ -615,8 +636,6 @@ public partial class Main : Node2D
         }
 
         _playersByPeer.Clear();
-        _spawnSlotsByPeer.Clear();
-        _combatNetwork?.ResetSession();
 
         ENetMultiplayerPeer? peer = _networkPeer;
         ENetConnection? host = _networkHost;
@@ -630,7 +649,6 @@ public partial class Main : Node2D
         }
 
         GD.Print("Detaching and closing ENet peer.");
-
         if (Multiplayer.HasMultiplayerPeer())
         {
             Multiplayer.MultiplayerPeer = null;
@@ -667,7 +685,9 @@ public partial class Main : Node2D
 
     private void OnPlayerShotRequested(PlayerController player, long shotId, float aimRotation)
     {
-        if (_sessionState != SessionState.Connected || _networkPeer is null)
+        if (_sessionState != SessionState.Connected
+            || _networkPeer is null
+            || !_roomLobby.IsMatchActive)
         {
             player.RejectShot(shotId);
             return;
@@ -678,10 +698,17 @@ public partial class Main : Node2D
 
     private void SetSessionControls(bool sessionActive)
     {
+        _addressInput.Visible = !sessionActive;
+        _joinRoleOption.Visible = !sessionActive;
+        _hostButton.Visible = !sessionActive;
+        _joinButton.Visible = !sessionActive;
         _hostButton.Disabled = sessionActive;
         _joinButton.Disabled = sessionActive;
+        _joinRoleOption.Disabled = sessionActive;
         _addressInput.Editable = !sessionActive;
+        _disconnectButton.Visible = sessionActive;
         _disconnectButton.Disabled = !sessionActive;
+        _sessionPanel.OffsetBottom = sessionActive ? 150.0f : 300.0f;
         _disconnectButton.Text = _sessionState is SessionState.Connecting or SessionState.Reconnecting
             ? "Cancel"
             : "Disconnect";

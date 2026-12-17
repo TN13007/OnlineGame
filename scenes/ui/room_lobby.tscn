@@ -1,0 +1,176 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/lobby/RoomLobby.cs" id="1_lobby"]
+
+[node name="RoomLobby" type="CanvasLayer"]
+script = ExtResource("1_lobby")
+
+[node name="LobbyPanel" type="PanelContainer" parent="."]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 340.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = -16.0
+
+[node name="Layout" type="VBoxContainer" parent="LobbyPanel"]
+
+[node name="Header" type="Label" parent="LobbyPanel/Layout"]
+layout_mode = 2
+text = "Room · Lobby"
+
+[node name="JoinControls" type="HBoxContainer" parent="LobbyPanel/Layout"]
+visible = false
+layout_mode = 2
+
+[node name="JoinRoleOption" type="OptionButton" parent="LobbyPanel/Layout/JoinControls"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="JoinRoomButton" type="Button" parent="LobbyPanel/Layout/JoinControls"]
+layout_mode = 2
+text = "Join Room"
+
+[node name="Configuration" type="GridContainer" parent="LobbyPanel/Layout"]
+layout_mode = 2
+columns = 4
+
+[node name="MapLabel" type="Label" parent="LobbyPanel/Layout/Configuration"]
+layout_mode = 2
+text = "Map"
+
+[node name="MapOption" type="OptionButton" parent="LobbyPanel/Layout/Configuration"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ModeLabel" type="Label" parent="LobbyPanel/Layout/Configuration"]
+layout_mode = 2
+text = "Mode"
+
+[node name="ModeOption" type="OptionButton" parent="LobbyPanel/Layout/Configuration"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RoundTimeLabel" type="Label" parent="LobbyPanel/Layout/Configuration"]
+layout_mode = 2
+text = "Round time (sec)"
+
+[node name="RoundTimeInput" type="SpinBox" parent="LobbyPanel/Layout/Configuration"]
+layout_mode = 2
+size_flags_horizontal = 3
+value = 120.0
+
+[node name="RoundCountLabel" type="Label" parent="LobbyPanel/Layout/Configuration"]
+layout_mode = 2
+text = "Rounds"
+
+[node name="RoundCountInput" type="SpinBox" parent="LobbyPanel/Layout/Configuration"]
+layout_mode = 2
+size_flags_horizontal = 3
+value = 13.0
+
+[node name="SlotsPerTeamLabel" type="Label" parent="LobbyPanel/Layout/Configuration"]
+layout_mode = 2
+text = "Slots / team"
+
+[node name="SlotsPerTeamInput" type="SpinBox" parent="LobbyPanel/Layout/Configuration"]
+layout_mode = 2
+size_flags_horizontal = 3
+value = 2.0
+
+[node name="SpectatorSlotsLabel" type="Label" parent="LobbyPanel/Layout/Configuration"]
+layout_mode = 2
+text = "Spectator slots"
+
+[node name="SpectatorSlotsInput" type="SpinBox" parent="LobbyPanel/Layout/Configuration"]
+layout_mode = 2
+size_flags_horizontal = 3
+value = 6.0
+
+[node name="Actions" type="HBoxContainer" parent="LobbyPanel/Layout"]
+layout_mode = 2
+
+[node name="ApplyConfigButton" type="Button" parent="LobbyPanel/Layout/Actions"]
+layout_mode = 2
+text = "Apply settings"
+
+[node name="LineupLockButton" type="Button" parent="LobbyPanel/Layout/Actions"]
+layout_mode = 2
+text = "Lock lineup"
+
+[node name="ConfigLockButton" type="Button" parent="LobbyPanel/Layout/Actions"]
+layout_mode = 2
+text = "Lock room config"
+
+[node name="StartMatchButton" type="Button" parent="LobbyPanel/Layout/Actions"]
+layout_mode = 2
+text = "Start match"
+
+[node name="EndMatchButton" type="Button" parent="LobbyPanel/Layout/Actions"]
+layout_mode = 2
+text = "End match"
+
+[node name="Teams" type="HBoxContainer" parent="LobbyPanel/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="TeamA" type="VBoxContainer" parent="LobbyPanel/Layout/Teams"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TeamALabel" type="Label" parent="LobbyPanel/Layout/Teams/TeamA"]
+layout_mode = 2
+text = "TEAM A"
+
+[node name="Slots" type="VBoxContainer" parent="LobbyPanel/Layout/Teams/TeamA"]
+layout_mode = 2
+
+[node name="TeamB" type="VBoxContainer" parent="LobbyPanel/Layout/Teams"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TeamBLabel" type="Label" parent="LobbyPanel/Layout/Teams/TeamB"]
+layout_mode = 2
+text = "TEAM B"
+
+[node name="Slots" type="VBoxContainer" parent="LobbyPanel/Layout/Teams/TeamB"]
+layout_mode = 2
+
+[node name="Spectators" type="VBoxContainer" parent="LobbyPanel/Layout"]
+layout_mode = 2
+
+[node name="SpectatorsLabel" type="Label" parent="LobbyPanel/Layout/Spectators"]
+layout_mode = 2
+text = "SPECTATORS"
+
+[node name="SpectatorList" type="Label" parent="LobbyPanel/Layout/Spectators"]
+layout_mode = 2
+text = "No Spectators"
+
+[node name="RoleControls" type="HBoxContainer" parent="LobbyPanel/Layout"]
+visible = false
+layout_mode = 2
+
+[node name="RoleOption" type="OptionButton" parent="LobbyPanel/Layout/RoleControls"]
+layout_mode = 2
+
+[node name="ChangeRoleButton" type="Button" parent="LobbyPanel/Layout/RoleControls"]
+layout_mode = 2
+text = "Change my role"
+
+[node name="SpectatorControls" type="HBoxContainer" parent="LobbyPanel/Layout"]
+visible = false
+layout_mode = 2
+
+[node name="PreviousButton" type="Button" parent="LobbyPanel/Layout/SpectatorControls"]
+layout_mode = 2
+text = "Previous target"
+
+[node name="NextButton" type="Button" parent="LobbyPanel/Layout/SpectatorControls"]
+layout_mode = 2
+text = "Next target"
+
+[node name="Status" type="Label" parent="LobbyPanel/Layout"]
+layout_mode = 2
+text = "Waiting for room state."

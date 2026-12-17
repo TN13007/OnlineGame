@@ -60,7 +60,7 @@ Included:
 Not included:
 - On `main`, network-authoritative firing, damage, health or elimination remain unmerged; Issue #10 is implementing them on the active branch.
 - Client prediction or custom interpolation.
-- Team assignment, buy phase, bomb objective, round flow or economy.
+- Buy phase, bomb objective, round flow or economy.
 - Matchmaking, authentication, dedicated server or public Internet hosting.
 
 Network firing is disabled in this slice because the current pistol applies damage locally and is not server-authoritative.
@@ -111,7 +111,7 @@ An earlier Godot import reported that `assets/audio/pistol_shot.wav` was smaller
 
 ## Next handoff
 
-1. Finish Issue #10 on `feat/10-server-authoritative-combat`; inspect CI on the exact final SHA before handoff.
-2. Owner playtest host/client firing, hit/miss/wall, health replication, death/despawn, late join and reconnect.
-3. Keep Radmin two-machine testing, four-player capacity/fifth-peer rejection and post-reconnect movement/duplicate checks as deferred multiplayer acceptance work.
-4. Investigate the existing WAV integrity warning separately; do not replace the asset without inspecting its source.
+1. Complete Issue #12 on `feat/12-configurable-room-lobby`; inspect CI on the exact final SHA before handoff.
+2. Owner playtest Player/Spectator join, team slot drag/drop, host permissions, locks, configuration validation, match start/end and spectator camera.
+3. Test 12 Players + 6 Spectators and rejection of the 19th connection; test Player late-join rejection and Spectator late-join acceptance.
+4. Keep Radmin two-machine testing, reconnect role/slot restoration and the existing WAV integrity warning as separate follow-ups.
