@@ -512,6 +512,13 @@ public partial class Main : Node2D
         }
 
         UnregisterPlayer(player);
+
+        // MultiplayerSpawner may already have disposed the replicated Player when its peer disconnects.
+        if (!GodotObject.IsInstanceValid(player))
+        {
+            return;
+        }
+
         player.StopSessionProcessing();
         player.QueueFree();
     }

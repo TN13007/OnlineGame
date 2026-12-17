@@ -188,3 +188,17 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **PR:** #13 is open against `feat/10-server-authoritative-combat`; merge PR #11 first, then retarget PR #13 to `main`.
 - **Verification:** CI run #211 passed on exact head SHA `f8120a53e9a98799db16ffd6e676ca693cc6ddb5`: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer host shutdown/port reuse. No local Godot/.NET run is claimed in this session.
 - **Manual acceptance still required:** Separate-peer role requests and authority, 12+6 capacity and 19th-peer rejection, late-join Spectator snapshot/camera, drag/drop, Radmin networking, reconnect behavior and visual usability.
+
+
+### 2026-12-18 — Room lobby playtest: disposed Player on client disconnect
+
+- **Reported branch/build:** PR #13 / `feat/12-configurable-room-lobby`; the exact executable commit was not supplied. PR head at investigation time: `84595686f335f2e328934ffb6c8a5bbed3278fa6`.
+- **Owner observation:** Room configuration, lineup lock and map/config editing worked in manual playtest. When a client closed the game, the host logged:
+  `System.ObjectDisposedException: Cannot access a disposed object. Object name: 'PlayerController'.`
+  Stack: `PlayerController.StopSessionProcessing → Main.RemovePlayer → RoomLobby.RemovePeer → Main.OnPeerDisconnected`.
+- **Code path confirmed:** `Main.OnPeerDisconnected` calls `RoomLobby.RemovePeer`; when the disconnected participant is a Player during Match, RoomLobby invokes Main's `RemovePlayer` callback. `RemovePlayer` previously called native Node methods without checking whether the Player's Godot instance was still valid.
+- **Hypothesis (not yet proven):** MultiplayerSpawner or an earlier death/despawn path may have invalidated the Player before the peer-disconnect callback reached Main. The stack proves the invalid native call, not which earlier event disposed the node.
+- **Focused fix:** Make `Main.RemovePlayer` skip native calls for an invalid Godot object, and make `PlayerController.StopSessionProcessing` safe when invoked on a disposed wrapper. Extend the lifecycle test to invoke StopSessionProcessing on a Player after its despawn frame.
+- **Round-flow observation:** RoomConfiguration stores `RoundTimeSeconds` and `RoundCount`, but runtime state currently only has Lobby/Match phases. There is no round index/score/timer, no round-end condition, and no respawn/reset between rounds. PlayerHealth depletion currently queues the Player node for deletion. This is a missing feature, not a failure of the room-config UI.
+- **Round design remains open:** The first mode's vision describes bomb-objective win conditions, but bomb plant/defuse is not implemented; side switching and round-count victory semantics are also undecided. Do not invent these rules while fixing the disconnect bug.
+- **Verification:** Fix and regression test pending CI on the resulting exact branch head. Manual client-exit retest pending.

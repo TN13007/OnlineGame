@@ -214,7 +214,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public void StopSessionProcessing()
     {
-        if (_sessionStopping)
+        if (_sessionStopping || !GodotObject.IsInstanceValid(this))
         {
             return;
         }

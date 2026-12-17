@@ -241,7 +241,7 @@ The automated same-process lifecycle test does not create two isolated Multiplay
 
 ## Configurable room lobby — Issue #12 feature branch
 
-The room/lobby implementation is on `feat/12-configurable-room-lobby` in PR #13, based on the server-authoritative combat branch. CI run #211 passed on exact head SHA `f8120a53e9a98799db16ffd6e676ca693cc6ddb5`; manual multiplayer acceptance remains pending. It is not part of `main` until PR #13 is merged.
+The room/lobby implementation is being developed on `feat/12-configurable-room-lobby`, based on the server-authoritative combat branch. It is not part of `main` until PR #12 is merged.
 
 - `Main` owns the ENet peer and Player scene lifecycle. `RoomLobby` owns room participants, roles, Team A/B slot assignments, configuration, locks, match phase, room RPCs and lobby presentation. Main injects Player spawn/despawn and lookup callbacks into RoomLobby.
 - `ENetMultiplayerPeer.CreateServer` is configured for 17 remote clients; the host is an additional connection. The application room limit is 18 participants: up to 12 Players and 6 Spectators.

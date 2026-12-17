@@ -142,6 +142,15 @@ public partial class NetworkSessionLifecycleTest : Node
                         throw new InvalidOperationException(
                             "Server-depleted Player was not despawned by the MultiplayerSpawner.");
                     }
+
+                    if (GodotObject.IsInstanceValid(hostedPlayer))
+                    {
+                        throw new InvalidOperationException(
+                            "Server-depleted Player remained valid after its despawn frame.");
+                    }
+
+                    // A late disconnect callback may still hold this managed wrapper.
+                    hostedPlayer.StopSessionProcessing();
                 }
 
                 disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
