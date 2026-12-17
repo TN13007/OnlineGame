@@ -15,7 +15,7 @@ Verified from the current default-branch tree at `e2c320cb3b18978477ec993cd9f054
 - Local hitscan pistol, temporary 3 HP target, damage feedback and target removal.
 - GitHub Actions validation, Godot import, C# build, solution build and headless smoke workflow.
 
-PR #6 was merged into `main`. Its code is part of the baseline; its local gameplay behavior should not be described as unmerged work. This handoff does not claim that the multiplayer branch has been built or playtested.
+PR #6 was merged into `main`. Its code is part of the baseline; its local gameplay behavior should not be described as unmerged work. The active multiplayer branch has passed the automated CI checks recorded below, but has not yet completed manual multiplayer playtesting.
 
 ## Product direction
 
@@ -60,15 +60,15 @@ Network firing is disabled in this slice because the current pistol applies dama
 
 | Check | Command / evidence | Result |
 |---|---|---|
-| Repository validation | `py -3 tools/validate_project.py` | Not run for Issue #7 |
-| Godot import | `godot --headless --editor --path . --quit` | Not run for Issue #7 |
-| C# build | `dotnet build Game.csproj --configuration Release` | Not run for Issue #7 |
-| Godot solution build | `godot --headless --build-solutions --path . --quit` | Not run for Issue #7 |
-| Main scene smoke | `godot --headless --path . --quit-after 3` | Not run for Issue #7 |
+| Repository validation | `py -3 tools/validate_project.py` | Passed — CI run #25, commit `2cc2d84` |
+| Godot import | `godot --headless --editor --path . --quit` | Passed — non-fatal WAV import warning recorded below |
+| C# build | `dotnet build Game.csproj --configuration Release` | Passed — CI run #25 |
+| Godot solution build | `godot --headless --build-solutions --path . --quit` | Passed — CI run #25 |
+| Main scene smoke | `godot --headless --path . --quit-after 3` | Passed — CI run #25 |
 | Two-instance manual test | Host + client on one machine | Not run |
 | Radmin VPN manual test | Two or more machines, UDP 7000 | Not run |
 
-Headless checks do not establish network acceptance. Manual testing must record exact build/commit, machines, steps, observed results and evidence.
+CI run #25 passed on commit `2cc2d84b704bd7a3aac97c77e7be73e7f1a1350f`: https://github.com/TN13007/OnlineGame/actions/runs/50125002571. During Godot import, the log reported that `pistol_shot.wav` was smaller than its expected size and emitted a seek error; the import command still exited successfully. Audio integrity has not been verified and should be checked separately. Headless checks do not establish network acceptance. Manual testing must record exact build/commit, machines, steps, observed results and evidence.
 
 ## Known limitations
 
