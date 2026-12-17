@@ -34,6 +34,7 @@ public partial class PistolPresentation : Node2D
     private Tween? _shotVisualTween;
     private Tween? _impactVisualTween;
     private long _predictedShotId = -1;
+    private Vector2 _predictedOrigin;
     private bool _hasPredictedShot;
     private float _shotPhase;
     private Color _weaponRayBaseColor = Colors.White;
@@ -64,6 +65,7 @@ public partial class PistolPresentation : Node2D
     public void PredictShot(long shotId, Vector2 origin, Vector2 direction, float range)
     {
         _predictedShotId = shotId;
+        _predictedOrigin = origin;
         _hasPredictedShot = true;
         ShowShotVisuals(origin, origin + direction * range, direction, true);
     }
@@ -78,7 +80,7 @@ public partial class PistolPresentation : Node2D
         _hasPredictedShot = false;
         if (_weaponRayVisual is not null)
         {
-            DrawSmokeTrail(_weaponRayVisual.ToLocal(_weaponRayVisual.GlobalPosition), _weaponRayVisual.ToLocal(result.HitPosition));
+            DrawSmokeTrail(_weaponRayVisual.ToLocal(_predictedOrigin), _weaponRayVisual.ToLocal(result.HitPosition));
         }
 
         if (result.Hit)
