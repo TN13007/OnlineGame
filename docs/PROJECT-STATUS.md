@@ -65,14 +65,21 @@ Recorded automated evidence: code commit `f290810ca1c4509d4149b72f709ac267dbfc4b
 
 Godot import reported that `assets/audio/pistol_shot.wav` was smaller than its expected size (5146 bytes vs 7541) and emitted a seek-position error. The import command still exited successfully; audio integrity remains unverified.
 
-| Manual acceptance | Result |
+### Manual multiplayer feedback — 2026-12-18
+
+User-tested on branch commit `72cbaac709186e51dd3eac4c3bc17fcef3669642`; detailed observations and next investigation are recorded in [SESSION-LOG.md](SESSION-LOG.md).
+
+| Scenario | Result |
 |---|---|
-| Two-instance local multiplayer test | Not run |
+| Host plus one client connects | Passed |
+| Each joining client creates exactly one Player with a distinct color | Passed |
+| Client disconnect and rejoin repeatedly | Passed |
+| Host closes room while client is connected | Failed — client window remains open but becomes unresponsive; no Godot Output/Debugger error was reported |
+| Join while no host is listening | Inconclusive — no Player appears and the client cannot move; Disconnect remains available. Wait duration and connection-failure callback were not recorded |
 | Radmin VPN test across machines | Not run |
 | Four-player capacity and fifth-peer rejection | Not run |
-| Disconnect and despawn behavior | Not run |
 
-Manual network acceptance remains a separate gate; headless checks do not establish multiplayer correctness.
+The client freeze and no-host connection feedback are open findings, not diagnosed causes. Do not change teardown order based only on a hypothesis. Manual network acceptance remains incomplete.
 
 ## Known limitations
 
@@ -81,13 +88,15 @@ Manual network acceptance remains a separate gate; headless checks do not establ
 - Radmin/firewall setup is a private friend-playtest path, not public-client security.
 - The current prototype has no matchmaking, lobby browser or dedicated server.
 - The host's machine and network connection determine session availability.
-- The current GitHub ruleset requires PRs but does not require status checks or approving reviews; owner-only merge remains a documented process rule rather than technical enforcement.
+- The current GitHub ruleset requires PRs but does not require status checks or approving reviews; owner-only merge remains a process rule rather than technical enforcement.
 
 ## Next handoff
 
-1. Run CI on the latest PR head and inspect every job result.
-2. Manually test host/client movement and facing with two local instances.
-3. Test a separate machine over Radmin VPN, then disconnect/reconnect and capacity limits.
-4. Record exact build/commit, machines, steps, observed results and evidence.
-5. Record the outstanding WAV integrity result; do not silently replace the asset.
-6. Change NET-01/NET-02 to Verified only after their acceptance criteria have actually been exercised.
+1. Read the open findings in docs/SESSION-LOG.md before further debugging.
+2. Inventory multiplayer system ownership/dependencies and document session, peer, player-spawn and player lifecycles using docs/SYSTEM-LIFECYCLE.md.
+3. Trace host-disconnect and failed-join callbacks against the documented lifecycle and actual Godot behavior; collect logs/timing before editing.
+4. After the cause is established, preview the smallest code change and focused lifecycle regression tests.
+5. Test a separate machine over Radmin VPN, then capacity limits.
+6. Record exact build/commit, machines, steps, observed results and evidence.
+7. Record the outstanding WAV integrity result; do not silently replace the asset.
+8. Change NET-01/NET-02 to Verified only after their acceptance criteria have actually been exercised.
