@@ -164,7 +164,7 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 
 ### 2026-12-18 — Server-authoritative combat implementation (Issue #10)
 
-- **Branch:** `feat/10-server-authoritative-combat`, based on main commit `5715e0ffcae9810a02eb2c2577fdd3a0091006d7`.
+- **Branch / PR:** `feat/10-server-authoritative-combat` / PR #11, based on main commit `5715e0ffcae9810a02eb2c2577fdd3a0091006d7`.
 - **Owner decision:** Apply the established server-authoritative simulation + client-side presentation prediction model. Keep Godot High-level Multiplayer; split only responsibilities with different authority or reasons to change.
 - **Implementation:** Split `Pistol` simulation from `PistolPresentation`; clients predict muzzle/audio/tracer and send only shot ID + aim angle. `CombatNetwork` validates sender/player/shot sequence/rate and routes reliable shot RPCs. Server owns cooldown, spread, raycast, damage, HP mutation and elimination.
 - **Replication:** Add `Health:CurrentHealth` to the existing Player `MultiplayerSynchronizer` spawn/on-change configuration. Server queues depleted Player deletion; MultiplayerSpawner propagates despawn.
