@@ -52,7 +52,7 @@ Network firing is disabled in this slice because the current pistol applies dama
 
 ## Verification baseline
 
-The last completed automated CI verification before the documentation-only review changes was run #42 on code commit `f290810ca1c4509d4149b72f709ac267dbfc4bd0`: https://github.com/TN13007/OnlineGame/actions/runs/50134629095.
+Recorded automated evidence: code commit `f290810ca1c4509d4149b72f709ac267dbfc4bd0` passed push CI run #42 (https://github.com/TN13007/OnlineGame/actions/runs/50134629095); the workflow/playtest documentation update at `90cbc1f7339c30e3a62733f10d9f28e6a6061d30` passed push CI run #44 (https://github.com/TN13007/OnlineGame/actions/runs/50135732502). Always check CI again on the exact current PR head.
 
 | Check | Result on run #42 |
 |---|---|
@@ -72,7 +72,7 @@ Godot import reported that `assets/audio/pistol_shot.wav` was smaller than its e
 | Four-player capacity and fifth-peer rejection | Not run |
 | Disconnect and despawn behavior | Not run |
 
-The documentation-only review commit must still receive its own CI run. Manual network acceptance remains a separate gate; headless checks do not establish multiplayer correctness.
+Manual network acceptance remains a separate gate; headless checks do not establish multiplayer correctness.
 
 ## Known limitations
 
