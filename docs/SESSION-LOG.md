@@ -21,7 +21,7 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Branch / build:** `feat/7-host-authoritative-multiplayer` / `72cbaac709186e51dd3eac4c3bc17fcef3669642`
 - **Status:** Reconnection recovery is implemented on the PR branch; the original freeze's root cause remains unconfirmed and manual retest is pending.
 - **Observation:** During a two-instance test, the host closes the room. The client game window remains open but becomes unresponsive/frozen. The user reports no error in Godot Output or Debugger.
-- **Expected:** Client detects server loss, stops session activity, releases session-owned resources and returns to a usable disconnected state without freezing.
+- **Expected:** Client remains responsive after server loss, enters Reconnecting, and either reconnects or can be canceled back to a usable Disconnected state.
 - **Evidence available:** User's manual test report. No captured engine log, crash dump, stack trace or exact freeze duration yet.
 - **Hypotheses (unconfirmed):** Shutdown ordering, scene-tree/multiplayer callbacks during peer teardown, or another main-thread stall. None is established as the cause.
 - **Current code path:** `Main.OnServerDisconnected → QueueConnectionRecovery → deferred ProcessConnectionRecovery → ReleaseSessionResources → ScheduleReconnect`.
@@ -80,5 +80,5 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Player/session behavior:** Spawned Player nodes and peer/player registries are cleared when a connection is lost. A successful reconnect receives a fresh Player from the host; this prototype does not preserve match state across host restart.
 - **Diagnostics:** Added Output markers around recovery, player cleanup and peer detachment to help identify where a repeated freeze occurs.
 - **Documentation:** Updated NETWORKING.md with the retry policy and manual acceptance cases. NET-LIFE-01 and NET-LIFE-02 remain open until the owner tests the new build.
-- **Verification:** Initial push CI run #80 failed during .NET compilation because `Timer` was ambiguous between `Godot.Timer` and `System.Threading.Timer`. Added the explicit `using Timer = Godot.Timer;` alias in commit `57e7ea5110ff7a6e38c3d19374879b77cf28cf2a`. CI for the final branch commit is pending. Manual multiplayer acceptance has not been run on the new implementation.
+- **Verification:** Initial push CI run #80 failed during .NET compilation because `Timer` was ambiguous between `Godot.Timer` and `System.Threading.Timer`. Added the explicit `using Timer = Godot.Timer;` alias in commit `57e7ea5110ff7a6e38c3d19374879b77cf28cf2a`. Push CI run #84 passed on exact implementation commit `c17d2266070d6d2d53ee7c44b14b7bc90b68f229`: repository validation, 13 Python tests, Godot import, .NET Release build, solution generation and main-scene smoke all succeeded. Manual multiplayer acceptance has not been run on the new implementation.
 - **Next step:** Verify CI on the exact latest PR head, then run the reconnect checklist in NETWORKING.md. Do not mark the two findings Verified based on CI alone.
