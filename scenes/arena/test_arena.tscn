@@ -113,8 +113,9 @@ polygon = PackedVector2Array(-80, -28, 80, -28, 80, 28, -80, 28)
 color = Color(0.36, 0.4, 0.46, 1)
 
 [node name="LocalPlayer" parent="." instance=ExtResource("2_player")]
-position = Vector2(-550, 0)
+position = Vector2(-200, -400)
 IsLocalPlayer = true
 
 [node name="RemotePlayer" parent="." instance=ExtResource("2_player")]
-position = Vector2(550, 0)
+position = Vector2(200, -400)
+BodyColor = Color(0.86, 0.25, 0.25, 1)

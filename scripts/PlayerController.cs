@@ -1,11 +1,14 @@
 using Godot;
 
 /// <summary>
-/// Handles local player movement and horizontal mouse-driven facing.
+/// Handles local movement, facing and the prototype's local hitscan combat.
 /// Local presentation ownership is separate from multiplayer authority.
 /// </summary>
 public partial class PlayerController : CharacterBody2D
 {
+    private const int MaximumHealth = 3;
+    private const int PistolDamage = 1;
+
     [Export(PropertyHint.Range, "40, 600, 10")]
     public float MoveSpeed { get; set; } = 240.0f;
 
@@ -15,12 +18,27 @@ public partial class PlayerController : CharacterBody2D
     [Export]
     public bool IsLocalPlayer { get; set; }
 
+    [Export]
+    public Color BodyColor { get; set; } = new(0.2f, 0.72f, 0.92f, 1.0f);
+
     private Camera2D? _camera;
+    private RayCast2D? _weaponRay;
+    private Polygon2D? _body;
+    private Label? _healthLabel;
+    private int _currentHealth;
     private bool _captureRequested;
 
     public override void _Ready()
     {
         _camera = GetNode<Camera2D>("PlayerCamera");
+        _weaponRay = GetNode<RayCast2D>("WeaponRay");
+        _body = GetNode<Polygon2D>("Body");
+        _healthLabel = GetNode<Label>("HealthLabel");
+
+        _body.Color = BodyColor;
+        _currentHealth = MaximumHealth;
+        UpdateHealthFeedback();
+
         _camera.Enabled = IsLocalPlayer;
 
         if (!IsLocalPlayer)
@@ -61,15 +79,23 @@ public partial class PlayerController : CharacterBody2D
             return;
         }
 
-        if (!_captureRequested
-            || Input.MouseMode != Input.MouseModeEnum.Captured
-            || @event is not InputEventMouseMotion mouseMotion)
+        if (!_captureRequested || Input.MouseMode != Input.MouseModeEnum.Captured)
         {
             return;
         }
 
-        Rotation += Mathf.DegToRad(
-            mouseMotion.Relative.X * RotationSpeedDegreesPerPixel);
+        if (@event.IsActionPressed("fire"))
+        {
+            Fire();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        if (@event is InputEventMouseMotion mouseMotion)
+        {
+            Rotation += Mathf.DegToRad(
+                mouseMotion.Relative.X * RotationSpeedDegreesPerPixel);
+        }
     }
 
     public override void _PhysicsProcess(double delta)
@@ -113,6 +139,53 @@ public partial class PlayerController : CharacterBody2D
         {
             Input.MouseMode = Input.MouseModeEnum.Visible;
         }
+    }
+
+    private void Fire()
+    {
+        if (_weaponRay is null)
+        {
+            return;
+        }
+
+        _weaponRay.ForceRaycastUpdate();
+
+        if (_weaponRay.GetCollider() is PlayerController target)
+        {
+            target.TakeDamage(PistolDamage);
+        }
+    }
+
+    private void TakeDamage(int amount)
+    {
+        if (amount <= 0 || _currentHealth <= 0)
+        {
+            return;
+        }
+
+        _currentHealth = amount >= _currentHealth
+            ? 0
+            : _currentHealth - amount;
+
+        UpdateHealthFeedback();
+
+        if (_currentHealth == 0)
+        {
+            QueueFree();
+        }
+    }
+
+    private void UpdateHealthFeedback()
+    {
+        if (_body is null || _healthLabel is null)
+        {
+            return;
+        }
+
+        _healthLabel.Text = $"HP {_currentHealth}";
+
+        float damageRatio = 1.0f - (float)_currentHealth / MaximumHealth;
+        _body.Color = BodyColor.Lerp(Colors.White, damageRatio * 0.45f);
     }
 
     private void ApplyMouseCapture()
