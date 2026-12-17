@@ -1,7 +1,7 @@
 using Godot;
 
 /// <summary>
-/// Applies movement to the owning CharacterBody2D.
+/// Applies movement to the player body supplied by its composition root.
 /// </summary>
 public partial class PlayerMovement : Node
 {
@@ -10,14 +10,9 @@ public partial class PlayerMovement : Node
 
     private CharacterBody2D? _body;
 
-    public override void _Ready()
+    public void Initialize(CharacterBody2D body)
     {
-        _body = GetParent() as CharacterBody2D;
-
-        if (_body is null)
-        {
-            GD.PushError("PlayerMovement must be a child of a CharacterBody2D.");
-        }
+        _body = body;
     }
 
     public void Move(Vector2 localDirection, float cameraRotation)
