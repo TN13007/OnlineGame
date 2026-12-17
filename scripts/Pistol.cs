@@ -16,17 +16,26 @@ public partial class Pistol : Node2D, IUsableItem
         _weaponRay = GetNode<RayCast2D>("WeaponRay");
         _weaponRayVisual = GetNode<Line2D>("WeaponRayVisual");
         _weaponRayVisual.Visible = false;
+        GD.Print($"[Pistol] Ready: ray={_weaponRay.GetPath()}, enabled={_weaponRay.Enabled}, collision_mask={_weaponRay.CollisionMask}, visual={_weaponRayVisual.GetPath()}.");
     }
 
     public void Initialize(CharacterBody2D owner)
     {
-        _weaponRay?.AddException(owner);
+        if (_weaponRay is null)
+        {
+            GD.PushError($"[Pistol] Cannot initialize: WeaponRay is missing at {GetPath()}.");
+            return;
+        }
+
+        _weaponRay.AddException(owner);
+        GD.Print($"[Pistol] Initialized for owner={owner.GetPath()}, owner_collision_layer={owner.CollisionLayer}, ray_excludes_owner={_weaponRay.GetCollider() != owner}.");
     }
 
     public void Use(Vector2 origin, Vector2 direction)
     {
         if (_weaponRay is null || _weaponRayVisual is null || direction.IsZeroApprox())
         {
+            GD.PushWarning($"[Pistol] Shot aborted: ray_missing={_weaponRay is null}, visual_missing={_weaponRayVisual is null}, direction_zero={direction.IsZeroApprox()}.");
             return;
         }
 
@@ -40,17 +49,34 @@ public partial class Pistol : Node2D, IUsableItem
 
         if (_weaponRay.IsColliding())
         {
+            GodotObject? collider = _weaponRay.GetCollider();
             rayEnd = _weaponRay.GetCollisionPoint();
 
-            if (_weaponRay.GetCollider() is Node2D hitNode)
+            if (collider is CollisionObject2D collisionObject)
             {
-                PlayerHealth? targetHealth = hitNode.GetNodeOrNull<PlayerHealth>("Health");
-                targetHealth?.TakeDamage(Damage);
+                GD.Print($"[Pistol] Hit: collider={collisionObject.GetPath()}, type={collisionObject.GetClass()}, layer={collisionObject.CollisionLayer}, point={rayEnd}.");
+
+                if (collisionObject is Node2D hitNode)
+                {
+                    PlayerHealth? targetHealth = hitNode.GetNodeOrNull<PlayerHealth>("Health");
+                    GD.Print($"[Pistol] Health lookup: target={hitNode.GetPath()}, found={targetHealth is not null}.");
+
+                    targetHealth?.TakeDamage(Damage);
+                }
             }
+            else
+            {
+                GD.Print($"[Pistol] Hit non-CollisionObject collider: {collider?.GetClass() ?? "null"}.");
+            }
+        }
+        else
+        {
+            GD.Print($"[Pistol] No hit: origin={origin}, direction={normalizedDirection}, ray_global_rotation={_weaponRay.GlobalRotation}, target={_weaponRay.TargetPosition}, collision_mask={_weaponRay.CollisionMask}.");
         }
 
         _weaponRayVisual.SetPointPosition(0, ToLocal(origin));
         _weaponRayVisual.SetPointPosition(1, ToLocal(rayEnd));
         _weaponRayVisual.Visible = true;
+        GD.Print($"[Pistol] Trace shown: from={origin} to={rayEnd}.");
     }
 }
