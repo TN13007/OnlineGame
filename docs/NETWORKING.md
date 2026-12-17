@@ -54,16 +54,18 @@ Press **Esc** to release the mouse, then click **Disconnect**. If the host exits
 
 ## Manual acceptance checklist
 
-- [ ] Host can create a session.
-- [ ] One client can join using `127.0.0.1` on the same machine.
-- [ ] A client on another machine can join using the host's Radmin VPN IPv4 address.
-- [ ] Each peer sees exactly one Player per connected peer.
-- [ ] Each peer controls only its own Player.
-- [ ] The host simulates movement and facing for all Players.
-- [ ] A disconnected client is removed from the arena.
-- [ ] A fifth peer cannot join the four-player session.
+Evidence below reflects owner reports from local two-instance testing. Do not generalize it to Radmin or four-player acceptance.
 
-Record the exact build/commit, machines, Radmin network, steps, observed result and evidence in the verification handoff. Do not mark NET-01 or NET-02 Verified until these checks are exercised.
+- [x] Host can create a session.
+- [x] One client can join using a local address on the same machine.
+- [ ] A client on another machine can join using the host's Radmin VPN IPv4 address.
+- [x] Each connected peer receives one Player in the tested host-plus-one-client scenario.
+- [ ] Each peer controls only its own Player — not explicitly rechecked in the latest acceptance pass.
+- [ ] The host simulates movement and facing for all Players — not explicitly rechecked in the latest acceptance pass.
+- [x] A disconnected client can leave and rejoin; the owner previously confirmed repeated client disconnect/rejoin.
+- [ ] A fifth peer is rejected by the four-player session.
+
+Record the exact build/commit, machines, Radmin network, steps, observed result and evidence in the verification handoff. NET-01 and NET-02 remain Implemented until the complete acceptance criteria are exercised; do not mark them Verified from the partial local test.
 
 
 ## Baseline lifecycle audit — before automatic reconnect implementation (2026-12-18)
@@ -152,7 +154,7 @@ This order is what the code currently does; it has not been proven to be the cor
 This audit records the baseline before the reconnect implementation below. Its observations about the old shutdown and retry paths must not be read as claims about the current branch. The reported host-loss freeze remains unverified after the implementation; manual retesting is required before its cause or resolution can be claimed.
 
 
-## Automatic reconnect — current branch implementation
+## Automatic reconnect — merged implementation
 
 The client now retains the entered host address and retries after either `ConnectionFailed` or `ServerDisconnected`. This is a client recovery policy; it does not change the host-authoritative movement protocol.
 
@@ -176,19 +178,24 @@ The backoff policy is intentionally simple and bounded. It is suitable for this 
 
 ### Reconnect and session-lifecycle acceptance
 
-- [ ] Join a local address and press Cancel during the active connection attempt; confirm the peer is detached and Join becomes available.
-- [ ] Run three Host → Disconnect cycles in the same application; confirm UDP port 7000 is reused and no Player or MultiplayerAPI peer remains after each teardown.
-- [ ] Repeat Disconnect while already disconnected; confirm cleanup remains harmless.
-- [ ] Host, Disconnect, then Host again in the same application; confirm UDP port 7000 is reused successfully.
-- [ ] Join while no host is running; confirm each attempt times out after about 10 seconds (or fails earlier), then the client keeps retrying and the status reports the attempt/delay.
-- [ ] Start the host at the same address while the client is retrying; confirm the client connects and receives exactly one Player.
-- [ ] Close the host while a client is connected; confirm the client remains responsive, leaves the old session and starts retrying.
-- [ ] Restart the host at the same address; confirm the client reconnects and receives one fresh Player.
-- [ ] Press **Cancel** during the initial connection attempt; confirm retry stops and Join becomes available.
-- [ ] Press **Cancel** during the backoff delay; confirm no later attempt starts.
-- [ ] Press **Cancel** during an in-progress retry; confirm the late failure callback cannot restart retries.
-- [ ] After reconnect, confirm movement/facing replication works and repeated host loss/recovery does not duplicate Players.
+**Automated on merged main (CI run #50155064697):**
+- [x] Cancel an active Join attempt and verify the session peer is detached.
+- [x] Exercise failed-connection recovery after the ENet peer becomes inactive.
+- [x] Run three Host → Disconnect cycles and reuse UDP port 7000.
+- [x] Repeat Disconnect after cleanup and verify no ENet peer or spawned Player remains.
+- [x] Cancel Host immediately and verify Player processing stops before queued deletion.
 
-The same-process host/Disconnect/Host sequence is also exercised automatically by `scenes/tests/network_session_lifecycle_test.tscn` in CI. This automated test does not replace the two-instance manual scenarios.
+**Manually confirmed by the owner:**
+- [x] Close the host while a client is connected; the client leaves the old room and begins retrying (a brief pause was observed).
+- [x] Restart the host at the same address; the client reconnects successfully and the owner reports no error.
+- [x] Join while no host is running; the 10-second timeout and retry loop were observed.
 
-Do not mark the host-loss freeze resolved or reconnect behavior Verified until these manual scenarios are exercised on the current build.
+**Still deferred / not explicitly confirmed:**
+- [ ] Cancel during the backoff delay and confirm no later attempt starts.
+- [ ] Cancel during an in-progress retry and confirm a late callback cannot restart retries.
+- [ ] Verify exactly one fresh Player after remote reconnect, plus movement/facing replication after reconnect.
+- [ ] Verify repeated remote host-loss/recovery does not duplicate Players.
+- [ ] Test a separate machine over Radmin VPN.
+- [ ] Test four-player capacity and fifth-peer rejection.
+
+The automated same-process lifecycle test does not create two isolated MultiplayerAPI instances and does not replace Radmin or four-player manual acceptance. The original client-freeze root cause was not isolated; the owner confirmed successful reconnect after the fix, with a brief pause still observed.
