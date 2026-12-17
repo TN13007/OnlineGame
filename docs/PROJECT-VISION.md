@@ -40,9 +40,9 @@ These are intended player-facing behaviors, not finalized numeric balance or imp
 
 - A player can only see within a forward-facing area centered on that player.
 - On bright/outdoor maps, the visible area is a wide forward-facing semicircle (a 180-degree field of view).
-- On dark/night maps, the field of view becomes narrower.
+- On dark/night maps, both the field-of-view angle and the vision radius are reduced.
 - Map obstacles block line of sight: a target behind an obstacle is not visible even when it would otherwise fall inside the player's visible area.
-- The exact night-time field-of-view angle, vision radius, and visual presentation of unseen areas remain open. A narrower angle does not by itself imply a shorter vision radius.
+- The exact bright/day and dark/night field-of-view angles and vision radii, and the visual presentation of unseen areas, remain open.
 
 These are visibility rules, separate from projectile obstruction and the visual lighting of the map.
 
@@ -123,7 +123,7 @@ These are candidate ingredients, not yet an approved implementation scope. The f
 - Bomb-carrier selection procedure and timing, valid plant area and plant interaction.
 - Plant/defuse durations and bomb countdown.
 - Round count, side switching and match victory condition.
-- Exact night-time field-of-view angle, vision radius, fog-of-war presentation, and detailed visibility/lighting implementation.
+- Exact day/night field-of-view angles and vision radii, fog-of-war presentation, and detailed visibility/lighting implementation.
 - Online session flow, connection method and networking authority model.
 - Browser build vs downloadable desktop build for itch.io.
 
@@ -156,7 +156,7 @@ These decisions materially affect the first slice and must not be silently assum
 3. **Buy economy values:** what starting budget, weapon prices, round rewards, kill rewards, objective rewards and loss-bonus progression should be used?
 4. **Bomb rules:** when and how does the attacking team choose its carrier, where can the bomb be planted, and what are the plant, defuse and detonation durations? How can the bomb be dropped or thrown?
 5. **Match structure:** how many rounds are played, when do teams switch sides, and what wins the match?
-6. **Visibility tuning and presentation:** what night-time field-of-view angle and vision radius should apply, and how should unseen areas be displayed?
+6. **Visibility tuning and presentation:** what field-of-view angles and vision radii should apply by map lighting profile, and how should unseen areas be displayed?
 7. **Connection flow:** how should players join a session (for example, room code, lobby browser or direct invite)?
 8. **itch.io delivery:** browser build or downloadable desktop build first?
 
