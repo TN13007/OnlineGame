@@ -35,7 +35,7 @@ script = ExtResource("4_aim")
 [node name="Health" type="Node" parent="."]
 script = ExtResource("5_health")
 
-[node name="HealthLabel" type="Label" parent="Health"]
+[node name="HealthLabel" type="Label" parent="."]
 offset_left = -28.0
 offset_top = -42.0
 offset_right = 28.0
