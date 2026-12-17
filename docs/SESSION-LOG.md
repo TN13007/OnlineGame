@@ -160,3 +160,15 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Resource safety:** Move matching `.uid` sidecars with their scripts and update the affected `res://` script paths in the arena, pistol and player scenes. No scene hierarchy, gameplay code, resource contents, dependencies or project settings are intentionally changed.
 - **Other cleanup:** Clarify the resulting layout in README and the Godot development guide; correct the project-status statement about open pull requests.
 - **Verification:** Pending CI on the resulting PR head SHA. Godot import, static validation, validator tests, C# build, solution generation and main-scene smoke must pass before handoff.
+
+
+### 2026-12-18 — Server-authoritative combat implementation (Issue #10)
+
+- **Branch:** `feat/10-server-authoritative-combat`, based on main commit `5715e0ffcae9810a02eb2c2577fdd3a0091006d7`.
+- **Owner decision:** Apply the established server-authoritative simulation + client-side presentation prediction model. Keep Godot High-level Multiplayer; split only responsibilities with different authority or reasons to change.
+- **Implementation:** Split `Pistol` simulation from `PistolPresentation`; clients predict muzzle/audio/tracer and send only shot ID + aim angle. `CombatNetwork` validates sender/player/shot sequence/rate and routes reliable shot RPCs. Server owns cooldown, spread, raycast, damage, HP mutation and elimination.
+- **Replication:** Add `Health:CurrentHealth` to the existing Player `MultiplayerSynchronizer` spawn/on-change configuration. Server queues depleted Player deletion; MultiplayerSpawner propagates despawn.
+- **Ownership:** Main keeps its existing Player registry and injects its resolver into CombatNetwork. No second registry or general-purpose combat framework was added.
+- **Tests added:** Extend the existing headless session lifecycle integration test with authoritative wall raycast, cooldown, server HP mutation and MultiplayerSpawner elimination checks. Separate-peer replication and late join still require manual multiplayer acceptance.
+- **Non-goals preserved:** Ammo/reload, lag compensation, server rewind, client hit prediction, rollback, custom interpolation, teams/rounds/economy and dedicated server.
+- **Verification:** CI has not yet been checked on the final branch head. Do not mark this implementation complete until the exact latest SHA has a green CI run. Manual multiplayer acceptance remains outstanding.
