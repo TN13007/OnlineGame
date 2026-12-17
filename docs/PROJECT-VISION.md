@@ -1,145 +1,178 @@
 # Project Vision — OnlineGame
 
-- **Status:** Draft — core product direction is confirmed; detailed rules and tuning remain exploratory
+- **Status:** Draft — product direction confirmed; detailed rules and tuning remain exploratory
 - **Owner:** Project owner
 - **Last updated:** 2026-12-17
-- **Genre:** 2D top-down tactical shooter
-- **Primary reference:** Counter-Strike
-- **Engine:** Godot 4.7.2 .NET / C# / .NET 10
+- **Genre direction:** 2D online multiplayer tactical shooter, inspired by Counter-Strike
+- **Engine:** Godot 4.7.2 .NET / C#
 
 ## One-line vision
 
-Create a readable, skill-driven 2D tactical shooter where positioning, aim, information and teamwork decide short, high-stakes encounters.
+Create a small 2D online tactical shooter prototype for up to four players. Players control simple circular characters and fight in compact arenas. The first mode is a 2v2 bomb-plant-and-defuse mode inspired by Counter-Strike.
 
-Counter-Strike is a reference for tactical structure, not a requirement to reproduce every system or asset.
-
-## Confirmed product direction
-
-These are owner-confirmed decisions, not open questions:
-
-| Decision | Direction |
-|---|---|
-| Presentation | 2D top-down |
-| Main mode | 2v2 bomb plant / defuse |
-| Match size | Maximum 4 players: 2 attackers versus 2 defenders |
-| Online intent | Players should eventually be able to play together online |
-| Player appearance | Simple circular bodies; teammate and enemy colors distinguish teams |
-| Economy | Inspired by Counter-Strike; values and buy rules are not set |
-| Weapon roster | Pistol, dagger, light rifle, heavy rifle and sniper |
-| Excluded weapons | No shotgun, SMG or grenade in the planned roster |
-
-### Round outcome
-
-- Attackers win by eliminating all defenders before the bomb is planted, or by planting the bomb and allowing it to detonate.
-- Defenders win by eliminating all attackers before the bomb is planted, or by defusing the planted bomb.
-- After the bomb is planted, eliminating the opposing team alone does not automatically end the round. The bomb objective still decides the outcome.
-
-### Intended player controls and combat
-
-- WASD movement is relative to the player's facing direction.
-- Horizontal mouse movement rotates the player; the attached camera rotates with the player.
-- The current prototype keeps the player below viewport center with a fixed upward camera offset.
-- Firing follows the player's facing direction. Vertical aiming is not part of the current control prototype.
-- Fast and slow movement are intended to differ in noise and tactical exposure.
-- ADS and hip-fire are intended aiming states.
-- Lean is intended to keep the circular body shape while shifting the weapon visual sideways and slightly offsetting the camera. Firing origin should follow the weapon visual.
-- Dropping and throwing items are candidate interactions for later implementation.
-
-### Visibility direction
-
-- Daytime vision is intended to use a wider field of view (approximately 180 degrees) and longer range.
-- Nighttime vision is intended to use a narrower angle and shorter range.
-- Solid obstacles block line of sight.
-- Exact angles, distances, lighting and interaction with cover remain to be tuned.
-
-These are product directions. They are not claims that the systems above are implemented.
+This is a direction to explore, not a claim that the prototype already has these systems.
 
 ## Intended player experience
 
-Players should:
-- Read the arena and anticipate threats.
-- Use positioning, movement, aim and timing rather than button-mashing.
-- Coordinate with one teammate to control space and complete or deny the objective.
-- Understand shots, hits, damage and round outcomes quickly.
-- See meaningful tactical differences between weapons without needing a large roster.
+The intended experience is built around:
+- Reading the arena and anticipating opponents.
+- Positioning, movement, aim and timing mattering more than button-mashing.
+- Buying weapons before the round and making equipment choices.
+- Team coordination and objective pressure creating decisions beyond simply eliminating opponents.
+- Short, understandable rounds where mistakes and successful plays have clear consequences.
+
+The camera is confirmed as top-down and follows the player, following the view approach of the owner's earlier Dev3 robot prototype. The player representation is intentionally minimal: circles stand in for players so movement, aiming, shooting and multiplayer behavior can be tested before investing in character art. Use two clear color roles to distinguish friendly players from opponents; in 2v2, teammates share the friendly role.
+
+
+## Core combat controls and handling
+
+The intended combat behavior takes inspiration from Counter-Strike and Delta Force:
+
+- **Movement pace and sound:** fast movement produces louder movement noise that can be heard from farther away; slow movement produces quieter noise with a shorter hearing range. Exact speeds, sound levels, and detection radii remain open.
+- **Aimed fire (ADS):** aiming improves shot accuracy but reduces movement speed while aiming.
+- **Unaimed fire (hip-fire):** firing without ADS produces a wider bullet spread, but does not apply the ADS movement-speed penalty.
+- **Left/right lean:** because players are represented as circles, leaning is expressed by shifting the weapon/gun position toward the selected side rather than tilting the player body. The camera also shifts slightly in that direction. This is intended to let the player peek and shoot around cover; the exact offset, camera response, and interaction with visibility, projectile origin and hit detection remain open.
+- **Drop/throw equipment:** players can drop or throw carried items such as weapons and the bomb. Exact eligible items, input, throw physics/range, and pickup rules remain open.
+
+These are intended player-facing behaviors, not finalized numeric balance or implementation decisions.
+
+## Visibility and map lighting
+
+- A player can only see within a forward-facing area centered on that player.
+- On bright/outdoor maps, the visible area is a wide forward-facing semicircle (a 180-degree field of view).
+- On dark/night maps, both the field-of-view angle and the vision radius are reduced.
+- Map obstacles block line of sight: a target behind an obstacle is not visible even when it would otherwise fall inside the player's visible area.
+- The exact bright/day and dark/night field-of-view angles and vision radii, and the visual presentation of unseen areas, remain open.
+
+These are visibility rules, separate from projectile obstruction and the visual lighting of the map.
+
+## First mode: 2v2 bomb objective
+
+The first mode uses two teams of two:
+- **Attackers** try to eliminate the defenders or plant the bomb and let it detonate before the defenders defuse it.
+- **Defenders** try to eliminate the attackers before the bomb is planted, or successfully defuse a planted bomb.
+- The attacking team chooses which of its players carries the bomb; the selection procedure and timing are not yet defined.
+- Players buy weapons before the round begins using money earned across the match.
+- The initial weapon groups are pistol, dagger, light rifle, heavy rifle, and sniper. Their detailed handling and balance are intentionally deferred. The economy follows a CS:GO-style reward model: round-result rewards, a loss-streak bonus, individual kill rewards that may vary by weapon, and objective rewards for planting/defusing.
+- Losing a round does not directly remove a player's existing money; the losing side receives a smaller round payout, with the loss bonus increasing across consecutive losses.
+- A round has a buy phase, active combat, and—if the bomb is planted—a bomb-resolution phase.
+
+Round resolution:
+- If all attackers are eliminated before the bomb is planted, defenders win.
+- If all defenders are eliminated before the bomb is planted, attackers win.
+- Once the bomb is planted, eliminating the opposing team alone does not end the round; the bomb must be defused or detonate.
+- Attackers win if the bomb detonates before a successful defuse.
+- Defenders win if they successfully defuse the bomb.
+
+The exact buy economy, bomb-carrier selection procedure and timing, valid plant area, plant and defuse durations, bomb timer, round count, and whether teams switch sides are not yet defined.
+
+## Inspiration and boundaries
+
+Counter-Strike is a reference for tactical structure and combat tension, not a requirement to reproduce every system or asset.
+
+Potential reference areas:
+- Team-based competitive encounters.
+- Round-based match flow.
+- Weapon identity and tactical shooting.
+- Map control, sightlines, cover and positioning.
+- Economy and equipment decisions.
+- Objective-driven victory conditions.
+
+Do not assume full Counter-Strike feature parity. Select features by whether they help prove the core 2D combat experience.
 
 ## Prototype objective
 
-Prove that a small arena can create readable, tense and repeatable tactical encounters before investing in production-scale infrastructure or content.
+The prototype should answer one central question:
 
-The first local combat slice is deliberately smaller than the final 2v2 mode:
-1. Move and turn a circular player in a compact test arena.
-2. Fire one basic pistol using a simple hitscan check.
-3. Damage a test target and show its remaining health.
-4. Remove the target when health reaches zero.
-5. Verify that solid arena obstacles block shots.
+**Can a small 2D arena produce readable, tense and skill-driven tactical encounters that are fun to play repeatedly?**
 
-This local slice is a gameplay test only. It does not implement a match, teams, bomb objective or network session.
+A first playable slice should be small enough to build and test quickly, but complete enough to evaluate the intended player experience. It should not become a collection of disconnected movement, weapon or networking demos.
 
-## Current prototype controls
+Candidate ingredients for that slice:
+- A compact top-down arena with obstacles that block visibility.
+- Four circular players with clear friendly/opponent colors.
+- Player movement and aiming.
+- A pre-round buy phase with a small weapon selection.
+- Firing, ammunition, reloading, hit/damage and elimination feedback.
+- A bomb plant, countdown, defuse and round-resolution loop.
+- Online play for four human players.
+- A clear round start and end condition.
 
-The active prototype branch is testing:
-- WASD: move relative to facing.
-- Mouse horizontal movement: rotate player and camera.
-- Escape: release mouse; click: capture mouse again.
-- Left mouse button: fire the test pistol while the mouse is captured.
+These are candidate ingredients, not yet an approved implementation scope. The first playable slice is expected to exercise online multiplayer, not only local combat.
 
-Values used by this prototype are temporary test values, not balance decisions.
+A small local prototype increment can still validate movement and basic combat before networking. It is an intermediate test step only and does not replace the intended online first playable slice.
+
+## Current local prototype increment
+
+PR #6 is testing an interim local slice before the online first playable build:
+- WASD moves relative to player facing.
+- Horizontal mouse movement rotates the player and attached camera.
+- Escape releases the mouse; clicking captures it again.
+- Left mouse fires a basic hitscan pistol while the mouse is captured.
+- The test target has 3 HP, takes 1 damage per hit and is removed at zero.
+- Existing solid arena geometry blocks the shot ray.
+
+These are temporary prototype values and local behavior. PR #6 is unmerged, and this increment does not implement teams, the bomb objective or online play.
 
 ## Product principles
 
-1. **Gameplay before infrastructure:** prove the combat loop before investing in online systems.
-2. **Readable over realistic:** aim, threats, cover, hits and outcomes must be understandable in 2D.
-3. **Skill expression:** positioning, timing, aim and information should matter.
+1. **Gameplay before infrastructure:** prove the combat and decision loop before investing in production-scale systems.
+2. **Readable over realistic:** a 2D player must understand aim direction, threats, cover, hits and outcomes quickly.
+3. **Skill expression:** positioning, timing, aim and information should create meaningful decisions.
 4. **Small vertical slices:** each increment should be playable and answer a concrete question.
-5. **Evidence over assumptions:** use playtests and observable criteria.
-6. **Simple until complexity is earned:** avoid speculative architecture and systems.
+5. **Evidence over assumptions:** use playtests and observable criteria to decide whether a feature works.
+6. **Simple until complexity is earned:** avoid speculative architecture, networking layers and content pipelines.
 
 ## Scope boundaries
 
-### Current local prototype
+### In exploration
+- Exact arena dimensions, movement speed and collision feel.
+- Aim model: mouse-directed, movement-relative or another scheme.
+- Exact control mapping.
+- Buy economy values: starting funds, weapon prices, exact round/kill/objective rewards, loss-bonus progression, money cap and halftime reset behavior. The CS:GO-style reward categories are confirmed; numeric tuning is open.
+- Weapon handling, recoil, spread, reload, ADS tuning, hip-fire spread, and equipment depth. Initial weapon groups are confirmed as pistol, dagger, light rifle, heavy rifle, and sniper; detailed stats and balance are deferred.
+- Movement speeds, movement-noise levels and hearing ranges.
+- Lean controls, weapon offset, slight camera shift, and interaction with cover, visibility, projectile origin and hit detection.
+- Drop/throw rules for weapons and bomb, including eligible items and throw behavior.
+- Bomb-carrier selection procedure and timing, valid plant area and plant interaction.
+- Plant/defuse durations and bomb countdown.
+- Round count, side switching and match victory condition.
+- Exact day/night field-of-view angles and vision radii, fog-of-war presentation, and detailed visibility/lighting implementation.
+- Online session flow, connection method and networking authority model.
+- Browser build vs downloadable desktop build for itch.io.
+- Use of Radmin VPN as a temporary virtual-LAN environment for friend playtests. It is not the game's transport layer and does not decide network architecture.
 
-- One compact editor-authored test arena.
-- Local movement, facing and camera behavior.
-- One test pistol, hit detection, damage and target elimination.
-- Static arena geometry blocks movement and shots.
-
-### Later product capabilities
-
-- Two teams of two, team assignment and spawn rules.
-- Bomb pickup/plant/defuse, round timer and round transitions.
-- Full weapon handling, ammo, reload, recoil, accuracy and tuning.
-- Economy and buy phase.
-- Fast/slow movement noise, ADS/hip-fire, lean and item interactions.
-- Day/night visibility and field-of-view rules.
-- Online sessions for up to four players.
-
-### Deliberately outside the current prototype
-
-- Network transport, server/client authority selection, replication, prediction, matchmaking and production backend.
-- Ranked matchmaking, progression, cosmetics and monetization.
-- Dedicated-server operations and anti-cheat.
-- Multiple polished maps or a full Counter-Strike feature set.
-
-Radmin VPN may be used later as a convenient virtual-LAN environment for friend playtests. It is not the game's transport layer and does not decide network architecture.
-
-## Open decisions
-
-The following remain unresolved and must not be silently assumed:
-
-1. Network topology, transport, server authority, replication and latency strategy.
-2. Lobby/session creation and how players join a 2v2 match.
-3. Round timer, bomb timer, plant duration and defuse duration.
-4. Weapon damage, rate of fire, accuracy, recoil, ammo and reload values.
-5. Exact fast/slow movement speeds, noise rules, ADS/hip-fire and lean tuning.
-6. Exact day/night visibility values and how visibility interacts with smoke or other future effects.
-7. Team assignment, spawn locations and map layout rules.
+### Not assumed for the first prototype
+- Ranked matchmaking, skill rating or competitive seasons.
+- Dedicated servers or production-scale matchmaking unless later required.
+- Accounts, progression, cosmetics or monetization.
+- Dedicated server operations, anti-cheat or production-scale backend.
+- Large weapon roster or many maps.
+- Full Counter-Strike feature parity.
 
 ## Success signals
 
-The prototype should eventually demonstrate:
-- Players can understand where they are facing and what they can hit.
-- Cover and positioning can change the result of an encounter.
-- Hits and eliminations are immediately readable.
-- Teamwork and the bomb objective create decisions beyond simple elimination.
-- Players want to replay and improve.
+The prototype should eventually be evaluated through play, not feature count:
+- Players can understand where they are aiming and what hit them.
+- Positioning and timing can change the outcome of an encounter.
+- The buy phase creates meaningful but understandable equipment choices.
+- The bomb objective creates tension beyond simply eliminating opponents.
+- A complete round has a clear beginning, stakes and conclusion.
+- Players want to replay and improve rather than merely inspect the mechanics.
+
+Specific metrics and acceptance thresholds will be defined after the first playable scope is agreed.
+
+## Open product decisions
+
+These decisions materially affect the first slice and must not be silently assumed:
+
+1. **Combat controls:** what exact inputs should control movement, ADS, firing, leaning, dropping/throwing items, weapon purchase, bomb planting, defusing and reload?
+2. **Combat feel:** what movement speeds and sound/hearing ranges should apply to fast/slow movement; how much should ADS slow movement and improve accuracy; what hip-fire spread, weapon behavior and time-to-kill should the first weapon use?
+3. **Buy economy values:** what starting budget, weapon prices, round rewards, kill rewards, objective rewards and loss-bonus progression should be used?
+4. **Bomb rules:** when and how does the attacking team choose its carrier, where can the bomb be planted, and what are the plant, defuse and detonation durations? How can the bomb be dropped or thrown?
+5. **Match structure:** how many rounds are played, when do teams switch sides, and what wins the match?
+6. **Visibility tuning and presentation:** what field-of-view angles and vision radii should apply by map lighting profile, and how should unseen areas be displayed?
+7. **Connection flow:** how should players join a session (for example, room code, lobby browser or direct invite)?
+8. **itch.io delivery:** browser build or downloadable desktop build first?
+
+Record accepted answers in this document or a decision record, then update the feature catalog and relevant Issues.
