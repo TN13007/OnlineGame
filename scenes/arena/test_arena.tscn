@@ -114,7 +114,7 @@ color = Color(0.36, 0.4, 0.46, 1)
 
 [node name="LocalPlayer" parent="." instance=ExtResource("2_player")]
 position = Vector2(-550, 0)
+IsLocalPlayer = true
 
 [node name="RemotePlayer" parent="." instance=ExtResource("2_player")]
 position = Vector2(550, 0)
-multiplayer/authority = 2
