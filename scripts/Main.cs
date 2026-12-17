@@ -10,6 +10,7 @@ public partial class Main : Node2D
     private const int ServerPort = 7000;
     private const int MaxRemoteClients = 3;
     private const string PlayerScenePath = "res://scenes/player/player.tscn";
+    private const double ConnectionAttemptTimeoutSeconds = 10.0;
     private const double InitialReconnectDelaySeconds = 1.0;
     private const double MaximumReconnectDelaySeconds = 15.0;
     private const float ReconnectJitter = 0.2f;
@@ -48,6 +49,7 @@ public partial class Main : Node2D
 
     private ENetMultiplayerPeer? _networkPeer;
     private Timer? _reconnectTimer;
+    private Timer? _connectionTimeoutTimer;
     private SessionState _sessionState = SessionState.Disconnected;
     private string _serverAddress = string.Empty;
     private string _pendingConnectionLossReason = string.Empty;
@@ -85,6 +87,14 @@ public partial class Main : Node2D
         };
         _reconnectTimer.Timeout += OnReconnectTimerTimeout;
         AddChild(_reconnectTimer);
+
+        _connectionTimeoutTimer = new Timer
+        {
+            OneShot = true,
+            WaitTime = ConnectionAttemptTimeoutSeconds
+        };
+        _connectionTimeoutTimer.Timeout += OnConnectionAttemptTimedOut;
+        AddChild(_connectionTimeoutTimer);
         _random.Randomize();
 
         _playerSpawner.AddSpawnableScene(PlayerScenePath);
@@ -109,6 +119,12 @@ public partial class Main : Node2D
     public override void _ExitTree()
     {
         _reconnectTimer?.Stop();
+        _connectionTimeoutTimer?.Stop();
+
+        if (_connectionTimeoutTimer is not null)
+        {
+            _connectionTimeoutTimer.Timeout -= OnConnectionAttemptTimedOut;
+        }
 
         if (_reconnectTimer is not null)
         {
@@ -223,6 +239,7 @@ public partial class Main : Node2D
             return;
         }
 
+        _connectionTimeoutTimer?.Stop();
         _sessionState = SessionState.Connected;
         _reconnectAttempt = 0;
         _connectionLossQueued = false;
@@ -232,7 +249,7 @@ public partial class Main : Node2D
 
     private void OnConnectionFailed()
     {
-        if (_sessionState is SessionState.Connecting or SessionState.Reconnecting)
+        if (_sessionState == SessionState.Connecting)
         {
             QueueConnectionRecovery("Connection attempt failed.");
         }
@@ -248,8 +265,7 @@ public partial class Main : Node2D
 
     private void StartClientConnection()
     {
-        if (_sessionState is not (SessionState.Connecting or SessionState.Reconnecting)
-            || _networkPeer is not null)
+        if (_sessionState != SessionState.Connecting || _networkPeer is not null)
         {
             return;
         }
@@ -265,12 +281,15 @@ public partial class Main : Node2D
 
         _networkPeer = peer;
         Multiplayer.MultiplayerPeer = peer;
+        _connectionTimeoutTimer?.Start();
 
-        string action = _sessionState == SessionState.Reconnecting
+        string action = _reconnectAttempt > 0
             ? $"Reconnect attempt {_reconnectAttempt}"
             : "Connecting";
 
-        SetStatus($"{action} to {_serverAddress}:{ServerPort} over UDP...");
+        SetStatus(
+            $"{action} to {_serverAddress}:{ServerPort} over UDP. " +
+            $"Connection timeout: {ConnectionAttemptTimeoutSeconds:0}s.");
     }
 
     private void QueueConnectionRecovery(string reason)
@@ -291,12 +310,13 @@ public partial class Main : Node2D
     {
         _connectionLossQueued = false;
 
-        if (_sessionState is not (
-            SessionState.Connecting or SessionState.Connected or SessionState.Reconnecting))
+        if (_sessionState is not (SessionState.Connecting or SessionState.Connected))
         {
             return;
         }
 
+        _connectionTimeoutTimer?.Stop();
+        _reconnectTimer?.Stop();
         GD.Print($"Network session lost: {_pendingConnectionLossReason}");
         _sessionState = SessionState.Reconnecting;
         ReleaseSessionResources();
@@ -341,7 +361,16 @@ public partial class Main : Node2D
             return;
         }
 
+        _sessionState = SessionState.Connecting;
         StartClientConnection();
+    }
+
+    private void OnConnectionAttemptTimedOut()
+    {
+        if (_sessionState == SessionState.Connecting && _networkPeer is not null)
+        {
+            QueueConnectionRecovery("Connection attempt timed out.");
+        }
     }
 
     private void SpawnPlayer(int peerId)
@@ -520,6 +549,7 @@ public partial class Main : Node2D
         _sessionState = SessionState.Stopping;
         _connectionLossQueued = false;
         _reconnectTimer?.Stop();
+        _connectionTimeoutTimer?.Stop();
         ReleaseSessionResources();
         _reconnectAttempt = 0;
         _sessionState = SessionState.Disconnected;
