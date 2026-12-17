@@ -126,15 +126,16 @@ The reconnect and timeout Timer nodes are application-lifetime children, not per
 5. Main clears both Player registries.
 6. Main clears its owned peer reference so late callbacks cannot treat the old peer as current.
 7. Main detaches the peer from MultiplayerAPI so it is no longer polled by the API.
-8. Main disposes the temporary C# wrapper returned by `peer.Host`, then calls `peer.Close()`. In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself flushes and destroys the underlying `ENetConnection`; do not call `Host.Destroy()` and then `peer.Close()`, because that asks the engine to destroy the same host twice.
+8. Main disposes the C# `ENetConnection` wrapper captured immediately after successful peer creation, then calls `peer.Close()`. Teardown must not call the `peer.Host` getter: Godot's `get_host()` requires an active peer and can return an engine error after a disconnect callback has already made it inactive. In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself flushes and destroys the underlying `ENetConnection`; do not call `Host.Destroy()` and then `peer.Close()`, because that asks the engine to destroy the same host twice.
 9. Godot completes queued Player deletion. Each Player's own `_ExitTree` releases its health subscriptions and mouse capture.
 
-The explicit `Host.Dispose()` handles the C# wrapper reference behavior documented in Godot issue #98365. The engine's own `close()` implementation remains responsible for destroying the native ENet host. This is deliberately different from manually calling `Host.Destroy()` before `Close()`.
+The cached `ENetConnection.Dispose()` handles the C# wrapper reference behavior documented in Godot issue #98365 without querying the peer during teardown. The engine's own `close()` implementation remains responsible for destroying the native ENet host. Candidate peers whose CreateServer/CreateClient call fails have no cached Host wrapper and are closed without accessing `peer.Host`. This is deliberately different from manually calling `Host.Destroy()` before `Close()`.
 
 ### Verification boundaries
 
 The headless lifecycle test now covers:
 - Join to a local address and Cancel while the connection attempt is active.
+- Join with no server listening; let the failure callback enter reconnect recovery and clean up the now-inactive ENet peer without querying `peer.Host`.
 - Host → immediate Cancel while the local Player is still in the scene tree; assert physics and unhandled-input processing stop synchronously before the next frame.
 - Three Host → Disconnect cycles on UDP 7000.
 - Repeated Disconnect after the previous cleanup has completed.
