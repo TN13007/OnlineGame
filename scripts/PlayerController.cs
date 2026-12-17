@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 /// <summary>
@@ -22,6 +23,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private PlayerVfx? _vfx;
     private Label? _healthLabel;
     private bool _captureRequested;
+
+    public event Action<ShotResult>? ShotResolved;
 
     public override void _Ready()
     {
@@ -94,10 +97,9 @@ public partial class PlayerController : CharacterBody2D, IDamageable
                     _aim.GetOrigin(),
                     _aim.GetDirection());
 
-                // The result is available here for hit markers and shot feedback.
-                if (result.WasFired && result.Hit)
+                if (result.WasFired)
                 {
-                    GetViewport().SetInputAsHandled();
+                    ShotResolved?.Invoke(result);
                 }
             }
 
