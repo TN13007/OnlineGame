@@ -44,7 +44,7 @@ All entries below are **Draft**. Priority is provisional and must not be interpr
 | VISION-02 | Visibility | Map visibility profile | Makes dark maps more restrictive than outdoor maps | Should candidate | Draft | First pass can use simpler visibility limits; detailed lighting and effects deferred |
 | TEAM-01 | Teams | 2v2 team assignment and sides | Defines two attackers and two defenders for the first mode | Must candidate | Draft | Team assignment and whether sides switch between halves/rounds |
 | MODE-01 | Game mode | Bomb objective and round victory rules | Gives teams opposing goals and a clear way to win a round | Must candidate | Draft | Elimination before plant; bomb detonation vs successful defuse after plant |
-| BOMB-01 | Objective | Plant the bomb | Lets attackers activate the round objective | Must candidate | Draft | Bomb carrier, valid plant area, interaction and plant duration |
+| BOMB-01 | Objective | Plant the bomb | Lets attackers activate the round objective | Must candidate | Draft | Attacking team chooses the carrier; selection procedure/timing, valid plant area, interaction and plant duration remain open |
 | BOMB-02 | Objective | Defuse the bomb | Lets defenders prevent detonation and win the round | Must candidate | Draft | Defuse interaction, duration and whether progress can be interrupted |
 | BOMB-03 | Objective | Bomb countdown and detonation | Creates a timed objective attackers can defend | Must candidate | Draft | Countdown duration and exact round-end handling |
 | ROUND-01 | Match flow | Buy, combat and objective phases | Structures each round and its state transitions | Must candidate | Draft | Buy-phase duration, phase transition rules and round reset |
@@ -97,4 +97,4 @@ This sequence is a proposal. Do not move entries to Ready until the owner accept
 
 ## Open decisions blocking scope
 
-See docs/PROJECT-VISION.md. Confirmed: four-player online target, top-down perspective, circular player representation, friendly/opponent color roles, first mode is 2v2 bomb plant/defuse, pre-round weapon buying, elimination victory before bomb plant, and bomb detonation/defuse resolution after plant. Still open: exact controls, buy economy, bomb carrier/site/timers, match structure, visibility rule details, connection flow and browser-vs-desktop itch.io build.
+See docs/PROJECT-VISION.md. Confirmed: four-player online target, top-down perspective, circular player representation, friendly/opponent color roles, first mode is 2v2 bomb plant/defuse, pre-round weapon buying, elimination victory before bomb plant, bomb detonation/defuse resolution after plant, and the attacking team chooses its bomb carrier. Still open: carrier selection procedure/timing, exact controls, buy economy, plant site/timers, match structure, visibility rule details, connection flow and browser-vs-desktop itch.io build.
