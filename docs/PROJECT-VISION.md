@@ -28,7 +28,9 @@ The camera is confirmed as top-down. The player representation is intentionally 
 The first mode uses two teams of two:
 - **Attackers** try to eliminate the defenders or plant the bomb and let it detonate before the defenders defuse it.
 - **Defenders** try to eliminate the attackers before the bomb is planted, or successfully defuse a planted bomb.
-- Players buy weapons before the round begins.
+- Players buy weapons before the round begins using money earned across the match.
+- The economy follows a CS:GO-style reward model: round-result rewards, a loss-streak bonus, individual kill rewards that may vary by weapon, and objective rewards for planting/defusing.
+- Losing a round does not directly remove a player's existing money; the losing side receives a smaller round payout, with the loss bonus increasing across consecutive losses.
 - A round has a buy phase, active combat, and—if the bomb is planted—a bomb-resolution phase.
 
 Round resolution:
@@ -89,7 +91,7 @@ These are candidate ingredients, not yet an approved implementation scope. The f
 - Exact arena dimensions, movement speed and collision feel.
 - Aim model: mouse-directed, movement-relative or another scheme.
 - Exact control mapping.
-- Buy economy: starting funds, weapon prices, and whether money carries between rounds.
+- Buy economy values: starting funds, weapon prices, exact round/kill/objective rewards, loss-bonus progression, money cap and halftime reset behavior. The CS:GO-style reward categories are confirmed; numeric tuning is open.
 - Weapon handling, recoil, spread, reload and equipment depth.
 - Bomb carrier, valid plant area and plant interaction.
 - Plant/defuse durations and bomb countdown.
@@ -124,7 +126,7 @@ These decisions materially affect the first slice and must not be silently assum
 
 1. **Combat controls:** what exact inputs should control movement, aiming, firing, weapon purchase, bomb planting, defusing and reload?
 2. **Combat feel:** what movement speed, weapon behavior and time-to-kill should the first weapon use?
-3. **Buy economy:** what starting budget and initial weapon prices should be used?
+3. **Buy economy values:** what starting budget, weapon prices, round rewards, kill rewards, objective rewards and loss-bonus progression should be used?
 4. **Bomb rules:** who carries the bomb, where can it be planted, and what are the plant, defuse and detonation durations?
 5. **Match structure:** how many rounds are played, when do teams switch sides, and what wins the match?
 6. **Visibility rules:** should visibility be a circular radius around each player, line-of-sight visibility, or another simple rule for the first slice?
