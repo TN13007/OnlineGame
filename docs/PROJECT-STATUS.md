@@ -18,7 +18,7 @@ This is a repository inspection summary, not a claim that the project has been i
 
 ## Product direction
 
-The owner has confirmed a 2D online shooter prototype supporting up to four players. Players are represented as circles and use guns; multiple game modes may be explored. itch.io is the intended distribution platform. The first game mode, camera/perspective, four-player team arrangement, connection flow and browser-vs-desktop itch.io build remain undecided.
+The owner has confirmed a top-down 2D online shooter for up to four players, intended for itch.io. Players are simple circles with friendly/opponent color roles. The core combat loop includes movement, aiming, picking up a weapon, shooting and reloading. Obstacles should occlude visibility; dark maps should restrict visibility more than outdoor maps. Both Free-for-all and 2v2 are planned, with one mode built first. The first mode, exact controls, visibility details, connection flow and browser-vs-desktop itch.io build remain undecided.
 
 Canonical product documents:
 - docs/PROJECT-VISION.md
@@ -56,7 +56,7 @@ These are planning recommendations, not accepted feature commitments.
 
 ## Next handoff
 
-- **Next action:** Choose the first game mode and the player arrangement for four players; then settle perspective, connection flow and itch.io export target.
-- **Reason:** The online four-player target is now confirmed, but these remaining choices define the smallest complete playable slice.
-- **Acceptance:** One mode has clear rules and victory conditions, and its player journey is represented in the feature catalog.
-- **Owner decisions required:** perspective, first mode, free-for-all vs teams (for example 2v2), session joining flow, and browser vs downloadable itch.io build.
+- **Next action:** Choose whether Free-for-all or 2v2 is implemented first, then define the minimum controls and visibility behavior for that slice.
+- **Reason:** The broad player experience is now defined; these remaining details determine testable acceptance criteria without prematurely designing the whole game.
+- **Acceptance:** The first mode has clear rules and victory conditions, and the movement → pickup → aim → fire → reload → visibility player journey is represented in the feature catalog.
+- **Owner decisions required:** first mode, exact controls, initial visibility rule, session joining flow, and browser vs downloadable itch.io build.
