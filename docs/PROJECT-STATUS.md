@@ -4,7 +4,7 @@
 **Status:** Product direction Draft; host-authoritative multiplayer slice Implemented; server-authoritative combat In Progress  
 **Last reviewed:** 2026-12-18  
 **Default branch:** main  
-**Active implementation branch:** `feat/10-server-authoritative-combat` (Issue #10; PR not opened yet)
+**Active implementation branch:** `feat/10-server-authoritative-combat` (Issue #10; PR #11 open)
 
 ## Implemented baseline
 
