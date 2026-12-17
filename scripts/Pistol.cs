@@ -28,7 +28,7 @@ public partial class Pistol : Node2D, IUsableItem
         }
 
         _weaponRay.AddException(owner);
-        GD.Print($"[Pistol] Initialized for owner={owner.GetPath()}, owner_collision_layer={owner.CollisionLayer}, ray_excludes_owner={_weaponRay.GetCollider() != owner}.");
+        GD.Print($"[Pistol] Initialized for owner={owner.GetPath()}, owner_collision_layer={owner.CollisionLayer}, ray_collision_mask={_weaponRay.CollisionMask}.");
     }
 
     public void Use(Vector2 origin, Vector2 direction)
