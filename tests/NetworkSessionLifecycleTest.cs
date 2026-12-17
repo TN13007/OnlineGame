@@ -18,40 +18,89 @@ public partial class NetworkSessionLifecycleTest : Node
             Node main = mainScene.Instantiate();
             AddChild(main);
 
+            LineEdit addressInput = main.GetNode<LineEdit>(
+                "CanvasLayer/SessionPanel/Layout/AddressInput");
             Button hostButton = main.GetNode<Button>(
                 "CanvasLayer/SessionPanel/Layout/HostButton");
+            Button joinButton = main.GetNode<Button>(
+                "CanvasLayer/SessionPanel/Layout/JoinButton");
             Button disconnectButton = main.GetNode<Button>(
                 "CanvasLayer/SessionPanel/Layout/DisconnectButton");
             Label status = main.GetNode<Label>(
                 "CanvasLayer/SessionPanel/Layout/SessionStatus");
+            Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
 
-            hostButton.EmitSignal(BaseButton.SignalName.Pressed);
+            addressInput.Text = "127.0.0.1";
+            joinButton.EmitSignal(BaseButton.SignalName.Pressed);
 
-            if (!status.Text.StartsWith("Hosting"))
+            if (!status.Text.StartsWith("Connecting"))
             {
                 throw new InvalidOperationException(
-                    $"First host attempt failed: {status.Text}");
+                    $"Client session did not start: {status.Text}");
             }
 
             disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            AssertSessionDestroyed(main, spawnedPlayers, status);
 
-            hostButton.EmitSignal(BaseButton.SignalName.Pressed);
-
-            if (!status.Text.StartsWith("Hosting"))
+            for (int attempt = 1; attempt <= 3; attempt++)
             {
-                throw new InvalidOperationException(
-                    $"Host could not reuse UDP port after disconnect: {status.Text}");
+                hostButton.EmitSignal(BaseButton.SignalName.Pressed);
+
+                if (!status.Text.StartsWith("Hosting"))
+                {
+                    throw new InvalidOperationException(
+                        $"Host attempt {attempt} failed: {status.Text}");
+                }
+
+                if (spawnedPlayers.GetChildCount() != 1)
+                {
+                    throw new InvalidOperationException(
+                        $"Host attempt {attempt} expected one local Player, " +
+                        $"found {spawnedPlayers.GetChildCount()}.");
+                }
+
+                disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
+                disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                AssertSessionDestroyed(main, spawnedPlayers, status);
             }
 
-            GD.Print("PASS: host can recreate an ENet server on UDP port 7000 after disconnect.");
-            disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
+            GD.Print(
+                "PASS: client cancellation and three Host/Disconnect cycles " +
+                "release Players, detach MultiplayerAPI and reuse UDP 7000.");
+
             GetTree().Quit();
         }
         catch (Exception exception)
         {
             GD.PushError($"Network session lifecycle test failed: {exception}");
             GetTree().Quit(1);
+        }
+    }
+
+    private static void AssertSessionDestroyed(
+        Node main,
+        Node spawnedPlayers,
+        Label status)
+    {
+        if (status.Text != "Disconnected.")
+        {
+            throw new InvalidOperationException(
+                $"Expected Disconnected status, got: {status.Text}");
+        }
+
+        if (main.Multiplayer.HasMultiplayerPeer())
+        {
+            throw new InvalidOperationException(
+                "MultiplayerAPI still has a peer after session teardown.");
+        }
+
+        if (spawnedPlayers.GetChildCount() != 0)
+        {
+            throw new InvalidOperationException(
+                $"Expected no spawned Players after teardown, " +
+                $"found {spawnedPlayers.GetChildCount()}.");
         }
     }
 }
