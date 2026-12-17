@@ -53,6 +53,15 @@ Use explicit access modifiers. Prefer small cohesive scripts with one clear owne
 - Use `_Ready` for child-node access after the scene tree is assembled. Use input callbacks for event-driven input and `_PhysicsProcess` for continuous movement/physics updates.
 - Keep components focused; do not add a generic framework or a node for every small helper.
 
+## Short-lived weapon visuals
+
+- Keep hitscan collision and damage independent from shot presentation.
+- Use scene-authored CanvasItem nodes for simple weapon effects that need editor-visible tuning.
+- Use a short-lived Tween for one-shot fade/scale effects; kill the previous effect tween before replaying the same visual nodes.
+- Keep smoke/tracer visuals separate from the physics RayCast2D. Visual line points may be shaped for appearance, but must never affect hit detection.
+- Prefer a small number of authored line points and subtle offsets over a particle system when the effect is a simple, deterministic muzzle-to-impact trace.
+- Hide one-shot visuals when their fade finishes so they do not remain visible between shots.
+
 ## Input and scene ownership
 Define input actions in Project Settings or project.godot; keep action names consistent and trace references before renaming. Keep scene composition/wiring in scenes or composition scripts and place gameplay rules with the feature that owns them. Avoid global autoloads unless a true project-wide lifetime is required.
 
