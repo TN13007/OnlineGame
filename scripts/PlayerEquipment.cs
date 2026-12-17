@@ -22,14 +22,14 @@ public partial class PlayerEquipment : Node2D
         _equippedItem.Initialize(owner);
     }
 
-    public void UseEquippedItem(Vector2 origin, Vector2 direction)
+    public ShotResult UseEquippedItem(Vector2 origin, Vector2 direction)
     {
         if (_equippedItem is null)
         {
             GD.PushWarning($"No usable item is initialized at {GetPath()}.");
-            return;
+            return ShotResult.NotFired;
         }
 
-        _equippedItem.Use(origin, direction);
+        return _equippedItem.Use(origin, direction);
     }
 }
