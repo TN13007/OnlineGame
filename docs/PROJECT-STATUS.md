@@ -18,13 +18,13 @@ This is a repository inspection summary, not a claim that the project has been i
 
 ## Product direction
 
-The owner intends to build a 2D prototype inspired by Counter-Strike. The exact camera/presentation, game mode, team size, online requirements, networking model, round economy and weapon rules are not yet confirmed.
+The owner has confirmed a top-down 2D online shooter for four players, intended for itch.io. The camera follows the player, using the view approach of the owner's earlier Dev3 robot prototype. The first mode is 2v2: two attackers versus two defenders, with a pre-round weapon-buy phase and a bomb plant/defuse objective. The attacking team chooses which player carries the bomb; the selection procedure and timing remain undecided. The economy will use CS:GO-style reward conditions: round outcomes, escalating loss-streak payouts, weapon-dependent kill rewards and bomb objective rewards; exact values remain undecided. Before the bomb is planted, eliminating the opposing team wins the round. After the bomb is planted, the round is decided by successful defuse or detonation; eliminating the opposing team alone does not end it. Players are simple circles with friendly/opponent color roles. Core combat direction: fast movement is audible at longer range and slow movement at shorter range; ADS improves accuracy but slows movement; hip-fire has wider spread without the ADS movement penalty; players can lean left/right by shifting the weapon toward the selected side while the camera shifts slightly in the same direction; the player remains represented as a circle. The initial weapon groups are pistol, dagger, light rifle, heavy rifle and sniper; detailed weapon statistics and balance are deferred. Players can drop or throw weapons and the bomb. Exact numeric tuning and detailed interactions remain open. Visibility is forward-facing and centered on each player: bright/outdoor maps use a 180-degree forward semicircle, while dark/night maps reduce both the field-of-view angle and vision radius. Obstacles block line of sight. Exact day/night values and unseen-area presentation remain open.
 
 Canonical product documents:
 - docs/PROJECT-VISION.md
 - docs/FEATURE-CATALOG.md
 
-All candidate features remain Draft until the owner confirms scope. Do not treat this status page or a feature catalog entry as proof of implementation.
+All candidate features remain Draft until the owner confirms detailed acceptance criteria. Do not treat this status page or a feature catalog entry as proof of implementation.
 
 ## Current milestone
 
@@ -49,14 +49,14 @@ These are planning recommendations, not accepted feature commitments.
 ## Known limitations
 
 - No gameplay feature is currently established by the starter scene/script.
-- No multiplayer/networking implementation or architecture has been selected.
+- No multiplayer/networking implementation or architecture has been selected; the product target is a four-player online match.
 - No test framework is configured; introduce one when deterministic gameplay rules justify it.
 - CI configuration exists, but its current run status has not been checked as part of this handoff.
 - Headless checks cannot establish input feel, visual readability, balance or online behavior.
 
 ## Next handoff
 
-- **Next action:** Review docs/PROJECT-VISION.md and docs/FEATURE-CATALOG.md; confirm the key product decisions listed there.
-- **Reason:** Avoid implementing the wrong shooter format or prematurely committing to a networking model.
-- **Acceptance:** The first prototype objective and its minimum player journey are agreed and represented in the feature catalog.
-- **Owner decisions required:** camera/perspective, core mode/objective, team/player count, whether the first playable slice must already be online, and intended multiplayer scope.
+- **Next action:** Define the minimum control mapping, core combat tuning and remaining bomb interaction/timing rules for the 2v2 mode.
+- **Reason:** The first mode and round win conditions are now confirmed; these remaining details are needed to create testable acceptance criteria for the first playable slice.
+- **Acceptance:** The player journey from buy phase → combat → bomb plant → defuse/detonation → round result is specified clearly enough to test, including the pre-plant elimination rules.
+- **Owner decisions required:** exact controls, movement/noise/hearing values, ADS and hip-fire tuning, weapon statistics and balance for the five initial weapon groups, lean weapon offset, camera shift and related visibility/hit-detection rules, item drop/throw rules, starting money, weapon prices and reward values, bomb-carrier selection timing, plant site/timers, match structure, initial visibility rule, session joining flow, and browser-vs-desktop itch.io build.
