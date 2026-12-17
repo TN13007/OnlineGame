@@ -171,4 +171,6 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Ownership:** Main keeps its existing Player registry and injects its resolver into CombatNetwork. No second registry or general-purpose combat framework was added.
 - **Tests added:** Extend the existing headless session lifecycle integration test with authoritative wall raycast, cooldown, server HP mutation and MultiplayerSpawner elimination checks. Separate-peer replication and late join still require manual multiplayer acceptance.
 - **Non-goals preserved:** Ammo/reload, lag compensation, server rewind, client hit prediction, rollback, custom interpolation, teams/rounds/economy and dedicated server.
-- **Verification:** CI has not yet been checked on the final branch head. Do not mark this implementation complete until the exact latest SHA has a green CI run. Manual multiplayer acceptance remains outstanding.
+- **Verification:** CI has not yet passed on the final branch head. Do not mark this implementation complete until the exact latest SHA has a green CI run. Manual multiplayer acceptance remains outstanding.
+- **First CI result:** PR CI #200 failed during .NET compilation with `CS0067`: `PlayerController.ShotResolved` was no longer raised after firing moved to the request/result flow. The event had no subscribers in the repository and was removed rather than kept as a dead API. Re-run CI on the updated head.
+
