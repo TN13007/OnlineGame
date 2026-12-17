@@ -81,7 +81,7 @@ User-tested on branch commit `72cbaac709186e51dd3eac4c3bc17fcef3669642`; detaile
 | Radmin VPN test across machines | Not run |
 | Four-player capacity and fifth-peer rejection | Not run |
 
-The latest manual screenshot confirms the no-host timeout/retry path. It also reveals that the host cannot recreate its ENet server after Disconnect. The PR branch now uses paired `CreateSession` / `DestroySession` ownership paths, unregisters Player events before queued deletion, and releases the C# Host wrapper before `ENetMultiplayerPeer.Close()`. The lifecycle regression test now covers active Join cancellation, three Host/Disconnect cycles, repeated Disconnect, MultiplayerAPI detachment and Player cleanup. CI for this refactor is pending; the owner still needs to retest two-instance reconnect. Manual network acceptance remains incomplete.
+The latest manual screenshot confirms the no-host timeout/retry path. It also reveals that the host cannot recreate its ENet server after Disconnect. The PR branch now uses paired `CreateSession` / `DestroySession` ownership paths, unregisters Player events before queued deletion, and releases the C# Host wrapper before `ENetMultiplayerPeer.Close()`. The lifecycle regression test now covers active Join cancellation, three Host/Disconnect cycles, repeated Disconnect, MultiplayerAPI ENet detachment and Player cleanup. Push CI #134 and PR CI #135 passed on `f4bde3802a7cde8dcffafda1612a5d138ce219d8`. The owner still needs to retest two-instance reconnect. Manual network acceptance remains incomplete.
 
 ## Known limitations
 
