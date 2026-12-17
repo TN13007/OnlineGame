@@ -1,7 +1,7 @@
 /// <summary>
-/// Defines a node that can receive damage from a weapon.
+/// Defines a node that can receive damage with its source and hit context.
 /// </summary>
 public interface IDamageable
 {
-    void TakeDamage(int amount);
+    void TakeDamage(DamageInfo damageInfo);
 }
