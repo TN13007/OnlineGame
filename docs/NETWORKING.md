@@ -165,9 +165,10 @@ The client now retains the entered host address and retries after either `Connec
 - While Connecting or Reconnecting, Host/Join and address editing are disabled; the Disconnect button becomes **Cancel**.
 - Cancel stops the retry timer, invalidates the pending recovery state, releases session resources and returns to Disconnected.
 - A successful connection resets the retry counter and returns the button label to **Disconnect**.
-- Recovery cleanup is deferred out of the multiplayer signal callback. Diagnostic messages mark player cleanup, ENet host destruction, peer closure and MultiplayerAPI detachment.
-- Session teardown destroys the underlying `ENetConnection` exposed by `ENetMultiplayerPeer.Host`, calls `ENetMultiplayerPeer.Close()`, then detaches the closed peer from `MultiplayerAPI`. This explicit host destruction is required by a reported Godot ENet port-reuse case; the in-repository headless regression test now verifies that the same UDP port can be hosted again after Disconnect.
-- Failed `CreateServer` and `CreateClient` attempts also close their candidate peer so partial startup does not retain native networking resources.
+- Recovery cleanup is deferred out of the multiplayer signal callback. Session teardown stops both connection timers, unregisters Player event handlers, queues Player deletion, clears registries, detaches the peer from MultiplayerAPI, disposes the temporary C# `Host` wrapper and closes the ENet peer.
+- In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself destroys its owned `ENetConnection`. The code therefore does not call `Host.Destroy()` before `Close()`, which would request a second destroy. It disposes the C# wrapper returned by `peer.Host` before closing the peer, addressing the wrapper-reference issue documented in Godot issue #98365.
+- Failed `CreateServer` and `CreateClient` attempts close their candidate peer. If session attachment is rejected because a peer is already active, the candidate is also closed immediately.
+- `CreateSession` and `DestroySession` now form the session ownership boundary. Application-lifetime signal subscriptions and Timer nodes remain owned by Main and are disconnected/freed with Main; Player event subscriptions are paired through `UnregisterPlayer` on normal despawn, peer removal and full session teardown.
 - Player local ownership is cached when ownership is initialized/changed. Notifications and input processing no longer call `Multiplayer.GetUniqueId()` repeatedly while the session is being torn down.
 - A reconnect creates a fresh network session. This prototype does not preserve match state or player state across a host restart.
 
@@ -175,6 +176,9 @@ The backoff policy is intentionally simple and bounded. It is suitable for this 
 
 ### Reconnect and session-lifecycle acceptance
 
+- [ ] Join a local address and press Cancel during the active connection attempt; confirm the peer is detached and Join becomes available.
+- [ ] Run three Host → Disconnect cycles in the same application; confirm UDP port 7000 is reused and no Player or MultiplayerAPI peer remains after each teardown.
+- [ ] Repeat Disconnect while already disconnected; confirm cleanup remains harmless.
 - [ ] Host, Disconnect, then Host again in the same application; confirm UDP port 7000 is reused successfully.
 - [ ] Join while no host is running; confirm each attempt times out after about 10 seconds (or fails earlier), then the client keeps retrying and the status reports the attempt/delay.
 - [ ] Start the host at the same address while the client is retrying; confirm the client connects and receives exactly one Player.
