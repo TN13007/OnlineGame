@@ -15,7 +15,7 @@ Verified from the current default-branch tree at `e2c320cb3b18978477ec993cd9f054
 - Local hitscan pistol, temporary 3 HP target, damage feedback and target removal.
 - GitHub Actions validation, Godot import, C# build, solution build and headless smoke workflow.
 
-PR #6 was merged into `main`. Its code is part of the baseline; its local gameplay behavior should not be described as unmerged work. The active multiplayer branch has passed the automated CI checks recorded below, but has not yet completed manual multiplayer playtesting.
+PR #6 was merged into `main`. Its code is part of the baseline; its local gameplay behavior should not be described as unmerged work. The active multiplayer branch is still unmerged and has not completed manual multiplayer playtesting.
 
 ## Product direction
 
@@ -29,7 +29,7 @@ OnlineGame is a four-player top-down 2D tactical shooter prototype. The current 
 - **Capacity:** one host plus at most three remote clients.
 - **Transport:** Godot `ENetMultiplayerPeer` over UDP, direct IP and port 7000; Radmin VPN is the intended friend-playtest network.
 - **Replication:** Godot `MultiplayerSpawner` and `MultiplayerSynchronizer`.
-- **Input:** clients send movement direction and facing intent; server validates and simulates movement.
+- **Input:** clients send movement direction and facing intent; server performs basic finite-value and movement-magnitude validation before simulating movement. This is prototype input validation, not public-client security hardening.
 - **NET-01 / NET-02:** In Progress on this unmerged branch. NET-03/NET-04 movement and facing are included in the same Issue implementation slice.
 
 The active branch is not merged. Do not treat its code as part of the default-branch baseline.
@@ -52,18 +52,27 @@ Network firing is disabled in this slice because the current pistol applies dama
 
 ## Verification baseline
 
-| Check | Command / evidence | Result |
-|---|---|---|
-| Repository validation | `py -3 tools/validate_project.py` | Passed — CI runs #36 and #37 (push), commit `3c395f5ec0dbc37090948879eb35526c0716d9a1` |
-| Validator regression tests | `py -3 -m unittest discover -s tests -v` | Passed — 13 tests, CI runs #36 and #37 on the same commit |
-| Godot import | `godot --headless --editor --path . --quit` | Passed — CI runs #36 and #37; non-fatal WAV import warning recorded below |
-| C# build | `dotnet build Game.csproj --configuration Release` | Passed — CI runs #36 and #37 |
-| Godot solution build | `godot --headless --build-solutions --path . --quit` | Passed — CI runs #36 and #37 |
-| Main scene smoke | `godot --headless --path . --quit-after 3` | Passed — CI runs #36 and #37 |
-| Two-instance manual test | Host + client on one machine | Not run |
-| Radmin VPN manual test | Two or more machines, UDP 7000 | Not run |
+The last completed automated CI verification before the documentation-only review changes was run #42 on code commit `f290810ca1c4509d4149b72f709ac267dbfc4bd0`: https://github.com/TN13007/OnlineGame/actions/runs/50134629095.
 
-CI runs #36 and #37 passed on commit `3c395f5ec0dbc37090948879eb35526c0716d9a1`: https://github.com/TN13007/OnlineGame/actions/runs/50130457698 and https://github.com/TN13007/OnlineGame/actions/runs/50130469561. During Godot import, the log reported that `pistol_shot.wav` was smaller than its expected size and emitted a seek error; the import command still exited successfully. Audio integrity has not been verified and should be checked separately. Headless checks do not establish network acceptance. Manual testing must record exact build/commit, machines, steps, observed results and evidence.
+| Check | Result on run #42 |
+|---|---|
+| Repository validator | Passed |
+| Validator regression suite | Passed — 13 tests |
+| Godot resource import | Passed, with the WAV warning below |
+| .NET Release build | Passed — 0 warnings, 0 errors |
+| Godot solution generation | Passed |
+| Main-scene headless smoke | Passed |
+
+Godot import reported that `assets/audio/pistol_shot.wav` was smaller than its expected size (5146 bytes vs 7541) and emitted a seek-position error. The import command still exited successfully; audio integrity remains unverified.
+
+| Manual acceptance | Result |
+|---|---|
+| Two-instance local multiplayer test | Not run |
+| Radmin VPN test across machines | Not run |
+| Four-player capacity and fifth-peer rejection | Not run |
+| Disconnect and despawn behavior | Not run |
+
+The documentation-only review commit must still receive its own CI run. Manual network acceptance remains a separate gate; headless checks do not establish multiplayer correctness.
 
 ## Known limitations
 
@@ -72,11 +81,13 @@ CI runs #36 and #37 passed on commit `3c395f5ec0dbc37090948879eb35526c0716d9a1`:
 - Radmin/firewall setup is a private friend-playtest path, not public-client security.
 - The current prototype has no matchmaking, lobby browser or dedicated server.
 - The host's machine and network connection determine session availability.
+- The current GitHub ruleset requires PRs but does not require status checks or approving reviews; owner-only merge remains a documented process rule rather than technical enforcement.
 
 ## Next handoff
 
-1. Review the complete diff and run the repository validator, Godot import, .NET Release build, solution build and headless startup.
-2. Fix any concrete failures before calling the code ready.
-3. Manually test host/client movement and facing with two local instances.
-4. Test a separate machine over Radmin VPN, then disconnect/reconnect and capacity limits.
-5. Record results before changing NET-01 or NET-02 to Verified.
+1. Run CI on the latest PR head and inspect every job result.
+2. Manually test host/client movement and facing with two local instances.
+3. Test a separate machine over Radmin VPN, then disconnect/reconnect and capacity limits.
+4. Record exact build/commit, machines, steps, observed results and evidence.
+5. Record the outstanding WAV integrity result; do not silently replace the asset.
+6. Change NET-01/NET-02 to Verified only after their acceptance criteria have actually been exercised.

@@ -18,6 +18,8 @@ For meaningful work, establish outcome, affected player journey, current behavio
 
 Use GitHub Issues for work needing tracking. Issue types, project fields, triage and backlog rules are owned by docs/PROJECT-MANAGEMENT.md. Do not create an Issue for every trivial edit.
 
+After a playtest, use the feedback-capture and triage process in docs/GODOT-TESTING.md. Do not turn every opinion into a feature request; preserve observations and evidence before deciding what to change.
+
 ## 3. Predict & Plan
 Before meaningful coding, predict current behavior, identify the smallest useful outcome and sequence, state assumptions and evidence that could disprove them, and prefer a small vertical slice over disconnected infrastructure. Use MoSCoW when useful; see docs/PROJECT-MANAGEMENT.md for prioritization guidance. Use docs/templates/predict-and-plan.md when it improves clarity; not for trivial edits.
 
@@ -40,6 +42,8 @@ For meaningful feature, bug, refactor or architecture work, provide a concise pr
 5. Optional improvements: non-blocking suggestions.
 6. Smallest coherent plan and expected files/dependencies.
 7. Exact verification checks.
+
+For code changes, add a concrete implementation preview before editing: proposed method/signature or state changes, ownership and data flow, scene/resource changes when relevant, failure handling, and the focused regression checklist. Use a short code snippet or focused diff when that makes the proposal easier to review; do not dump entire files unnecessarily. Wait for the owner's go-ahead unless the owner has already explicitly authorized implementation of that scope. A preview is not permission to change gameplay rules, public contracts or architecture beyond the approved scope.
 
 Use the review classifications defined in docs/QUALITY-GATES.md. Do not invent problems. If the current approach is sound, say so. Do not expand scope to solve hypothetical future problems.
 
