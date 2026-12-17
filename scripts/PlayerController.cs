@@ -82,6 +82,8 @@ public partial class PlayerController : CharacterBody2D
 
         if (@event.IsActionPressed("fire"))
         {
+            GD.Print($"[PlayerController] Fire input received: player={GetPath()}, aim_ready={_aim is not null}, equipment_ready={_equipment is not null}.");
+
             if (_aim is not null && _equipment is not null)
             {
                 _equipment.UseEquippedItem(_aim.GetOrigin(), _aim.GetDirection());
