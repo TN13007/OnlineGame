@@ -181,7 +181,12 @@ public partial class Main : Node2D
             return;
         }
 
-        CreateSession(peer);
+        if (!CreateSession(peer))
+        {
+            SetStatus("Could not host: another multiplayer peer is already active.");
+            return;
+        }
+
         _sessionState = SessionState.Connected;
         SetSessionControls(true);
 
@@ -287,7 +292,12 @@ public partial class Main : Node2D
             return;
         }
 
-        CreateSession(peer);
+        if (!CreateSession(peer))
+        {
+            ScheduleReconnect("Could not attach the multiplayer peer.");
+            return;
+        }
+
         _connectionTimeoutTimer?.Start();
 
         string action = _reconnectAttempt > 0
@@ -558,16 +568,17 @@ public partial class Main : Node2D
         SetStatus(status);
     }
 
-    private void CreateSession(ENetMultiplayerPeer peer)
+    private bool CreateSession(ENetMultiplayerPeer peer)
     {
         if (_networkPeer is not null || Multiplayer.HasMultiplayerPeer())
         {
-            throw new InvalidOperationException(
-                "Cannot create a session while another multiplayer peer is active.");
+            CloseEnetPeer(peer);
+            return false;
         }
 
         _networkPeer = peer;
         Multiplayer.MultiplayerPeer = peer;
+        return true;
     }
 
     private void DestroySession()
