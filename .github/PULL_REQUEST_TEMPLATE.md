@@ -6,6 +6,12 @@ What problem does this PR solve and what outcome does it deliver?
 
 Closes # / Part of # / Related to #
 
+## Context and decisions
+
+- Current behavior / evidence:
+- Player journey:
+- Owner decisions or approvals:
+
 ## Scope
 
 ### In scope
@@ -16,23 +22,27 @@ Closes # / Part of # / Related to #
 
 ## Implementation
 
-Describe scene/script/resource changes, ownership and important decisions.
+Describe scene/script/resource changes, ownership, data flow and important decisions.
 
 ## Acceptance criteria
 
 - [ ] Observable behavior is implemented.
 - [ ] Failure/boundary behavior is addressed.
 - [ ] Resource references and serialized data remain valid.
+- [ ] Canonical documentation and feature status are synchronized.
 
 ## Verification
 
 | Check | Command / scenario | Result |
 |---|---|---|
-| Godot import | | Not run |
-| C# build | | Not run |
-| Automated tests | | Not run |
-| Runtime smoke | | Not run |
-| Manual playtest | | Not run |
+| Repository validation | python tools/validate_project.py | Not run |
+| Godot import | godot --headless --editor --path . --quit | Not run |
+| C# build | dotnet build Game.csproj --configuration Release | Not run |
+| Godot solution build | godot --headless --build-solutions --path . --quit | Not run |
+| Runtime smoke | godot --headless --path . --quit-after 3 | Not run |
+| Manual playtest | Exact scenario | Not run |
+
+Record the exact PR head SHA and environment. A successful build is not proof of manual acceptance.
 
 ## Documentation and assets
 
@@ -42,4 +52,5 @@ Describe scene/script/resource changes, ownership and important decisions.
 
 ## Risks / limitations
 
+Separate definite bugs, conditional risks and accepted limitations.
 -

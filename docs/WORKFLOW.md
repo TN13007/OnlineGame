@@ -1,131 +1,92 @@
 # Working Workflow
 
-This document defines the end-to-end delivery process for this Godot C# game. It is deliberately lightweight: the goal is to make small, verified progress toward a playable prototype, not to create process overhead.
+Canonical end-to-end process for OnlineGame. Keep it lightweight: make small, verified progress toward a playable prototype without creating process overhead.
 
 ## 1. Context Check
-
-Before proposing or changing anything:
 - Read README.md, CONTRIBUTING.md, AGENTS.md, this file and docs/PROJECT-STATUS.md.
-- Read docs/PROJECT-VISION.md and docs/FEATURE-CATALOG.md to understand intent and current feature status.
+- Read docs/PROJECT-VISION.md and docs/FEATURE-CATALOG.md.
 - Inspect the active Issue, related PRs, branch, latest default-branch commit and actual worktree.
-- Read only relevant product, design, architecture, testing and asset documents.
+- Read only relevant design, architecture, testing, asset and decision documents.
 - Inspect actual scripts, scenes, resources, project settings, input actions and tests. An Issue or unmerged PR is not proof of implementation.
-- Trace the affected player journey from input/event → ownership → state change → feedback/presentation.
-- If documentation and implementation disagree, verify against project data, code, tests or runtime.
+- Trace input/event → ownership → state change → feedback/presentation.
+- If docs and implementation disagree, verify against project data, code, tests or runtime.
 
-## 2. Define the outcome
+Use docs/templates/context-check.md when a durable record is useful. Do not repeat already verified context unless it may have changed.
 
-For meaningful work, establish:
-- The player-visible or technical outcome.
-- Current behavior and evidence.
-- Scope and explicit non-goals.
-- Observable acceptance criteria.
-- Dependencies, assumptions and risks.
-- How the result will be verified.
+## 2. Objective and player journey
+For meaningful work, establish outcome, affected player journey, current behavior/evidence, scope, non-goals, observable acceptance criteria, dependencies, assumptions, risks and verification plan.
 
-Use GitHub Issues for work that needs tracking. Use Epics for outcomes spanning multiple deliverables; Features for coherent player-visible capabilities; Tasks for bounded work; Bugs for reproducible defects; Spikes for time-boxed uncertainty; QA Issues for acceptance/regression passes; Product Decision Issues for choices requiring owner judgment.
+Use GitHub Issues for work needing tracking. Types: Epic (multi-deliverable outcome), Feature (coherent player capability), Task (bounded work), Bug (reproducible defect), Spike (time-boxed uncertainty), QA (acceptance/regression), Product Decision (owner choice). Do not create an Issue for every trivial edit.
 
-Prioritize by player journey, gameplay value, risk reduction and dependency. Use MoSCoW for release scope when it helps. Do not create an Issue for every trivial edit.
+## 3. Predict & Plan
+Before meaningful coding, predict current behavior, identify the smallest useful outcome and sequence, state assumptions and evidence that could disprove them, and prefer a small vertical slice over disconnected infrastructure. Use MoSCoW when useful: MUST, SHOULD, COULD, WON'T (this release). Use docs/templates/predict-and-plan.md when it improves clarity; not for trivial edits.
 
-## 3. Preview before implementation
+## 4. Concept Walk
+For unfamiliar or non-trivial code, explain:
+1. Problem: what needs to happen?
+2. Responsibility: which node/script/resource owns it, and why?
+3. Data flow: where input/event data goes, what state changes and who presents the result.
+4. Execution: trace one concrete example.
+5. Alternatives: only those that materially change complexity, behavior or future constraints.
 
-For meaningful feature, bug, refactor or architecture work, do not jump straight into code. First provide a concise preview containing:
+Explain why before syntax. Use short traces or diagrams when useful. Keep the explanation proportional to the task.
 
-1. **Current reality:** relevant implementation, callers, scene/resource ownership and observed behavior.
-2. **Target outcome:** what should change from the player's perspective.
-3. **Review:** definite bugs, conditional risks and optional improvements, clearly separated.
-4. **Smallest plan:** the minimum coherent vertical slice, expected files and dependencies.
-5. **Verification:** exact automated and manual checks that can prove acceptance.
+## 5. Preview and Risk Review
+For meaningful feature, bug, refactor or architecture work, provide a concise preview using docs/templates/code-preview.md:
+1. Current reality: actual implementation, callers, scene/resource ownership and observed behavior.
+2. Target outcome.
+3. Definite bugs: demonstrably incorrect behavior with evidence.
+4. Conditional risks: possible failures and their triggering conditions.
+5. Optional improvements: non-blocking suggestions.
+6. Smallest coherent plan and expected files/dependencies.
+7. Exact verification checks.
 
-Do not invent problems to fill a review. If the current approach is sound, say so. Do not expand scope to solve hypothetical future problems.
+Do not invent problems. If the current approach is sound, say so. Do not expand scope to solve hypothetical future problems.
 
-## 4. Approval gate
+## 6. Approval Gate
+Wait for owner approval before changes that alter gameplay behavior, architecture/ownership, public contracts, persisted data, save formats, network protocol/compatibility, dependencies or materially expand scope. If the owner already authorized the exact implementation, do not ask again. For low-risk reversible maintenance inside an approved task, state the assumption and proceed.
 
-Wait for the project owner's approval before implementing when the change:
-- Alters gameplay behavior or player-facing rules.
-- Changes architecture, ownership boundaries or public contracts.
-- Changes persisted data, save formats, network protocol or compatibility.
-- Adds dependencies or makes a difficult-to-reverse technical choice.
-- Materially expands the agreed scope.
+The owner always retains merge authority. Never merge without explicit authorization.
 
-If the owner has already explicitly authorized implementation, continue without asking again. For low-risk, reversible maintenance within an explicitly authorized task, state the assumption and proceed.
+## 7. Plan, Track and Branch
+For meaningful work, record an Implementation Brief in the Issue or PR: current evidence, responsibilities/data flow, expected files/scenes/resources, acceptance/failure behavior, tests/docs, risks/dependencies/migration.
 
-Never treat a proposed plan, draft feature or unmerged PR as approved product behavior.
+Start a focused branch from latest default branch unless a dependency requires another base. Never work directly on default. Follow CONTRIBUTING.md naming and Conventional Commits.
 
-## 5. Plan and branch
+Use one PR per independently reviewable outcome. Keep directly related workflow corrections inside the active prototype PR when needed to complete it; do not open a separate process-only PR unless the owner requests it.
 
-For meaningful work, record an Implementation Brief in the Issue or PR:
-- Evidence about current behavior and relevant scenes/scripts/resources.
-- Proposed responsibilities and data flow.
-- Expected files, scenes, resources and components affected.
-- Acceptance criteria and failure behavior.
-- Test and documentation strategy.
-- Risks, dependencies and migration considerations.
+## 8. Implement
+Keep responsibilities cohesive. Follow Godot/C# and resource ownership conventions. Preserve resource UIDs, paths, serialized identifiers and contracts unless approved migration requires change. Validate external input at boundaries. Add tests for behavior changes and meaningful integration boundaries. Do not add multiplayer infrastructure, managers, event buses or generic frameworks merely because the game may need them later. Avoid unrelated refactors, generated churn and speculative polish.
 
-Start a focused branch from the latest default branch unless a dependency requires another base. Never perform task work directly on the default branch. Use the branch and commit conventions in CONTRIBUTING.md.
-
-Prefer the smallest vertical slice that proves a meaningful outcome. Avoid speculative abstractions, oversized orchestrators, duplicated documentation and unrelated cleanup.
-
-## 6. Implement
-
-- Keep responsibilities cohesive and close to the feature that owns the behavior.
-- Follow existing Godot/C# conventions and resource ownership.
-- Preserve stable resource references, serialized identifiers and existing contracts unless migration is part of the approved task.
-- Validate external input at system boundaries.
-- Add/update tests with behavior changes.
-- Keep gameplay, networking and presentation concerns no more abstract than current requirements justify.
-- Do not add multiplayer infrastructure, managers, event buses or generic frameworks merely because the game may need them later.
-
-## 7. Verify before review
-
-Choose checks based on the changed boundary:
+## 9. Verify Before Review
+Choose checks by changed boundary:
+- Static repository validation: naming, scene references, InputMap and Markdown integrity.
 - Focused unit tests for deterministic rules.
-- Integration tests for real collaborating components and scene/resource composition.
-- Godot import and C# build.
-- Headless startup smoke checks.
-- Manual playtest for input, movement, aiming, shooting, collisions, timing, visual readability, UI, audio and complete player journeys.
+- Integration tests for real scene/resource composition and lifecycle.
+- Godot import, C# Release build, solution generation and headless startup.
+- Manual playtest for affected input, movement, aim, shooting, collision, timing, visuals, UI, audio and player journeys.
 
-Run the relevant full suite when appropriate. Inspect the final diff for scope creep, broken resource references, generated files, secrets and stale documentation.
+Inspect the full diff for scope creep, broken references, generated files, secrets and stale docs. Record exact commands, commit SHA, environment and results in docs/templates/verification.md. Allowed results: Passed, Failed, Blocked, Skipped, Not run. A successful build is not proof of behavior. CI must pass on the exact latest PR head SHA.
 
-Record exact commands, commit SHA, environment and observed results. Report each check as Passed, Failed, Blocked, Skipped or Not run. A successful build is not proof that a feature behaves correctly. See docs/GODOT-TESTING.md and docs/QUALITY-GATES.md.
+### Recovery rule
+If the same defect remains after two focused correction attempts, stop patching. Do not continue by guessing. List assumptions, logs, reproduction steps, changes from both attempts, hypotheses ruled out and missing evidence. Ask for the smallest missing information; resume when the cause or next experiment is clear.
 
-## 8. Pull Request and integration
+## 10. Reflect and Handoff
+Summarize what changed and why, what was learned or disproved, complete/incomplete/deferred work, test results and unrun manual checks, remaining risks, docs/catalog updates and the next smallest step. Use docs/templates/reflect-and-handoff.md. Do not mark a feature Verified until acceptance criteria have actually been exercised.
 
-A PR explains the problem, outcome, implementation, important decisions, scope, non-goals, acceptance criteria, verification evidence, documentation changes and limitations.
+## 11. Pull Request and Integration
+A PR explains problem, outcome, implementation, decisions, scope, non-goals, acceptance criteria, verification evidence, documentation and limitations.
 
-Before merge:
-- Review the complete diff.
-- Check correctness, regressions, maintainability, security, tests, assets and documentation.
-- Resolve feedback and rerun affected checks.
-- Confirm required CI checks passed on the exact latest PR head SHA.
-- Confirm acceptance criteria are met.
-- Wait for explicit project-owner merge authorization.
+Before review: inspect the complete diff; check correctness, regressions, maintainability, security, tests, assets and docs; resolve feedback; rerun affected checks; confirm CI on exact latest head SHA; confirm acceptance criteria or clearly state outstanding manual acceptance; wait for explicit owner merge authorization.
 
-Do not silently push to, rewrite or modify the default branch. Do not bypass failing required checks.
+Do not silently modify default branch or bypass failing checks. An open PR is not merged work.
 
-## 9. Synchronize documentation and close the loop
+After merge, inspect the default-branch tree and merge commit, synchronize docs/PROJECT-STATUS.md and docs/FEATURE-CATALOG.md from evidence, close completed Issues and remove obsolete branches when appropriate.
 
-Update canonical documents in the same PR where practical:
-- Product intent, player experience and scope → docs/PROJECT-VISION.md.
-- Feature inventory and lifecycle → docs/FEATURE-CATALOG.md.
-- Responsibilities, data flow, contracts and schemas → relevant technical document.
-- Setup, configuration and usage → README or setup guide.
-- Testing and acceptance rules → docs/GODOT-TESTING.md / docs/QUALITY-GATES.md.
-- Asset source, import and license → docs/ASSET-PIPELINE.md.
-- Current implemented state, blockers and next handoff → docs/PROJECT-STATUS.md.
+## 12. Definition of Ready
+Outcome/player journey, scope/non-goals, testable acceptance criteria, important dependencies/owner decisions and proportionate verification plan are clear.
 
-After merge, inspect the resulting default-branch tree and merge commit, verify docs match the merged behavior, update project status and close completed Issues. Remove obsolete branches when appropriate.
+## 13. Definition of Done
+Acceptance criteria met; relevant checks pass or gaps explicitly accepted; manual acceptance complete or explicitly outstanding; full diff focused and reviewed; canonical docs/status synchronized; PR merged and Issue closed when GitHub tracking is used.
 
-## 10. Learning-first mode
-
-Context Check → Objective → Predict & Plan → Concept Walk → Implement → Verify → Reflect → Integrate / Document.
-
-Explain code through problem → responsibility → data flow → outcome. Prefer small execution traces, diagrams or timelines when they clarify behavior. Explain why a decision is made before presenting syntax when the owner is learning a concept. State what is complete, incomplete and how to verify it. AI-generated code is not evidence that the project owner understands it.
-
-## Definition of Ready
-
-A work item is ready when the outcome, scope, non-goals and observable acceptance criteria are clear; important dependencies and decisions are known; and a proportionate verification plan exists.
-
-## Definition of Done
-
-A tracked task is done when acceptance criteria are met; relevant checks pass or gaps are explicitly accepted; required manual acceptance is complete or explicitly outstanding; the diff is focused and reviewed; canonical documentation is synchronized; and the PR is merged and Issue closed when GitHub tracking is used.
+Implemented means code/content is merged. Verified means acceptance criteria have been exercised with recorded evidence.

@@ -30,12 +30,7 @@ public partial class PlayerController : CharacterBody2D
             return;
         }
 
-        Vector2 direction = Input.GetVector(
-            "move_left",
-            "move_right",
-            "move_up",
-            "move_down");
-
+        Vector2 direction = Input.GetVector("move_left", "move_right", "move_up", "move_down");
         Velocity = direction * MoveSpeed;
         MoveAndSlide();
     }

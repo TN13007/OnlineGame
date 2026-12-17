@@ -35,22 +35,16 @@ public partial class ArenaGrid : Node2D
         {
             float x = -halfSize.X + i * CellSize;
             bool isMajor = i % MajorLineEvery == 0;
-            DrawLine(
-                new Vector2(x, -halfSize.Y),
-                new Vector2(x, halfSize.Y),
-                isMajor ? MajorLineColor : MinorLineColor,
-                isMajor ? 2.0f : 1.0f);
+            DrawLine(new Vector2(x, -halfSize.Y), new Vector2(x, halfSize.Y),
+                isMajor ? MajorLineColor : MinorLineColor, isMajor ? 2.0f : 1.0f);
         }
 
         for (int i = 0; i <= horizontalLineCount; i++)
         {
             float y = -halfSize.Y + i * CellSize;
             bool isMajor = i % MajorLineEvery == 0;
-            DrawLine(
-                new Vector2(-halfSize.X, y),
-                new Vector2(halfSize.X, y),
-                isMajor ? MajorLineColor : MinorLineColor,
-                isMajor ? 2.0f : 1.0f);
+            DrawLine(new Vector2(-halfSize.X, y), new Vector2(halfSize.X, y),
+                isMajor ? MajorLineColor : MinorLineColor, isMajor ? 2.0f : 1.0f);
         }
     }
 }

@@ -27,7 +27,6 @@ public partial class MouseOffsetCamera : Camera2D
         Vector2 mouseDisplacement = GetViewport().GetMousePosition() - viewportCenter;
         Vector2 targetOffset = mouseDisplacement.LimitLength(MaxOffsetPixels);
         float interpolation = 1.0f - Mathf.Exp(-FollowSharpness * (float)delta);
-
         Offset = Offset.Lerp(targetOffset, interpolation);
     }
 }
