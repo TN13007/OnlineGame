@@ -75,12 +75,13 @@ User-tested on branch commit `72cbaac709186e51dd3eac4c3bc17fcef3669642`; detaile
 | Host plus one client connects | Passed |
 | Each joining client creates exactly one Player with a distinct color | Passed |
 | Client disconnect and rejoin repeatedly | Passed |
-| Host closes room while client is connected | Failed — client window remains open but becomes unresponsive; no Godot Output/Debugger error was reported |
-| Join while no host is listening | Inconclusive — no Player appears and the client cannot move; Disconnect remains available. Wait duration and connection-failure callback were not recorded |
+| Host closes room while client is connected | Latest retest: client pauses briefly, leaves the old room and begins automatic reconnect; client responsiveness during the pause and successful recovery remain to be verified |
+| Join while no host is listening | Retry confirmed — client reports a 10-second timeout and continues retrying (screenshot shows attempt 3); Cancel and successful reconnection remain unverified |
+| Host disconnects then tries to host again in the same instance | Failed — UI reports `Could not host: CantCreate`; Output reports `Couldn't create an ENet host.` Fix and headless regression test added; owner retest pending |
 | Radmin VPN test across machines | Not run |
 | Four-player capacity and fifth-peer rejection | Not run |
 
-The client freeze and no-host connection feedback were observed on an earlier build. The PR branch now includes deferred recovery, diagnostics, automatic retry and a per-attempt timeout, but neither finding is considered resolved until the new build is manually tested. Manual network acceptance remains incomplete.
+The latest manual screenshot confirms the no-host timeout/retry path. It also reveals that the host cannot recreate its ENet server after Disconnect. The PR branch now explicitly destroys ENet host resources, closes peers on all cleanup/failure paths and caches local Player ownership; a headless same-port host-recreation regression test is added. The new code still requires CI and owner retest. Manual network acceptance remains incomplete.
 
 ## Known limitations
 
