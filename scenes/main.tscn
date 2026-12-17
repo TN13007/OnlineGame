@@ -1,6 +1,7 @@
 [gd_scene load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://scripts/main.cs" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
 
 [node name="Main" type="Node2D"]
-script = ExtResource("1_main")
+
+[node name="TestArena" parent="." instance=ExtResource("1_arena")]
