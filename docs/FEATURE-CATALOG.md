@@ -27,46 +27,49 @@ All entries below are **Draft**. Priority is provisional and must not be interpr
 
 | ID | Area | Candidate feature | Intended player value | Priority | Status | Dependencies / open questions |
 |---|---|---|---|---|---|---|
-| CORE-01 | Core loop | Complete encounter or round flow | Gives combat a clear beginning, stakes and conclusion | Must candidate | Draft | What is the game mode and win condition? |
+| CORE-01 | Core loop | Complete match and round flow | Gives competitive play a clear beginning, stakes and conclusion | Must candidate | Draft | Round count, side switching and match victory condition |
 | PLAYER-01 | Player | Top-down 2D movement | Allows deliberate positioning and dodging in the arena | Must candidate | Draft | Movement speed, acceleration and collision feel |
 | PLAYER-02 | Player | Aim direction and facing | Makes threat direction and firing intent readable | Must candidate | Draft | Exact aim input and whether facing follows aim continuously |
 | PLAYER-03 | Player | Circular player representation | Keeps prototype visuals simple while making player position and identity readable | Must candidate | Draft | Two readable color roles: friendly vs opponent; define exact colors later |
-| PICKUP-01 | Interaction | Pick up a weapon | Lets players acquire weapons from the arena | Must candidate | Draft | Pickup range, interaction input and whether players can carry more than one weapon |
+| PICKUP-01 | Interaction | Pick up a weapon | Lets players acquire weapons from the arena | Could candidate | Draft | Whether pickups remain necessary alongside the buy phase |
+| ECON-01 | Economy | Pre-round buy phase | Lets players choose equipment before each round | Must candidate | Draft | Starting budget, prices, money carry-over and buy-phase duration |
 | COMBAT-01 | Combat | Weapon firing | Creates the primary combat interaction | Must candidate | Draft | Hitscan or projectile; fire input and rate of fire |
 | COMBAT-02 | Combat | Hit detection and damage | Makes attacks produce consistent outcomes | Must candidate | Draft | Damage model and hit feedback |
-| COMBAT-03 | Combat | Death and elimination feedback | Makes encounter state immediately understandable | Must candidate | Draft | Respawn or round elimination? |
+| COMBAT-03 | Combat | Death and elimination feedback | Makes round state immediately understandable | Must candidate | Draft | No respawn during a round; exact spectator behavior undecided |
 | COMBAT-04 | Combat | Weapon identity and handling | Gives equipment tactical roles | Should candidate | Draft | Recoil, spread, fire modes and time-to-kill |
 | COMBAT-05 | Combat | Reload weapon | Allows players to replenish ammunition during combat | Must candidate | Draft | Reload input, duration, magazine and reserve ammunition rules |
-| WORLD-01 | Arena | Compact tactical arena | Creates cover, sightlines and positioning decisions | Must candidate | Draft | Camera/perspective and map scale |
+| WORLD-01 | Arena | Compact tactical arena | Creates cover, sightlines and positioning decisions | Must candidate | Draft | Map scale and objective-site layout |
 | WORLD-02 | Arena | Physical cover and projectile obstruction | Allows players to use space tactically and blocks shots where intended | Must candidate | Draft | Which obstacle types block bullets; keep separate from visibility rules |
 | VISION-01 | Visibility | Obstacle-based line-of-sight occlusion | Prevents players from seeing opponents hidden behind map obstacles | Must candidate | Draft | Define visibility calculation and reveal behavior; exact implementation deferred |
 | VISION-02 | Visibility | Map visibility profile | Makes dark maps more restrictive than outdoor maps | Should candidate | Draft | First pass can use simpler visibility limits; detailed lighting and effects deferred |
-| TEAM-01 | Teams | Team or free-for-all assignment | Defines how up to four players compete in a selected mode | Must candidate | Draft | Four-player capacity confirmed; team split/mode structure still open |
-| MODE-01 | Game mode | Objective and victory conditions | Gives teams a reason to coordinate | Must candidate | Draft | Objective mode not selected |
-| ROUND-01 | Match flow | Round start, active play and end | Structures tension and resets state | Should candidate | Draft | Is a round-based format required? |
-| ECON-01 | Economy | Buy phase and equipment budget | Adds strategic trade-offs between rounds | Could candidate | Draft | Include in prototype or later? |
-| NET-01 | Networking | Online session for up to four players | Enables up to four human players to join the same match | Must candidate | Draft | Online first playable slice confirmed; connection flow and authority model undecided |
+| TEAM-01 | Teams | 2v2 team assignment and sides | Defines two attackers and two defenders for the first mode | Must candidate | Draft | Team assignment and whether sides switch between halves/rounds |
+| MODE-01 | Game mode | Bomb objective and round victory rules | Gives teams opposing goals and a clear way to win a round | Must candidate | Draft | Elimination before plant; bomb detonation vs successful defuse after plant |
+| BOMB-01 | Objective | Plant the bomb | Lets attackers activate the round objective | Must candidate | Draft | Bomb carrier, valid plant area, interaction and plant duration |
+| BOMB-02 | Objective | Defuse the bomb | Lets defenders prevent detonation and win the round | Must candidate | Draft | Defuse interaction, duration and whether progress can be interrupted |
+| BOMB-03 | Objective | Bomb countdown and detonation | Creates a timed objective attackers can defend | Must candidate | Draft | Countdown duration and exact round-end handling |
+| ROUND-01 | Match flow | Buy, combat and objective phases | Structures each round and its state transitions | Must candidate | Draft | Buy-phase duration, phase transition rules and round reset |
+| NET-01 | Networking | Online session for four players | Enables four human players to join the same match | Must candidate | Draft | Online first playable slice confirmed; connection flow and authority model undecided |
 | NET-02 | Networking | Player state synchronization | Keeps remote player movement and combat state consistent | Must candidate | Draft | Choose networking model only after testing the simplest viable online slice |
-| AI-01 | Opponents | Bot or practice opponent | Enables testing without a second human player | Could candidate | Draft | Needed for first slice or use test dummies? |
-| UI-01 | Interface | Combat HUD and status feedback | Communicates health, ammo, team and round state | Should candidate | Draft | Which information is essential to the chosen mode? |
+| AI-01 | Opponents | Bot or practice opponent | Enables testing without four human players | Could candidate | Draft | Needed for first slice or use test dummies? |
+| UI-01 | Interface | Combat HUD and status feedback | Communicates health, ammo, team, money and bomb/round state | Should candidate | Draft | Which information is essential to the first mode? |
 | AUDIO-01 | Audio | Combat and spatial feedback | Communicates shots, hits, reloads and threats | Could candidate | Draft | 2D audio direction and accessibility |
 | MAP-01 | Content | Additional maps and layouts | Adds variety and replayability | Could candidate | Draft | One strong test arena first |
-| MATCH-01 | Online services | Session creation and joining | Lets up to four players enter the same match | Should candidate | Draft | Room code, lobby browser or invite flow not decided |
+| MATCH-01 | Online services | Session creation and joining | Lets four players enter the same match | Should candidate | Draft | Room code, lobby browser or invite flow not decided |
 | META-01 | Meta | Accounts, progression and cosmetics | Supports long-term retention | Won't candidate | Draft | Explicitly outside initial prototype unless re-scoped |
 | DIST-01 | Distribution | itch.io prototype build | Makes the prototype available for external playtesting | Should candidate | Draft | Browser vs downloadable desktop build; export and upload process not decided |
 
 ## Candidate first playable slice
 
-The smallest useful slice should prove the core tactical encounter, not the entire Counter-Strike feature set.
+The smallest useful slice should prove the 2v2 bomb-objective encounter, not the entire Counter-Strike feature set.
 
 Candidate sequence:
-1. Confirm whether Free-for-all or 2v2 is the first mode; keep the other as a later mode.
-2. Build one compact top-down arena with circular players, two friendly/opponent color roles and basic movement.
-3. Add aiming and one weapon pickup.
-4. Add firing, ammunition, reloading, hit detection and elimination feedback.
+1. Build one compact top-down arena with four circular players, two friendly/opponent color roles and basic movement.
+2. Add aiming and a small pre-round buy phase with a limited weapon selection.
+3. Add firing, ammunition, reloading, hit detection and elimination feedback.
+4. Add bomb carry/plant, countdown, defuse and the agreed round-resolution rules.
 5. Add basic obstacle-based visibility occlusion; keep bullet obstruction as a separate rule.
-6. Connect up to four real players to one online session and verify that movement, aiming and combat are synchronized.
-7. Add the first mode's start, end and victory conditions.
+6. Connect four real players to one online session and verify that movement, aiming and combat/objective state are synchronized.
+7. Add match/round start, side assignment, reset and victory conditions.
 8. Export a test build suitable for itch.io and playtest it. Later, add a darker map visibility profile with more restrictive sight.
 
 This sequence is a proposal. Do not move entries to Ready until the owner accepts the intended behavior and acceptance criteria.
@@ -83,4 +86,4 @@ This sequence is a proposal. Do not move entries to Ready until the owner accept
 
 ## Open decisions blocking scope
 
-See docs/PROJECT-VISION.md. The four-player online target, top-down perspective, circular player representation, friendly/opponent color roles, basic movement/aim/shoot/reload/pickup loop, and obstacle-based visibility direction are confirmed. The first mode, exact controls, visibility rule details, connection flow and itch.io build target (browser or desktop) remain open.
+See docs/PROJECT-VISION.md. Confirmed: four-player online target, top-down perspective, circular player representation, friendly/opponent color roles, first mode is 2v2 bomb plant/defuse, pre-round weapon buying, elimination victory before bomb plant, and bomb detonation/defuse resolution after plant. Still open: exact controls, buy economy, bomb carrier/site/timers, match structure, visibility rule details, connection flow and browser-vs-desktop itch.io build.
