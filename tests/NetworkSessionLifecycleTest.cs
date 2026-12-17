@@ -9,14 +9,12 @@ public partial class NetworkSessionLifecycleTest : Node
 
     private async void RunTest()
     {
-        Node? main = null;
-
         try
         {
             PackedScene mainScene = GD.Load<PackedScene>("res://scenes/main.tscn")
                 ?? throw new InvalidOperationException("Could not load the main scene.");
 
-            main = mainScene.Instantiate();
+            Node main = mainScene.Instantiate();
             AddChild(main);
 
             Button hostButton = main.GetNode<Button>(
