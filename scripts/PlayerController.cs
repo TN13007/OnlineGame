@@ -30,23 +30,26 @@ public partial class PlayerController : CharacterBody2D
 
     public override void _Ready()
     {
-        _camera = GetNode<Camera2D>("PlayerCamera");
+        Camera2D camera = GetNode<Camera2D>("PlayerCamera");
+        _camera = camera;
         _weaponRay = GetNode<RayCast2D>("WeaponRay");
-        _body = GetNode<Polygon2D>("Body");
+
+        Polygon2D body = GetNode<Polygon2D>("Body");
+        _body = body;
         _healthLabel = GetNode<Label>("HealthLabel");
 
-        _body.Color = BodyColor;
+        body.Color = BodyColor;
         _currentHealth = MaximumHealth;
         UpdateHealthFeedback();
 
-        _camera.Enabled = IsLocalPlayer;
+        camera.Enabled = IsLocalPlayer;
 
         if (!IsLocalPlayer)
         {
             return;
         }
 
-        _camera.MakeCurrent();
+        camera.MakeCurrent();
         _captureRequested = true;
         ApplyMouseCapture();
     }
