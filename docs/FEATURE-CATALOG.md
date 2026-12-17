@@ -23,7 +23,7 @@ This is the canonical inventory of product capabilities. GitHub Issues track wor
 
 ## Candidate feature catalog
 
-Priority is provisional and must not be interpreted as a committed delivery roadmap. PR #6, #8 and #9 are merged. Issue #10 is in progress on `feat/10-server-authoritative-combat`; its changes are not merged or verified.
+Priority is provisional and must not be interpreted as a committed delivery roadmap. PR #6, #8 and #9 are merged. Issue #10 / PR #11 contains server-authoritative combat; Issue #12 is implementing room lobby and spectator roles on `feat/12-configurable-room-lobby`, based on the combat branch. Neither feature branch is merged or verified.
 
 | ID | Area | Candidate feature | Intended player value | Priority | Status | Dependencies / open questions |
 |---|---|---|---|---|---|---|
@@ -46,7 +46,7 @@ Priority is provisional and must not be interpreted as a committed delivery road
 | WORLD-02 | Arena | Physical cover and projectile obstruction | Allows players to use space tactically and blocks shots where intended | Must candidate | Implemented | PR #6 is merged; existing solid arena geometry blocks the local hitscan ray. Keep projectile obstruction separate from vision occlusion. |
 | VISION-01 | Visibility | Forward field of view with obstacle-based occlusion | Limits information to the area in front of each player and hides targets behind obstacles | Must candidate | Draft | Bright maps use a 180-degree forward semicircle; dark maps reduce both the angle and vision radius (VISION-02); exact day/night values and unseen-area presentation open |
 | VISION-02 | Visibility | Day/night field-of-view profile | Makes dark maps more restrictive by narrowing each player's forward field of view | Should candidate | Draft | Bright/outdoor maps use a 180-degree forward semicircle; dark/night maps use both a narrower angle and shorter vision radius; exact day/night values are open; visual lighting is separate |
-| TEAM-01 | Teams | 2v2 team assignment and sides | Defines two attackers and two defenders for the first mode | Must candidate | Ready | Two attackers and two defenders confirmed; assignment and side-switching implementation remain open |
+| TEAM-01 | Teams | Team assignment and sides | Gives Players clear team membership and supports the first mode's two sides | Must candidate | In Progress | Issue #12 implements Team A/B slot assignment; attacker/defender side switching and bomb-mode rules remain open |
 | MODE-01 | Game mode | Bomb objective and round victory rules | Gives teams opposing goals and a clear way to win a round | Must candidate | Ready | Core outcomes confirmed: elimination before plant; detonation or successful defuse after plant; timers/interactions remain open |
 | BOMB-01 | Objective | Plant the bomb | Lets attackers activate the round objective | Must candidate | Draft | Attacking team chooses the carrier; selection procedure/timing, valid plant area, interaction and plant duration remain open |
 | BOMB-02 | Objective | Defuse the bomb | Lets defenders prevent detonation and win the round | Must candidate | Draft | Defuse interaction, duration and whether progress can be interrupted |
@@ -56,6 +56,7 @@ Priority is provisional and must not be interpreted as a committed delivery road
 | NET-01 | Networking | Online session for four players | Enables four human players to join the same match | Must candidate | Implemented | PR #8 is merged: host-authoritative ENet listen server, direct IP/UDP joining and automatic client retry with Cancel. Host-loss recovery was manually retested successfully. Radmin two-machine testing and four-player/fifth-peer acceptance remain deferred. |
 | NET-02 | Networking | Player movement synchronization | Keeps remote player movement and facing consistent | Must candidate | Implemented | PR #8 is merged: MultiplayerSpawner and MultiplayerSynchronizer replicate server-owned Player spawn, movement and facing. Full four-peer acceptance and movement/facing verification after reconnect remain outstanding. |
 | NET-03 | Networking | Server-authoritative combat | Makes firing, hit detection, health and elimination consistent across peers | Must candidate | In Progress | Issue #10 / PR #11 / `feat/10-server-authoritative-combat`: client sends shot intent, server resolves cooldown/spread/raycast/damage, client predicts presentation, HP uses MultiplayerSynchronizer and server despawns depleted Players. PR CI #203 passed on implementation SHA `16029f77c10c49182df58d46dfde823267a2fd66`; separate-peer and late-join manual acceptance pending. |
+| NET-04 | Networking | Configurable room lobby and spectator roles | Lets a host configure a room and lets players arrange teams before a match | Must candidate | In Progress | Issue #12 / `feat/12-configurable-room-lobby`: 12 Player slots, 6 Spectator slots, authoritative roles/lineup/config/phase, late-join Spectators and follow-target camera. Based on PR #11; CI and manual multiplayer acceptance pending. |
 | AI-01 | Opponents | Bot or practice opponent | Enables testing without four human players | Could candidate | Draft | Needed for first slice or use test dummies? |
 | UI-01 | Interface | Combat HUD and status feedback | Communicates essential round and equipment state without exposing exact HP during live combat | Should candidate | Draft | Decide which non-health information is essential to the first mode |
 | UI-02 | Interface | Post-death damage recap | Shows the damage a player dealt after being eliminated | Could candidate | Draft | Presentation, aggregation scope and display duration remain open |
@@ -67,7 +68,7 @@ Priority is provisional and must not be interpreted as a committed delivery road
 
 ## Current prototype increment
 
-PR #6 provides the local movement/combat test: one hitscan pistol, a 3 HP target, 1 damage per hit, a temporary debug HP label and static-geometry shot obstruction. PR #8 adds the host-authoritative multiplayer session and Player replication layer. These features are Implemented, not automatically Verified. Issue #10 adds the next multiplayer increment—server-authoritative combat—and remains In Progress until merged. The HP label is not intended for live matches; the future direction is to hide exact HP during combat and show damage dealt after elimination.
+PR #6 provides the local movement/combat test: one hitscan pistol, a 3 HP target, 1 damage per hit, a temporary debug HP label and static-geometry shot obstruction. PR #8 adds the host-authoritative multiplayer session and Player replication layer. These features are Implemented, not automatically Verified. Issue #10 adds server-authoritative combat; Issue #12 adds the configurable room lobby, team slots and Spectator role. Both remain In Progress until merged. The HP label is not intended for live matches; the future direction is to hide exact HP during combat and show damage dealt after elimination.
 
 ## Product detail
 

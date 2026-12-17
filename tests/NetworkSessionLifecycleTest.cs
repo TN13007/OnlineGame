@@ -62,11 +62,14 @@ public partial class NetworkSessionLifecycleTest : Node
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             AssertSessionDestroyed(main, spawnedPlayers, status);
 
-            // Cancel immediately after Host, while its local Player is still in the tree.
+            // Cancel immediately after Host, before the Lobby has started a match.
             hostButton.EmitSignal(BaseButton.SignalName.Pressed);
-            PlayerController immediateCancelPlayer = GetOnlyPlayer(spawnedPlayers);
+            if (spawnedPlayers.GetChildCount() != 0)
+            {
+                throw new InvalidOperationException("Host created a Player character before the match started.");
+            }
+
             disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
-            AssertPlayerProcessingStopped(immediateCancelPlayer);
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             AssertSessionDestroyed(main, spawnedPlayers, status);
@@ -80,6 +83,29 @@ public partial class NetworkSessionLifecycleTest : Node
                     throw new InvalidOperationException(
                         $"Host attempt {attempt} failed: {status.Text}");
                 }
+
+                Button lineupLockButton = main.GetNode<Button>(
+                    "RoomLobby/LobbyPanel/Layout/Actions/LineupLockButton");
+                Button startMatchButton = main.GetNode<Button>(
+                    "RoomLobby/LobbyPanel/Layout/Actions/StartMatchButton");
+
+                if (!status.Text.Contains("1/4 Players")
+                    || !status.Text.Contains("0/6 Spectators"))
+                {
+                    throw new InvalidOperationException(
+                        $"Unexpected default room configuration: {status.Text}");
+                }
+
+                startMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                if (spawnedPlayers.GetChildCount() != 0)
+                {
+                    throw new InvalidOperationException("An unlocked lineup started a match.");
+                }
+
+                lineupLockButton.EmitSignal(BaseButton.SignalName.Pressed);
+                startMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
                 PlayerController hostedPlayer = GetOnlyPlayer(spawnedPlayers);
 

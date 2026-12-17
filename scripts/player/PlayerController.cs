@@ -12,7 +12,9 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public float RotationSpeedDegreesPerPixel { get; set; } = 0.05f;
 
     private int _ownerPeerId;
+    private int _teamId;
     private bool _isLocalPlayer;
+    private bool _spectatorCameraActive;
     private bool _sessionStopping;
 
     [Export]
@@ -29,6 +31,19 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             _ownerPeerId = value;
             RefreshLocalOwnership();
             OwnerPeerIdChanged?.Invoke(this);
+        }
+    }
+
+    [Export]
+    public int TeamId
+    {
+        get => _teamId;
+        set
+        {
+            _teamId = value;
+            BodyColor = _teamId == 0
+                ? new Color(0.2f, 0.72f, 0.92f, 1.0f)
+                : new Color(0.92f, 0.32f, 0.28f, 1.0f);
         }
     }
 
@@ -221,6 +236,21 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         }
     }
 
+    public void SetSpectatorCameraActive(bool active)
+    {
+        _spectatorCameraActive = active;
+        if (_camera is null)
+        {
+            return;
+        }
+
+        _camera.Enabled = _isLocalPlayer || _spectatorCameraActive;
+        if (_camera.Enabled)
+        {
+            _camera.MakeCurrent();
+        }
+    }
+
     public void QueueAuthoritativeInput(Vector2 localDirection, float targetRotation)
     {
         if (!float.IsFinite(localDirection.X)
@@ -331,11 +361,15 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             && Multiplayer.HasMultiplayerPeer()
             && OwnerPeerId == Multiplayer.GetUniqueId();
 
-        _camera.Enabled = _isLocalPlayer;
+        _camera.Enabled = _isLocalPlayer || _spectatorCameraActive;
+
+        if (_isLocalPlayer || _spectatorCameraActive)
+        {
+            _camera.MakeCurrent();
+        }
 
         if (_isLocalPlayer)
         {
-            _camera.MakeCurrent();
             _requestedRotation = Rotation;
             _captureRequested = true;
             ApplyMouseCapture();

@@ -238,3 +238,18 @@ The backoff policy is intentionally simple and bounded. It is suitable for this 
 - [ ] Test four-player capacity and fifth-peer rejection.
 
 The automated same-process lifecycle test does not create two isolated MultiplayerAPI instances and does not replace Radmin or four-player manual acceptance. The original client-freeze root cause was not isolated; the owner confirmed successful reconnect after the fix, with a brief pause still observed.
+
+## Configurable room lobby — Issue #12 feature branch
+
+The room/lobby implementation is being developed on `feat/12-configurable-room-lobby`, based on the server-authoritative combat branch. It is not part of `main` until PR #12 is merged.
+
+- `Main` owns the ENet peer and Player scene lifecycle. `RoomLobby` owns room participants, roles, Team A/B slot assignments, configuration, locks, match phase, room RPCs and lobby presentation. Main injects Player spawn/despawn and lookup callbacks into RoomLobby.
+- `ENetMultiplayerPeer.CreateServer` is configured for 17 remote clients; the host is an additional connection. The application room limit is 18 participants: up to 12 Players and 6 Spectators.
+- The host starts as a Player in Team A slot 1. Joining clients explicitly request Player or Spectator. The server assigns an available Player slot or validates Spectator capacity; rejected requests do not create participants.
+- Room snapshots are serialized as JSON strings and sent by an authority-only RPC. Client requests contain only role, target peer, slot or configuration intent; the server derives the sender from `GetRemoteSenderId` and validates host/self permissions, phase, locks, capacity and slot occupancy.
+- Player scenes are spawned only after the host locks a valid lineup and starts the match. Ending the match despawns those Player scenes and returns all participants to Lobby. This prevents movement and combat during the lobby phase; bomb/round gameplay itself remains out of scope.
+- Player slots are two separate editor-authored spawn groups with six markers each. Spectators have no Player scene and follow a selected active Player camera, with previous/next target controls. Free camera and voice/chat are not included.
+- Player late-join during Match is rejected. Spectator late-join is accepted and receives the current room snapshot. Reconnect does not restore a previous role/slot; the client requests its selected role again.
+- The only available map/mode entries are Test Arena and the draft Bomb objective. Numeric settings are validated (round time 30–300 seconds, 1–30 rounds, 1–6 slots/team, 0–6 Spectators). The 2v2 bomb-mode design remains distinct from the room's 6v6 capacity ceiling.
+
+Automated lifecycle coverage checks that Host creates a Lobby without spawning a Player, that an unlocked lineup cannot start, and that a locked lineup can start and spawn the host Player. Separate-peer role/capacity, late-join Spectator, drag/drop, spectator camera and Radmin tests remain manual acceptance requirements.

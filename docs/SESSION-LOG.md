@@ -174,3 +174,15 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **First CI result:** PR CI #200 failed during .NET compilation with `CS0067`: `PlayerController.ShotResolved` was no longer raised after firing moved to the request/result flow. The event had no subscribers in the repository and was removed rather than kept as a dead API.
 - **Verification:** PR CI #203 passed on exact implementation SHA `16029f77c10c49182df58d46dfde823267a2fd66`. Passed repository validation, 13 validator tests, Godot 4.7.2 import, .NET Release build, Godot solution generation, main-scene smoke and the multiplayer lifecycle integration test (including the new local authoritative wall-shot, cooldown, HP and despawn assertions). This run does not simulate separate peers. Owner host/client, late-join and reconnect combat acceptance remains outstanding.
 
+
+
+### 2026-12-18 — Configurable room lobby and spectator roles (Issue #12)
+
+- **Branch / base:** `feat/12-configurable-room-lobby`, created from PR #11 head `d71cc5bcab062acfc2e7feb11b6da9ff02c05e44`. PR #11 remains unchanged and unmerged.
+- **Owner-approved scope:** Up to 12 Player slots across Team A/B, up to 6 Spectator slots, 18 total connections, editable room settings, separate lineup/config locks, host start/end, late-join Spectators and selected-Player spectator camera.
+- **Implementation direction:** Main retains ENet and Player lifecycle ownership. RoomLobby owns room state, role/slot/config validation, RPC requests/snapshots and lobby UI. The server derives the sender peer ID and validates every mutation.
+- **Player lifecycle assumption:** No Player character is spawned during Lobby. The server spawns Player scenes when a valid lineup is locked and the host starts Match; ending Match despawns them and returns participants to Lobby. This prevents movement and combat before match start.
+- **Available content:** Test Arena is the only map and the draft Bomb objective is the only mode entry. The room exposes numeric configuration; this does not implement bomb or round gameplay and does not claim the current mode supports 6v6.
+- **Changes prepared:** 12 remote ENet clients plus host capacity; two six-marker team spawn groups; Player/Spectator role and slot UI; drag/drop Player slots; host-validated configuration and lock/start/end requests; Spectator follow/cycle camera; lifecycle test updated for Lobby-before-Match behavior; vision/catalog/status/networking docs updated.
+- **Verification:** Pending commit and CI on the exact branch head. No local Godot/.NET run is claimed in this session.
+- **Manual acceptance still required:** Separate-peer role requests and authority, 12+6 capacity and 19th-peer rejection, late-join Spectator snapshot/camera, drag/drop, Radmin networking, reconnect behavior and visual usability.
