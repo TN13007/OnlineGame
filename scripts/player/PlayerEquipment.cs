@@ -1,7 +1,7 @@
 using Godot;
 
 /// <summary>
-/// Owns the equipped item and forwards use requests to it.
+/// Owns the equipped item and exposes its prediction and authoritative-use boundaries.
 /// </summary>
 public partial class PlayerEquipment : Node2D
 {
@@ -22,14 +22,28 @@ public partial class PlayerEquipment : Node2D
         _equippedItem.Initialize(owner);
     }
 
-    public ShotResult UseEquippedItem(Vector2 origin, Vector2 direction)
+    public bool PredictShot(long shotId, Vector2 origin, Vector2 direction)
     {
-        if (_equippedItem is null)
-        {
-            GD.PushWarning($"No usable item is initialized at {GetPath()}.");
-            return ShotResult.NotFired;
-        }
+        return _equippedItem?.PredictShot(shotId, origin, direction) ?? false;
+    }
 
-        return _equippedItem.Use(origin, direction);
+    public ShotResult ResolveAuthoritativeShot(Vector2 origin, Vector2 direction)
+    {
+        return _equippedItem?.ResolveAuthoritativeShot(origin, direction) ?? ShotResult.NotFired;
+    }
+
+    public void ConfirmShot(long shotId, ShotResult result)
+    {
+        _equippedItem?.ConfirmShot(shotId, result);
+    }
+
+    public void ShowRemoteShot(Vector2 origin, ShotResult result)
+    {
+        _equippedItem?.ShowRemoteShot(origin, result);
+    }
+
+    public void RejectShot(long shotId)
+    {
+        _equippedItem?.RejectShot(shotId);
     }
 }
