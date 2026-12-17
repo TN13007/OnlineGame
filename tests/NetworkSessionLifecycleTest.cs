@@ -43,6 +43,15 @@ public partial class NetworkSessionLifecycleTest : Node
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             AssertSessionDestroyed(main, spawnedPlayers, status);
 
+            // Cancel immediately after Host, while its local Player is still in the tree.
+            hostButton.EmitSignal(BaseButton.SignalName.Pressed);
+            PlayerController immediateCancelPlayer = GetOnlyPlayer(spawnedPlayers);
+            disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
+            AssertPlayerProcessingStopped(immediateCancelPlayer);
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            AssertSessionDestroyed(main, spawnedPlayers, status);
+
             for (int attempt = 1; attempt <= 3; attempt++)
             {
                 hostButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -53,21 +62,30 @@ public partial class NetworkSessionLifecycleTest : Node
                         $"Host attempt {attempt} failed: {status.Text}");
                 }
 
-                if (spawnedPlayers.GetChildCount() != 1)
-                {
-                    throw new InvalidOperationException(
-                        $"Host attempt {attempt} expected one local Player, " +
-                        $"found {spawnedPlayers.GetChildCount()}.");
-                }
+                _ = GetOnlyPlayer(spawnedPlayers);
 
                 disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
+                PlayerController? queuedPlayer = spawnedPlayers.GetChildCount() > 0
+                    ? spawnedPlayers.GetChild(0) as PlayerController
+                    : null;
+
+                if (queuedPlayer is not null)
+                {
+                    AssertPlayerProcessingStopped(queuedPlayer);
+                }
+
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                AssertSessionDestroyed(main, spawnedPlayers, status);
+
+                // A second Disconnect after cleanup must remain harmless.
                 disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 AssertSessionDestroyed(main, spawnedPlayers, status);
             }
 
             GD.Print(
-                "PASS: client cancellation and three Host/Disconnect cycles " +
+                "PASS: active Join cancellation, immediate Host cancellation, " +
+                "three Host/Disconnect cycles and repeated post-cleanup Disconnect " +
                 "release Players, detach MultiplayerAPI and reuse UDP 7000.");
 
             GetTree().Quit();
@@ -76,6 +94,27 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             GD.PushError($"Network session lifecycle test failed: {exception}");
             GetTree().Quit(1);
+        }
+    }
+
+    private static PlayerController GetOnlyPlayer(Node spawnedPlayers)
+    {
+        if (spawnedPlayers.GetChildCount() != 1
+            || spawnedPlayers.GetChild(0) is not PlayerController player)
+        {
+            throw new InvalidOperationException(
+                $"Expected exactly one Player, found {spawnedPlayers.GetChildCount()}.");
+        }
+
+        return player;
+    }
+
+    private static void AssertPlayerProcessingStopped(PlayerController player)
+    {
+        if (player.IsPhysicsProcessing() || player.IsProcessingUnhandledInput())
+        {
+            throw new InvalidOperationException(
+                "Player still processes physics or unhandled input after session teardown begins.");
         }
     }
 
