@@ -63,6 +63,17 @@ public partial class Main : Node2D
 
         if (playerScene is null)
         {
+            _addressInput = GetNode<LineEdit>("CanvasLayer/SessionPanel/Layout/AddressInput");
+            _sessionStatus = GetNode<Label>("CanvasLayer/SessionPanel/Layout/SessionStatus");
+            _hostButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/HostButton");
+            _joinButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton");
+            _disconnectButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton");
+
+            _hostButton.Disabled = true;
+            _joinButton.Disabled = true;
+            _addressInput.Editable = false;
+            _disconnectButton.Disabled = true;
+            SetStatus($"Unavailable: could not load player scene {PlayerScenePath}.");
             GD.PushError($"Could not load player scene: {PlayerScenePath}");
             return;
         }
@@ -151,11 +162,9 @@ public partial class Main : Node2D
             _disconnectButton.Pressed -= OnDisconnectPressed;
         }
 
-        if (_networkPeer is not null)
-        {
-            Multiplayer.MultiplayerPeer = null;
-            _networkPeer = null;
-        }
+        _sessionState = SessionState.Stopping;
+        _connectionLossQueued = false;
+        ReleaseSessionResources();
     }
 
     private void OnHostPressed()
@@ -170,6 +179,7 @@ public partial class Main : Node2D
 
         if (error != Error.Ok)
         {
+            CloseEnetPeer(peer);
             SetStatus($"Could not host: {error}");
             return;
         }
@@ -276,6 +286,7 @@ public partial class Main : Node2D
 
         if (error != Error.Ok)
         {
+            CloseEnetPeer(peer);
             ScheduleReconnect($"Could not start connection: {error}.");
             return;
         }
@@ -573,13 +584,31 @@ public partial class Main : Node2D
         _playersByPeer.Clear();
         _spawnSlotsByPeer.Clear();
 
-        if (_networkPeer is not null)
+        ENetMultiplayerPeer? peer = _networkPeer;
+        _networkPeer = null;
+
+        if (peer is not null)
         {
-            GD.Print("Detaching multiplayer peer.");
-            Multiplayer.MultiplayerPeer = null;
-            _networkPeer = null;
-            GD.Print("Multiplayer peer detached.");
+            GD.Print("Destroying ENet host and closing peer.");
+            CloseEnetPeer(peer);
+
+            if (Multiplayer.HasMultiplayerPeer())
+            {
+                Multiplayer.MultiplayerPeer = null;
+            }
+
+            GD.Print("Multiplayer peer detached and ENet resources released.");
         }
+    }
+
+    private static void CloseEnetPeer(ENetMultiplayerPeer peer)
+    {
+        if (peer.Host is { } host)
+        {
+            host.Destroy();
+        }
+
+        peer.Close();
     }
 
     private void SetSessionControls(bool sessionActive)
