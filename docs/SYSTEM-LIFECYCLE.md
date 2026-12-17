@@ -94,3 +94,48 @@ Use unit tests for deterministic state rules, integration tests for collaboratin
 Update the lifecycle design when implementation changes ownership, dependencies, transitions or failure behavior. The design must describe verified implementation, not an intended architecture that code does not follow.
 
 Use [templates/system-lifecycle.md](templates/system-lifecycle.md) for non-trivial lifecycle work. The completed design may live in an Issue/PR implementation brief or a focused architecture document when it needs to persist beyond the task.
+
+
+## OnlineGame Main session lifecycle
+
+This section records the current implementation contract for `Main`, not a generic framework.
+
+### Ownership boundaries
+
+| Lifetime | Owner | Created / registered | Released / unregistered |
+|---|---|---|---|
+| Main application | `Main` scene instance | UI references; `MultiplayerSpawner` configuration and its signals; MultiplayerAPI signals; UI button signals; reconnect and connection-timeout Timer nodes and their Timeout signals | `Main._ExitTree` disconnects application-lifetime signals; `DestroySession` stops both timers; the scene tree frees the Timer child nodes when Main is freed |
+| Session | `Main` | Configured `ENetMultiplayerPeer`; assignment to `Multiplayer.MultiplayerPeer`; Player instances; Player-to-peer and peer-to-spawn-slot registry entries; Player event subscriptions | `DestroySession` stops session timers, unregisters Player events, queues Players for deletion, clears registries, detaches the MultiplayerAPI peer, releases the C# Host wrapper and closes the ENet peer |
+| Connection attempt | `Main`, using an application-owned timeout Timer | A fresh ENet peer per attempt; assignment to MultiplayerAPI; active timeout | The shared `DestroySession` path stops the timeout and closes the attempt peer before retry or Cancel |
+
+The reconnect and timeout Timer nodes are application-lifetime children, not per-session allocations. A session starts/stops their work; Main owns their node lifetime. MultiplayerAPI, MultiplayerSpawner and UI signal subscriptions are also Main-lifetime subscriptions, so they are disconnected in `_ExitTree`, not on every reconnect.
+
+### Paired operations
+
+- `CreateSession(peer)` accepts ownership only when Main has no session peer and MultiplayerAPI has no assigned peer. If the invariant fails, it closes the candidate peer and reports failure to the caller.
+- Host and client paths create/configure their candidate peer first. Only a successfully configured peer is passed to `CreateSession`.
+- Player registration pairs `OwnerPeerIdChanged` and `InputUpdated` subscriptions with `UnregisterPlayer`. Normal despawn, peer removal and full session teardown all use the same unregistration helper.
+- `DestroySession` is safe to call when there is no active peer and may be called by Cancel, reconnect recovery or `_ExitTree`. It does not change the caller's session state or UI; those callers own their transition and feedback.
+
+### Shutdown order
+
+1. Caller first changes the session state to `Stopping` or `Reconnecting`, preventing new session work.
+2. `DestroySession` stops reconnect and connection-timeout timers.
+3. Main unregisters Player event handlers before queueing each Player for deletion.
+4. Main clears both Player registries.
+5. Main clears its owned peer reference so late callbacks cannot treat the old peer as current.
+6. Main detaches the peer from MultiplayerAPI so it is no longer polled by the API.
+7. Main disposes the temporary C# wrapper returned by `peer.Host`, then calls `peer.Close()`. In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself flushes and destroys the underlying `ENetConnection`; do not call `Host.Destroy()` and then `peer.Close()`, because that asks the engine to destroy the same host twice.
+8. Godot completes queued Player deletion. Each Player's own `_ExitTree` releases its health subscriptions and mouse capture.
+
+The explicit `Host.Dispose()` handles the C# wrapper reference behavior documented in Godot issue #98365. The engine's own `close()` implementation remains responsible for destroying the native ENet host. This is deliberately different from manually calling `Host.Destroy()` before `Close()`.
+
+### Verification boundaries
+
+The headless lifecycle test now covers:
+- Join to a local address and Cancel while the connection attempt is active.
+- Three Host → Disconnect cycles on UDP 7000.
+- Repeated Disconnect invocation.
+- No MultiplayerAPI peer and no spawned Player remaining after each teardown.
+
+This verifies same-process ownership and cleanup. It does not prove host-loss responsiveness, successful remote reconnect, or Radmin connectivity; those remain manual two-instance acceptance cases.
