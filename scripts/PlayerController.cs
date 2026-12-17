@@ -49,7 +49,9 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     }
 
     public bool IsLocalPlayer =>
-        OwnerPeerId > 0
+        IsInsideTree()
+        && Multiplayer is not null
+        && OwnerPeerId > 0
         && Multiplayer.HasMultiplayerPeer()
         && OwnerPeerId == Multiplayer.GetUniqueId();
 
