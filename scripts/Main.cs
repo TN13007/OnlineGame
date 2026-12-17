@@ -570,7 +570,7 @@ public partial class Main : Node2D
 
     private bool CreateSession(ENetMultiplayerPeer peer)
     {
-        if (_networkPeer is not null || Multiplayer.HasMultiplayerPeer())
+        if (_networkPeer is not null)
         {
             CloseEnetPeer(peer);
             return false;
