@@ -130,9 +130,6 @@ public partial class Main : Node2D
 
     public override void _ExitTree()
     {
-        _reconnectTimer?.Stop();
-        _connectionTimeoutTimer?.Stop();
-
         if (_connectionTimeoutTimer is not null)
         {
             _connectionTimeoutTimer.Timeout -= OnConnectionAttemptTimedOut;
@@ -164,7 +161,7 @@ public partial class Main : Node2D
 
         _sessionState = SessionState.Stopping;
         _connectionLossQueued = false;
-        ReleaseSessionResources();
+        DestroySession();
     }
 
     private void OnHostPressed()
@@ -184,8 +181,7 @@ public partial class Main : Node2D
             return;
         }
 
-        _networkPeer = peer;
-        Multiplayer.MultiplayerPeer = peer;
+        CreateSession(peer);
         _sessionState = SessionState.Connected;
         SetSessionControls(true);
 
@@ -291,8 +287,7 @@ public partial class Main : Node2D
             return;
         }
 
-        _networkPeer = peer;
-        Multiplayer.MultiplayerPeer = peer;
+        CreateSession(peer);
         _connectionTimeoutTimer?.Start();
 
         string action = _reconnectAttempt > 0
@@ -327,11 +322,9 @@ public partial class Main : Node2D
             return;
         }
 
-        _connectionTimeoutTimer?.Stop();
-        _reconnectTimer?.Stop();
         GD.Print($"Network session lost: {_pendingConnectionLossReason}");
         _sessionState = SessionState.Reconnecting;
-        ReleaseSessionResources();
+        DestroySession();
         ScheduleReconnect(_pendingConnectionLossReason);
     }
 
@@ -442,8 +435,7 @@ public partial class Main : Node2D
             return;
         }
 
-        player.OwnerPeerIdChanged -= OnPlayerOwnerPeerIdChanged;
-        player.InputUpdated -= OnPlayerInputUpdated;
+        UnregisterPlayer(player);
 
         if (player.OwnerPeerId > 0
             && _playersByPeer.TryGetValue(player.OwnerPeerId, out PlayerController? registeredPlayer)
@@ -472,7 +464,7 @@ public partial class Main : Node2D
                 return;
             }
 
-            existingPlayer.InputUpdated -= OnPlayerInputUpdated;
+            UnregisterPlayer(existingPlayer);
         }
 
         _playersByPeer[player.OwnerPeerId] = player;
@@ -496,8 +488,7 @@ public partial class Main : Node2D
             return;
         }
 
-        player.OwnerPeerIdChanged -= OnPlayerOwnerPeerIdChanged;
-        player.InputUpdated -= OnPlayerInputUpdated;
+        UnregisterPlayer(player);
         _spawnSlotsByPeer.Remove(peerId);
         player.QueueFree();
     }
@@ -560,23 +551,42 @@ public partial class Main : Node2D
     {
         _sessionState = SessionState.Stopping;
         _connectionLossQueued = false;
-        _reconnectTimer?.Stop();
-        _connectionTimeoutTimer?.Stop();
-        ReleaseSessionResources();
+        DestroySession();
         _reconnectAttempt = 0;
         _sessionState = SessionState.Disconnected;
         SetSessionControls(false);
         SetStatus(status);
     }
 
-    private void ReleaseSessionResources()
+    private void CreateSession(ENetMultiplayerPeer peer)
     {
+        if (_networkPeer is not null || Multiplayer.HasMultiplayerPeer())
+        {
+            throw new InvalidOperationException(
+                "Cannot create a session while another multiplayer peer is active.");
+        }
+
+        _networkPeer = peer;
+        Multiplayer.MultiplayerPeer = peer;
+    }
+
+    private void DestroySession()
+    {
+        _reconnectTimer?.Stop();
+        _connectionTimeoutTimer?.Stop();
+
         GD.Print("Releasing multiplayer session players.");
 
         if (_spawnedPlayers is not null)
         {
-            foreach (Node player in _spawnedPlayers.GetChildren())
+            foreach (Node node in _spawnedPlayers.GetChildren())
             {
+                if (node is not PlayerController player)
+                {
+                    continue;
+                }
+
+                UnregisterPlayer(player);
                 player.QueueFree();
             }
         }
@@ -587,28 +597,38 @@ public partial class Main : Node2D
         ENetMultiplayerPeer? peer = _networkPeer;
         _networkPeer = null;
 
-        if (peer is not null)
+        if (peer is null)
         {
-            GD.Print("Destroying ENet host and closing peer.");
-            CloseEnetPeer(peer);
-
-            if (Multiplayer.HasMultiplayerPeer())
-            {
-                Multiplayer.MultiplayerPeer = null;
-            }
-
-            GD.Print("Multiplayer peer detached and ENet resources released.");
+            return;
         }
+
+        GD.Print("Detaching and closing ENet peer.");
+
+        if (Multiplayer.HasMultiplayerPeer())
+        {
+            Multiplayer.MultiplayerPeer = null;
+        }
+
+        CloseEnetPeer(peer);
+        GD.Print("Multiplayer peer detached and ENet resources released.");
     }
 
     private static void CloseEnetPeer(ENetMultiplayerPeer peer)
     {
+        // Dispose the C# wrapper so it does not retain an extra reference to Host.
         if (peer.Host is { } host)
         {
-            host.Destroy();
+            host.Dispose();
         }
 
+        // ENetMultiplayerPeer.Close() destroys its owned ENetConnection.
         peer.Close();
+    }
+
+    private static void UnregisterPlayer(PlayerController player)
+    {
+        player.OwnerPeerIdChanged -= OnPlayerOwnerPeerIdChanged;
+        player.InputUpdated -= OnPlayerInputUpdated;
     }
 
     private void SetSessionControls(bool sessionActive)
