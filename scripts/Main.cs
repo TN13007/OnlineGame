@@ -597,6 +597,7 @@ public partial class Main : Node2D
                     continue;
                 }
 
+                player.StopSessionProcessing();
                 UnregisterPlayer(player);
                 player.QueueFree();
             }
