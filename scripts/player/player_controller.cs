@@ -1,24 +1,23 @@
 using Godot;
 
 /// <summary>
-/// Handles local movement for one player instance.
-/// The multiplayer authority owns input; remote instances do not read local input.
+/// Handles prototype movement for the player controlled by this client.
+/// Local presentation ownership is separate from multiplayer authority.
 /// </summary>
 public partial class PlayerController : CharacterBody2D
 {
     [Export(PropertyHint.Range, "40, 600, 10")]
     public float MoveSpeed { get; set; } = 240.0f;
 
-    private bool _hasAuthority;
+    [Export]
+    public bool IsLocalPlayer { get; set; }
 
     public override void _Ready()
     {
-        _hasAuthority = IsMultiplayerAuthority();
-
         Camera2D camera = GetNode<Camera2D>("Camera2D");
-        camera.Enabled = _hasAuthority;
+        camera.Enabled = IsLocalPlayer;
 
-        if (_hasAuthority)
+        if (IsLocalPlayer)
         {
             camera.MakeCurrent();
         }
@@ -26,7 +25,7 @@ public partial class PlayerController : CharacterBody2D
 
     public override void _PhysicsProcess(double delta)
     {
-        if (!_hasAuthority)
+        if (!IsLocalPlayer)
         {
             return;
         }
