@@ -24,7 +24,7 @@ Canonical product documents:
 - docs/PROJECT-VISION.md
 - docs/FEATURE-CATALOG.md
 
-All candidate features remain Draft until the owner confirms detailed acceptance criteria. Do not treat this status page or a feature catalog entry as proof of implementation.
+Feature states follow the lifecycle in docs/FEATURE-CATALOG.md: confirmed product decisions may be Ready, work on an unmerged PR is In Progress, and implementation is not complete until it is merged and verified. Do not treat this status page or a feature catalog entry as proof of implementation.
 
 ## Active work — PR #6
 
