@@ -81,7 +81,42 @@ public partial class NetworkSessionLifecycleTest : Node
                         $"Host attempt {attempt} failed: {status.Text}");
                 }
 
-                _ = GetOnlyPlayer(spawnedPlayers);
+                PlayerController hostedPlayer = GetOnlyPlayer(spawnedPlayers);
+
+                if (attempt == 1)
+                {
+                    ShotResult wallShot = hostedPlayer.ResolveAuthoritativeShot(hostedPlayer.Rotation);
+                    if (!wallShot.WasFired || !wallShot.Hit || wallShot.DamagedTarget)
+                    {
+                        throw new InvalidOperationException(
+                            "Authoritative pistol shot did not resolve against the arena boundary.");
+                    }
+
+                    ShotResult cooldownShot = hostedPlayer.ResolveAuthoritativeShot(hostedPlayer.Rotation);
+                    if (cooldownShot.WasFired)
+                    {
+                        throw new InvalidOperationException(
+                            "Authoritative pistol accepted a second shot inside its cooldown.");
+                    }
+
+                    PlayerHealth health = hostedPlayer.GetNode<PlayerHealth>("Health");
+                    health.TakeDamage(new DamageInfo(1, null, Vector2.Zero, Vector2.Up));
+                    if (health.CurrentHealth != 2)
+                    {
+                        throw new InvalidOperationException(
+                            $"Expected server-owned health to become 2, got {health.CurrentHealth}.");
+                    }
+
+                    health.TakeDamage(new DamageInfo(1, null, Vector2.Zero, Vector2.Up));
+                    health.TakeDamage(new DamageInfo(1, null, Vector2.Zero, Vector2.Up));
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+                    if (spawnedPlayers.GetChildCount() != 0)
+                    {
+                        throw new InvalidOperationException(
+                            "Server-depleted Player was not despawned by the MultiplayerSpawner.");
+                    }
+                }
 
                 disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
                 PlayerController? queuedPlayer = spawnedPlayers.GetChildCount() > 0
