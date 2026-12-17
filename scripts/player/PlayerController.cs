@@ -65,8 +65,10 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private float _pendingRotation;
     private float _requestedRotation;
     private ulong _lastInputReceivedAt;
+    private long _nextShotId;
 
     public event Action<ShotResult>? ShotResolved;
+    public event Action<PlayerController, long, float>? ShotRequested;
     public event Action<PlayerController>? OwnerPeerIdChanged;
     public event Action<PlayerController, Vector2, float>? InputUpdated;
 
@@ -127,21 +129,15 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
         if (@event.IsActionPressed("fire"))
         {
-            if (OwnerPeerId > 0)
-            {
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-
             if (_aim is not null && _equipment is not null)
             {
-                ShotResult result = _equipment.UseEquippedItem(
-                    _aim.GetOrigin(),
-                    _aim.GetDirection());
+                float aimRotation = Multiplayer.IsServer() ? Rotation : _requestedRotation;
+                Vector2 aimDirection = _aim.GetDirection(aimRotation);
+                long shotId = ++_nextShotId;
 
-                if (result.WasFired)
+                if (_equipment.PredictShot(shotId, _aim.GetOrigin(), aimDirection))
                 {
-                    ShotResolved?.Invoke(result);
+                    ShotRequested?.Invoke(this, shotId, aimRotation);
                 }
             }
 
@@ -275,6 +271,35 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         }
     }
 
+    public bool IsAlive => _health is not null && _health.CurrentHealth > 0;
+
+    public ShotResult ResolveAuthoritativeShot(float aimRotation)
+    {
+        if (_aim is null || _equipment is null)
+        {
+            return ShotResult.NotFired;
+        }
+
+        return _equipment.ResolveAuthoritativeShot(
+            _aim.GetOrigin(),
+            _aim.GetDirection(aimRotation));
+    }
+
+    public void ConfirmShot(long shotId, ShotResult result)
+    {
+        _equipment?.ConfirmShot(shotId, result);
+    }
+
+    public void ShowRemoteShot(ShotResult result)
+    {
+        _equipment?.ShowRemoteShot(_aim?.GetOrigin() ?? GlobalPosition, result);
+    }
+
+    public void RejectShot(long shotId)
+    {
+        _equipment?.RejectShot(shotId);
+    }
+
     public void TakeDamage(DamageInfo damageInfo)
     {
         _health?.TakeDamage(damageInfo);
@@ -328,7 +353,10 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     private void OnPlayerDepleted()
     {
-        QueueFree();
+        if (Multiplayer.IsServer())
+        {
+            QueueFree();
+        }
     }
 
     private void ApplyMouseCapture()
