@@ -31,7 +31,7 @@ The intended combat behavior takes inspiration from Counter-Strike and Delta For
 - **Movement pace and sound:** fast movement produces louder movement noise that can be heard from farther away; slow movement produces quieter noise with a shorter hearing range. Exact speeds, sound levels, and detection radii remain open.
 - **Aimed fire (ADS):** aiming improves shot accuracy but reduces movement speed while aiming.
 - **Unaimed fire (hip-fire):** firing without ADS produces a wider bullet spread, but does not apply the ADS movement-speed penalty.
-- **Left/right lean:** players can lean to either side to peek or engage around cover. The exact 2D presentation, input, and interaction with visibility and hit detection remain open.
+- **Left/right lean:** because players are represented as circles, leaning is expressed by shifting the weapon/gun position toward the selected side rather than tilting the player body. The camera also shifts slightly in that direction. This is intended to let the player peek and shoot around cover; the exact offset, camera response, and interaction with visibility, projectile origin and hit detection remain open.
 - **Drop/throw equipment:** players can drop or throw carried items such as weapons and the bomb. Exact eligible items, input, throw physics/range, and pickup rules remain open.
 
 These are intended player-facing behaviors, not finalized numeric balance or implementation decisions.
@@ -108,7 +108,7 @@ These are candidate ingredients, not yet an approved implementation scope. The f
 - Buy economy values: starting funds, weapon prices, exact round/kill/objective rewards, loss-bonus progression, money cap and halftime reset behavior. The CS:GO-style reward categories are confirmed; numeric tuning is open.
 - Weapon handling, recoil, spread, reload, ADS tuning, hip-fire spread, and equipment depth.
 - Movement speeds, movement-noise levels and hearing ranges.
-- Lean presentation, controls, and interaction with cover, visibility and hit detection.
+- Lean controls, weapon offset, slight camera shift, and interaction with cover, visibility, projectile origin and hit detection.
 - Drop/throw rules for weapons and bomb, including eligible items and throw behavior.
 - Bomb-carrier selection procedure and timing, valid plant area and plant interaction.
 - Plant/defuse durations and bomb countdown.
