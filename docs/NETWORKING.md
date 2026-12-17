@@ -159,6 +159,7 @@ The client now retains the entered host address and retries after either `Connec
 - Session phases are tracked inside `Main`: Disconnected, Connecting, Connected, Reconnecting and Stopping.
 - A failed initial Join and a lost established connection both enter Reconnecting.
 - Each retry creates a fresh `ENetMultiplayerPeer`; the previous peer is detached before another attempt begins.
+- Each connection attempt has a 10-second application-level timeout. A timeout and Godot's `ConnectionFailed` signal both enter the same recovery path, so a silent attempt cannot leave the UI stuck indefinitely.
 - Retry delay starts at approximately 1 second and doubles to a 15-second cap. Each delay receives up to ±20% jitter, capped at 15 seconds.
 - Retries continue without a fixed attempt limit until a connection succeeds or the player presses **Cancel**.
 - While Connecting or Reconnecting, Host/Join and address editing are disabled; the Disconnect button becomes **Cancel**.
@@ -171,7 +172,7 @@ The backoff policy is intentionally simple and bounded. It is suitable for this 
 
 ### Reconnect manual acceptance
 
-- [ ] Join while no host is running; confirm the client keeps retrying and the status reports the attempt/delay.
+- [ ] Join while no host is running; confirm each attempt times out after about 10 seconds (or fails earlier), then the client keeps retrying and the status reports the attempt/delay.
 - [ ] Start the host at the same address while the client is retrying; confirm the client connects and receives exactly one Player.
 - [ ] Close the host while a client is connected; confirm the client window remains responsive and starts retrying.
 - [ ] Restart the host at the same address; confirm the client reconnects and receives one fresh Player.
