@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 /// <summary>
@@ -13,18 +14,21 @@ public partial class PlayerHealth : Node
     [Signal]
     public delegate void DepletedEventHandler();
 
+    public event Action<DamageInfo>? DamageReceived;
+
     public int CurrentHealth { get; private set; } = StartingHealth;
 
     public int MaximumHealth => StartingHealth;
 
-    public void TakeDamage(int amount)
+    public void TakeDamage(DamageInfo damageInfo)
     {
-        if (amount <= 0 || CurrentHealth <= 0)
+        if (damageInfo.Amount <= 0 || CurrentHealth <= 0)
         {
             return;
         }
 
-        CurrentHealth = Mathf.Max(CurrentHealth - amount, 0);
+        CurrentHealth = Mathf.Max(CurrentHealth - damageInfo.Amount, 0);
+        DamageReceived?.Invoke(damageInfo);
         EmitSignal(SignalName.HealthChanged, CurrentHealth, MaximumHealth);
 
         if (CurrentHealth == 0)
