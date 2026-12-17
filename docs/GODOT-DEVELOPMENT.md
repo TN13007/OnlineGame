@@ -45,22 +45,23 @@ Use explicit access modifiers. Prefer small cohesive scripts with one clear owne
 
 ## Scene ownership and dependencies
 
-- Keep a scene's internal node references inside the script that owns that scene. A script may use `GetNode` in `_Ready` for required children that are part of its own scene.
-- Do not make a child component discover its owner through `GetParent`, or reach sideways/upward through hard-coded paths to find another component.
+- Keep a scene's internal node references inside the script that owns that scene. A script may use GetNode in _Ready for required children that are part of its own scene.
+- Do not make a child component discover its owner through GetParent, or reach sideways/upward through hard-coded paths to find another component.
 - Let the high-level scene root act as the composition point: it obtains its own child references and passes required dependencies through explicit initialization methods or exported references.
 - Use signals for notifications about completed events/state changes. Use direct method calls when one component asks another to perform an action.
 - Keep gameplay state separate from presentation. Health owns health values and emits changes; the player root coordinates UI/VFX responses and owns player removal.
-- Use `_Ready` for child-node access after the scene tree is assembled. Use input callbacks for event-driven input and `_PhysicsProcess` for continuous movement/physics updates.
+- Use _Ready for child-node access after the scene tree is assembled. Use input callbacks for event-driven input and _PhysicsProcess for continuous movement/physics updates.
 - Keep components focused; do not add a generic framework or a node for every small helper.
 
-## Short-lived weapon visuals
+## Short-lived weapon effects
 
-- Keep hitscan collision and damage independent from shot presentation.
-- Use scene-authored CanvasItem nodes for simple weapon effects that need editor-visible tuning.
-- Use a short-lived Tween for one-shot fade/scale effects; kill the previous effect tween before replaying the same visual nodes.
-- Keep smoke/tracer visuals separate from the physics RayCast2D. Visual line points may be shaped for appearance, but must never affect hit detection.
-- Prefer a small number of authored line points and subtle offsets over a particle system when the effect is a simple, deterministic muzzle-to-impact trace.
-- Hide one-shot visuals when their fade finishes so they do not remain visible between shots.
+- Hitscan collision and damage stay independent from presentation effects.
+- Use scene-authored light, polygon, line and audio nodes where designers need direct tuning.
+- Keep the RayCast2D as the only source of hit detection; visual tracers never determine collision.
+- Play a short positional shot sound and flash the muzzle light on each shot.
+- Show impact sparks/light only when the ray hits non-damageable environment geometry; do not show wall sparks on player hits.
+- Use short tweens, kill an existing tween before replaying its nodes, and hide one-shot visuals after the fade.
+- Keep the effect lightweight; do not add a particle framework for a single prototype pistol.
 
 ## Input and scene ownership
 Define input actions in Project Settings or project.godot; keep action names consistent and trace references before renaming. Keep scene composition/wiring in scenes or composition scripts and place gameplay rules with the feature that owns them. Avoid global autoloads unless a true project-wide lifetime is required.

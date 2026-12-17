@@ -7,15 +7,21 @@ public partial class Pistol : Node2D, IUsableItem
 {
     private const int Damage = 1;
     private const float Range = 700.0f;
-    private const float SmokeFadeDuration = 0.18f;
-    private const float MuzzleFadeDuration = 0.075f;
+    private const float SmokeFadeDuration = 0.22f;
+    private const float MuzzleFadeDuration = 0.085f;
+    private const float ImpactFadeDuration = 0.14f;
     private const int SmokePointCount = 9;
-    private const float SmokeWobble = 1.4f;
+    private const float SmokeWobble = 1.8f;
 
     private RayCast2D? _weaponRay;
     private Line2D? _weaponRayVisual;
     private Polygon2D? _muzzleFlash;
+    private Polygon2D? _impactFlash;
+    private PointLight2D? _muzzleLight;
+    private PointLight2D? _impactLight;
+    private AudioStreamPlayer2D? _shotAudio;
     private Tween? _shotVisualTween;
+    private Tween? _impactVisualTween;
     private float _shotPhase;
 
     public override void _Ready()
@@ -23,9 +29,16 @@ public partial class Pistol : Node2D, IUsableItem
         _weaponRay = GetNode<RayCast2D>("WeaponRay");
         _weaponRayVisual = GetNode<Line2D>("WeaponRayVisual");
         _muzzleFlash = GetNode<Polygon2D>("MuzzleFlash");
+        _impactFlash = GetNode<Polygon2D>("ImpactFlash");
+        _muzzleLight = GetNode<PointLight2D>("MuzzleLight");
+        _impactLight = GetNode<PointLight2D>("ImpactLight");
+        _shotAudio = GetNode<AudioStreamPlayer2D>("ShotAudio");
 
         _weaponRayVisual.Visible = false;
         _muzzleFlash.Visible = false;
+        _impactFlash.Visible = false;
+        _muzzleLight.Energy = 0.0f;
+        _impactLight.Energy = 0.0f;
     }
 
     public void Initialize(CharacterBody2D owner)
@@ -66,17 +79,20 @@ public partial class Pistol : Node2D, IUsableItem
             {
                 damageable.TakeDamage(Damage);
             }
+            else
+            {
+                ShowImpactVisuals(rayEnd, _weaponRay.GetCollisionNormal());
+            }
         }
 
         ShowShotVisuals(origin, rayEnd, normalizedDirection);
     }
 
-    private void ShowShotVisuals(
-        Vector2 origin,
-        Vector2 rayEnd,
-        Vector2 direction)
+    private void ShowShotVisuals(Vector2 origin, Vector2 rayEnd, Vector2 direction)
     {
-        if (_weaponRayVisual is null || _muzzleFlash is null)
+        if (_weaponRayVisual is null
+            || _muzzleFlash is null
+            || _muzzleLight is null)
         {
             return;
         }
@@ -94,8 +110,12 @@ public partial class Pistol : Node2D, IUsableItem
         _muzzleFlash.Modulate = Colors.White;
         _muzzleFlash.Visible = true;
 
+        _muzzleLight.GlobalPosition = origin;
+        _muzzleLight.Energy = 1.35f;
+
         _weaponRayVisual.Modulate = Colors.White;
         _weaponRayVisual.Visible = true;
+        _shotAudio?.Play();
 
         _shotVisualTween = CreateTween().SetParallel(true);
         _shotVisualTween.TweenProperty(
@@ -111,7 +131,12 @@ public partial class Pistol : Node2D, IUsableItem
         _shotVisualTween.TweenProperty(
             _muzzleFlash,
             "scale",
-            new Vector2(0.45f, 0.7f),
+            new Vector2(0.35f, 0.6f),
+            MuzzleFadeDuration);
+        _shotVisualTween.TweenProperty(
+            _muzzleLight,
+            "energy",
+            0.0f,
             MuzzleFadeDuration);
 
         _shotVisualTween.Chain().TweenCallback(Callable.From(HideShotVisuals));
@@ -147,6 +172,46 @@ public partial class Pistol : Node2D, IUsableItem
         }
     }
 
+    private void ShowImpactVisuals(Vector2 position, Vector2 normal)
+    {
+        if (_impactFlash is null || _impactLight is null)
+        {
+            return;
+        }
+
+        if (_impactVisualTween is not null && _impactVisualTween.IsValid())
+        {
+            _impactVisualTween.Kill();
+        }
+
+        _impactFlash.GlobalPosition = position;
+        _impactFlash.GlobalRotation = normal.Angle();
+        _impactFlash.Scale = new Vector2(0.65f, 0.65f);
+        _impactFlash.Modulate = Colors.White;
+        _impactFlash.Visible = true;
+
+        _impactLight.GlobalPosition = position;
+        _impactLight.Energy = 0.9f;
+
+        _impactVisualTween = CreateTween().SetParallel(true);
+        _impactVisualTween.TweenProperty(
+            _impactFlash,
+            "scale",
+            new Vector2(1.45f, 1.45f),
+            ImpactFadeDuration);
+        _impactVisualTween.TweenProperty(
+            _impactFlash,
+            "modulate",
+            new Color(1.0f, 1.0f, 1.0f, 0.0f),
+            ImpactFadeDuration);
+        _impactVisualTween.TweenProperty(
+            _impactLight,
+            "energy",
+            0.0f,
+            ImpactFadeDuration);
+        _impactVisualTween.Chain().TweenCallback(Callable.From(HideImpactVisuals));
+    }
+
     private void HideShotVisuals()
     {
         if (_weaponRayVisual is not null)
@@ -157,6 +222,14 @@ public partial class Pistol : Node2D, IUsableItem
         if (_muzzleFlash is not null)
         {
             _muzzleFlash.Visible = false;
+        }
+    }
+
+    private void HideImpactVisuals()
+    {
+        if (_impactFlash is not null)
+        {
+            _impactFlash.Visible = false;
         }
     }
 }
