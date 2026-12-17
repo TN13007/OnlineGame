@@ -33,15 +33,28 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 
 - **First reported:** 2026-12-18
 - **Branch / build:** `feat/7-host-authoritative-multiplayer` / `72cbaac709186e51dd3eac4c3bc17fcef3669642`
-- **Status:** Automatic retry and a 10-second per-attempt timeout are implemented on the PR branch; manual confirmation is pending.
-- **Observation:** User tried joining when nobody was hosting. No player appeared and movement was unavailable; the Disconnect control remained usable. The user did not report a Godot error.
+- **Status:** The latest screenshot confirms that the 10-second timeout/retry loop is working: the client reports `Connection attempt timed out. Retrying in 4.5s (attempt 3).` Cancel and successful reconnection remain unverified.
+- **Observation:** User tried joining when nobody was hosting. No player appeared and movement was unavailable; the client later displayed the timeout/retry status. The screenshot confirms retry attempt 3, but not Cancel behavior or successful reconnection.
 - **Expected:** A failed attempt times out after 10 seconds or earlier via `ConnectionFailed`, then the client retries indefinitely with backoff. Cancel must stop retries and restore the disconnected UI.
 - **Evidence available:** User's manual test report. Wait duration and whether the failure callback fired are unknown.
 - **Hypotheses (unconfirmed):** ENet may still be waiting for its connection timeout, or the failure callback/UI reset path may not complete. Not yet established.
 - **Implementation added:** Each attempt has a 10-second application timeout. Retry delay starts near 1 second, doubles to a 15-second cap with ±20% jitter, and has no attempt limit. The Cancel button is available while connecting and while waiting for the next attempt.
-- **Next verification:** Join with no host, wait through at least two retries, then Cancel during both an active attempt and a backoff delay. Confirm no stale timer/callback starts another attempt afterward.
+- **Next verification:** Press Cancel during both an active attempt and a backoff delay. Confirm no stale timer/callback starts another attempt afterward; then start a host and verify the client reconnects with exactly one Player.
 
 ## Session entries
+
+### NET-LIFE-03 — Host cannot recreate the ENet server after Disconnect
+
+- **First reported:** 2026-12-18
+- **Branch / build:** PR #8 branch; exact tested SHA was not captured with the screenshot.
+- **Status:** Fix implemented with a headless regression test; CI and manual retest pending.
+- **Observation:** After the host session is stopped, pressing Host again in the same game instance fails. The UI reports `Could not host: CantCreate`; Godot Output reports `Couldn't create an ENet host.` The client pauses briefly, leaves the old room and displays automatic reconnect retries.
+- **Hypothesis (supported, not yet confirmed by owner retest):** Detaching the peer from MultiplayerAPI and dropping the C# reference did not explicitly destroy the underlying ENet host/socket. Godot issue #89891 documents a same-port recreation case where destroying `ENetMultiplayerPeer.Host` before closing the peer releases the port. This is evidence for the hypothesis, not proof that it was the only cause in this project.
+- **Additional observed error:** Output also reports `No multiplayer peer is assigned. Unable to get unique ID.` twice during teardown. The prior PlayerController property queried `Multiplayer.GetUniqueId()` whenever ownership was checked. The implementation now caches local ownership during initialization/ownership changes so teardown notifications do not repeatedly query MultiplayerAPI.
+- **Implementation:** Centralized ENet cleanup: destroy the underlying Host when present, call `ENetMultiplayerPeer.Close()`, then detach it from MultiplayerAPI. Apply cleanup to normal Disconnect, reconnect recovery, application exit and failed peer creation. Added a headless integration scene that hosts, disconnects, waits one process frame, and hosts again on UDP 7000.
+- **Verification:** Pending CI on the resulting branch head. The test does not prove remote client reconnection or absence of a transient frame pause.
+- **Next verification:** Run the two-instance host shutdown/restart and client reconnect scenarios; verify host can create the room repeatedly in the same instance.
+
 
 ### 2026-12-18 — Multiplayer lifecycle playtest feedback
 
@@ -82,3 +95,12 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Documentation:** Updated NETWORKING.md with the retry policy and manual acceptance cases. NET-LIFE-01 and NET-LIFE-02 remain open until the owner tests the new build.
 - **Verification:** Initial push CI run #80 failed during .NET compilation because `Timer` was ambiguous between `Godot.Timer` and `System.Threading.Timer`. Added the explicit `using Timer = Godot.Timer;` alias in commit `57e7ea5110ff7a6e38c3d19374879b77cf28cf2a`. Push CI run #84 passed on exact implementation commit `c17d2266070d6d2d53ee7c44b14b7bc90b68f229`: repository validation, 13 Python tests, Godot import, .NET Release build, solution generation and main-scene smoke all succeeded. Manual multiplayer acceptance has not been run on the new implementation.
 - **Next step:** Verify CI on the exact latest PR head, then run the reconnect checklist in NETWORKING.md. Do not mark the two findings Verified based on CI alone.
+
+### 2026-12-18 — Host re-creation failure and teardown hardening
+
+- **Branch:** `feat/7-host-authoritative-multiplayer`; user did not capture the exact SHA of the build shown in the screenshot.
+- **Observation:** After host shutdown, the client pauses briefly, leaves the room and begins automatic retry. The host cannot create a new room in the same application instance: `Could not host: CantCreate`; Output shows `Couldn't create an ENet host.` Two `No multiplayer peer is assigned. Unable to get unique ID.` errors were also captured during teardown.
+- **Confirmed from code:** Main detached the peer and cleared its reference without explicitly destroying `ENetMultiplayerPeer.Host`. PlayerController also queried `Multiplayer.GetUniqueId()` as part of its repeatedly evaluated local-ownership property.
+- **Hypothesis:** The native ENet host retained the UDP socket. Upstream Godot issue #89891 reports the same-port recreation failure and a workaround that destroys `peer.Host` before `peer.Close()`; this remains a hypothesis until this project's regression test and owner retest pass.
+- **Changes:** Centralized ENet cleanup for normal shutdown, reconnect, application exit and failed peer creation; cache PlayerController local ownership; add a headless Main-scene integration test for Host → Disconnect → Host on UDP 7000; run it in CI.
+- **Manual verification still required:** Two-instance host loss, client retry/reconnect, repeated host creation and Cancel behavior.
