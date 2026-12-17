@@ -43,6 +43,16 @@ This is a starting point, not mandatory architecture. Organize by feature when i
 ## C# conventions
 Use explicit access modifiers. Prefer small cohesive scripts with one clear ownership responsibility. Use XML documentation for public APIs where it improves IntelliSense. Enable nullable reference types and treat compiler warnings as errors unless a documented exception is necessary. Avoid managers, interfaces, factories, service locators and event buses without a concrete use case.
 
+## Scene ownership and dependencies
+
+- Keep a scene's internal node references inside the script that owns that scene. A script may use `GetNode` in `_Ready` for required children that are part of its own scene.
+- Do not make a child component discover its owner through `GetParent`, or reach sideways/upward through hard-coded paths to find another component.
+- Let the high-level scene root act as the composition point: it obtains its own child references and passes required dependencies through explicit initialization methods or exported references.
+- Use signals for notifications about completed events/state changes. Use direct method calls when one component asks another to perform an action.
+- Keep gameplay state separate from presentation. Health owns health values and emits changes; the player root coordinates UI/VFX responses and owns player removal.
+- Use `_Ready` for child-node access after the scene tree is assembled. Use input callbacks for event-driven input and `_PhysicsProcess` for continuous movement/physics updates.
+- Keep components focused; do not add a generic framework or a node for every small helper.
+
 ## Input and scene ownership
 Define input actions in Project Settings or project.godot; keep action names consistent and trace references before renaming. Keep scene composition/wiring in scenes or composition scripts and place gameplay rules with the feature that owns them. Avoid global autoloads unless a true project-wide lifetime is required.
 
