@@ -18,7 +18,7 @@ This is a repository inspection summary, not a claim that the project has been i
 
 ## Product direction
 
-The owner intends to build a 2D prototype inspired by Counter-Strike. The exact camera/presentation, game mode, team size, online requirements, networking model, round economy and weapon rules are not yet confirmed.
+The owner has confirmed a 2D online shooter prototype supporting up to four players. Players are represented as circles and use guns; multiple game modes may be explored. itch.io is the intended distribution platform. The first game mode, camera/perspective, four-player team arrangement, connection flow and browser-vs-desktop itch.io build remain undecided.
 
 Canonical product documents:
 - docs/PROJECT-VISION.md
@@ -49,14 +49,14 @@ These are planning recommendations, not accepted feature commitments.
 ## Known limitations
 
 - No gameplay feature is currently established by the starter scene/script.
-- No multiplayer/networking implementation or architecture has been selected.
+- No multiplayer/networking implementation or architecture has been selected; the product target is an online session for up to four players.
 - No test framework is configured; introduce one when deterministic gameplay rules justify it.
 - CI configuration exists, but its current run status has not been checked as part of this handoff.
 - Headless checks cannot establish input feel, visual readability, balance or online behavior.
 
 ## Next handoff
 
-- **Next action:** Review docs/PROJECT-VISION.md and docs/FEATURE-CATALOG.md; confirm the key product decisions listed there.
-- **Reason:** Avoid implementing the wrong shooter format or prematurely committing to a networking model.
-- **Acceptance:** The first prototype objective and its minimum player journey are agreed and represented in the feature catalog.
-- **Owner decisions required:** camera/perspective, core mode/objective, team/player count, whether the first playable slice must already be online, and intended multiplayer scope.
+- **Next action:** Choose the first game mode and the player arrangement for four players; then settle perspective, connection flow and itch.io export target.
+- **Reason:** The online four-player target is now confirmed, but these remaining choices define the smallest complete playable slice.
+- **Acceptance:** One mode has clear rules and victory conditions, and its player journey is represented in the feature catalog.
+- **Owner decisions required:** perspective, first mode, free-for-all vs teams (for example 2v2), session joining flow, and browser vs downloadable itch.io build.
