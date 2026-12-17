@@ -1,36 +1,66 @@
-# Workflow Kit cho AI-assisted game development
+# OnlineGame
 
-Bộ quy trình dùng chung cho các repo game, đặc biệt phù hợp với Godot C#.
+A 2D tactical-shooter prototype inspired by Counter-Strike, built with Godot 4.7.2 .NET, C# and .NET 10.
 
-## Cách dùng
+The product direction is Draft. The repository has a minimal Godot scaffold plus an in-progress test-arena prototype. An open PR or draft feature is not merged or verified behavior.
 
-1. Sao chép `AGENTS.md`, `CLAUDE.md` và thư mục `docs/` vào thư mục gốc repo.
-2. Nếu repo đã có các file cùng tên, **không ghi đè ngay**. So sánh và hợp nhất quy tắc riêng trước.
-3. Đọc `AGENTS.md`, sau đó chỉ mở tài liệu trong `docs/ai/` khi task cần.
-4. Chỉnh mục 10 trong `AGENTS.md` cho khác biệt thực sự của repo.
+## Requirements
+- Godot 4.7.2 .NET.
+- .NET SDK 10.0.403 or a later patch in the same feature band.
+- Python 3.10+ for repository validation.
+- VS Code with C# Dev Kit.
+- Git and GitHub.
 
-Không cần installer, package, Python hay dependency bổ sung.
+## First run
+1. Clone the repository.
+2. Open the folder containing project.godot in Godot 4.7.2 .NET.
+3. Allow Godot to import resources and generate C# solution data.
+4. Open the same folder in VS Code.
+5. Build with dotnet build Game.csproj --configuration Debug.
+6. Run from the Godot editor, or use godot --path ..
 
-## Cấu trúc
+Do not hard-code a machine-specific Godot installation path in the repository.
 
-```text
-repo/
-├── AGENTS.md
-├── CLAUDE.md
-└── docs/
-    └── ai/
-        ├── docs.md
-        ├── git.md
-        ├── godot.md
-        ├── planning.md
-        ├── release.md
-        └── verify.md
-```
+## Validation
+Run from the repository root:
 
-## Nguyên tắc sử dụng
+    py -3 tools/validate_project.py
+    godot --headless --editor --path . --quit
+    dotnet build Game.csproj --configuration Release
+    godot --headless --build-solutions --path . --quit
+    godot --headless --path . --quit-after 3
 
-- Bộ kit là chuẩn chung, không phải lý do để tạo thêm tài liệu hoặc kiến trúc không cần thiết.
-- Repo chỉ tạo tài liệu khi có trách nhiệm thực tế cần quản lý.
-- Quy tắc riêng của repo đặt ở mục 10 `AGENTS.md` hoặc tài liệu repo phù hợp.
-- Khi chuẩn chung thay đổi, cập nhật bộ kit gốc rồi chủ động hợp nhất vào từng repo. Không ghi đè mù.
-- Các quy định trong kit không thay thế GitHub ruleset, CI hay kiểm thử thực tế.
+GitHub Actions runs repository validation and Godot/.NET checks. These checks do not replace manual playtesting. See docs/VALIDATION.md and docs/GODOT-TESTING.md.
+
+## Project documents
+1. docs/PROJECT-VISION.md — draft product intent and player experience.
+2. docs/FEATURE-CATALOG.md — canonical feature inventory and lifecycle.
+3. docs/PROJECT-STATUS.md — verified baseline, blockers and next handoff.
+4. docs/WORKFLOW.md — context, preview, approval, implementation and integration.
+5. docs/PROJECT-MANAGEMENT.md — Issues, epics, priorities and feature tracking.
+6. docs/GODOT-DEVELOPMENT.md — naming, C# and scene/resource conventions.
+7. docs/NETWORKING.md — host/client setup, Radmin VPN and current multiplayer limitations.
+8. docs/QUALITY-GATES.md, docs/VALIDATION.md and docs/GODOT-TESTING.md — quality and evidence requirements.
+9. docs/ASSET-PIPELINE.md, docs/RELEASE.md and docs/decisions/README.md.
+
+## Repository map
+- .github/: Issue / PR templates and CI.
+- assets/: Source art, audio and other assets.
+- docs/: Product, workflow, QA, testing, asset and release guidance.
+- resources/: Authored Godot resources.
+- scenes/: Authored Godot scenes.
+- scripts/: C# scripts.
+- tests/: Automated tests when deterministic rules or integration boundaries exist.
+- tools/: Project-specific validation/build helpers.
+
+## Development protocol
+Follow docs/WORKFLOW.md. Keep work gameplay-first, small and observable. Distinguish Draft ideas, merged implementation and behavior verified in Godot. Use MoSCoW to protect prototype scope. The owner authorizes merges.
+
+## AI workflow
+- `AGENTS.md` is the AI entry point and guardrail index.
+- `docs/WORKFLOW.md` is the single canonical end-to-end workflow for this repository.
+- `docs/ai/README.md` maps reusable workflow-kit guidance to OnlineGame's canonical documents.
+- When generic kit guidance and a repository-specific document differ, the repository-specific document owns exact policy, commands and project conventions.
+
+## Security
+Never commit credentials, tokens, private keys, production data or personal data. See SECURITY.md.

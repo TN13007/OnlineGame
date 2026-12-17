@@ -1,5 +1,7 @@
 # Kiểm chứng — test, validation và CI
 
+> Với OnlineGame, dùng `docs/VALIDATION.md` cho exact commands/CI, `docs/GODOT-TESTING.md` cho test selection và manual playtest, `docs/QUALITY-GATES.md` cho evidence và Ready/Done. File này chỉ cung cấp nguyên tắc chung.
+
 ## Chọn tầng theo rủi ro
 | Tầng | Dùng để kiểm |
 |---|---|
@@ -13,13 +15,12 @@
 Không feature nào cần đủ mọi tầng. Không tạo test chỉ để tăng số lượng.
 
 ## Hành trình cốt lõi
-Mỗi game nên có ít nhất một automated test cho hành trình cốt lõi chạy trong CI khi công cụ và kiến trúc cho phép. Nếu chưa có:
+Mỗi game nên có automated test phù hợp cho hành trình cốt lõi khi công cụ và kiến trúc cho phép. Nếu chưa có:
 - Ghi rõ đây là khoảng trống.
 - Đề xuất test nhỏ nhất phù hợp.
 - Không tự dựng framework lớn hoặc test brittle chỉ để đạt chỉ tiêu.
 
-Test hành trình nên kiểm: vào cảnh → kích hoạt hành động chính → state thay đổi đúng → feedback/kết quả quan sát được.
-Mở rộng regression cho chỗ lỗi khó nhận ra nếu chỉ chơi lại thủ công hoặc có thể phá feature cũ.
+Test hành trình nên kiểm: vào cảnh → kích hoạt hành động chính → state thay đổi đúng → feedback/kết quả quan sát được. Mở rộng regression cho chỗ lỗi khó nhận ra nếu chỉ chơi lại thủ công hoặc có thể phá feature cũ.
 
 ## Unified validation
 Ưu tiên một entry point dùng chung local và CI. Không duy trì hai bộ logic kiểm tra khác nhau.

@@ -1,15 +1,17 @@
-# Product và gameplay planning
+# Product và gameplay planning — chuẩn dùng chung
+
+> Với OnlineGame, `docs/PROJECT-VISION.md` sở hữu product intent; `docs/FEATURE-CATALOG.md` sở hữu feature inventory và lifecycle; `docs/PROJECT-MANAGEMENT.md` sở hữu Issue, Epic, priority và backlog. Các trạng thái trong file này không thay thế taxonomy của Feature Catalog.
 
 ## Phân biệt loại thông tin
 - Vision: hướng khám phá, chưa cam kết triển khai.
 - Planned: đã chọn làm, có phạm vi và acceptance criteria.
 - In progress: đang triển khai trên branch/PR.
 - Partial: một phần phạm vi đã được tích hợp; không mặc định là lỗi.
-- Implemented: toàn bộ phạm vi đã lên `main` và có bằng chứng phù hợp.
+- Implemented: toàn bộ phạm vi đã lên default branch và có bằng chứng phù hợp.
 - Deferred: chủ động hoãn, không phải Planned.
 - Removed: đã quyết định bỏ.
 
-Không gọi PR chưa merge là Implemented.
+Không gọi PR chưa merge là Implemented. Với OnlineGame, dùng chính xác định nghĩa và trạng thái trong Feature Catalog.
 
 ## Tổ chức thiết kế
 Dùng các nhóm khi chúng giúp hiểu game; không bắt buộc tạo đủ mọi tài liệu:
@@ -29,18 +31,11 @@ Không tạo hệ thống chỉ vì sơ đồ có chỗ trống. Mỗi hệ th�
 - Tách lỗi làm hỏng hành trình chính khỏi polish và ý tưởng tương lai.
 
 ## Feature contract
-Feature phức tạp nên xác định:
-- Mục tiêu người chơi và trigger.
-- Luồng chính, state transition và feedback quan sát được.
-- Điều kiện biên, lỗi và hành vi khi bị gián đoạn.
-- Ownership/dependency với hệ thống khác.
-- Acceptance criteria và cách kiểm chứng.
-- Non-goals.
-
+Feature phức tạp nên xác định mục tiêu người chơi và trigger, luồng chính/state transition/feedback, điều kiện biên, ownership/dependency, acceptance criteria, cách kiểm chứng và non-goals.
 Không cần tài liệu feature riêng cho thay đổi nhỏ.
 
 ## Ý tưởng và quyết định
 - Giữ ý tưởng chưa xác nhận ở Vision/Proposed, không viết như cam kết.
 - Quyết định khó đảo ngược ghi ADR; khám phá có timebox ghi Spike.
-- Giữ một câu scope promise trong Vision: game này sẽ KHÔNG cố trở thành điều gì.
+- Giữ scope promise rõ trong Vision: game này sẽ KHÔNG cố trở thành điều gì.
 - Khi prototype được đánh giá, chỉ promote phần đã được chấp nhận; không nhập toàn bộ prototype vào nhánh chính.

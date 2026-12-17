@@ -1,16 +1,17 @@
-# Godot C# — quy tắc phát triển
+# Godot C# — chuẩn dùng chung
+
+> Đây là nguyên tắc nền. Với OnlineGame, `docs/GODOT-DEVELOPMENT.md` là nguồn canonical cho version, naming, project layout, C# style, ownership, scene/resource và workflow Godot. Không để hai file định nghĩa hai chuẩn khác nhau.
 
 ## Naming
-| Thành phần | Quy tắc |
+| Thành phần | Quy tắc mặc định |
 |---|---|
 | Class, struct, enum, method, property, event | PascalCase |
 | Interface | I + PascalCase |
 | Private field | _camelCase |
 | Local, parameter | camelCase |
-| File C#, Node | PascalCase |
-| Thư mục, scene, resource, input action, content ID | snake_case |
+| File C#, Node | Theo convention của repo |
+| Thư mục, scene, resource, input action | Theo convention của repo |
 | JSON property | camelCase |
-| Enum-like serialized value | Theo quy ước repo; mặc định PascalCase |
 
 ID ổn định phải tách khỏi tên hiển thị. Không đổi ID đã lưu hoặc được tham chiếu nếu chưa có kế hoạch migration và duyệt.
 
@@ -26,15 +27,12 @@ ID ổn định phải tách khỏi tên hiển thị. Không đổi ID đã lư
 ## Ownership và kiến trúc
 - Scene sở hữu composition và node hierarchy; feature sở hữu gameplay rules.
 - UI hiển thị state và chuyển ý định người chơi; không sở hữu luật gameplay.
-- Dependency truyền rõ qua constructor/khởi tạo hoặc exported reference phù hợp.
-- Tránh hard-code resource path và node path sâu khi có cách tham chiếu ổn định hơn.
-- Main/root scene nên giữ vai trò composition và input routing, không trở thành nơi chứa toàn bộ gameplay.
+- Dependency truyền rõ qua cơ chế phù hợp với repo; tránh tìm ngược owner qua node tree hoặc hard-code path sâu.
 - Shared Resource mô tả dữ liệu loại; node instance giữ trạng thái riêng. Không lưu mutable state của từng instance vào Resource dùng chung.
-- Prototype trước, extract sau: có thể thử nhanh hành vi trong script hiện có; chỉ tách khi hành vi được chấp nhận hoặc độ phức tạp thực tế yêu cầu.
+- Chỉ tách component/layer khi có trách nhiệm và lợi ích thực tế; không thêm framework dự phòng.
 
 ## Scene, resource và signal
-- Không tạo child scene hoặc kế thừa scene chỉ để chia vài node; dùng khi có component/layout thực sự dùng chung.
-- Signal phải có vòng đời subscribe/unsubscribe rõ. Không dùng signal như global event bus.
+- Signal có vòng đời subscribe/unsubscribe rõ; không dùng signal như global event bus.
 - Không thêm autoload nếu không thật sự cần trạng thái/dịch vụ toàn cục.
 - Animation là trình diễn; gameplay state không phụ thuộc animation kết thúc trừ khi đó là hợp đồng gameplay có chủ đích.
 - Không phụ thuộc thứ tự node trong scene nếu có thể dùng reference/ownership rõ ràng.
@@ -46,6 +44,3 @@ ID ổn định phải tách khỏi tên hiển thị. Không đổi ID đã lư
 - Chỉnh scene phức tạp bằng Godot editor khi phù hợp; sau chỉnh sửa thủ công phải chạy import và mở scene bị ảnh hưởng.
 - Không commit `.godot/` hoặc cache tương tự.
 - Không tự thay đổi phiên bản Godot/.NET, render mode, input contract hoặc cấu hình project diện rộng trong task feature.
-
-## Trước khi sửa
-Theo dõi luồng: input → owner/controller → state → world/UI/audio feedback. Xác định ai sở hữu state và ai có quyền thay đổi nó. Kiểm tra các caller và feature liên quan trước khi đổi method hoặc signal.

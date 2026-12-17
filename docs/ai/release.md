@@ -1,4 +1,6 @@
-# Asset và phát hành
+# Asset và phát hành — chuẩn dùng chung
+
+> Với OnlineGame, `docs/ASSET-PIPELINE.md` sở hữu asset provenance/license/import workflow; `docs/RELEASE.md` sở hữu checklist export và phát hành. Dùng hai tài liệu đó cho quy trình cụ thể.
 
 ## Asset
 Trước khi thêm asset, ghi nhận nguồn, tác giả/nhà cung cấp, license, attribution, URL/package gốc, ngày lấy và chỉnh sửa đã làm. Nếu quyền sử dụng chưa rõ, không đưa vào repo.
