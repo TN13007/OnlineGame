@@ -19,26 +19,27 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 
 - **First reported:** 2026-12-18
 - **Branch / build:** `feat/7-host-authoritative-multiplayer` / `72cbaac709186e51dd3eac4c3bc17fcef3669642`
-- **Status:** Open — not yet reproduced or diagnosed independently.
+- **Status:** Reconnection recovery is implemented on the PR branch; the original freeze's root cause remains unconfirmed and manual retest is pending.
 - **Observation:** During a two-instance test, the host closes the room. The client game window remains open but becomes unresponsive/frozen. The user reports no error in Godot Output or Debugger.
 - **Expected:** Client detects server loss, stops session activity, releases session-owned resources and returns to a usable disconnected state without freezing.
 - **Evidence available:** User's manual test report. No captured engine log, crash dump, stack trace or exact freeze duration yet.
 - **Hypotheses (unconfirmed):** Shutdown ordering, scene-tree/multiplayer callbacks during peer teardown, or another main-thread stall. None is established as the cause.
-- **Relevant code path to inspect:** `Main.OnServerDisconnected → CloseSession → MultiplayerPeer detach → spawned Player cleanup`, plus Player lifecycle callbacks and MultiplayerSpawner/MultiplayerSynchronizer behavior.
-- **Attempts:** No code fix attempted for this report.
-- **Next investigation:** Trace current ownership and callbacks; determine whether the main thread is blocked and inspect engine logs/process behavior before changing teardown order.
+- **Current code path:** `Main.OnServerDisconnected → QueueConnectionRecovery → deferred ProcessConnectionRecovery → ReleaseSessionResources → ScheduleReconnect`.
+- **Implementation added:** Recovery work is deferred out of the multiplayer signal callback; spawned Players are queued for deletion before the peer is detached; diagnostic messages mark cleanup and detach boundaries. The client then retries using a fresh ENet peer.
+- **Evidence limitation:** These changes have not yet been manually retested. They do not establish the original freeze's root cause or prove it is fixed.
+- **Next verification:** Close the host while the client is connected. If the client freezes again, capture the last `Network session lost`, `Releasing multiplayer session players`, `Detaching multiplayer peer` and `Multiplayer peer detached` messages, plus the exact build and elapsed time.
 
 ### NET-LIFE-02 — Join attempt with no host does not reach a usable failure state
 
 - **First reported:** 2026-12-18
 - **Branch / build:** `feat/7-host-authoritative-multiplayer` / `72cbaac709186e51dd3eac4c3bc17fcef3669642`
-- **Status:** Open — connection-failure timing and UI state need confirmation.
+- **Status:** Automatic retry and a 10-second per-attempt timeout are implemented on the PR branch; manual confirmation is pending.
 - **Observation:** User tried joining when nobody was hosting. No player appeared and movement was unavailable; the Disconnect control remained usable. The user did not report a Godot error.
-- **Expected:** A failed connection attempt eventually produces clear feedback and restores a usable disconnected UI state.
+- **Expected:** A failed attempt times out after 10 seconds or earlier via `ConnectionFailed`, then the client retries indefinitely with backoff. Cancel must stop retries and restore the disconnected UI.
 - **Evidence available:** User's manual test report. Wait duration and whether the failure callback fired are unknown.
 - **Hypotheses (unconfirmed):** ENet may still be waiting for its connection timeout, or the failure callback/UI reset path may not complete. Not yet established.
-- **Attempts:** No code fix attempted for this report.
-- **Next investigation:** Record elapsed time, status text and button states from Join until failure; trace `ConnectionFailed → CloseSession` and verify the documented Godot ENet timeout behavior.
+- **Implementation added:** Each attempt has a 10-second application timeout. Retry delay starts near 1 second, doubles to a 15-second cap with ±20% jitter, and has no attempt limit. The Cancel button is available while connecting and while waiting for the next attempt.
+- **Next verification:** Join with no host, wait through at least two retries, then Cancel during both an active attempt and a backoff delay. Confirm no stale timer/callback starts another attempt afterward.
 
 ## Session entries
 
@@ -68,3 +69,16 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Existing manual evidence:** Host + one client, unique Player per join, and repeated client disconnect/rejoin passed according to the owner. Host shutdown freezes the client. No-host join behavior remains inconclusive because wait duration and ConnectionFailed callback were not recorded.
 - **Test gap:** Existing CI does not exercise multiplayer session lifecycle integration. No automated coverage was found for partial initialization, host loss, failed connection timeout, late callbacks, spawn failure or retry.
 - **Next step:** Reproduce and trace the host-loss freeze and measure no-host connection failure timing. Agree the required lifecycle/recovery behavior, then preview code and focused integration tests before implementation.
+
+
+### 2026-12-18 — Automatic reconnect implementation
+
+- **Branch:** `feat/7-host-authoritative-multiplayer`
+- **Owner decision:** Automatically retry indefinitely after failed Join or host/network loss. The player can Cancel at any time or wait for recovery.
+- **Code commits:** `49f6b42e53fefc0e586fbafbf3198c999c9b905a`, `d6b8a0d0f28d1edafc9136d36b7afc20c5f8c24e`, `336adbc8ac7a05ce617e576b36052b1433051855`.
+- **Implementation:** Added explicit session phases in Main, fresh ENet peer creation per attempt, deferred disconnect recovery, an application-level 10-second connection-attempt timeout, and retry backoff starting near 1 second with exponential growth to 15 seconds and ±20% jitter. Retry count is unlimited; Cancel stops both timers and returns to Disconnected.
+- **Player/session behavior:** Spawned Player nodes and peer/player registries are cleared when a connection is lost. A successful reconnect receives a fresh Player from the host; this prototype does not preserve match state across host restart.
+- **Diagnostics:** Added Output markers around recovery, player cleanup and peer detachment to help identify where a repeated freeze occurs.
+- **Documentation:** Updated NETWORKING.md with the retry policy and manual acceptance cases. NET-LIFE-01 and NET-LIFE-02 remain open until the owner tests the new build.
+- **Verification:** Automated CI for the final branch commit is pending. Manual multiplayer acceptance has not been run on the new implementation.
+- **Next step:** Verify CI on the exact latest PR head, then run the reconnect checklist in NETWORKING.md. Do not mark the two findings Verified based on CI alone.
