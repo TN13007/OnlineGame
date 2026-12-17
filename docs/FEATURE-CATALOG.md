@@ -32,7 +32,7 @@ All entries below are **Draft**. Priority is provisional and must not be interpr
 | PLAYER-02 | Player | Aim direction and facing | Makes threat direction and firing intent readable | Must candidate | Draft | Exact aim input and whether facing follows aim continuously |
 | PLAYER-03 | Player | Circular player representation | Keeps prototype visuals simple while making player position and identity readable | Must candidate | Draft | Two readable color roles: friendly vs opponent; define exact colors later |
 | PICKUP-01 | Interaction | Pick up a weapon | Lets players acquire weapons from the arena | Could candidate | Draft | Whether pickups remain necessary alongside the buy phase |
-| ECON-01 | Economy | Pre-round buy phase | Lets players choose equipment before each round | Must candidate | Draft | Starting budget, prices, money carry-over and buy-phase duration |
+| ECON-01 | Economy | Pre-round buy phase and match economy | Lets players make equipment choices using money earned across rounds | Must candidate | Draft | CS:GO-style categories confirmed: round win/loss payouts, escalating loss-streak bonus, weapon-dependent kill rewards, plant/defuse rewards; exact values, prices, money cap/reset and buy duration open |
 | COMBAT-01 | Combat | Weapon firing | Creates the primary combat interaction | Must candidate | Draft | Hitscan or projectile; fire input and rate of fire |
 | COMBAT-02 | Combat | Hit detection and damage | Makes attacks produce consistent outcomes | Must candidate | Draft | Damage model and hit feedback |
 | COMBAT-03 | Combat | Death and elimination feedback | Makes round state immediately understandable | Must candidate | Draft | No respawn during a round; exact spectator behavior undecided |
@@ -57,6 +57,17 @@ All entries below are **Draft**. Priority is provisional and must not be interpr
 | MATCH-01 | Online services | Session creation and joining | Lets four players enter the same match | Should candidate | Draft | Room code, lobby browser or invite flow not decided |
 | META-01 | Meta | Accounts, progression and cosmetics | Supports long-term retention | Won't candidate | Draft | Explicitly outside initial prototype unless re-scoped |
 | DIST-01 | Distribution | itch.io prototype build | Makes the prototype available for external playtesting | Should candidate | Draft | Browser vs downloadable desktop build; export and upload process not decided |
+
+## Economy reward conditions
+
+The owner has confirmed a CS:GO-style economy model. The conditions that can grant money are:
+- Winning a round; the payout may differ by win condition.
+- Losing a round; receive a loss payout that increases with consecutive losses to reduce runaway snowballing.
+- Eliminating an opponent; the individual reward may depend on the weapon used.
+- Planting or defusing the bomb; grant an objective reward to the player performing the action.
+- Losing after successfully planting the bomb; the attacking team may receive an objective consolation payout even though it lost the round.
+
+Purchasing equipment spends the player's money. Death itself does not directly confiscate existing money. Exact amounts, caps, reset rules, and whether to include additional team-based kill bonuses remain undecided; do not copy CS:GO/CS2 numeric values without an explicit decision.
 
 ## Candidate first playable slice
 
