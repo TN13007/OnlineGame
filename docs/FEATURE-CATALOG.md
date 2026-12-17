@@ -56,7 +56,8 @@ Priority is provisional and must not be interpreted as a committed delivery road
 | NET-01 | Networking | Online session for four players | Enables four human players to join the same match | Must candidate | Draft | Online first playable slice confirmed; connection flow and authority model undecided |
 | NET-02 | Networking | Player state synchronization | Keeps remote player movement and combat state consistent | Must candidate | Draft | Choose networking model only after testing the simplest viable online slice |
 | AI-01 | Opponents | Bot or practice opponent | Enables testing without four human players | Could candidate | Draft | Needed for first slice or use test dummies? |
-| UI-01 | Interface | Combat HUD and status feedback | Communicates health, ammo, team, money and bomb/round state | Should candidate | Draft | Which information is essential to the first mode? |
+| UI-01 | Interface | Combat HUD and status feedback | Communicates essential round and equipment state without exposing exact HP during live combat | Should candidate | Draft | Decide which non-health information is essential to the first mode |
+| UI-02 | Interface | Post-death damage recap | Shows the damage a player dealt after being eliminated | Could candidate | Draft | Presentation, aggregation scope and display duration remain open |
 | AUDIO-01 | Audio | Combat and spatial feedback | Communicates shots, hits, reloads and threats | Could candidate | Draft | 2D audio direction and accessibility |
 | MAP-01 | Content | Additional maps and layouts | Adds variety and replayability | Could candidate | Draft | One strong test arena first |
 | MATCH-01 | Online services | Session creation and joining | Lets four players enter the same match | Should candidate | Draft | Room code, lobby browser or invite flow not decided |
@@ -65,7 +66,7 @@ Priority is provisional and must not be interpreted as a committed delivery road
 
 ## Current prototype increment
 
-PR #6 contains a local movement/combat test only: one hitscan pistol, a 3 HP target, 1 damage per hit and static-geometry shot obstruction. This is not the intended online first playable slice. It remains In Progress until the PR is merged and its acceptance criteria are exercised.
+PR #6 contains a local movement/combat test only: one hitscan pistol, a 3 HP target, 1 damage per hit, a temporary debug HP label and static-geometry shot obstruction. The HP label is not intended for live matches; the future direction is to hide exact HP during combat and show damage dealt after elimination. This is not the intended online first playable slice. It remains In Progress until the PR is merged and its acceptance criteria are exercised.
 
 ## Initial weapon groups
 
