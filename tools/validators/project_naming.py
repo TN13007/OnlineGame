@@ -5,7 +5,7 @@ from pathlib import Path
 
 SNAKE_CASE = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")
 PASCAL_CASE = re.compile(r"^[A-Z][A-Za-z0-9]*$")
-INPUT_ACTION = re.compile(r"^([A-Za-z0-9_]+)\s*=")
+INPUT_ACTION = re.compile(r"^([^=\s]+)\s*=")
 CSHARP_TYPE = re.compile(r"\b(?:class|struct|interface|enum)\s+([A-Za-z_][A-Za-z0-9_]*)")
 AUTHORED_ROOTS = ("scenes", "scripts", "resources", "assets", "tests", "tools")
 GENERATED_DIRECTORIES = {".git", ".godot", "bin", "obj", "__pycache__"}

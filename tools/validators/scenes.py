@@ -6,7 +6,7 @@ from urllib.parse import unquote
 
 PASCAL_CASE = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 SCENE_PATH = re.compile(r'path="res://([^"]+)"')
-NODE_NAME = re.compile(r'^\[node name="([^"]+)"')
+NODE_NAME = re.compile(r'^\[node name="([^"]+)"', re.MULTILINE)
 
 def validate_scenes(root: Path) -> list[str]:
     errors: list[str] = []
