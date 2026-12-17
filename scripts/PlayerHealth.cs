@@ -1,50 +1,35 @@
-using System;
 using Godot;
 
 /// <summary>
-/// Owns player health, damage intake and elimination.
+/// Owns player health state and emits changes for presentation and elimination.
 /// </summary>
 public partial class PlayerHealth : Node
 {
-    private const int MaximumHealth = 3;
+    private const int StartingHealth = 3;
 
-    public event Action<int, int>? HealthChanged;
+    [Signal]
+    public delegate void HealthChangedEventHandler(int currentHealth, int maximumHealth);
 
-    private Label? _healthLabel;
-    private int _currentHealth;
+    [Signal]
+    public delegate void DepletedEventHandler();
 
-    public override void _Ready()
-    {
-        _healthLabel = GetNode<Label>("../HealthLabel");
-        _currentHealth = MaximumHealth;
-        UpdateHealthLabel();
-    }
+    public int CurrentHealth { get; private set; } = StartingHealth;
+
+    public int MaximumHealth => StartingHealth;
 
     public void TakeDamage(int amount)
     {
-        if (amount <= 0 || _currentHealth <= 0)
+        if (amount <= 0 || CurrentHealth <= 0)
         {
             return;
         }
 
-        _currentHealth = amount >= _currentHealth
-            ? 0
-            : _currentHealth - amount;
+        CurrentHealth = Mathf.Max(CurrentHealth - amount, 0);
+        EmitSignal(SignalName.HealthChanged, CurrentHealth, MaximumHealth);
 
-        UpdateHealthLabel();
-        HealthChanged?.Invoke(_currentHealth, MaximumHealth);
-
-        if (_currentHealth == 0)
+        if (CurrentHealth == 0)
         {
-            GetParent()?.QueueFree();
-        }
-    }
-
-    private void UpdateHealthLabel()
-    {
-        if (_healthLabel is not null)
-        {
-            _healthLabel.Text = $"HP {_currentHealth}";
+            EmitSignal(SignalName.Depleted);
         }
     }
 }
