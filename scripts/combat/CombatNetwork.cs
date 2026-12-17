@@ -61,12 +61,7 @@ public partial class CombatNetwork : Node
 
     private void ProcessShot(int senderPeerId, long shotId, float aimRotation)
     {
-        if (_resolvePlayer is null
-            || senderPeerId <= 0
-            || shotId <= 0
-            || !float.IsFinite(aimRotation)
-            || aimRotation < -Mathf.Pi
-            || aimRotation > Mathf.Pi)
+        if (_resolvePlayer is null || senderPeerId <= 0 || shotId <= 0)
         {
             return;
         }
@@ -84,6 +79,13 @@ public partial class CombatNetwork : Node
         }
 
         _lastRequestTimes[senderPeerId] = now;
+
+        if (!float.IsFinite(aimRotation)
+            || aimRotation < -Mathf.Pi
+            || aimRotation > Mathf.Pi)
+        {
+            return;
+        }
 
         if (_lastShotIds.TryGetValue(senderPeerId, out long previousShotId)
             && shotId <= previousShotId)
