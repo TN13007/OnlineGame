@@ -1,11 +1,14 @@
 using Godot;
 
 /// <summary>
-/// Minimal contract for an item that can be used from an aim origin.
+/// Minimal contract for an equipped item with predicted presentation and authoritative use.
 /// </summary>
 public interface IUsableItem
 {
     void Initialize(CharacterBody2D owner);
-
-    ShotResult Use(Vector2 origin, Vector2 direction);
+    bool PredictShot(long shotId, Vector2 origin, Vector2 direction);
+    ShotResult ResolveAuthoritativeShot(Vector2 origin, Vector2 direction);
+    void ConfirmShot(long shotId, ShotResult result);
+    void ShowRemoteShot(Vector2 origin, ShotResult result);
+    void RejectShot(long shotId);
 }
