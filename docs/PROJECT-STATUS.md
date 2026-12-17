@@ -29,7 +29,7 @@ OnlineGame is a four-player top-down 2D tactical shooter prototype. The current 
 
 - **Issue:** https://github.com/TN13007/OnlineGame/issues/7
 - **Merged PR:** https://github.com/TN13007/OnlineGame/pull/8
-- **Merge commit:** `5715e0ffcae9810a02eb2c2577fdd3a0091006d7`
+- **Merge commit:** `e502219ba1d0ed0766cb9889e1918eea72db8ce3`
 - **Authority:** host-authoritative listen server; host is also a player.
 - **Capacity:** configured for one host plus at most three remote clients.
 - **Transport:** Godot `ENetMultiplayerPeer` over UDP, direct IP and port 7000; Radmin VPN is the intended friend-playtest network.
@@ -66,7 +66,7 @@ Network firing is disabled in this slice because the current pistol applies dama
 
 ## Verification
 
-The latest main-branch CI run is [Push CI #50155064697](https://github.com/TN13007/OnlineGame/actions/runs/50155064697), passed on exact merge commit `5715e0ffcae9810a02eb2c2577fdd3a0091006d7`.
+The latest main-branch CI run is [Push CI #50155064697](https://github.com/TN13007/OnlineGame/actions/runs/50155064697), passed on exact merge commit `e502219ba1d0ed0766cb9889e1918eea72db8ce3`.
 
 Passed steps:
 - Repository validator.
