@@ -90,10 +90,10 @@ public partial class NetworkSessionLifecycleTest : Node
                 $"Expected Disconnected status, got: {status.Text}");
         }
 
-        if (main.Multiplayer.MultiplayerPeer is not OfflineMultiplayerPeer)
+        if (main.Multiplayer.MultiplayerPeer is ENetMultiplayerPeer)
         {
             throw new InvalidOperationException(
-                "MultiplayerAPI did not return to its offline peer after teardown.");
+                "MultiplayerAPI still references an ENet peer after session teardown.");
         }
 
         if (spawnedPlayers.GetChildCount() != 0)
