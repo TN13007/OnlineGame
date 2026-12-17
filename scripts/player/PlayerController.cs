@@ -131,7 +131,9 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         {
             if (_aim is not null && _equipment is not null)
             {
-                float aimRotation = Multiplayer.IsServer() ? Rotation : _requestedRotation;
+                float aimRotation = Multiplayer.IsServer()
+                    ? Mathf.Wrap(Rotation, -Mathf.Pi, Mathf.Pi)
+                    : _requestedRotation;
                 Vector2 aimDirection = _aim.GetDirection(aimRotation);
                 long shotId = ++_nextShotId;
 
