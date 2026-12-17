@@ -1,6 +1,6 @@
 # Feature Catalog — OnlineGame
 
-- **Status:** Active catalog — confirmed product direction with draft, ready and in-progress features
+- **Status:** Active catalog — confirmed product direction with draft, ready and implemented features
 - **Last updated:** 2026-12-18
 - **Product source:** docs/PROJECT-VISION.md
 - **Implementation truth:** current default-branch code, scenes, resources and recorded verification
@@ -23,7 +23,7 @@ This is the canonical inventory of product capabilities. GitHub Issues track wor
 
 ## Candidate feature catalog
 
-Priority is provisional and must not be interpreted as a committed delivery roadmap. PR #6 is merged; In Progress entries below refer to active unmerged work.
+Priority is provisional and must not be interpreted as a committed delivery roadmap. PR #6 and PR #8 are merged; no feature is currently in progress on an open branch.
 
 | ID | Area | Candidate feature | Intended player value | Priority | Status | Dependencies / open questions |
 |---|---|---|---|---|---|---|
@@ -53,8 +53,8 @@ Priority is provisional and must not be interpreted as a committed delivery road
 | BOMB-03 | Objective | Bomb countdown and detonation | Creates a timed objective attackers can defend | Must candidate | Draft | Countdown duration and exact round-end handling |
 | ITEM-01 | Interaction | Drop or throw carried items | Lets players relinquish or toss weapons and the bomb during a round | Should candidate | Draft | Eligible items, controls, throw behavior/range and pickup rules open |
 | ROUND-01 | Match flow | Buy, combat and objective phases | Structures each round and its state transitions | Must candidate | Draft | Buy-phase duration, phase transition rules and round reset |
-| NET-01 | Networking | Online session for four players | Enables four human players to join the same match | Must candidate | In Progress | Issue #7 implements a host-authoritative listen server with direct ENet IP/UDP joining and automatic client retry with Cancel; Radmin VPN is the friend-test path. Reconnect behavior still needs manual verification. |
-| NET-02 | Networking | Player state synchronization | Keeps remote player movement and combat state consistent | Must candidate | In Progress | Issue #7 uses MultiplayerSpawner and MultiplayerSynchronizer for server-owned Player spawn, movement and facing. Combat replication, prediction and interpolation remain deferred. |
+| NET-01 | Networking | Online session for four players | Enables four human players to join the same match | Must candidate | Implemented | PR #8 is merged: host-authoritative ENet listen server, direct IP/UDP joining and automatic client retry with Cancel. Host-loss recovery was manually retested successfully. Radmin two-machine testing and four-player/fifth-peer acceptance remain deferred. |
+| NET-02 | Networking | Player state synchronization | Keeps remote player movement and combat state consistent | Must candidate | Implemented | PR #8 is merged: MultiplayerSpawner and MultiplayerSynchronizer replicate server-owned Player spawn, movement and facing. Full four-peer acceptance and movement/facing verification after reconnect remain outstanding; combat replication, prediction and interpolation are deferred. |
 | AI-01 | Opponents | Bot or practice opponent | Enables testing without four human players | Could candidate | Draft | Needed for first slice or use test dummies? |
 | UI-01 | Interface | Combat HUD and status feedback | Communicates essential round and equipment state without exposing exact HP during live combat | Should candidate | Draft | Decide which non-health information is essential to the first mode |
 | UI-02 | Interface | Post-death damage recap | Shows the damage a player dealt after being eliminated | Could candidate | Draft | Presentation, aggregation scope and display duration remain open |
@@ -66,7 +66,7 @@ Priority is provisional and must not be interpreted as a committed delivery road
 
 ## Current prototype increment
 
-PR #6 was merged into main. It provides a local movement/combat test: one hitscan pistol, a 3 HP target, 1 damage per hit, a temporary debug HP label and static-geometry shot obstruction. The HP label is not intended for live matches; the future direction is to hide exact HP during combat and show damage dealt after elimination. These local features are Implemented, not automatically Verified. The online movement slice is tracked separately under Issue #7.
+PR #6 provides the local movement/combat test: one hitscan pistol, a 3 HP target, 1 damage per hit, a temporary debug HP label and static-geometry shot obstruction. PR #8 adds the host-authoritative multiplayer session and Player replication layer. These features are Implemented, not automatically Verified. The HP label is not intended for live matches; the future direction is to hide exact HP during combat and show damage dealt after elimination.
 
 ## Product detail
 
