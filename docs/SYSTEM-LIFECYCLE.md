@@ -112,7 +112,7 @@ The reconnect and timeout Timer nodes are application-lifetime children, not per
 
 ### Paired operations
 
-- `CreateSession(peer)` accepts ownership only when Main has no session peer. Godot's MultiplayerAPI may already expose its engine-managed `OfflineMultiplayerPeer` while disconnected; that is the valid baseline, not a conflicting active session. If Main already owns a session peer, it closes the candidate and reports failure.
+- `CreateSession(peer)` accepts ownership only when Main has no session peer. Godot's MultiplayerAPI may already expose an engine-managed `OfflineMultiplayerPeer` while disconnected; that is a valid baseline, not a conflicting active session. If Main already owns a session peer, it closes the candidate and reports failure.
 - Host and client paths create/configure their candidate peer first. Only a successfully configured peer is passed to `CreateSession`.
 - Player registration pairs `OwnerPeerIdChanged` and `InputUpdated` subscriptions with `UnregisterPlayer`. Normal despawn, peer removal and full session teardown all use the same unregistration helper.
 - `DestroySession` is safe to call when there is no active peer and may be called by Cancel, reconnect recovery or `_ExitTree`. It does not change the caller's session state or UI; those callers own their transition and feedback.
