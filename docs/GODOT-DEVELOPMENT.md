@@ -59,8 +59,11 @@ Use explicit access modifiers. Prefer small cohesive scripts with one clear owne
 - Use scene-authored light, polygon, line and audio nodes where designers need direct tuning.
 - Keep the RayCast2D as the only source of hit detection; visual tracers never determine collision.
 - Play a short positional shot sound and flash the muzzle light on each shot.
-- Show impact sparks/light only when the ray hits non-damageable environment geometry; do not show wall sparks on player hits.
-- Use short tweens, kill an existing tween before replaying its nodes, and hide one-shot visuals after the fade.
+- Return a shot result from the usable-item contract so the caller can distinguish rejected use, a miss and a hit.
+- Pass damage as a context value containing amount, source, hit position and hit normal.
+- Emit local C# events for shot results and received damage when another component needs to react; do not add a global event bus.
+- Show impact feedback for every collision; distinguish environment sparks from character hit feedback when their visual designs diverge.
+- Use short tweens, kill an existing tween before replaying its nodes, preserve scene-authored base colors, and hide one-shot visuals after the fade.
 - Keep the effect lightweight; do not add a particle framework for a single prototype pistol.
 
 ## Input and scene ownership
