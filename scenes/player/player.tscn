@@ -44,7 +44,7 @@ z_index = 2
 horizontal_alignment = 1
 text = "HP 3"
 
-[node name="Vfx" type="Node" parent="."]
+[node name="Vfx" type="Node2D" parent="."]
 script = ExtResource("6_vfx")
 
 [node name="Body" type="Polygon2D" parent="Vfx"]
