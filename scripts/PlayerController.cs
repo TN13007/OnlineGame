@@ -12,6 +12,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public float RotationSpeedDegreesPerPixel { get; set; } = 0.05f;
 
     private int _ownerPeerId;
+    private bool _isLocalPlayer;
 
     [Export]
     public int OwnerPeerId
@@ -48,12 +49,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         }
     }
 
-    public bool IsLocalPlayer =>
-        IsInsideTree()
-        && Multiplayer is not null
-        && OwnerPeerId > 0
-        && Multiplayer.HasMultiplayerPeer()
-        && OwnerPeerId == Multiplayer.GetUniqueId();
+    public bool IsLocalPlayer => IsInsideTree() && _isLocalPlayer;
 
     private Camera2D? _camera;
     private PlayerMovement? _movement;
@@ -275,9 +271,13 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             return;
         }
 
-        _camera.Enabled = IsLocalPlayer;
+        _isLocalPlayer = OwnerPeerId > 0
+            && Multiplayer.HasMultiplayerPeer()
+            && OwnerPeerId == Multiplayer.GetUniqueId();
 
-        if (IsLocalPlayer)
+        _camera.Enabled = _isLocalPlayer;
+
+        if (_isLocalPlayer)
         {
             _camera.MakeCurrent();
             _requestedRotation = Rotation;
