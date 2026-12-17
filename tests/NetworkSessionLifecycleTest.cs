@@ -1,10 +1,11 @@
+using System;
 using Godot;
 
 public partial class NetworkSessionLifecycleTest : Node
 {
     public override void _Ready()
     {
-        CallDeferred(nameof(RunTest));
+        Callable.From(RunTest).CallDeferred();
     }
 
     private async void RunTest()
