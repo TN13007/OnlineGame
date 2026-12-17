@@ -40,6 +40,7 @@ public partial class Main : Node2D
     private PackedScene _playerScene = null!;
     private MultiplayerSpawner _playerSpawner = null!;
     private Node2D _spawnedPlayers = null!;
+    private CombatNetwork _combatNetwork = null!;
     private Marker2D[] _spawnPoints = new Marker2D[4];
 
     private LineEdit _addressInput = null!;
@@ -82,6 +83,8 @@ public partial class Main : Node2D
         _playerScene = playerScene;
         _playerSpawner = GetNode<MultiplayerSpawner>("PlayerSpawner");
         _spawnedPlayers = GetNode<Node2D>("TestArena/SpawnedPlayers");
+        _combatNetwork = GetNode<CombatNetwork>("CombatNetwork");
+        _combatNetwork.Initialize(ResolvePlayer);
 
         _spawnPoints[0] = GetNode<Marker2D>("TestArena/SpawnPoints/Spawn1");
         _spawnPoints[1] = GetNode<Marker2D>("TestArena/SpawnPoints/Spawn2");
@@ -482,6 +485,8 @@ public partial class Main : Node2D
         player.OwnerPeerIdChanged -= OnPlayerOwnerPeerIdChanged;
         player.InputUpdated -= OnPlayerInputUpdated;
         player.InputUpdated += OnPlayerInputUpdated;
+        player.ShotRequested -= OnPlayerShotRequested;
+        player.ShotRequested += OnPlayerShotRequested;
 
         UpdateSessionStatus();
     }
@@ -555,7 +560,7 @@ public partial class Main : Node2D
         string role = Multiplayer.IsServer() ? "Hosting" : "Connected";
         SetStatus(
             $"{role} · {_playersByPeer.Count}/4 players. " +
-            "Movement and facing only; network combat is not implemented yet.");
+            "Server-authoritative movement and combat.");
     }
 
     private void CloseSession(string status)
@@ -608,6 +613,7 @@ public partial class Main : Node2D
 
         _playersByPeer.Clear();
         _spawnSlotsByPeer.Clear();
+        _combatNetwork?.ResetSession();
 
         ENetMultiplayerPeer? peer = _networkPeer;
         ENetConnection? host = _networkHost;
@@ -646,6 +652,25 @@ public partial class Main : Node2D
     {
         player.OwnerPeerIdChanged -= OnPlayerOwnerPeerIdChanged;
         player.InputUpdated -= OnPlayerInputUpdated;
+        player.ShotRequested -= OnPlayerShotRequested;
+        _combatNetwork?.ForgetPlayer(player.OwnerPeerId);
+    }
+
+    private PlayerController? ResolvePlayer(int peerId)
+    {
+        _playersByPeer.TryGetValue(peerId, out PlayerController? player);
+        return player;
+    }
+
+    private void OnPlayerShotRequested(PlayerController player, long shotId, float aimRotation)
+    {
+        if (_sessionState != SessionState.Connected || _networkPeer is null)
+        {
+            player.RejectShot(shotId);
+            return;
+        }
+
+        _combatNetwork.SubmitShot(player, shotId, aimRotation);
     }
 
     private void SetSessionControls(bool sessionActive)
