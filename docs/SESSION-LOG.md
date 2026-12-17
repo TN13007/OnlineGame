@@ -13,47 +13,47 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - Record owner decisions and constraints that materially affect implementation. Do not store secrets, credentials, private addresses or unrelated personal information.
 - Keep entries concise. This is an engineering memory and handoff record, not a transcript.
 
-## Open findings
+## Current findings and follow-up
 
-### NET-LIFE-01 — Client freezes when host closes the room
+### NET-LIFE-01 — Client pauses briefly when host closes the room
 
 - **First reported:** 2026-12-18
-- **Branch / build:** `feat/7-host-authoritative-multiplayer` / `72cbaac709186e51dd3eac4c3bc17fcef3669642`
-- **Status:** Reconnection recovery is implemented on the PR branch; the original freeze's root cause remains unconfirmed and manual retest is pending.
+- **Branch / build:** `feat/7-host-authoritative-multiplayer` / `72cbaac709186e51dd3eac4c3bc17fcef3669642` (original failure)
+- **Status:** Recovery manually retested successfully after PR #8 was merged. The client still pauses briefly before leaving the old room and retrying; the original pause/root cause has not been measured or isolated.
 - **Observation:** During a two-instance test, the host closes the room. The client game window remains open but becomes unresponsive/frozen. The user reports no error in Godot Output or Debugger.
 - **Expected:** Client remains responsive after server loss, enters Reconnecting, and either reconnects or can be canceled back to a usable Disconnected state.
 - **Evidence available:** User's manual test report. No captured engine log, crash dump, stack trace or exact freeze duration yet.
 - **Hypotheses (unconfirmed):** Shutdown ordering, scene-tree/multiplayer callbacks during peer teardown, or another main-thread stall. None is established as the cause.
 - **Current code path:** `Main.OnServerDisconnected → QueueConnectionRecovery → deferred ProcessConnectionRecovery → ReleaseSessionResources → ScheduleReconnect`.
 - **Implementation added:** Recovery work is deferred out of the multiplayer signal callback; spawned Players are queued for deletion before the peer is detached; diagnostic messages mark cleanup and detach boundaries. The client then retries using a fresh ENet peer.
-- **Evidence limitation:** These changes have not yet been manually retested. They do not establish the original freeze's root cause or prove it is fixed.
-- **Next verification:** Close the host while the client is connected. If the client freezes again, capture the last `Network session lost`, `Releasing multiplayer session players`, `Detaching multiplayer peer` and `Multiplayer peer detached` messages, plus the exact build and elapsed time.
+- **Latest owner retest:** After the host was restarted at the same address, the client reconnected successfully and the owner reported no error. This confirms recovery, not elimination of the brief pause or the root cause of that pause.
+- **Remaining follow-up:** Only investigate the brief pause if it becomes a player-facing problem. If the client becomes permanently unresponsive again, capture the last `Network session lost`, `Releasing multiplayer session players`, `Detaching multiplayer peer` and `Multiplayer peer detached` messages, plus the exact build and elapsed time.
 
-### NET-LIFE-02 — Join attempt with no host does not reach a usable failure state
+### NET-LIFE-02 — Cancel behavior during reconnect has not been manually confirmed
 
 - **First reported:** 2026-12-18
 - **Branch / build:** `feat/7-host-authoritative-multiplayer` / `72cbaac709186e51dd3eac4c3bc17fcef3669642`
-- **Status:** The latest screenshot confirms that the 10-second timeout/retry loop is working: the client reports `Connection attempt timed out. Retrying in 4.5s (attempt 3).` Cancel and successful reconnection remain unverified.
+- **Status:** The 10-second timeout/retry loop was observed in the owner's test, and successful reconnection after host restart was later confirmed. Manual Cancel during backoff and during an in-progress retry remains unverified; active-Join cancellation is covered by CI.
 - **Observation:** User tried joining when nobody was hosting. No player appeared and movement was unavailable; the client later displayed the timeout/retry status. The screenshot confirms retry attempt 3, but not Cancel behavior or successful reconnection.
 - **Expected:** A failed attempt times out after 10 seconds or earlier via `ConnectionFailed`, then the client retries indefinitely with backoff. Cancel must stop retries and restore the disconnected UI.
 - **Evidence available:** User's manual test report. Wait duration and whether the failure callback fired are unknown.
 - **Hypotheses (unconfirmed):** ENet may still be waiting for its connection timeout, or the failure callback/UI reset path may not complete. Not yet established.
 - **Implementation added:** Each attempt has a 10-second application timeout. Retry delay starts near 1 second, doubles to a 15-second cap with ±20% jitter, and has no attempt limit. The Cancel button is available while connecting and while waiting for the next attempt.
-- **Next verification:** Press Cancel during both an active attempt and a backoff delay. Confirm no stale timer/callback starts another attempt afterward; then start a host and verify the client reconnects with exactly one Player.
+- **Remaining verification:** If this control path is needed before the next playtest, press Cancel during backoff and during an in-progress retry. Confirm no stale timer/callback starts another attempt afterward.
 
 ## Session entries
 
-### NET-LIFE-03 — Host cannot recreate the ENet server after Disconnect
+### NET-LIFE-03 — Host could not recreate the ENet server after Disconnect (resolved)
 
 - **First reported:** 2026-12-18
 - **Branch / build:** PR #8 branch; exact tested SHA was not captured with the screenshot.
-- **Status:** Fix implemented with a headless regression test; CI and manual retest pending.
+- **Status:** Resolved in merged PR #8. Main-branch CI verifies repeated same-process Host/Disconnect cycles and UDP 7000 reuse; the owner later confirmed successful host restart and client reconnect without an error.
 - **Observation:** After the host session is stopped, pressing Host again in the same game instance fails. The UI reports `Could not host: CantCreate`; Godot Output reports `Couldn't create an ENet host.` The client pauses briefly, leaves the old room and displays automatic reconnect retries.
 - **Hypothesis (supported, not yet confirmed by owner retest):** Detaching the peer from MultiplayerAPI and dropping the C# reference did not explicitly destroy the underlying ENet host/socket. Godot issue #89891 documents a same-port recreation case where destroying `ENetMultiplayerPeer.Host` before closing the peer releases the port. This is evidence for the hypothesis, not proof that it was the only cause in this project.
 - **Additional observed error:** Output also reports `No multiplayer peer is assigned. Unable to get unique ID.` twice during teardown. The prior PlayerController property queried `Multiplayer.GetUniqueId()` whenever ownership was checked. The implementation now caches local ownership during initialization/ownership changes so teardown notifications do not repeatedly query MultiplayerAPI.
 - **Previous implementation note:** The earlier cleanup explicitly called `Host.Destroy()` and then `peer.Close()`. The exact Godot 4.7.2 source shows `ENetMultiplayerPeer.close()` already flushes and destroys every owned host; the explicit preceding Destroy therefore requested a second destroy. This is corrected in the current lifecycle refactor.
 - **Verification:** Push CI run #104 and pull-request CI run #105 both passed on implementation commit `26697f403144e012758f3bcd7e35f1586fe2215f`. The new host/Disconnect/Host regression test passed on UDP 7000, in addition to repository validation, 13 Python tests, Godot import, .NET Release build, solution generation and main-scene smoke. The test does not prove remote client reconnection or absence of a transient frame pause.
-- **Next verification:** Run the two-instance host shutdown/restart and client reconnect scenarios; verify host can create the room repeatedly in the same instance.
+- **Verification note:** The owner subsequently restarted the host at the same address and confirmed that the client reconnected successfully. The CI regression remains the evidence for repeated same-process port reuse.
 
 
 ### 2026-12-18 — Multiplayer lifecycle playtest feedback
@@ -140,3 +140,23 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Regression coverage:** Added an integration path that joins an address with no server, waits for the connection-failure callback to enter retry recovery, then cancels and asserts the session peer is detached. This exercises cleanup after a failed connection rather than cancelling before the callback.
 - **Verification:** Pending CI on the resulting branch head. Remote Host → Client server-disconnect remains a manual acceptance test because the current headless test harness does not yet create two isolated MultiplayerAPI instances.
 - **Next manual test:** Keep Client connected, close Host, wait for retry, restart Host on the same address, and confirm Client reconnects without ENet getter errors or duplicate Player instances.
+
+
+### 2026-12-18 — PR #8 merged and reconnect retested
+
+- **Default-branch commit:** `e502219ba1d0ed0766cb9889e1918eea72db8ce3`.
+- **Integration:** PR #8 was merged. The only branch reported by GitHub is now `main`; there are no open PRs.
+- **CI:** Push CI run [#50155064697](https://github.com/TN13007/OnlineGame/actions/runs/50155064697) passed on the exact merge commit. Repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration all passed.
+- **Owner manual result:** The client left the old room, retried, and successfully reconnected after the host restarted at the same address. The owner reported no error. A brief pause during host loss was observed.
+- **Still deferred:** Radmin two-machine testing, four-player capacity/fifth-peer rejection, explicit Cancel during backoff/retry, and post-reconnect movement/facing plus duplicate-Player verification.
+- **Decision:** Do not expand networking work before the next gameplay feature. Preserve the remaining acceptance checks as deferred follow-up; do not describe them as passed.
+- **Known unrelated warning:** Earlier Godot import reported a size/seek warning for `assets/audio/pistol_shot.wav`; its integrity remains unverified.
+
+
+### 2026-12-18 — Repository folder cleanup
+
+- **PR:** #9, retitled as a chore for repository cleanup and documentation synchronization.
+- **Scope:** Group existing C# scripts by responsibility under `scripts/arena/`, `scripts/combat/` and `scripts/player/`; keep `scripts/Main.cs` at the root as the scene composition entry point.
+- **Resource safety:** Move matching `.uid` sidecars with their scripts and update the affected `res://` script paths in the arena, pistol and player scenes. No scene hierarchy, gameplay code, resource contents, dependencies or project settings are intentionally changed.
+- **Other cleanup:** Clarify the resulting layout in README and the Godot development guide; correct the project-status statement about open pull requests.
+- **Verification:** Pending CI on the resulting PR head SHA. Godot import, static validation, validator tests, C# build, solution generation and main-scene smoke must pass before handoff.

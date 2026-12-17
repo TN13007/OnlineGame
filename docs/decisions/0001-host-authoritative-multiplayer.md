@@ -9,7 +9,7 @@
 
 The prototype targets online matches with up to four players. The host also plays in the match, and friends will connect through a private Radmin VPN network. The project uses Godot 4.7.2 .NET and C#.
 
-The existing Player scene is a local gameplay scene. It does not yet have network session, player spawning or replicated movement.
+The decision has been implemented in PR #8 and merged to main. The Player scene now participates in a host-authoritative ENet session with server-owned spawning and replicated movement/facing.
 
 ## Options considered
 
@@ -50,4 +50,4 @@ The first test session allows one host plus at most three remote clients. Friend
 
 ## Follow-up
 
-Implement NET-01 through NET-04 under Issue #7. Verify the built-in spawn and synchronization setup in Godot 4.7.2 .NET, then test with two local instances and Radmin VPN peers. Revisit prediction/interpolation only after measuring actual movement feel.
+PR #8 implemented the initial host-authoritative session and Player replication slice. The owner manually retested host-loss recovery and successful reconnect after restarting the host. Radmin two-machine testing, four-player capacity/fifth-peer rejection, and movement/facing after reconnect remain deferred. Revisit prediction/interpolation only after measuring actual movement feel.

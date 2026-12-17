@@ -1,11 +1,11 @@
 [gd_scene load_steps=10 format=3]
 
-[ext_resource type="Script" path="res://scripts/PlayerController.cs" id="1_controller"]
-[ext_resource type="Script" path="res://scripts/PlayerMovement.cs" id="2_movement"]
-[ext_resource type="Script" path="res://scripts/PlayerEquipment.cs" id="3_equipment"]
-[ext_resource type="Script" path="res://scripts/PlayerAim.cs" id="4_aim"]
-[ext_resource type="Script" path="res://scripts/PlayerHealth.cs" id="5_health"]
-[ext_resource type="Script" path="res://scripts/PlayerVfx.cs" id="6_vfx"]
+[ext_resource type="Script" path="res://scripts/player/PlayerController.cs" id="1_controller"]
+[ext_resource type="Script" path="res://scripts/player/PlayerMovement.cs" id="2_movement"]
+[ext_resource type="Script" path="res://scripts/player/PlayerEquipment.cs" id="3_equipment"]
+[ext_resource type="Script" path="res://scripts/player/PlayerAim.cs" id="4_aim"]
+[ext_resource type="Script" path="res://scripts/player/PlayerHealth.cs" id="5_health"]
+[ext_resource type="Script" path="res://scripts/player/PlayerVfx.cs" id="6_vfx"]
 [ext_resource type="PackedScene" path="res://scenes/items/pistol.tscn" id="7_pistol"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_player"]

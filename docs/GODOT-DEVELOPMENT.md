@@ -23,7 +23,10 @@ global.json pins the .NET SDK and Godot.NET.Sdk MSBuild SDK. The csproj intentio
 
 Project layout:
 - scenes/: authored .tscn files.
-- scripts/: C# scripts.
+- scripts/: C# scripts grouped by feature; `Main.cs` remains at the root as the scene composition entry point.
+  - arena/: arena-specific helpers.
+  - combat/: damage contracts, shot results and weapon behavior.
+  - player/: player controller and player components.
 - resources/: authored .tres and reusable resources.
 - assets/: source/imported art, audio, fonts and other game assets.
 - tests/: automated tests when deterministic rules or integration boundaries exist.

@@ -49,7 +49,7 @@ GitHub Actions runs repository validation and Godot/.NET checks. These checks do
 - docs/: Product, workflow, QA, testing, asset and release guidance.
 - resources/: Authored Godot resources.
 - scenes/: Authored Godot scenes.
-- scripts/: C# scripts.
+- scripts/: C# scripts grouped by feature (`arena/`, `combat/`, `player/`); `Main.cs` remains the composition entry point.
 - tests/: Automated tests when deterministic rules or integration boundaries exist.
 - tools/: Project-specific validation/build helpers.
 
