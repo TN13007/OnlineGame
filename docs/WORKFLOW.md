@@ -16,10 +16,10 @@ Use docs/templates/context-check.md when a durable record is useful. Do not repe
 ## 2. Objective and player journey
 For meaningful work, establish outcome, affected player journey, current behavior/evidence, scope, non-goals, observable acceptance criteria, dependencies, assumptions, risks and verification plan.
 
-Use GitHub Issues for work needing tracking. Types: Epic (multi-deliverable outcome), Feature (coherent player capability), Task (bounded work), Bug (reproducible defect), Spike (time-boxed uncertainty), QA (acceptance/regression), Product Decision (owner choice). Do not create an Issue for every trivial edit.
+Use GitHub Issues for work needing tracking. Issue types, project fields, triage and backlog rules are owned by docs/PROJECT-MANAGEMENT.md. Do not create an Issue for every trivial edit.
 
 ## 3. Predict & Plan
-Before meaningful coding, predict current behavior, identify the smallest useful outcome and sequence, state assumptions and evidence that could disprove them, and prefer a small vertical slice over disconnected infrastructure. Use MoSCoW when useful: MUST, SHOULD, COULD, WON'T (this release). Use docs/templates/predict-and-plan.md when it improves clarity; not for trivial edits.
+Before meaningful coding, predict current behavior, identify the smallest useful outcome and sequence, state assumptions and evidence that could disprove them, and prefer a small vertical slice over disconnected infrastructure. Use MoSCoW when useful; see docs/PROJECT-MANAGEMENT.md for prioritization guidance. Use docs/templates/predict-and-plan.md when it improves clarity; not for trivial edits.
 
 ## 4. Concept Walk
 For unfamiliar or non-trivial code, explain:
@@ -41,7 +41,7 @@ For meaningful feature, bug, refactor or architecture work, provide a concise pr
 6. Smallest coherent plan and expected files/dependencies.
 7. Exact verification checks.
 
-Do not invent problems. If the current approach is sound, say so. Do not expand scope to solve hypothetical future problems.
+Use the review classifications defined in docs/QUALITY-GATES.md. Do not invent problems. If the current approach is sound, say so. Do not expand scope to solve hypothetical future problems.
 
 ## 6. Approval Matrix
 
@@ -62,22 +62,17 @@ The owner always retains merge authority. Never merge without explicit authoriza
 ## 7. Plan, Track and Branch
 For meaningful work, record an Implementation Brief in the Issue or PR: current evidence, responsibilities/data flow, expected files/scenes/resources, acceptance/failure behavior, tests/docs, risks/dependencies/migration.
 
-Start a focused branch from latest default branch unless a dependency requires another base. Never work directly on default. Follow CONTRIBUTING.md naming and Conventional Commits.
+Start a focused branch from latest default branch unless a dependency requires another base. Never work directly on default. Follow CONTRIBUTING.md for branch names, Conventional Commits and PR conventions.
 
 Use one PR per independently reviewable outcome. Keep directly related workflow corrections inside the active prototype PR when needed to complete it; do not open a separate process-only PR unless the owner requests it.
 
 ## 8. Implement
-Keep responsibilities cohesive. Follow Godot/C# and resource ownership conventions. Preserve resource UIDs, paths, serialized identifiers and contracts unless approved migration requires change. Validate external input at boundaries. Add tests for behavior changes and meaningful integration boundaries. Do not add multiplayer infrastructure, managers, event buses or generic frameworks merely because the game may need them later. Avoid unrelated refactors, generated churn and speculative polish.
+Keep responsibilities cohesive. Follow docs/GODOT-DEVELOPMENT.md for Godot/C# and resource ownership conventions. Preserve resource UIDs, paths, serialized identifiers and contracts unless an approved migration requires change. Validate external input at boundaries. Add tests for behavior changes and meaningful integration boundaries. Do not add multiplayer infrastructure, managers, event buses or generic frameworks merely because the game may need them later. Avoid unrelated refactors, generated churn and speculative polish.
 
 ## 9. Verify Before Review
-Choose checks by changed boundary:
-- Static repository validation: naming, scene references, InputMap and Markdown integrity.
-- Focused unit tests for deterministic rules.
-- Integration tests for real scene/resource composition and lifecycle.
-- Godot import, C# Release build, solution generation and headless startup.
-- Manual playtest for affected input, movement, aim, shooting, collision, timing, visuals, UI, audio and player journeys.
+Choose checks by the changed boundary. docs/VALIDATION.md owns exact static and CI commands; docs/GODOT-TESTING.md owns unit, integration, regression, manual and export test strategy; docs/QUALITY-GATES.md owns evidence requirements and Ready/Done criteria.
 
-Inspect the full diff for scope creep, broken references, generated files, secrets and stale docs. Record exact commands, commit SHA, environment and results in docs/templates/verification.md. Allowed results: Passed, Failed, Blocked, Skipped, Not run. A successful build is not proof of behavior.
+Inspect the full diff for scope creep, broken references, generated files, secrets and stale docs. Record exact commands, commit SHA, environment and results in docs/templates/verification.md. Allowed results: Passed, Failed, Blocked, Skipped, Not run.
 
 ### Autonomous CI feedback loop
 - CI runs on every working-branch push and on pull requests targeting main.
@@ -101,10 +96,7 @@ Do not silently modify default branch or bypass failing checks. An open PR is no
 
 After merge, inspect the default-branch tree and merge commit, synchronize docs/PROJECT-STATUS.md and docs/FEATURE-CATALOG.md from evidence, close completed Issues and remove obsolete branches when appropriate.
 
-## 12. Definition of Ready
-Outcome/player journey, scope/non-goals, testable acceptance criteria, important dependencies/owner decisions and proportionate verification plan are clear.
-
-## 13. Definition of Done
-Acceptance criteria met; relevant checks pass or gaps explicitly accepted; manual acceptance complete or explicitly outstanding; full diff focused and reviewed; canonical docs/status synchronized; PR merged and Issue closed when GitHub tracking is used.
+## 12. Quality Gates
+Definition of Ready, Definition of Done and verification evidence are defined only in docs/QUALITY-GATES.md. Apply those criteria without duplicating their definitions here.
 
 Implemented means code/content is merged. Verified means acceptance criteria have been exercised with recorded evidence.

@@ -1,6 +1,6 @@
 # Quality Gates
 
-Quality gates are evidence requirements, not a fixed list of tools. Apply the smallest set that proves changed behavior.
+Quality gates define the evidence needed to accept work. They are not a fixed list of tools; apply the smallest set that proves the changed behavior.
 
 ## QA and QC
 - QA (Quality Assurance): prevent defects through requirements, acceptance criteria, design review, coding standards and risk-based test planning.
@@ -24,21 +24,17 @@ Quality gates are evidence requirements, not a fixed list of tools. Apply the sm
 A successful build alone does not establish that a feature is done.
 
 ## Verification levels
-
 | Level | Establishes | Examples |
 |---|---|---|
 | Static validation | Repository conventions and structure | Naming, Markdown links, scene references, InputMap keys |
-| Unit | Deterministic rules in isolation | Pure C# calculations, state rules |
+| Unit | Deterministic rules in isolation | Pure calculations and validator rules |
 | Integration | Real collaborating components | Scene composition, resource loading, lifecycle |
 | Contract | Compatibility with a defined interface/data format | Save schema, resource contract, network message |
 | End-to-end | A complete player journey | Enter area → interact → receive result |
 | Smoke | Critical entry point starts | Import, main scene startup, exported build startup |
 | Manual acceptance | Human judgment | Input feel, visual readability, timing, audio, multiplayer behavior |
 
-Do not create placeholder tests that assert nothing.
-
-## Risk-based test design
-Consider normal behavior, invalid/missing input, boundaries, state invariants, nearby regressions and meaningful combinations. A test should fail when intended behavior breaks.
+Do not create placeholder tests that assert nothing. docs/VALIDATION.md owns commands; docs/GODOT-TESTING.md owns test selection and manual playtest strategy.
 
 ## Review classifications
 - Definite bug: incorrect behavior demonstrated by code, test, reproduction or runtime evidence.
@@ -47,17 +43,21 @@ Consider normal behavior, invalid/missing input, boundaries, state invariants, n
 
 Do not present optional improvements as blockers or invent hypothetical defects.
 
-## Bug triage
-Severity describes impact; Priority describes urgency.
-- Severity: Blocker, Critical, Major, Minor, Trivial.
-- Priority: Critical, High, Medium, Low.
+## Bug triage and recovery
+Severity and Priority are defined in docs/PROJECT-MANAGEMENT.md. A reproducible bug includes version/commit, platform, steps, expected/actual behavior, evidence and affected player journey.
 
-A reproducible bug includes version/commit, platform, steps, expected/actual behavior, evidence and affected player journey. Track uncertain reproduction as an investigation, not an assumed cause.
-
-## Recovery after repeated failure
 After two unsuccessful focused attempts to fix the same defect, stop patching. Preserve logs/test evidence, list assumptions and hypotheses checked, then request missing information or a new diagnostic experiment.
 
 ## Evidence
-Record commit SHA, branch, exact command/scenario, Godot/.NET/Python versions, platform, result, logs/screenshots and remaining limitations. Allowed results: Passed, Failed, Blocked, Skipped, Not run.
+Record commit SHA, branch, exact command/scenario, Godot/.NET/Python versions, platform, result, logs/screenshots and remaining limitations. Allowed result values: Passed, Failed, Blocked, Skipped, Not run.
 
-A headless startup test does not prove gameplay, visual quality, game feel or multiplayer correctness. See docs/GODOT-TESTING.md and docs/VALIDATION.md.
+A headless startup test does not prove gameplay, visual quality, game feel or multiplayer correctness.
+
+## Current GitHub enforcement snapshot
+Checked against the active repository ruleset on 2026-12-18:
+- MainProtect is active for the default branch.
+- Pull requests are required; branch deletion and non-fast-forward updates are blocked.
+- Required status checks are currently empty, and the ruleset requires zero approving reviews.
+- Therefore CI passing is a documented process gate, not yet a GitHub-enforced merge gate. The owner-only merge rule is also process-level, not technically enforced by this ruleset.
+
+Do not describe CI or owner-only merge as technically enforced until the repository settings actually enforce them.

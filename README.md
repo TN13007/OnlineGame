@@ -25,6 +25,7 @@ Do not hard-code a machine-specific Godot installation path in the repository.
 Run from the repository root:
 
     py -3 tools/validate_project.py
+    py -3 -m unittest discover -s tests -v
     godot --headless --editor --path . --quit
     dotnet build Game.csproj --configuration Release
     godot --headless --build-solutions --path . --quit
@@ -54,9 +55,7 @@ GitHub Actions runs repository validation and Godot/.NET checks. These checks do
 - tools/: Project-specific validation/build helpers.
 
 ## Development protocol
-Context Check → Objective → Predict & Plan → Concept Walk → Preview / Risk Review → Owner Approval (when required) → Implement → Verify → Reflect → Integrate / Document.
-
-Gameplay-first. Keep work small and observable. Distinguish Draft ideas, merged implementation and behavior verified in Godot. Use MoSCoW to protect prototype scope. Do not add online infrastructure, global managers or abstractions before an accepted feature needs them. The owner authorizes merges.
+Follow docs/WORKFLOW.md. Keep work gameplay-first, small and observable. Distinguish Draft ideas, merged implementation and behavior verified in Godot. Use MoSCoW to protect prototype scope. The owner authorizes merges.
 
 ## Security
 Never commit credentials, tokens, private keys, production data or personal data. See SECURITY.md.

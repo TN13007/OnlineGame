@@ -19,13 +19,7 @@ PR #6 was merged into `main`. Its code is part of the baseline; its local gamepl
 
 ## Product direction
 
-The owner has confirmed a top-down 2D online shooter for up to four players, intended for itch.io. The first mode is 2v2: two attackers versus two defenders, with a pre-round weapon-buy phase and a bomb plant/defuse objective. The attacking team chooses which player carries the bomb; the selection procedure and timing remain undecided. The economy uses CS:GO-style reward conditions: round outcomes, escalating loss-streak payouts, weapon-dependent kill rewards and bomb objective rewards; exact values remain undecided. Before the bomb is planted, eliminating the opposing team wins the round. After the bomb is planted, the round is decided by successful defuse or detonation; eliminating the opposing team alone does not end it. Players are represented by simple circles with friendly/opponent color roles. Core combat direction: fast movement is audible at longer range and slow movement at shorter range; ADS improves accuracy but slows movement; hip-fire has wider spread without the ADS movement penalty; players can lean left/right by shifting the weapon toward the selected side while the camera shifts slightly in the same direction. Initial weapon groups are pistol, dagger, light rifle, heavy rifle and sniper. Players can drop or throw weapons and the bomb. Visibility is forward-facing and centered on each player; bright/outdoor maps use a 180-degree forward semicircle, while dark/night maps reduce both the field-of-view angle and vision radius. Obstacles block line of sight. Exact numeric tuning and detailed interactions remain open.
-
-Canonical product documents:
-- `docs/PROJECT-VISION.md`
-- `docs/FEATURE-CATALOG.md`
-
-Feature states follow the lifecycle in `docs/FEATURE-CATALOG.md`: merged code is Implemented; Verified requires exercised acceptance criteria and recorded evidence.
+OnlineGame is a four-player top-down 2D tactical shooter prototype. The current product direction is a 2v2 bomb-plant/defuse mode with a pre-round buy phase, tactical movement/aiming and obstacle-based visibility. Detailed controls, weapon balance, economy values, bomb timings, match structure and delivery target remain exploratory. The full draft GDD and open decisions are maintained only in docs/PROJECT-VISION.md; the capability inventory and feature lifecycle are maintained only in docs/FEATURE-CATALOG.md.
 
 ## Active work — Issue #7
 
@@ -60,7 +54,8 @@ Network firing is disabled in this slice because the current pistol applies dama
 
 | Check | Command / evidence | Result |
 |---|---|---|
-| Repository validation | `py -3 tools/validate_project.py` | Passed — CI run #25, commit `2cc2d84` |
+| Repository validation | `py -3 tools/validate_project.py` | Passed — CI run #32 (push) and #33 (PR), commit `9dfe09f7ca1606b36b19d5c0de3be0c44168f2d4` |
+| Validator regression tests | `py -3 -m unittest discover -s tests -v` | Passed — 13 tests, CI runs #32 and #33 on commit `9dfe09f7ca1606b36b19d5c0de3be0c44168f2d4` |
 | Godot import | `godot --headless --editor --path . --quit` | Passed — non-fatal WAV import warning recorded below |
 | C# build | `dotnet build Game.csproj --configuration Release` | Passed — CI run #25 |
 | Godot solution build | `godot --headless --build-solutions --path . --quit` | Passed — CI run #25 |

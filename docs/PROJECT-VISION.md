@@ -102,18 +102,34 @@ These are candidate ingredients, not yet an approved implementation scope. The f
 
 A small local prototype increment can still validate movement and basic combat before networking. It is an intermediate test step only and does not replace the intended online first playable slice.
 
+## Candidate implementation sequence
+
+The smallest useful first playable slice should prove a complete 2v2 bomb-objective encounter:
+
+1. Build one compact top-down arena with four circular players, two friendly/opponent color roles and basic movement.
+2. Add aiming and a small pre-round buy phase with a limited weapon selection.
+3. Add firing, ammunition, reloading, hit detection and elimination feedback.
+4. Add bomb carry/plant, countdown, defuse and the agreed round-resolution rules.
+5. Add basic obstacle-based visibility occlusion; keep bullet obstruction as a separate rule.
+6. Connect four real players to one online session and verify movement, aiming and combat/objective state synchronization.
+7. Add match/round start, side assignment, reset and victory conditions.
+8. Export a test build suitable for itch.io and playtest it. A darker map visibility profile can follow.
+
+This sequence is a proposal, not approved implementation scope. Do not move features to Ready until the owner accepts their outcomes and acceptance criteria.
+
+
 ## Current local prototype increment
 
-PR #6 is testing an interim local slice before the online first playable build:
+PR #6 was merged into main. Its local movement/combat increment is part of the implemented baseline, not unmerged work:
 - WASD moves relative to player facing.
 - Horizontal mouse movement rotates the player and attached camera.
 - Escape releases the mouse; clicking captures it again.
 - Left mouse fires a basic hitscan pistol while the mouse is captured.
 - The test target has 3 HP, takes 1 damage per hit and is removed at zero.
-- The visible HP label is temporary debug feedback for this local test, not the intended in-match HUD.
+- The visible HP label is temporary debug feedback, not the intended in-match HUD.
 - Existing solid arena geometry blocks the shot ray.
 
-These are temporary prototype values and local behavior. PR #6 is unmerged, and this increment does not implement teams, the bomb objective or online play.
+This is an intermediate local test increment. It does not implement the intended 2v2 online first playable slice. Implemented does not automatically mean Verified; see docs/FEATURE-CATALOG.md for feature lifecycle.
 
 ## Health and post-death information
 

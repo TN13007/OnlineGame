@@ -68,43 +68,13 @@ Priority is provisional and must not be interpreted as a committed delivery road
 
 PR #6 was merged into main. It provides a local movement/combat test: one hitscan pistol, a 3 HP target, 1 damage per hit, a temporary debug HP label and static-geometry shot obstruction. The HP label is not intended for live matches; the future direction is to hide exact HP during combat and show damage dealt after elimination. These local features are Implemented, not automatically Verified. The online movement slice is tracked separately under Issue #7.
 
-## Initial weapon groups
+## Product detail
 
-The owner has confirmed five initial weapon groups:
-- Pistol
-- Dagger (melee)
-- Light rifle
-- Heavy rifle
-- Sniper
-
-This is a broad roster definition only. Do not infer exact weapon models, statistics, prices, firing behavior, or balance values yet; those will be decided during later combat tuning.
-
-## Economy reward conditions
-
-The owner has confirmed a CS:GO-style economy model. The conditions that can grant money are:
-- Winning a round; the payout may differ by win condition.
-- Losing a round; receive a loss payout that increases with consecutive losses to reduce runaway snowballing.
-- Eliminating an opponent; the individual reward may depend on the weapon used.
-- Planting or defusing the bomb; grant an objective reward to the player performing the action.
-- Losing after successfully planting the bomb; the attacking team may receive an objective consolation payout even though it lost the round.
-
-Purchasing equipment spends the player's money. Death itself does not directly confiscate existing money. Exact amounts, caps, reset rules, and whether to include additional team-based kill bonuses remain undecided; do not copy CS:GO/CS2 numeric values without an explicit decision.
+Detailed weapon groups, economy reward conditions, product decisions and the candidate first-slice sequence are maintained in docs/PROJECT-VISION.md. This catalog stays focused on stable capability IDs, player value, priority, dependencies and lifecycle.
 
 ## Candidate first playable slice
 
-The smallest useful slice should prove the 2v2 bomb-objective encounter, not the entire Counter-Strike feature set.
-
-Candidate sequence:
-1. Build one compact top-down arena with four circular players, two friendly/opponent color roles and basic movement.
-2. Add aiming and a small pre-round buy phase with a limited weapon selection.
-3. Add firing, ammunition, reloading, hit detection and elimination feedback.
-4. Add bomb carry/plant, countdown, defuse and the agreed round-resolution rules.
-5. Add basic obstacle-based visibility occlusion; keep bullet obstruction as a separate rule.
-6. Connect four real players to one online session and verify that movement, aiming and combat/objective state are synchronized.
-7. Add match/round start, side assignment, reset and victory conditions.
-8. Export a test build suitable for itch.io and playtest it. Later, add a darker map visibility profile with more restrictive sight.
-
-This sequence is a proposal. Do not move entries to Ready until the owner accepts the intended behavior and acceptance criteria.
+The proposed first-slice sequence is maintained in docs/PROJECT-VISION.md so product intent and sequencing have one source.
 
 ## Feature lifecycle rules
 
@@ -116,6 +86,6 @@ This sequence is a proposal. Do not move entries to Ready until the owner accept
 - Keep implementation detail in technical documents or Issues, not in this catalog.
 - Record important, difficult-to-reverse product/technical choices in docs/decisions using the decision template.
 
-## Open decisions blocking scope
+## Open decisions
 
-See docs/PROJECT-VISION.md. Confirmed: four-player online target, top-down player-follow camera, circular player representation, friendly/opponent color roles, first mode is 2v2 bomb plant/defuse, pre-round weapon buying, elimination victory before bomb plant, bomb detonation/defuse resolution after plant, attacker-selected bomb carrier, fast/slow movement with different audible ranges, ADS accuracy vs movement-speed trade-off, hip-fire spread vs mobility, left/right lean, and drop/throw interactions for weapons and bomb. Still open: exact controls and numeric tuning, movement-noise/hearing ranges, detailed weapon stats and balance for the five confirmed weapon groups, weapon offset and slight camera shift for lean, plus visibility and hit-detection rules, eligible droppable/throwable items and throw behavior, carrier selection procedure/timing, buy economy, plant site/timers, match structure, visibility rule details, browser-vs-desktop itch.io build.
+The current open product decisions are maintained in docs/PROJECT-VISION.md. Do not duplicate that list here; link relevant decisions from feature rows and Issues when work begins.
