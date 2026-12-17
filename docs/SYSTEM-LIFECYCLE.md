@@ -121,12 +121,13 @@ The reconnect and timeout Timer nodes are application-lifetime children, not per
 
 1. Caller first changes the session state to `Stopping` or `Reconnecting`, preventing new session work.
 2. `DestroySession` stops reconnect and connection-timeout timers.
-3. Main unregisters Player event handlers before queueing each Player for deletion.
-4. Main clears both Player registries.
-5. Main clears its owned peer reference so late callbacks cannot treat the old peer as current.
-6. Main detaches the peer from MultiplayerAPI so it is no longer polled by the API.
-7. Main disposes the temporary C# wrapper returned by `peer.Host`, then calls `peer.Close()`. In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself flushes and destroys the underlying `ENetConnection`; do not call `Host.Destroy()` and then `peer.Close()`, because that asks the engine to destroy the same host twice.
-8. Godot completes queued Player deletion. Each Player's own `_ExitTree` releases its health subscriptions and mouse capture.
+3. Main calls `PlayerController.StopSessionProcessing()` so queued-for-deletion Players cannot execute another physics or unhandled-input callback against a detached peer.
+4. Main unregisters Player event handlers before queueing each Player for deletion.
+5. Main clears both Player registries.
+6. Main clears its owned peer reference so late callbacks cannot treat the old peer as current.
+7. Main detaches the peer from MultiplayerAPI so it is no longer polled by the API.
+8. Main disposes the temporary C# wrapper returned by `peer.Host`, then calls `peer.Close()`. In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself flushes and destroys the underlying `ENetConnection`; do not call `Host.Destroy()` and then `peer.Close()`, because that asks the engine to destroy the same host twice.
+9. Godot completes queued Player deletion. Each Player's own `_ExitTree` releases its health subscriptions and mouse capture.
 
 The explicit `Host.Dispose()` handles the C# wrapper reference behavior documented in Godot issue #98365. The engine's own `close()` implementation remains responsible for destroying the native ENet host. This is deliberately different from manually calling `Host.Destroy()` before `Close()`.
 
@@ -134,8 +135,9 @@ The explicit `Host.Dispose()` handles the C# wrapper reference behavior document
 
 The headless lifecycle test now covers:
 - Join to a local address and Cancel while the connection attempt is active.
+- Host → immediate Cancel while the local Player is still in the scene tree; assert physics and unhandled-input processing stop synchronously before the next frame.
 - Three Host → Disconnect cycles on UDP 7000.
-- Repeated Disconnect invocation.
+- Repeated Disconnect after the previous cleanup has completed.
 - No MultiplayerAPI peer and no spawned Player remaining after each teardown.
 
 This verifies same-process ownership and cleanup. It does not prove host-loss responsiveness, successful remote reconnect, or Radmin connectivity; those remain manual two-instance acceptance cases.
