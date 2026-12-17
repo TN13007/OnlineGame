@@ -67,7 +67,6 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private ulong _lastInputReceivedAt;
     private long _nextShotId;
 
-    public event Action<ShotResult>? ShotResolved;
     public event Action<PlayerController, long, float>? ShotRequested;
     public event Action<PlayerController>? OwnerPeerIdChanged;
     public event Action<PlayerController, Vector2, float>? InputUpdated;
