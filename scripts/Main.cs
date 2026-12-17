@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -9,6 +10,18 @@ public partial class Main : Node2D
     private const int ServerPort = 7000;
     private const int MaxRemoteClients = 3;
     private const string PlayerScenePath = "res://scenes/player/player.tscn";
+    private const double InitialReconnectDelaySeconds = 1.0;
+    private const double MaximumReconnectDelaySeconds = 15.0;
+    private const float ReconnectJitter = 0.2f;
+
+    private enum SessionState
+    {
+        Disconnected,
+        Connecting,
+        Connected,
+        Reconnecting,
+        Stopping
+    }
 
     private static readonly Color[] PlayerColors =
     {
@@ -20,6 +33,7 @@ public partial class Main : Node2D
 
     private readonly Dictionary<int, PlayerController> _playersByPeer = new();
     private readonly Dictionary<int, int> _spawnSlotsByPeer = new();
+    private readonly RandomNumberGenerator _random = new();
 
     private PackedScene _playerScene = null!;
     private MultiplayerSpawner _playerSpawner = null!;
@@ -33,6 +47,12 @@ public partial class Main : Node2D
     private Button _disconnectButton = null!;
 
     private ENetMultiplayerPeer? _networkPeer;
+    private Timer? _reconnectTimer;
+    private SessionState _sessionState = SessionState.Disconnected;
+    private string _serverAddress = string.Empty;
+    private string _pendingConnectionLossReason = string.Empty;
+    private int _reconnectAttempt;
+    private bool _connectionLossQueued;
 
     public override void _Ready()
     {
@@ -59,6 +79,14 @@ public partial class Main : Node2D
         _joinButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton");
         _disconnectButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton");
 
+        _reconnectTimer = new Timer
+        {
+            OneShot = true
+        };
+        _reconnectTimer.Timeout += OnReconnectTimerTimeout;
+        AddChild(_reconnectTimer);
+        _random.Randomize();
+
         _playerSpawner.AddSpawnableScene(PlayerScenePath);
         _playerSpawner.SpawnLimit = 4;
         _playerSpawner.Spawned += OnPlayerSpawned;
@@ -80,6 +108,13 @@ public partial class Main : Node2D
 
     public override void _ExitTree()
     {
+        _reconnectTimer?.Stop();
+
+        if (_reconnectTimer is not null)
+        {
+            _reconnectTimer.Timeout -= OnReconnectTimerTimeout;
+        }
+
         Multiplayer.PeerConnected -= OnPeerConnected;
         Multiplayer.PeerDisconnected -= OnPeerDisconnected;
         Multiplayer.ConnectedToServer -= OnConnectedToServer;
@@ -108,7 +143,7 @@ public partial class Main : Node2D
 
     private void OnHostPressed()
     {
-        if (_networkPeer is not null)
+        if (_sessionState != SessionState.Disconnected)
         {
             return;
         }
@@ -124,6 +159,7 @@ public partial class Main : Node2D
 
         _networkPeer = peer;
         Multiplayer.MultiplayerPeer = peer;
+        _sessionState = SessionState.Connected;
         SetSessionControls(true);
 
         SpawnPlayer(Multiplayer.GetUniqueId());
@@ -132,7 +168,7 @@ public partial class Main : Node2D
 
     private void OnJoinPressed()
     {
-        if (_networkPeer is not null)
+        if (_sessionState != SessionState.Disconnected)
         {
             return;
         }
@@ -145,19 +181,12 @@ public partial class Main : Node2D
             return;
         }
 
-        ENetMultiplayerPeer peer = new();
-        Error error = peer.CreateClient(address, ServerPort);
-
-        if (error != Error.Ok)
-        {
-            SetStatus($"Could not connect: {error}");
-            return;
-        }
-
-        _networkPeer = peer;
-        Multiplayer.MultiplayerPeer = peer;
+        _serverAddress = address;
+        _reconnectAttempt = 0;
+        _connectionLossQueued = false;
+        _sessionState = SessionState.Connecting;
         SetSessionControls(true);
-        SetStatus($"Connecting to {address}:{ServerPort} over UDP...");
+        StartClientConnection();
     }
 
     private void OnDisconnectPressed()
@@ -167,7 +196,7 @@ public partial class Main : Node2D
 
     private void OnPeerConnected(long peerId)
     {
-        if (!Multiplayer.IsServer())
+        if (_sessionState != SessionState.Connected || !Multiplayer.IsServer())
         {
             return;
         }
@@ -178,7 +207,7 @@ public partial class Main : Node2D
 
     private void OnPeerDisconnected(long peerId)
     {
-        if (!Multiplayer.IsServer())
+        if (_sessionState != SessionState.Connected || !Multiplayer.IsServer())
         {
             return;
         }
@@ -189,22 +218,135 @@ public partial class Main : Node2D
 
     private void OnConnectedToServer()
     {
+        if (_sessionState is not (SessionState.Connecting or SessionState.Reconnecting))
+        {
+            return;
+        }
+
+        _sessionState = SessionState.Connected;
+        _reconnectAttempt = 0;
+        _connectionLossQueued = false;
+        SetSessionControls(true);
         SetStatus($"Connected as peer {Multiplayer.GetUniqueId()}. Waiting for players...");
     }
 
     private void OnConnectionFailed()
     {
-        CloseSession("Connection failed. Check the host Radmin IP, UDP port and firewall.");
+        if (_sessionState is SessionState.Connecting or SessionState.Reconnecting)
+        {
+            QueueConnectionRecovery("Connection attempt failed.");
+        }
     }
 
     private void OnServerDisconnected()
     {
-        CloseSession("The host disconnected.");
+        if (_sessionState == SessionState.Connected)
+        {
+            QueueConnectionRecovery("The host disconnected.");
+        }
+    }
+
+    private void StartClientConnection()
+    {
+        if (_sessionState is not (SessionState.Connecting or SessionState.Reconnecting)
+            || _networkPeer is not null)
+        {
+            return;
+        }
+
+        ENetMultiplayerPeer peer = new();
+        Error error = peer.CreateClient(_serverAddress, ServerPort);
+
+        if (error != Error.Ok)
+        {
+            ScheduleReconnect($"Could not start connection: {error}.");
+            return;
+        }
+
+        _networkPeer = peer;
+        Multiplayer.MultiplayerPeer = peer;
+
+        string action = _sessionState == SessionState.Reconnecting
+            ? $"Reconnect attempt {_reconnectAttempt}"
+            : "Connecting";
+
+        SetStatus($"{action} to {_serverAddress}:{ServerPort} over UDP...");
+    }
+
+    private void QueueConnectionRecovery(string reason)
+    {
+        if (_connectionLossQueued
+            || _sessionState is SessionState.Disconnected or SessionState.Stopping)
+        {
+            return;
+        }
+
+        _connectionLossQueued = true;
+        _pendingConnectionLossReason = reason;
+        Callable.From(ProcessConnectionRecovery).CallDeferred();
+    }
+
+    private void ProcessConnectionRecovery()
+    {
+        _connectionLossQueued = false;
+
+        if (_sessionState is not (
+            SessionState.Connecting or SessionState.Connected or SessionState.Reconnecting))
+        {
+            return;
+        }
+
+        GD.Print($"Network session lost: {_pendingConnectionLossReason}");
+        _sessionState = SessionState.Reconnecting;
+        ReleaseSessionResources();
+        ScheduleReconnect(_pendingConnectionLossReason);
+    }
+
+    private void ScheduleReconnect(string reason)
+    {
+        if (_sessionState is SessionState.Disconnected or SessionState.Stopping
+            || _reconnectTimer is null)
+        {
+            return;
+        }
+
+        _sessionState = SessionState.Reconnecting;
+        _reconnectAttempt++;
+
+        int exponent = Math.Min(_reconnectAttempt - 1, 4);
+        double baseDelay = Math.Min(
+            InitialReconnectDelaySeconds * Math.Pow(2, exponent),
+            MaximumReconnectDelaySeconds);
+        double jitteredDelay = baseDelay * _random.RandfRange(
+            1.0f - ReconnectJitter,
+            1.0f + ReconnectJitter);
+        double delay = Math.Min(jitteredDelay, MaximumReconnectDelaySeconds);
+
+        _reconnectTimer.Stop();
+        _reconnectTimer.WaitTime = delay;
+        _reconnectTimer.Start();
+
+        SetSessionControls(true);
+        SetStatus(
+            $"{reason} Retrying in {delay:0.0}s (attempt {_reconnectAttempt}). " +
+            "Press Cancel to stop.");
+        GD.Print($"Reconnect attempt {_reconnectAttempt} scheduled in {delay:0.0}s.");
+    }
+
+    private void OnReconnectTimerTimeout()
+    {
+        if (_sessionState != SessionState.Reconnecting || _networkPeer is not null)
+        {
+            return;
+        }
+
+        StartClientConnection();
     }
 
     private void SpawnPlayer(int peerId)
     {
-        if (!Multiplayer.IsServer()
+        if (_sessionState != SessionState.Connected
+            || !Multiplayer.IsServer()
             || _networkPeer is null
             || _playersByPeer.ContainsKey(peerId))
         {
@@ -323,7 +465,7 @@ public partial class Main : Node2D
         Vector2 localDirection,
         float targetRotation)
     {
-        if (!player.IsLocalPlayer)
+        if (_sessionState != SessionState.Connected || !player.IsLocalPlayer)
         {
             return;
         }
@@ -343,7 +485,7 @@ public partial class Main : Node2D
         TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered)]
     private void SubmitPlayerInput(Vector2 localDirection, float targetRotation)
     {
-        if (!Multiplayer.IsServer())
+        if (_sessionState != SessionState.Connected || !Multiplayer.IsServer())
         {
             return;
         }
@@ -361,7 +503,7 @@ public partial class Main : Node2D
 
     private void UpdateSessionStatus()
     {
-        if (_networkPeer is null)
+        if (_networkPeer is null || _sessionState != SessionState.Connected)
         {
             return;
         }
@@ -374,21 +516,38 @@ public partial class Main : Node2D
 
     private void CloseSession(string status)
     {
-        if (_networkPeer is not null)
-        {
-            Multiplayer.MultiplayerPeer = null;
-            _networkPeer = null;
-        }
+        _sessionState = SessionState.Stopping;
+        _connectionLossQueued = false;
+        _reconnectTimer?.Stop();
+        ReleaseSessionResources();
+        _reconnectAttempt = 0;
+        _sessionState = SessionState.Disconnected;
+        SetSessionControls(false);
+        SetStatus(status);
+    }
 
-        foreach (Node player in _spawnedPlayers.GetChildren())
+    private void ReleaseSessionResources()
+    {
+        GD.Print("Releasing multiplayer session players.");
+
+        if (_spawnedPlayers is not null)
         {
-            player.QueueFree();
+            foreach (Node player in _spawnedPlayers.GetChildren())
+            {
+                player.QueueFree();
+            }
         }
 
         _playersByPeer.Clear();
         _spawnSlotsByPeer.Clear();
-        SetSessionControls(false);
-        SetStatus(status);
+
+        if (_networkPeer is not null)
+        {
+            GD.Print("Detaching multiplayer peer.");
+            Multiplayer.MultiplayerPeer = null;
+            _networkPeer = null;
+            GD.Print("Multiplayer peer detached.");
+        }
     }
 
     private void SetSessionControls(bool sessionActive)
@@ -397,6 +556,9 @@ public partial class Main : Node2D
         _joinButton.Disabled = sessionActive;
         _addressInput.Editable = !sessionActive;
         _disconnectButton.Disabled = !sessionActive;
+        _disconnectButton.Text = _sessionState is SessionState.Connecting or SessionState.Reconnecting
+            ? "Cancel"
+            : "Disconnect";
     }
 
     private void SetStatus(string message)
