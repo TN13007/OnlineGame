@@ -49,7 +49,9 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     }
 
     public bool IsLocalPlayer =>
-        OwnerPeerId > 0 && OwnerPeerId == Multiplayer.GetUniqueId();
+        OwnerPeerId > 0
+        && Multiplayer.HasMultiplayerPeer()
+        && OwnerPeerId == Multiplayer.GetUniqueId();
 
     private Camera2D? _camera;
     private PlayerMovement? _movement;
