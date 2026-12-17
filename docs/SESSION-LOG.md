@@ -129,3 +129,14 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Test correction:** The lifecycle integration test now explicitly covers Host → immediate Cancel while the Player is still present, asserts processing is disabled before yielding, then waits across physics/process frames. Repeated Disconnect is tested after the first cleanup completes rather than invoking both signals in the same synchronous stack.
 - **Verification:** Pending CI on the resulting branch head. Owner manual retest is still required.
 - **Next manual test:** Start Host and immediately Cancel; confirm no MultiplayerAPI error appears. Repeat with a client connected, then test host recreation and reconnect separately.
+
+
+### 2026-12-18 — ENet Host getter called after peer became inactive
+
+- **Branch:** `feat/7-host-authoritative-multiplayer`; owner reproduced host-loss recovery with a client retrying, then reported an error at `Main.CloseEnetPeer → peer.Host`.
+- **Observation:** Godot reports `Condition "!_is_active()" is true` from `ENetMultiplayerPeer::get_host()`. The stack reaches `DestroySession` through deferred `ProcessConnectionRecovery`.
+- **Cause established by stack and engine contract:** Recovery is allowed to run after the remote disconnect has already made the ENet peer inactive. `CloseEnetPeer` queried `peer.Host` during teardown, but Godot's getter requires an active peer. Teardown must not obtain a resource through a state-dependent getter after the connection is lost.
+- **Change:** Capture the `ENetConnection` wrapper immediately after successful `CreateServer`/`CreateClient`, while the peer is active, and retain it alongside the owned peer. `DestroySession` transfers both references to local variables and clears Main's ownership fields before detaching. `CloseEnetPeer` now accepts the cached wrapper and never calls `peer.Host`. Failed CreateServer/CreateClient candidates are closed without querying Host because they have no successfully-created Host wrapper.
+- **Regression coverage:** Added an integration path that joins an address with no server, waits for the connection-failure callback to enter retry recovery, then cancels and asserts the session peer is detached. This exercises cleanup after a failed connection rather than cancelling before the callback.
+- **Verification:** Pending CI on the resulting branch head. Remote Host → Client server-disconnect remains a manual acceptance test because the current headless test harness does not yet create two isolated MultiplayerAPI instances.
+- **Next manual test:** Keep Client connected, close Host, wait for retry, restart Host on the same address, and confirm Client reconnects without ENet getter errors or duplicate Player instances.
