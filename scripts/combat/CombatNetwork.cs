@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+/// <summary>
+/// Owns the combat RPC boundary; gameplay state remains on the authoritative Player and weapon.
+/// </summary>
+public partial class CombatNetwork : Node
+{
+    private const double MinimumRequestIntervalSeconds = 0.05;
+    private Func<int, PlayerController?>? _resolvePlayer;
+    private readonly Dictionary<int, long> _lastShotIds = new();
+    private readonly Dictionary<int, double> _lastRequestTimes = new();
+
+    public void Initialize(Func<int, PlayerController?> resolvePlayer)
+    {
+        _resolvePlayer = resolvePlayer ?? throw new ArgumentNullException(nameof(resolvePlayer));
+    }
+
+    public void SubmitShot(PlayerController player, long shotId, float aimRotation)
+    {
+        if (_resolvePlayer is null || shotId <= 0 || !float.IsFinite(aimRotation))
+        {
+            return;
+        }
+
+        if (Multiplayer.IsServer())
+        {
+            ProcessShot(player.OwnerPeerId, shotId, aimRotation);
+            return;
+        }
+
+        RpcId(1, MethodName.SubmitShotRequest, shotId, aimRotation);
+    }
+
+    public void ForgetPlayer(int peerId)
+    {
+        _lastShotIds.Remove(peerId);
+        _lastRequestTimes.Remove(peerId);
+    }
+
+    public void ResetSession()
+    {
+        _lastShotIds.Clear();
+        _lastRequestTimes.Clear();
+    }
+
+    [Rpc(
+        MultiplayerApi.RpcMode.AnyPeer,
+        CallLocal = false,
+        TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void SubmitShotRequest(long shotId, float aimRotation)
+    {
+        if (!Multiplayer.IsServer())
+        {
+            return;
+        }
+
+        ProcessShot(Multiplayer.GetRemoteSenderId(), shotId, aimRotation);
+    }
+
+    private void ProcessShot(int senderPeerId, long shotId, float aimRotation)
+    {
+        if (_resolvePlayer is null
+            || senderPeerId <= 0
+            || shotId <= 0
+            || !float.IsFinite(aimRotation)
+            || aimRotation < -Mathf.Pi
+            || aimRotation > Mathf.Pi)
+        {
+            return;
+        }
+
+        if (!_resolvePlayer(senderPeerId) is PlayerController player)
+        {
+            return;
+        }
+
+        double now = Time.GetTicksMsec() * 0.001;
+        if (_lastRequestTimes.TryGetValue(senderPeerId, out double previousRequest)
+            && now - previousRequest < MinimumRequestIntervalSeconds)
+        {
+            RejectShot(senderPeerId, player, shotId);
+            return;
+        }
+
+        _lastRequestTimes[senderPeerId] = now;
+
+        if (_lastShotIds.TryGetValue(senderPeerId, out long previousShotId)
+            && shotId <= previousShotId)
+        {
+            RejectShot(senderPeerId, player, shotId);
+            return;
+        }
+
+        _lastShotIds[senderPeerId] = shotId;
+
+        if (player.OwnerPeerId != senderPeerId || !player.IsAlive)
+        {
+            RejectShot(senderPeerId, player, shotId);
+            return;
+        }
+
+        Vector2 origin = player.GetShotOrigin();
+        ShotResult result = player.ResolveAuthoritativeShot(aimRotation);
+        if (!result.WasFired)
+        {
+            RejectShot(senderPeerId, player, shotId);
+            return;
+        }
+
+        Rpc(
+            MethodName.ReceiveShotResult,
+            senderPeerId,
+            shotId,
+            origin,
+            result.Hit,
+            result.HitPosition,
+            result.HitNormal,
+            result.Direction);
+    }
+
+    private void RejectShot(int senderPeerId, PlayerController player, long shotId)
+    {
+        if (senderPeerId == Multiplayer.GetUniqueId())
+        {
+            player.RejectShot(shotId);
+            return;
+        }
+
+        RpcId(senderPeerId, MethodName.ReceiveShotRejected, shotId);
+    }
+
+    [Rpc(
+        MultiplayerApi.RpcMode.Authority,
+        CallLocal = true,
+        TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void ReceiveShotResult(
+        int shooterPeerId,
+        long shotId,
+        Vector2 origin,
+        bool hit,
+        Vector2 hitPosition,
+        Vector2 hitNormal,
+        Vector2 direction)
+    {
+        if (_resolvePlayer is null
+            || !_resolvePlayer(shooterPeerId) is PlayerController player)
+        {
+            return;
+        }
+
+        ShotResult result = new(
+            true,
+            hit,
+            false,
+            hitPosition,
+            hitNormal,
+            direction);
+
+        if (shooterPeerId == Multiplayer.GetUniqueId())
+        {
+            player.ConfirmShot(shotId, result);
+        }
+        else
+        {
+            player.ShowRemoteShot(origin, result);
+        }
+    }
+
+    [Rpc(
+        MultiplayerApi.RpcMode.Authority,
+        CallLocal = false,
+        TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void ReceiveShotRejected(long shotId)
+    {
+        PlayerController? player = _resolvePlayer?.Invoke(Multiplayer.GetUniqueId());
+        player?.RejectShot(shotId);
+    }
+}
