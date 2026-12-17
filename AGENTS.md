@@ -9,7 +9,7 @@
 
 ## 2. Bắt đầu mỗi task
 1. Hoàn thành Context Check trong `docs/WORKFLOW.md`; đây là checklist canonical của repo.
-2. Đọc `README.md`, file này, `CONTRIBUTING.md`, `docs/PROJECT-STATUS.md` và tài liệu vision/catalog liên quan.
+2. Đọc `README.md`, file này, `CONTRIBUTING.md`, `docs/PROJECT-STATUS.md`, `docs/SESSION-LOG.md` và tài liệu vision/catalog liên quan.
 3. Kiểm tra branch, working tree, remote, Issue/PR và CI liên quan; không ghi đè thay đổi có sẵn.
 4. Đọc code, scene, resource và test liên quan; không đọc cả repo nếu không cần.
 5. Xác minh trên `main` điều gì thực sự đã được tích hợp. Tài liệu không chứng minh implementation.
@@ -22,17 +22,20 @@
 - Vision/GDD = ý định thiết kế, không phải bằng chứng code tồn tại.
 - Test/log/build = bằng chứng cho đúng phần đã kiểm.
 - `docs/WORKFLOW.md` = quy trình end-to-end duy nhất của repo.
+- `docs/SESSION-LOG.md` = nhật ký bền vững về lỗi, test/playtest, quyết định và việc còn dang dở.
+- `docs/SYSTEM-LIFECYCLE.md` = chuẩn thiết kế ownership, dependency và vòng đời system.
 - Tài liệu dự án được liệt kê trong `docs/ai/README.md` sở hữu quy định chi tiết theo chủ đề.
 - Khi tài liệu mâu thuẫn code: xác minh code và lịch sử trước; không tự đoán ý định. Báo chủ repo nếu quyết định thiết kế chưa rõ.
 
 ## 4. Cách làm
-Với công việc có ý nghĩa, tuân thủ đầy đủ `docs/WORKFLOW.md`: Context Check → Objective/player journey → Predict & Plan → Concept Walk khi cần → Preview/Risk Review → Approval Matrix → Plan/Track → Implement → Verify → Reflect/Handoff → PR/Integration.
+Với công việc có ý nghĩa, tuân thủ đầy đủ `docs/WORKFLOW.md`: Context Check → Objective/player journey → Predict & Plan → System Lifecycle Design khi có system/lifecycle liên quan → Concept Walk khi cần → Preview/Risk Review → Approval Matrix → Plan/Track → Implement → Verify → Reflect/Handoff → PR/Integration.
 - Mọi preview phải tách lỗi chắc chắn có bằng chứng, rủi ro có điều kiện kèm điều kiện kích hoạt và cải thiện tùy chọn.
 - Không phát minh vấn đề hoặc mở rộng task nhỏ thành kiến trúc giả định.
 - Chọn vertical slice nhỏ nhất có thể chơi/thử được.
 - Một lỗi sửa hai lần vẫn hỏng: dừng vá, nêu giả định và đề xuất log/test nhỏ để xác minh.
 - Không thêm abstraction, manager, interface, autoload, event bus chỉ vì khả năng tương lai.
 - Không dùng cleanup/refactor để lén mở rộng phạm vi.
+- Đọc lỗi và việc còn mở trong `docs/SESSION-LOG.md` trước khi điều tra; ghi phát hiện mới trong cùng phiên làm việc.
 
 ## 5. Khi phải xin duyệt
 Tuân theo Approval Matrix trong `docs/WORKFLOW.md`. Luôn xin duyệt trước khi thay đổi gameplay/player-facing behavior, kiến trúc/ownership, public contract, persisted data, network protocol, dependency mới, quyết định khó đảo ngược hoặc mở rộng scope đáng kể.
