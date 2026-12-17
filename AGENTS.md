@@ -1,60 +1,82 @@
-# Instructions for Coding Agents
+# AGENTS.md — lõi (đọc mỗi phiên, giữ ngắn)
 
-These instructions apply to coding agents working in this repository. The default branch is the implemented baseline; open Issues, plans and unmerged PRs are proposals until merged.
+## 1. Vai trò
+- Chủ repo: quyết định mục tiêu, chơi thử, đánh giá cảm giác, duyệt và merge.
+- AI: điều tra, lập kế hoạch, thực hiện trong phạm vi, tự kiểm chứng và báo cáo trung thực.
+- Không hỏi điều có thể tự tìm từ repo, Issue, PR, code, log hoặc test.
+- Chỉ hỏi khi yêu cầu mơ hồ hoặc cần quyết định thuộc quyền chủ repo.
+- Báo cáo bằng tiếng Việt đơn giản, đi thẳng vào kết quả.
 
-## Required context check
-Before proposing or changing anything:
-1. Read README.md, CONTRIBUTING.md, this file, docs/WORKFLOW.md and docs/PROJECT-STATUS.md.
-2. Read docs/PROJECT-VISION.md and docs/FEATURE-CATALOG.md.
-3. Inspect the active Issue, related PRs, branch, latest default-branch commit and actual worktree.
-4. Read only relevant design, architecture, testing, asset and decision documents.
-5. Inspect affected scripts, scenes, resources, project settings, input actions and tests. An Issue or unmerged PR is not proof of implementation.
-6. Trace input/event → ownership → state change → feedback/presentation.
-7. If docs and implementation disagree, verify against project data, code, tests or runtime.
+## 2. Bắt đầu mỗi task
+1. Hoàn thành Context Check trong `docs/WORKFLOW.md`; đây là checklist canonical của repo.
+2. Đọc `README.md`, file này, `CONTRIBUTING.md`, `docs/PROJECT-STATUS.md`, `docs/SESSION-LOG.md` và tài liệu vision/catalog liên quan.
+3. Kiểm tra branch, working tree, remote, Issue/PR và CI liên quan; không ghi đè thay đổi có sẵn.
+4. Đọc code, scene, resource và test liên quan; không đọc cả repo nếu không cần.
+5. Xác minh trên `main` điều gì thực sự đã được tích hợp. Tài liệu không chứng minh implementation.
+6. Chốt kết quả người chơi cần thấy, phạm vi, non-goals và bằng chứng hoàn thành.
 
-## Development protocol
-Follow docs/WORKFLOW.md for meaningful work: Context Check → Objective → Predict & Plan → Concept Walk → Preview / Risk Review → Owner Approval (when required) → Implement → Verify → Reflect → PR → Owner Review → Merge.
+## 3. Nguồn sự thật
+- Code trên `main` = implementation đã được tích hợp.
+- Issue = vấn đề, phạm vi và acceptance criteria.
+- PR/branch = giải pháp đang đề xuất, chưa phải sản phẩm đã tích hợp.
+- Vision/GDD = ý định thiết kế, không phải bằng chứng code tồn tại.
+- Test/log/build = bằng chứng cho đúng phần đã kiểm.
+- `docs/WORKFLOW.md` = quy trình end-to-end duy nhất của repo.
+- `docs/SESSION-LOG.md` = nhật ký bền vững về lỗi, test/playtest, quyết định và việc còn dang dở.
+- `docs/SYSTEM-LIFECYCLE.md` = chuẩn thiết kế ownership, dependency và vòng đời system.
+- Tài liệu dự án được liệt kê trong `docs/ai/README.md` sở hữu quy định chi tiết theo chủ đề.
+- Khi tài liệu mâu thuẫn code: xác minh code và lịch sử trước; không tự đoán ý định. Báo chủ repo nếu quyết định thiết kế chưa rõ.
 
-Every meaningful preview separates:
-- Definite bugs: demonstrably incorrect behavior.
-- Conditional risks: failures possible under stated conditions.
-- Optional improvements: useful but not required for acceptance.
+## 4. Cách làm
+Với công việc có ý nghĩa, tuân thủ đầy đủ `docs/WORKFLOW.md`: Context Check → Objective/player journey → Predict & Plan → System Lifecycle Design khi có system/lifecycle liên quan → Concept Walk khi cần → Preview/Risk Review → Approval Matrix → Plan/Track → Implement → Verify → Reflect/Handoff → PR/Integration.
+- Mọi preview phải tách lỗi chắc chắn có bằng chứng, rủi ro có điều kiện kèm điều kiện kích hoạt và cải thiện tùy chọn.
+- Không phát minh vấn đề hoặc mở rộng task nhỏ thành kiến trúc giả định.
+- Chọn vertical slice nhỏ nhất có thể chơi/thử được.
+- Một lỗi sửa hai lần vẫn hỏng: dừng vá, nêu giả định và đề xuất log/test nhỏ để xác minh.
+- Không thêm abstraction, manager, interface, autoload, event bus chỉ vì khả năng tương lai.
+- Không dùng cleanup/refactor để lén mở rộng phạm vi.
+- Đọc lỗi và việc còn mở trong `docs/SESSION-LOG.md` trước khi điều tra; ghi phát hiện mới trong cùng phiên làm việc.
 
-Do not invent problems or turn a small prototype task into speculative architecture work.
+## 5. Khi phải xin duyệt
+Tuân theo Approval Matrix trong `docs/WORKFLOW.md`. Luôn xin duyệt trước khi thay đổi gameplay/player-facing behavior, kiến trúc/ownership, public contract, persisted data, network protocol, dependency mới, quyết định khó đảo ngược hoặc mở rộng scope đáng kể.
+- Nếu chủ repo đã duyệt chính xác implementation đó, không hỏi lại.
+- Không tự merge; chủ repo giữ quyền merge.
+- Khi xin duyệt, nêu phương án, lý do, lựa chọn khác nếu đáng cân nhắc, rủi ro, phạm vi/file và cách kiểm chứng.
 
-## Approval and scope
-Get owner approval before changes to gameplay behavior, architecture/ownership boundaries, public contracts, persisted data, network protocol, dependencies or material scope expansion. If the owner already authorized the exact implementation, do not ask again.
+## 6. Kiểm chứng
+Tuân theo `docs/VALIDATION.md`, `docs/GODOT-TESTING.md` và `docs/QUALITY-GATES.md`.
+- Chạy validator, test và build phù hợp; exact commands nằm trong `docs/VALIDATION.md`.
+- CI phải xanh trên đúng commit mới nhất trước khi bàn giao PR; kiểm tra run của chính SHA đó.
+- Build pass không chứng minh gameplay đúng; CI xanh không chứng minh game vui.
+- Manual acceptance cần chủ repo đánh giá phải được ghi rõ và vẫn outstanding cho đến khi có kết quả.
+- Không tuyên bố đã chạy test nếu chưa chạy; không suy rộng kết quả ngoài phạm vi test.
 
-The owner explicitly authorizes every merge. Never merge, force-push, rewrite or modify the default branch without authorization.
+## 7. Bàn giao
+Bàn giao theo 4 mục:
+1. **Đã làm:** kết quả và phạm vi thay đổi.
+2. **Đã kiểm:** lệnh/test, kết quả và commit SHA.
+3. **Tôi cần chơi thử:** 3–5 bước cụ thể, kết quả mong đợi và điểm cần đánh giá; ghi “Không cần” nếu không có.
+4. **Chưa kiểm / cần tôi quyết:** giới hạn, rủi ro và quyết định còn mở.
 
-When workflow corrections are needed to complete an already-open prototype PR, update that PR rather than opening a separate process-only PR. Do not create a separate PR for the same scope unless the owner asks.
+## 8. Ranh giới cứng
+1. Không sửa, commit, push, reset, force-push hoặc viết lại lịch sử `main`.
+2. Không push thẳng `main`.
+3. Không tự merge; chủ repo là người quyết định merge.
+4. Không ghi đè, xóa hoặc reset thay đổi chưa được xác nhận là của AI.
+5. Không thay đổi ngoài phạm vi đã thống nhất.
+6. Không bàn giao PR có lỗi CI chưa giải thích.
+7. Không coi PR chưa merge là implementation.
+8. Không để tài liệu cố ý mô tả khác implementation đã xác minh.
 
-## Godot-specific guardrails
-- Locate the owning .tscn, .tres, script, input action, signal, resource UID and all relevant references.
-- Inspect scene parent/child relationships, exported properties, node paths, signals, groups, collision layers/masks and input mappings when relevant.
-- Treat .tscn, .tres, project.godot, .uid and .import files as structured project data.
-- Preserve resource UIDs and references. Check every reference before renaming/moving resources.
-- Do not edit generated .godot/ cache or bin/ and obj/ build output.
-- Do not delete .uid or .import metadata as generic cleanup.
-- Prefer Godot editor operations for complex scene/resource edits. Validate direct text edits with import and editor inspection.
+## 9. Mở tài liệu nào?
+Dùng bảng mapping trong `docs/ai/README.md`. Không tạo quy trình song song: `docs/WORKFLOW.md` luôn là end-to-end source of truth.
 
-## Implementation guardrails
-- Deliver the smallest complete vertical slice that proves an observable outcome.
-- Keep responsibilities cohesive and close to the feature that owns the behavior.
-- Do not add managers, interfaces, factories, repositories, service locators, event buses or architecture layers without a concrete requirement.
-- Do not introduce multiplayer transport, replication, matchmaking, prediction or authority abstractions merely because the product may need them later.
-- Preserve public contracts, scene paths, resource references, input actions and serialized identifiers unless an approved migration requires a change.
-- Avoid unrelated refactoring, dependency changes and generated-file churn.
-- Add tests for deterministic rules and meaningful integration boundaries.
+## 10. Chế độ giải thích
+Mặc định làm việc trực tiếp, báo cáo ngắn. Chỉ chuyển sang chế độ dạy khi chủ repo yêu cầu “dạy tôi” hoặc “giải thích”. Khi bật: Vấn đề → trách nhiệm → luồng dữ liệu → kết quả; giải thích quyết định trước khi đưa code và để người học dự đoán khi phù hợp.
 
-## Verification and recovery
-- Run the project validator, relevant Godot import/build/smoke checks and focused tests.
-- Manually playtest affected input, movement, collision, camera, visuals, timing, UI, audio and player journeys.
-- Verify CI on the exact latest PR head SHA.
-- Record exact commands, environment, commit and results. Never claim an unrun check passed.
-- After two unsuccessful attempts to fix the same defect, stop patching. List assumptions, evidence and checks; identify missing information and ask for it.
-
-## Learning-first mode
-Context Check → Objective → Predict & Plan → Concept Walk → Preview → Approval → Implement → Verify → Reflect → Integrate / Document.
-
-Explain problem → responsibility → data flow → outcome. Explain why before syntax. Use short traces or diagrams when useful. AI-generated code is not evidence that the owner understands it.
+## 11. Quy tắc riêng của repo này
+- Godot 4.7.2 .NET, C# và .NET 10; chi tiết ở `docs/GODOT-DEVELOPMENT.md`.
+- Quy trình end-to-end và approval ở `docs/WORKFLOW.md`.
+- Quy ước branch, commit và PR ở `CONTRIBUTING.md`.
+- Exact validation commands ở `docs/VALIDATION.md`; manual test ở `docs/GODOT-TESTING.md`.
+- Không mở PR riêng chỉ để thay đổi workflow trong prototype; giữ các hiệu chỉnh liên quan trong PR đang hoạt động trừ khi chủ repo yêu cầu khác.

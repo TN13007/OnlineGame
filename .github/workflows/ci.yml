@@ -4,7 +4,8 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches:
+      - "**"
   workflow_dispatch:
 
 permissions:
@@ -21,7 +22,7 @@ env:
 
 jobs:
   validate:
-    name: Validate, import, build and smoke test
+    name: Validate, test, import, build and smoke test
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -53,6 +54,9 @@ jobs:
       - name: Validate repository conventions and references
         run: python tools/validate_project.py
 
+      - name: Test repository validators
+        run: python -m unittest discover -s tests -v
+
       - name: Import project resources
         run: godot --headless --editor --path . --quit
 
@@ -64,3 +68,6 @@ jobs:
 
       - name: Smoke test main scene
         run: godot --headless --path . --quit-after 3
+
+      - name: Test multiplayer host shutdown and port reuse
+        run: godot --headless --path . res://scenes/tests/network_session_lifecycle_test.tscn --quit-after 10

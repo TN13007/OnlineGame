@@ -36,6 +36,7 @@ Describe scene/script/resource changes, ownership, data flow and important decis
 | Check | Command / scenario | Result |
 |---|---|---|
 | Repository validation | python tools/validate_project.py | Not run |
+| Validator regression tests | python -m unittest discover -s tests -v | Not run |
 | Godot import | godot --headless --editor --path . --quit | Not run |
 | C# build | dotnet build Game.csproj --configuration Release | Not run |
 | Godot solution build | godot --headless --build-solutions --path . --quit | Not run |

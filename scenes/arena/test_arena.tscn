@@ -1,7 +1,6 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/ArenaGrid.cs" id="1_grid"]
-[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_boundary_horizontal"]
 size = Vector2(1640, 40)
@@ -112,10 +111,18 @@ shape = SubResource("RectangleShape2D_cover_south")
 polygon = PackedVector2Array(-80, -28, 80, -28, 80, 28, -80, 28)
 color = Color(0.36, 0.4, 0.46, 1)
 
-[node name="LocalPlayer" parent="." instance=ExtResource("2_player")]
-position = Vector2(-200, -400)
-IsLocalPlayer = true
+[node name="SpawnPoints" type="Node2D" parent="."]
 
-[node name="RemotePlayer" parent="." instance=ExtResource("2_player")]
-position = Vector2(200, -400)
-BodyColor = Color(0.86, 0.25, 0.25, 1)
+[node name="Spawn1" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(-500, -350)
+
+[node name="Spawn2" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(500, -350)
+
+[node name="Spawn3" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(-500, 350)
+
+[node name="Spawn4" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(500, 350)
+
+[node name="SpawnedPlayers" type="Node2D" parent="."]

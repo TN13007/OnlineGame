@@ -1,0 +1,164 @@
+using System;
+using Godot;
+
+public partial class NetworkSessionLifecycleTest : Node
+{
+    public override void _Ready()
+    {
+        Callable.From(RunTest).CallDeferred();
+    }
+
+    private async void RunTest()
+    {
+        try
+        {
+            PackedScene mainScene = GD.Load<PackedScene>("res://scenes/main.tscn")
+                ?? throw new InvalidOperationException("Could not load the main scene.");
+
+            Node main = mainScene.Instantiate();
+            AddChild(main);
+
+            LineEdit addressInput = main.GetNode<LineEdit>(
+                "CanvasLayer/SessionPanel/Layout/AddressInput");
+            Button hostButton = main.GetNode<Button>(
+                "CanvasLayer/SessionPanel/Layout/HostButton");
+            Button joinButton = main.GetNode<Button>(
+                "CanvasLayer/SessionPanel/Layout/JoinButton");
+            Button disconnectButton = main.GetNode<Button>(
+                "CanvasLayer/SessionPanel/Layout/DisconnectButton");
+            Label status = main.GetNode<Label>(
+                "CanvasLayer/SessionPanel/Layout/SessionStatus");
+            Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
+
+            addressInput.Text = "127.0.0.1";
+            joinButton.EmitSignal(BaseButton.SignalName.Pressed);
+
+            if (!status.Text.StartsWith("Connecting"))
+            {
+                throw new InvalidOperationException(
+                    $"Client session did not start: {status.Text}");
+            }
+
+            disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            AssertSessionDestroyed(main, spawnedPlayers, status);
+
+            // Let a failed connection callback close an already-inactive ENet peer.
+            joinButton.EmitSignal(BaseButton.SignalName.Pressed);
+            for (int frame = 0;
+                 frame < 900 && !status.Text.StartsWith("Connection attempt failed.");
+                 frame++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            }
+
+            if (!status.Text.StartsWith("Connection attempt failed."))
+            {
+                throw new InvalidOperationException(
+                    $"Unreachable Join did not enter reconnect recovery: {status.Text}");
+            }
+
+            disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            AssertSessionDestroyed(main, spawnedPlayers, status);
+
+            // Cancel immediately after Host, while its local Player is still in the tree.
+            hostButton.EmitSignal(BaseButton.SignalName.Pressed);
+            PlayerController immediateCancelPlayer = GetOnlyPlayer(spawnedPlayers);
+            disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
+            AssertPlayerProcessingStopped(immediateCancelPlayer);
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            AssertSessionDestroyed(main, spawnedPlayers, status);
+
+            for (int attempt = 1; attempt <= 3; attempt++)
+            {
+                hostButton.EmitSignal(BaseButton.SignalName.Pressed);
+
+                if (!status.Text.StartsWith("Hosting"))
+                {
+                    throw new InvalidOperationException(
+                        $"Host attempt {attempt} failed: {status.Text}");
+                }
+
+                _ = GetOnlyPlayer(spawnedPlayers);
+
+                disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
+                PlayerController? queuedPlayer = spawnedPlayers.GetChildCount() > 0
+                    ? spawnedPlayers.GetChild(0) as PlayerController
+                    : null;
+
+                if (queuedPlayer is not null)
+                {
+                    AssertPlayerProcessingStopped(queuedPlayer);
+                }
+
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                AssertSessionDestroyed(main, spawnedPlayers, status);
+
+                // A second Disconnect after cleanup must remain harmless.
+                disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                AssertSessionDestroyed(main, spawnedPlayers, status);
+            }
+
+            GD.Print(
+                "PASS: active Join cancellation, failed-connection recovery, immediate Host " +
+                "cancellation, three Host/Disconnect cycles and repeated post-cleanup Disconnect " +
+                "release Players, detach MultiplayerAPI and reuse UDP 7000.");
+
+            GetTree().Quit();
+        }
+        catch (Exception exception)
+        {
+            GD.PushError($"Network session lifecycle test failed: {exception}");
+            GetTree().Quit(1);
+        }
+    }
+
+    private static PlayerController GetOnlyPlayer(Node spawnedPlayers)
+    {
+        if (spawnedPlayers.GetChildCount() != 1
+            || spawnedPlayers.GetChild(0) is not PlayerController player)
+        {
+            throw new InvalidOperationException(
+                $"Expected exactly one Player, found {spawnedPlayers.GetChildCount()}.");
+        }
+
+        return player;
+    }
+
+    private static void AssertPlayerProcessingStopped(PlayerController player)
+    {
+        if (player.IsPhysicsProcessing() || player.IsProcessingUnhandledInput())
+        {
+            throw new InvalidOperationException(
+                "Player still processes physics or unhandled input after session teardown begins.");
+        }
+    }
+
+    private static void AssertSessionDestroyed(
+        Node main,
+        Node spawnedPlayers,
+        Label status)
+    {
+        if (status.Text != "Disconnected.")
+        {
+            throw new InvalidOperationException(
+                $"Expected Disconnected status, got: {status.Text}");
+        }
+
+        if (main.Multiplayer.MultiplayerPeer is ENetMultiplayerPeer)
+        {
+            throw new InvalidOperationException(
+                "MultiplayerAPI still references an ENet peer after session teardown.");
+        }
+
+        if (spawnedPlayers.GetChildCount() != 0)
+        {
+            throw new InvalidOperationException(
+                $"Expected no spawned Players after teardown, " +
+                $"found {spawnedPlayers.GetChildCount()}.");
+        }
+    }
+}

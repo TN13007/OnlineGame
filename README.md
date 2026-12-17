@@ -39,8 +39,9 @@ GitHub Actions runs repository validation and Godot/.NET checks. These checks do
 4. docs/WORKFLOW.md — context, preview, approval, implementation and integration.
 5. docs/PROJECT-MANAGEMENT.md — Issues, epics, priorities and feature tracking.
 6. docs/GODOT-DEVELOPMENT.md — naming, C# and scene/resource conventions.
-7. docs/QUALITY-GATES.md, docs/VALIDATION.md and docs/GODOT-TESTING.md — quality and evidence requirements.
-8. docs/ASSET-PIPELINE.md, docs/RELEASE.md and docs/decisions/README.md.
+7. docs/NETWORKING.md — host/client setup, Radmin VPN and current multiplayer limitations.
+8. docs/QUALITY-GATES.md, docs/VALIDATION.md and docs/GODOT-TESTING.md — quality and evidence requirements.
+9. docs/ASSET-PIPELINE.md, docs/RELEASE.md and docs/decisions/README.md.
 
 ## Repository map
 - .github/: Issue / PR templates and CI.
@@ -53,9 +54,13 @@ GitHub Actions runs repository validation and Godot/.NET checks. These checks do
 - tools/: Project-specific validation/build helpers.
 
 ## Development protocol
-Context Check → Objective → Predict & Plan → Concept Walk → Preview / Risk Review → Owner Approval (when required) → Implement → Verify → Reflect → Integrate / Document.
+Follow docs/WORKFLOW.md. Keep work gameplay-first, small and observable. Distinguish Draft ideas, merged implementation and behavior verified in Godot. Use MoSCoW to protect prototype scope. The owner authorizes merges.
 
-Gameplay-first. Keep work small and observable. Distinguish Draft ideas, merged implementation and behavior verified in Godot. Use MoSCoW to protect prototype scope. Do not add online infrastructure, global managers or abstractions before an accepted feature needs them. The owner authorizes merges.
+## AI workflow
+- `AGENTS.md` is the AI entry point and guardrail index.
+- `docs/WORKFLOW.md` is the single canonical end-to-end workflow for this repository.
+- `docs/ai/README.md` maps reusable workflow-kit guidance to OnlineGame's canonical documents.
+- When generic kit guidance and a repository-specific document differ, the repository-specific document owns exact policy, commands and project conventions.
 
 ## Security
 Never commit credentials, tokens, private keys, production data or personal data. See SECURITY.md.

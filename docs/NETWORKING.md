@@ -1,0 +1,194 @@
+# Multiplayer test setup
+
+This document describes the current host-authoritative movement prototype. It is not a production deployment or public matchmaking guide.
+
+## Requirements
+
+- Godot 4.7.2 .NET and the repository's .NET SDK.
+- Radmin VPN installed on each test machine.
+- All test machines joined to the same Radmin VPN network.
+- UDP port 7000 allowed through the host machine's firewall.
+
+## Start a session
+
+### Host
+
+1. Start the project and press **Host (UDP 7000)**.
+2. Find the host's Radmin VPN IPv4 address in Radmin VPN.
+3. Share that address with the other players.
+4. Keep the host game running while clients connect.
+
+The host is also player one. The session accepts at most three remote clients, for four players total.
+
+### Client
+
+1. Start the same project build.
+2. Enter the host's Radmin VPN IPv4 address in the address field.
+3. Press **Join**.
+4. Wait for the session status to show a successful connection and for the Player instances to appear.
+
+For two instances on one computer, use `127.0.0.1` as the address. For separate computers, use the host's Radmin VPN IPv4 address, not its ordinary LAN or public address.
+
+### Disconnect
+
+Press **Esc** to release the mouse, then click **Disconnect**. If the host exits, clients return to the disconnected state.
+
+## Current network behavior
+
+- ENet transports high-level multiplayer packets over UDP.
+- The host owns and simulates every Player.
+- Each client sends movement direction and desired facing rotation to the server.
+- The server validates the input and calls `CharacterBody2D.MoveAndSlide()` during physics processing.
+- `MultiplayerSpawner` replicates Player creation and removal.
+- `MultiplayerSynchronizer` replicates authoritative position and rotation.
+- Input packets use unreliable-ordered delivery because each new physics-frame input supersedes the previous one. The server stops movement if a peer's input becomes stale.
+- The first version has no client prediction or custom interpolation.
+
+## Current limitations
+
+- The network slice covers connection, spawn, movement and facing only.
+- Firing is disabled for networked Players. The existing pistol directly applies local damage and is not server-authoritative yet.
+- Health, damage, teams, objectives, rounds and economy are not replicated.
+- There is no lobby browser, matchmaking, authentication or dedicated server.
+- This friend-playtest setup is not hardened for untrusted public clients.
+
+## Manual acceptance checklist
+
+- [ ] Host can create a session.
+- [ ] One client can join using `127.0.0.1` on the same machine.
+- [ ] A client on another machine can join using the host's Radmin VPN IPv4 address.
+- [ ] Each peer sees exactly one Player per connected peer.
+- [ ] Each peer controls only its own Player.
+- [ ] The host simulates movement and facing for all Players.
+- [ ] A disconnected client is removed from the arena.
+- [ ] A fifth peer cannot join the four-player session.
+
+Record the exact build/commit, machines, Radmin network, steps, observed result and evidence in the verification handoff. Do not mark NET-01 or NET-02 Verified until these checks are exercised.
+
+
+## Baseline lifecycle audit — before automatic reconnect implementation (2026-12-18)
+
+This section records what the current branch actually does. It is an audit of the existing implementation, not a claim that the lifecycle is complete or a target architecture.
+
+### Ownership and responsibilities
+
+| System / object | Current responsibility and owned state | Lifecycle observations |
+|---|---|---|
+| `Main` | Owns the `ENetMultiplayerPeer` reference, assigns `Multiplayer.MultiplayerPeer`, subscribes to multiplayer/spawner/UI signals, owns the peer-to-player registry and spawn-slot registry, and updates session UI. | It currently combines session coordination, player registry/spawn orchestration and UI coordination. `_networkPeer != null` is the main active-session guard; there is no explicit session phase/state. |
+| `MultiplayerSpawner` | Configured by `Main._Ready` with the Player scene and a spawn limit of four; replicates server-created Player nodes under `SpawnedPlayers`. | Scene composition owns the spawner node; Main configures it and subscribes to its Spawned/Despawned signals. |
+| `PlayerController` | Coordinates input, server movement, local camera/mouse ownership and Player child components. | Resolves required child nodes and initializes Movement/Equipment in `_Ready`; unsubscribes Health signals and releases mouse capture in `_ExitTree`. |
+| `PlayerMovement` | Applies movement to a supplied CharacterBody2D. | Receives a borrowed body reference from PlayerController. It does not own or free the body. Calls before Initialize silently do nothing. |
+| `PlayerEquipment` / usable item | Resolves the equipped item and passes the Player owner to it. | Equipment logs and returns if the child is absent or does not implement IUsableItem; this failure is not propagated to PlayerController as a failed Player initialization. |
+| `PlayerHealth` / `PlayerVfx` | Health owns health state and emits changes; VFX owns visual feedback. | PlayerController subscribes to health events and unsubscribes on exit. VFX resolves its Body child in `_Ready`. |
+| `Pistol` | Owns raycast configuration, shot effects, audio and active tweens. | Supports owner initialization before or after its own `_Ready` using a pending owner; kills active tweens in `_ExitTree`. Network firing is disabled in this slice. |
+
+### Current startup order
+
+1. `Main._Ready` loads the Player PackedScene.
+2. It resolves required scene nodes, configures MultiplayerSpawner and subscribes to multiplayer, spawner and UI signals.
+3. It initializes the disconnected UI.
+4. Host path: create ENet server → assign it to `Multiplayer.MultiplayerPeer` → disable Host/Join and enable Disconnect → create the host Player.
+5. Client path: create ENet client → assign it to `Multiplayer.MultiplayerPeer` → disable Host/Join and enable Disconnect → wait for ConnectedToServer or ConnectionFailed.
+6. Player path: server sets peer ID, color and spawn position before adding the Player to SpawnedPlayers; PlayerController resolves and initializes its child components in `_Ready`.
+
+The dependencies are prepared before the Host/Join button handlers can run in the normal successful initialization path. However, there is no explicit `IsReady`/session phase invariant that prevents use after partial initialization.
+
+### Current active event flow
+
+- Server PeerConnected → Main.SpawnPlayer → add Player under the configured spawn path → MultiplayerSpawner replicates it.
+- MultiplayerSpawner Spawned → Main.RegisterPlayer; the server also calls RegisterPlayer after AddChild. RegisterPlayer is idempotent for the same Player instance.
+- Client input → PlayerController.InputUpdated → Main RPC to peer 1 → server checks sender peer ID against the registered Player → QueueAuthoritativeInput.
+- Server PeerDisconnected → Main.RemovePlayer → QueueFree the registered Player.
+- Client ConnectionFailed or ServerDisconnected → Main.CloseSession.
+
+### Current shutdown order
+
+`Main.CloseSession` currently performs:
+
+1. Set `Multiplayer.MultiplayerPeer = null`.
+2. Set `_networkPeer = null`.
+3. QueueFree each child under SpawnedPlayers.
+4. Clear player and spawn-slot dictionaries.
+5. Re-enable Host/Join and address input; disable Disconnect; update status.
+
+`Main._ExitTree` unsubscribes multiplayer, spawner and UI signals, then detaches the peer if Main still owns one. PlayerController and Pistol release their own subscriptions/tweens in their respective `_ExitTree` callbacks.
+
+This order is what the code currently does; it has not been proven to be the correct Godot multiplayer teardown order. In particular, peer detachment before queued Player deletion remains a conditional risk to investigate, not a confirmed root cause of the reported client freeze. There is no explicit Stopping phase or callback-generation/session token. The null peer check prevents SpawnPlayer from accepting a late peer-connected event after CloseSession starts, but not every callback is gated by a lifecycle state.
+
+### Assumptions and failure handling
+
+| Assumption | Current guard / behavior | Remaining gap |
+|---|---|---|
+| Player scene can be loaded | Main checks the PackedScene load result and emits PushError if it is null. | It returns from `_Ready` without setting an unavailable status or disabling Host/Join. The scene-authored buttons remain visually enabled but their handlers were never connected. This is a confirmed failure-path defect if the Player scene cannot load. |
+| Required Main and Player child nodes exist | Required children are resolved with GetNode. | Missing/renamed nodes are not validated as a complete set and have no controlled rollback/fallback path. |
+| ENet can create the requested peer | CreateServer/CreateClient return Error and the UI displays an immediate error. | No structured startup result or common rollback routine exists for failures after peer creation/assignment. |
+| A client connection eventually succeeds or fails | ConnectedToServer, ConnectionFailed and ServerDisconnected callbacks are subscribed. | There is no application-level connection deadline or explicit timeout state. The no-host test's wait duration and callback result are unknown; do not assume the callback is broken or that the built-in timeout is adequate without measuring it. |
+| A free Player spawn slot exists | Four slots and a four-player spawn limit are configured; SpawnPlayer warns and returns if no slot is available. | A connected peer is not rejected or otherwise recovered if Player creation cannot proceed. The host session is not rolled back if its own Player fails to spawn. |
+| Player child components initialize correctly | PlayerController resolves required nodes; PlayerMovement and Equipment expose Initialize methods. | Equipment initialization failure is logged locally but does not fail Player readiness or notify Main. Movement calls before initialization silently no-op. |
+| Network sender owns the submitted Player | Server maps remote sender ID to a registered Player and checks OwnerPeerId. Numeric input is checked for finite values and movement magnitude is clamped. | This is prototype validation only; no authentication/public-client security is claimed. |
+
+### Recovery and retry currently available
+
+- Immediate CreateServer/CreateClient errors leave the peer unassigned and show an error; the user can press Host/Join again.
+- ConnectionFailed calls CloseSession, which restores the UI. If the callback arrives and cleanup completes, the user can manually press Join again.
+- A normal client Disconnect followed by a manual rejoin has passed the owner's local playtest.
+- ServerDisconnected also calls CloseSession, but the owner observed the client window becoming unresponsive when the host closes the room. This recovery path is therefore currently failing in that tested scenario.
+- There is no automatic reconnect, retry/backoff policy, retry limit, or spawn retry/rejection protocol. A manual rejoin is not automatic recovery.
+- No multiplayer lifecycle unit or integration tests currently exercise initialization failure, late callbacks, teardown ordering, host loss, connection timeout or retry. Existing CI checks repository validators, import/build/solution generation and a main-scene headless smoke test; those do not prove these network lifecycle paths.
+
+### Audit result
+
+| Question | Assessment |
+|---|---|
+| Does each system have create/operate/destroy responsibilities? | Partially. Player components have some clear ownership and cleanup; Main owns most session work but combines several responsibilities. |
+| Is everything prepared before use? | In the normal path, mostly. Partial scene/component initialization is not consistently rejected or surfaced to the coordinator. |
+| Is orchestration order explicit? | The normal path is visible in code, but lifecycle phases, invariants and shutdown ordering are not formally enforced. |
+| Are assumptions validated? | Some network input and peer ownership assumptions are checked; scene/resource and spawn-readiness assumptions are incomplete. |
+| Is failure handled? | Immediate peer creation errors and network callbacks have handlers; partial startup and spawn failure recovery are incomplete. |
+| Can the system recover? | Manual reconnect is possible after successful cleanup; host-loss currently freezes the client in the owner's test. |
+| Does it retry? | No automatic retry or backoff exists. |
+| Is lifecycle behavior tested? | No automated multiplayer lifecycle integration tests; only limited manual host/client and rejoin evidence exists. |
+
+This audit records the baseline before the reconnect implementation below. Its observations about the old shutdown and retry paths must not be read as claims about the current branch. The reported host-loss freeze remains unverified after the implementation; manual retesting is required before its cause or resolution can be claimed.
+
+
+## Automatic reconnect — current branch implementation
+
+The client now retains the entered host address and retries after either `ConnectionFailed` or `ServerDisconnected`. This is a client recovery policy; it does not change the host-authoritative movement protocol.
+
+- Session phases are tracked inside `Main`: Disconnected, Connecting, Connected, Reconnecting and Stopping.
+- A failed initial Join and a lost established connection both enter Reconnecting.
+- Each retry creates a fresh `ENetMultiplayerPeer`; the previous peer is detached before another attempt begins.
+- Each connection attempt has a 10-second application-level timeout. A timeout and Godot's `ConnectionFailed` signal both enter the same recovery path, so a silent attempt cannot leave the UI stuck indefinitely.
+- Retry delay starts at approximately 1 second and doubles to a 15-second cap. Each delay receives up to ±20% jitter, capped at 15 seconds.
+- Retries continue without a fixed attempt limit until a connection succeeds or the player presses **Cancel**.
+- While Connecting or Reconnecting, Host/Join and address editing are disabled; the Disconnect button becomes **Cancel**.
+- Cancel stops the retry timer, invalidates the pending recovery state, releases session resources and returns to Disconnected.
+- A successful connection resets the retry counter and returns the button label to **Disconnect**.
+- Recovery cleanup is deferred out of the multiplayer signal callback. Session teardown stops both connection timers, unregisters Player event handlers, queues Player deletion, clears registries, detaches the peer from MultiplayerAPI, disposes the temporary C# `Host` wrapper and closes the ENet peer.
+- In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself destroys its owned `ENetConnection`. The code therefore does not call `Host.Destroy()` before `Close()`, which would request a second destroy. It disposes the C# wrapper returned by `peer.Host` before closing the peer, addressing the wrapper-reference issue documented in Godot issue #98365.
+- Failed `CreateServer` and `CreateClient` attempts close their candidate peer. If session attachment is rejected because a peer is already active, the candidate is also closed immediately.
+- `CreateSession` and `DestroySession` now form the session ownership boundary. Application-lifetime signal subscriptions and Timer nodes remain owned by Main and are disconnected/freed with Main; Player event subscriptions are paired through `UnregisterPlayer` on normal despawn, peer removal and full session teardown.
+- Player local ownership is cached when ownership is initialized/changed. Notifications and input processing no longer call `Multiplayer.GetUniqueId()` repeatedly while the session is being torn down.
+- A reconnect creates a fresh network session. This prototype does not preserve match state or player state across a host restart.
+
+The backoff policy is intentionally simple and bounded. It is suitable for this private friend-playtest prototype; it is not a matchmaking or production-grade session-resumption protocol.
+
+### Reconnect and session-lifecycle acceptance
+
+- [ ] Join a local address and press Cancel during the active connection attempt; confirm the peer is detached and Join becomes available.
+- [ ] Run three Host → Disconnect cycles in the same application; confirm UDP port 7000 is reused and no Player or MultiplayerAPI peer remains after each teardown.
+- [ ] Repeat Disconnect while already disconnected; confirm cleanup remains harmless.
+- [ ] Host, Disconnect, then Host again in the same application; confirm UDP port 7000 is reused successfully.
+- [ ] Join while no host is running; confirm each attempt times out after about 10 seconds (or fails earlier), then the client keeps retrying and the status reports the attempt/delay.
+- [ ] Start the host at the same address while the client is retrying; confirm the client connects and receives exactly one Player.
+- [ ] Close the host while a client is connected; confirm the client remains responsive, leaves the old session and starts retrying.
+- [ ] Restart the host at the same address; confirm the client reconnects and receives one fresh Player.
+- [ ] Press **Cancel** during the initial connection attempt; confirm retry stops and Join becomes available.
+- [ ] Press **Cancel** during the backoff delay; confirm no later attempt starts.
+- [ ] Press **Cancel** during an in-progress retry; confirm the late failure callback cannot restart retries.
+- [ ] After reconnect, confirm movement/facing replication works and repeated host loss/recovery does not duplicate Players.
+
+The same-process host/Disconnect/Host sequence is also exercised automatically by `scenes/tests/network_session_lifecycle_test.tscn` in CI. This automated test does not replace the two-instance manual scenarios.
+
+Do not mark the host-loss freeze resolved or reconnect behavior Verified until these manual scenarios are exercised on the current build.
