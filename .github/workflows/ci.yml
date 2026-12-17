@@ -68,3 +68,6 @@ jobs:
 
       - name: Smoke test main scene
         run: godot --headless --path . --quit-after 3
+
+      - name: Test multiplayer host shutdown and port reuse
+        run: godot --headless --path . res://scenes/tests/network_session_lifecycle_test.tscn --quit-after 10
