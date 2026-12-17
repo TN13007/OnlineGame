@@ -1,7 +1,7 @@
 using Godot;
 
 /// <summary>
-/// Owns player visual feedback driven by gameplay state.
+/// Owns player visual feedback driven by health state.
 /// </summary>
 public partial class PlayerVfx : Node2D
 {
@@ -11,7 +11,6 @@ public partial class PlayerVfx : Node2D
     public override void _Ready()
     {
         _body = GetNode<Polygon2D>("Body");
-        GD.Print($"[PlayerVfx] Ready: node={GetPath()}, body={_body.GetPath()}, body_global_position={_body.GlobalPosition}");
     }
 
     public void SetBaseColor(Color color)
