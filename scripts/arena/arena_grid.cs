@@ -8,8 +8,8 @@ public partial class ArenaGrid : Node2D
     [Export]
     public Vector2 ArenaSize { get; set; } = new(1600.0f, 1000.0f);
 
-    [Export(PropertyHint.Range, "8, 256, 8")]
-    public float CellSize { get; set; } = 64.0f;
+    [Export(PropertyHint.Range, "10, 250, 10")]
+    public float CellSize { get; set; } = 50.0f;
 
     [Export(PropertyHint.Range, "1, 16, 1")]
     public int MajorLineEvery { get; set; } = 4;
