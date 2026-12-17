@@ -80,5 +80,5 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Player/session behavior:** Spawned Player nodes and peer/player registries are cleared when a connection is lost. A successful reconnect receives a fresh Player from the host; this prototype does not preserve match state across host restart.
 - **Diagnostics:** Added Output markers around recovery, player cleanup and peer detachment to help identify where a repeated freeze occurs.
 - **Documentation:** Updated NETWORKING.md with the retry policy and manual acceptance cases. NET-LIFE-01 and NET-LIFE-02 remain open until the owner tests the new build.
-- **Verification:** Automated CI for the final branch commit is pending. Manual multiplayer acceptance has not been run on the new implementation.
+- **Verification:** Initial push CI run #80 failed during .NET compilation because `Timer` was ambiguous between `Godot.Timer` and `System.Threading.Timer`. Added the explicit `using Timer = Godot.Timer;` alias in commit `57e7ea5110ff7a6e38c3d19374879b77cf28cf2a`. CI for the final branch commit is pending. Manual multiplayer acceptance has not been run on the new implementation.
 - **Next step:** Verify CI on the exact latest PR head, then run the reconnect checklist in NETWORKING.md. Do not mark the two findings Verified based on CI alone.
