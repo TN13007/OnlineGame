@@ -14,7 +14,7 @@ public partial class RoomLobby : CanvasLayer
     private const int MaximumSpectators = 6;
     private const int MaximumRoomParticipants = 18;
     private const ulong PlayerReservationDurationMilliseconds = 30_000;
-    private const ulong PendingResumeTimeoutMilliseconds = 5_000;
+    private const ulong PendingResumeTimeoutMilliseconds = 30_000;
 
     private readonly RoomMembership _membership = new();
     private readonly RoomConfiguration _configuration = new();
@@ -676,6 +676,7 @@ public partial class RoomLobby : CanvasLayer
             return;
         }
 
+        ExpirePendingResumeRequests();
         ExpireReservations();
         if (!string.IsNullOrWhiteSpace(resumeToken))
         {
