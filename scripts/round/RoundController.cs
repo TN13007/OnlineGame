@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Timer = Godot.Timer;
 
 /// <summary>
 /// Owns the authoritative round phase and the Prepare countdown.

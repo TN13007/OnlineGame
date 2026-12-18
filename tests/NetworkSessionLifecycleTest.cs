@@ -128,6 +128,22 @@ public partial class NetworkSessionLifecycleTest : Node
                         $"Prepare timer did not transition to Combat, got {roundController.CurrentPhase}.");
                 }
 
+                if (attempt == 2)
+                {
+                    Button endMatchButton = main.GetNode<Button>(
+                        "RoomLobby/LobbyPanel/Layout/Actions/EndMatchButton");
+                    endMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+                    if (roundController.CurrentPhase != RoundController.Phase.Inactive
+                        || spawnedPlayers.GetChildCount() != 0)
+                    {
+                        throw new InvalidOperationException(
+                            "Ending Match did not reset the round phase and despawn Players.");
+                    }
+                }
+
                 PlayerController hostedPlayer = GetOnlyPlayer(spawnedPlayers);
 
                 if (attempt == 1)

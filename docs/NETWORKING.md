@@ -44,7 +44,7 @@ Press **Esc** to release the mouse, then click **Disconnect**. If the host exits
 - Input packets use unreliable-ordered delivery because each new physics-frame input supersedes the previous one. The server stops movement if a peer's input becomes stale.
 - The first movement version has no client prediction or custom interpolation.
 
-## Combat architecture — Issue #10 (implementation branch)
+## Combat architecture — Issue #10 (merged)
 
 The combat branch keeps Godot High-level Multiplayer and the existing listen server. It separates presentation from gameplay simulation because they have different authority:
 
