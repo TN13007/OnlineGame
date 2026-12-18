@@ -1101,7 +1101,7 @@ public partial class RoomLobby : CanvasLayer
 
     private void RefreshSpectatorCamera()
     {
-        if (_resolvePlayer is null)
+        if (!_sessionActive || _resolvePlayer is null)
         {
             return;
         }
