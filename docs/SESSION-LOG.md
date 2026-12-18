@@ -261,3 +261,16 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - PlayerMovementNetwork owns the unreliable-ordered movement RPC and sender-to-Player validation. Main forwards PlayerController input to this feature adapter. The RPC node path changes to Main/PlayerMovementNetwork; host and clients must use matching scene/script versions.
 - Main remains the scene composition root and coordinates local gameplay cleanup. Remote peer disconnect only calls RoomLobby.RemovePeer. CombatNetwork remains unchanged.
 - The headless lifecycle test asserts NetworkConnection state transitions and ownership while retaining host teardown, retry and UDP port-reuse coverage. Separate-peer movement and disconnect behavior still require manual acceptance.
+
+
+### 2026-12-19 — Split RoomLobby ownership and remove Player dependencies (Issue #24 / PR #25)
+
+- **Owner decision:** A parent system knows only its direct child systems. Cross-branch coordination belongs to the common parent, not to sibling systems calling each other.
+- **Before:** RoomLobby received `SpawnPlayer`, `RemovePlayer` and `ResolvePlayer` callbacks from Main. It also spawned/despawned Players during Start/End and controlled Player spectator cameras. These callbacks hid direct Player dependencies rather than removing them.
+- **After:** RoomLobby owns and coordinates RoomMembership, RoomConfiguration, RoomLifecycle and RoomReplication. These are plain C# objects with no independent scene lifetime. RoomLobby contains no PlayerController reference or Player lifecycle callback.
+- **Main coordination:** RoomLobby emits MatchStartRequested with a copied Player lineup. Main performs transactional spawning and reports success/failure through CompleteMatchStart. For Match end, Main despawns its registered Players and reports completion. Main also owns spectator target selection and Player camera activation.
+- **Membership/disconnect:** Main handles the remote peer event by updating RoomLobby membership and then removing the corresponding Player from its own registry. RoomLobby never calls Player cleanup.
+- **Protocol:** Keep RPC methods on the existing RoomLobby node and preserve the serialized snapshot field names. RoomReplication owns serialization/deserialization and payload validation, avoiding a node-path change for RPCs.
+- **Regression coverage:** the lifecycle integration test now asserts RoomMembership capacity, role/slot rules, RoomConfiguration validation, RoomLifecycle transition gating and RoomReplication snapshot round-trip. Existing Match start/end and teardown integration checks remain in place.
+- **Branch / PR:** `refactor/24-split-room-lobby-systems` / [PR #25](https://github.com/TN13007/OnlineGame/pull/25).
+- **Verification:** CI run [#50372721206](https://github.com/TN13007/OnlineGame/actions/runs/50372721206) passed on exact head SHA `7d134c0cfd2b4fc90e27a3a5c92d7d669d937e3e`: repository validation, validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test. Manual separate-peer/Radmin and visual Spectator-camera acceptance have not been run for this refactor.
