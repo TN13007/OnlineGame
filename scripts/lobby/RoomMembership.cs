@@ -184,7 +184,6 @@ public sealed class RoomMembership
         _resumeTokensByPeer[newPeerId] = replacementToken;
         _peerIdsByResumeToken[replacementToken] = newPeerId;
 
-        previousPeerId = existing.PeerId == newPeerId ? previousPeerId : existing.PeerId;
         participant = CloneParticipant(existing);
         return true;
     }
