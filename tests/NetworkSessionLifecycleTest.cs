@@ -471,6 +471,18 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("A disconnected reservation did not preserve connection and elimination state.");
         }
 
+        RoomReplication replication = new();
+        string reservationSnapshot = replication.SerializeSnapshot(new RoomSnapshot
+        {
+            Participants = membership.GetSnapshot()
+        });
+        if (!reservationSnapshot.Contains("\\\"isConnected\\\":false")
+            || !reservationSnapshot.Contains("\\\"isEliminated\\\":true")
+            || reservationSnapshot.Contains("resume-token-1"))
+        {
+            throw new InvalidOperationException("RoomReplication exposed a resume token or lost reserved Player state.");
+        }
+
         int originalTeam = disconnected.Team;
         int originalSlot = disconnected.Slot;
         if (!membership.TryResumePlayer(
