@@ -14,6 +14,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private int _ownerPeerId;
     private int _teamId;
     private bool _isLocalPlayer;
+    private bool _isControllable = true;
     private bool _spectatorCameraActive;
     private bool _sessionStopping;
 
@@ -31,6 +32,27 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             _ownerPeerId = value;
             RefreshLocalOwnership();
             OwnerPeerIdChanged?.Invoke(this);
+        }
+    }
+
+    [Export]
+    public bool IsControllable
+    {
+        get => _isControllable;
+        set
+        {
+            if (_isControllable == value)
+            {
+                return;
+            }
+
+            _isControllable = value;
+            if (!_isControllable)
+            {
+                _pendingMovementDirection = Vector2.Zero;
+            }
+
+            RefreshLocalOwnership();
         }
     }
 
@@ -254,7 +276,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public void QueueAuthoritativeInput(Vector2 localDirection, float targetRotation)
     {
-        if (!float.IsFinite(localDirection.X)
+        if (!IsControllable
+            || !float.IsFinite(localDirection.X)
             || !float.IsFinite(localDirection.Y)
             || !float.IsFinite(targetRotation))
         {
@@ -358,7 +381,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             return;
         }
 
-        _isLocalPlayer = OwnerPeerId > 0
+        _isLocalPlayer = IsControllable
+            && OwnerPeerId > 0
             && Multiplayer.HasMultiplayerPeer()
             && OwnerPeerId == Multiplayer.GetUniqueId();
 
