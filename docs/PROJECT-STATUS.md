@@ -4,7 +4,7 @@
 **Status:** Host-authoritative multiplayer, server-authoritative combat, RoomLobby ownership refactor and RoundController phase/timer split are Implemented; Player reconnect reservation is In Progress  
 **Last reviewed:** 2026-12-19  
 **Default branch:** main  
-**Active implementation branch:** `feat/18-player-reconnect-reservation` (Issue #18; PR pending)
+**Active implementation branch:** `feat/18-player-reconnect-reservation` (Issue #18; [PR #27](https://github.com/TN13007/OnlineGame/pull/27) open)
 
 ## Implemented baseline
 
@@ -76,7 +76,7 @@ OnlineGame is a tactical top-down 2D multiplayer shooter prototype. The first in
 
 ## Player reconnect reservation — Issue #18 (In Progress)
 
-- **Branch:** `feat/18-player-reconnect-reservation`; based on main commit `6c0ed245`.
+- **Branch / PR:** `feat/18-player-reconnect-reservation` / [PR #27](https://github.com/TN13007/OnlineGame/pull/27); based on main commit `6c0ed245`.
 - **Behavior:** a Player disconnecting during Match retains their Team/Slot for exactly 30 seconds. The server issues a cryptographically random, session-scoped bearer token when a Player joins; the client sends it with its next Join request. The token is not included in room snapshots.
 - **Reconnect:** a valid token rebinds the same participant to the new PeerId and preserves Team, Slot and eliminated state. The existing living Player node is rebound rather than respawned. A connected flag prevents a second connection from claiming the same reservation while it is already active.
 - **Expiry:** at or after the 30-second deadline, the reservation and token are removed. Main detaches the old PeerId from any surviving character but leaves that character in the world, stationary after the existing input timeout and still vulnerable. A later Match join is admitted as Spectator if capacity allows, otherwise rejected.
@@ -103,7 +103,7 @@ Passed checks on main include repository validation, validator regression tests,
 
 ## Next handoff
 
-1. Owner reviews the Player reconnect reservation PR for Issue #18 and performs separate-instance reconnect acceptance.
+1. Owner reviews [PR #27](https://github.com/TN13007/OnlineGame/pull/27) for Issue #18 and performs separate-instance reconnect acceptance.
 2. Implement eliminated-Player spectating and next-round reset under Issues #19–#20.
 3. Add Bomb Objective and one-time round result resolution under Issues #21–#22; Match scoring and side rotation remain outside RoundController.
 4. Keep Radmin, late-join and reconnect edge cases outstanding until manually exercised.
