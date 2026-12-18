@@ -260,6 +260,7 @@ public partial class Main : Node2D
             return;
         }
 
+        // This is one remote participant leaving the host; it must not tear down the host session.
         _roomLobby.RemovePeer((int)peerId);
         UpdateSessionStatus();
     }
@@ -288,7 +289,7 @@ public partial class Main : Node2D
     {
         if (_sessionState == SessionState.Connecting)
         {
-            QueueConnectionRecovery("Connection attempt failed.");
+            QueueLocalConnectionRecovery("Connection attempt failed.");
         }
     }
 
@@ -296,7 +297,7 @@ public partial class Main : Node2D
     {
         if (_sessionState == SessionState.Connected)
         {
-            QueueConnectionRecovery("The host disconnected.");
+            QueueLocalConnectionRecovery("The host disconnected.");
         }
     }
 
@@ -334,7 +335,7 @@ public partial class Main : Node2D
             $"Connection timeout: {ConnectionAttemptTimeoutSeconds:0}s.");
     }
 
-    private void QueueConnectionRecovery(string reason)
+    private void QueueLocalConnectionRecovery(string reason)
     {
         if (_connectionLossQueued
             || _networkPeer is null
@@ -349,15 +350,16 @@ public partial class Main : Node2D
         _reconnectTimer?.Stop();
         _connectionTimeoutTimer?.Stop();
 
+        // Clear only this client's replicated session state; the host's authoritative room is untouched.
         StopSpawnedPlayerProcessing();
         RunCleanupStep("RoundController.ResetSession", () => _roundController?.ResetSession());
         RunCleanupStep("CombatNetwork.ResetSession", () => _combatNetwork?.ResetSession());
         RunCleanupStep("RoomLobby.ResetSession", () => _roomLobby?.ResetSession());
 
-        Callable.From(ProcessConnectionRecovery).CallDeferred();
+        Callable.From(ProcessLocalConnectionRecovery).CallDeferred();
     }
 
-    private void ProcessConnectionRecovery()
+    private void ProcessLocalConnectionRecovery()
     {
         if (!_connectionLossQueued || _sessionState != SessionState.Reconnecting)
         {
@@ -416,7 +418,7 @@ public partial class Main : Node2D
     {
         if (_sessionState == SessionState.Connecting && _networkPeer is not null)
         {
-            QueueConnectionRecovery("Connection attempt timed out.");
+            QueueLocalConnectionRecovery("Connection attempt timed out.");
         }
     }
 
