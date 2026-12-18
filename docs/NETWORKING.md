@@ -259,3 +259,12 @@ The room/lobby implementation is merged on `main` through PR #13.
 - The only available map/mode entries are Test Arena and the draft Bomb objective. Numeric settings are validated (round time 30–300 seconds, 1–30 rounds, 1–6 slots/team, 0–6 Spectators). The 2v2 bomb-mode design remains distinct from the room's 6v6 capacity ceiling.
 
 Automated lifecycle coverage checks Host/Lobby/Match start and teardown, Player spawn/despawn, and the Prepare-to-Combat timer transition. Separate-peer role/capacity, late-join Spectator phase synchronization, drag/drop, spectator camera and Radmin tests remain manual acceptance requirements.
+
+
+## Network component ownership
+
+- `NetworkConnection` owns ENet creation/closure, connection state, Multiplayer connection callbacks, timeout and reconnect backoff. It emits peer-level and local-connection lifecycle events.
+- `Main` coordinates the local Room/Round/Combat/Player cleanup after its own client loses the host. A remote peer leaving the host only removes that participant through RoomLobby; it never resets the host's room or match.
+- `PlayerMovementNetwork` owns the unreliable-ordered movement-input RPC and validates that the RPC sender owns the resolved Player. Main forwards local Player input to it.
+- `CombatNetwork` continues to own the reliable combat request/result RPCs independently.
+- Movement RPC routing uses the matching scene path `Main/PlayerMovementNetwork` on host and clients. All peers must run the same build.
