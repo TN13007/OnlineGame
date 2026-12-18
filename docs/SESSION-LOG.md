@@ -43,6 +43,15 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 
 ## Session entries
 
+### 2026-12-19 — Eliminated-Player teammate spectating (Issue #19 / PR #30)
+
+- **Branch / latest code before docs sync:** `feat/19-eliminated-player-spectating` / `811daca615d6a5ffa9b7b2b2b24c5eb86a5cd56d`.
+- **Current behavior gap:** Room Spectators already use Player cameras and Previous/Next controls, but a Player eliminated while disconnected has no camera target path after reconnect. Converting them to RoomRoles.Spectator would discard their Player identity and Team/Slot.
+- **Implementation:** RoomMembership returns same-Team participants who are connected and not eliminated, sorted by PeerId. RoomLobby exposes the authoritative local eliminated-Player state and shows existing spectator controls to that Player without changing their role. Main reuses existing Player cameras, selects a living teammate, cycles targets and refreshes/clears the target when room snapshots or Player spawn/despawn events change eligibility.
+- **Scope boundary:** No changes to round reset (#20), bomb objective (#21), round resolution (#22), resume token protocol or room snapshot schema. A teammate becoming eligible again is handled when authoritative membership data is refreshed; actual Prepare restoration remains #20.
+- **Automated coverage added:** one, multiple and zero eligible teammates; deterministic order; excludes enemies, eliminated teammates and disconnected teammates; verifies the Player role/Team/Slot remains unchanged; verifies eligibility recovers when a teammate becomes active again.
+- **Verification:** CI on the exact latest PR head and two-instance camera/switching acceptance are pending. Do not mark Issue #19 Verified until owner manual acceptance is recorded.
+
 ### 2026-12-19 — Shared round state and repeatable Prepare transition
 
 - **Branch:** `feat/14-five-zone-round-prepare`; PR #15 remains open.
