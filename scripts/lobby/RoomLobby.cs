@@ -242,6 +242,11 @@ public partial class RoomLobby : CanvasLayer
         return _membership.GetPlayerPeerIds();
     }
 
+    public void ShowSpectatorTarget(int peerId)
+    {
+        _statusLabel.Text = $"Spectating Peer {peerId}.";
+    }
+
     public void CompleteMatchStart(bool succeeded)
     {
         if (!_lifecycle.CompleteStart(succeeded))
