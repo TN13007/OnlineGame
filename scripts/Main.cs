@@ -4,7 +4,7 @@ using Godot;
 using Timer = Godot.Timer;
 
 /// <summary>
-/// Owns the ENet session and composes room, combat and networked Player lifecycles.
+/// Owns the ENet session and composes room, round, combat and networked Player lifecycles.
 /// </summary>
 public partial class Main : Node2D
 {
@@ -37,6 +37,7 @@ public partial class Main : Node2D
     private Node2D _spawnedPlayers = null!;
     private CombatNetwork _combatNetwork = null!;
     private RoomLobby _roomLobby = null!;
+    private RoundController _roundController = null!;
     private Marker2D[] _teamASpawnPoints = new Marker2D[MaximumPlayersPerTeam];
     private Marker2D[] _teamBSpawnPoints = new Marker2D[MaximumPlayersPerTeam];
 
@@ -86,6 +87,7 @@ public partial class Main : Node2D
         _spawnedPlayers = GetNode<Node2D>("TestArena/SpawnedPlayers");
         _combatNetwork = GetNode<CombatNetwork>("CombatNetwork");
         _roomLobby = GetNode<RoomLobby>("RoomLobby");
+        _roundController = GetNode<RoundController>("RoundController");
         _combatNetwork.Initialize(ResolvePlayer);
         _roomLobby.Initialize(
             SpawnPlayer,
@@ -133,7 +135,7 @@ public partial class Main : Node2D
         _joinButton.Pressed += OnJoinPressed;
         _disconnectButton.Pressed += OnDisconnectPressed;
         _roomLobby.MatchActiveChanged += OnMatchActiveChanged;
-        _roomLobby.RoomChanged += UpdateSessionStatus;
+        _roomLobby.RoomChanged += OnRoomChanged;
 
         SetSessionControls(false);
         SetStatus("Disconnected. Host a room or join by IP.");
@@ -173,7 +175,7 @@ public partial class Main : Node2D
         if (_roomLobby is not null)
         {
             _roomLobby.MatchActiveChanged -= OnMatchActiveChanged;
-            _roomLobby.RoomChanged -= UpdateSessionStatus;
+            _roomLobby.RoomChanged -= OnRoomChanged;
         }
 
         _sessionState = SessionState.Stopping;
@@ -565,6 +567,8 @@ public partial class Main : Node2D
 
     private void OnMatchActiveChanged(bool active)
     {
+        _roundController.SetMatchActive(active);
+
         if (active)
         {
             _combatNetwork.SetSessionActive(true);
@@ -573,6 +577,16 @@ public partial class Main : Node2D
         {
             _combatNetwork.ResetSession();
         }
+    }
+
+    private void OnRoomChanged()
+    {
+        if (_roomLobby.IsMatchActive && Multiplayer.IsServer())
+        {
+            _roundController.BroadcastCurrentPhase();
+        }
+
+        UpdateSessionStatus();
     }
 
     private void UpdateSessionStatus()

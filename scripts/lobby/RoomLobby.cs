@@ -938,6 +938,7 @@ public partial class RoomLobby : CanvasLayer
         };
 
         Rpc(MethodName.ReceiveRoomSnapshot, JsonSerializer.Serialize(snapshot, JsonOptions));
+        RoomChanged?.Invoke();
     }
 
     private void SendSnapshotToPeer(int peerId)

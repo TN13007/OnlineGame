@@ -29,6 +29,8 @@ public partial class NetworkSessionLifecycleTest : Node
             Label status = main.GetNode<Label>(
                 "CanvasLayer/SessionPanel/Layout/SessionStatus");
             Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
+            RoundController roundController = main.GetNode<RoundController>("RoundController");
+            roundController.PrepareDurationSeconds = 0.1;
 
             addressInput.Text = "127.0.0.1";
             joinButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -41,7 +43,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
             disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            AssertSessionDestroyed(main, spawnedPlayers, status);
+            AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
 
             // Let a failed connection callback close an already-inactive ENet peer.
             joinButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -60,7 +62,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
             disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            AssertSessionDestroyed(main, spawnedPlayers, status);
+            AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
 
             // Cancel immediately after Host, before the Lobby has started a match.
             hostButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -72,7 +74,7 @@ public partial class NetworkSessionLifecycleTest : Node
             disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            AssertSessionDestroyed(main, spawnedPlayers, status);
+            AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
 
             for (int attempt = 1; attempt <= 3; attempt++)
             {
@@ -106,6 +108,25 @@ public partial class NetworkSessionLifecycleTest : Node
                 lineupLockButton.EmitSignal(BaseButton.SignalName.Pressed);
                 startMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+                if (roundController.CurrentPhase != RoundController.Phase.Prepare)
+                {
+                    throw new InvalidOperationException(
+                        $"Expected Prepare immediately after Match start, got {roundController.CurrentPhase}.");
+                }
+
+                for (int frame = 0;
+                     frame < 60 && roundController.CurrentPhase == RoundController.Phase.Prepare;
+                     frame++)
+                {
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                }
+
+                if (roundController.CurrentPhase != RoundController.Phase.Combat)
+                {
+                    throw new InvalidOperationException(
+                        $"Prepare timer did not transition to Combat, got {roundController.CurrentPhase}.");
+                }
 
                 PlayerController hostedPlayer = GetOnlyPlayer(spawnedPlayers);
 
@@ -164,18 +185,19 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                AssertSessionDestroyed(main, spawnedPlayers, status);
+                AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
 
                 // A second Disconnect after cleanup must remain harmless.
                 disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                AssertSessionDestroyed(main, spawnedPlayers, status);
+                AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
             }
 
             GD.Print(
                 "PASS: active Join cancellation, failed-connection recovery, immediate Host " +
-                "cancellation, three Host/Disconnect cycles and repeated post-cleanup Disconnect " +
-                "release Players, detach MultiplayerAPI and reuse UDP 7000.");
+                "cancellation, Prepare-to-Combat timing, three Host/Disconnect cycles and repeated " +
+                "post-cleanup Disconnect release Players, reset round phase, detach MultiplayerAPI " +
+                "and reuse UDP 7000.");
 
             GetTree().Quit();
         }
@@ -210,7 +232,8 @@ public partial class NetworkSessionLifecycleTest : Node
     private static void AssertSessionDestroyed(
         Node main,
         Node spawnedPlayers,
-        Label status)
+        Label status,
+        RoundController roundController)
     {
         if (status.Text != "Disconnected.")
         {
@@ -229,6 +252,12 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException(
                 $"Expected no spawned Players after teardown, " +
                 $"found {spawnedPlayers.GetChildCount()}.");
+        }
+
+        if (roundController.CurrentPhase != RoundController.Phase.Inactive)
+        {
+            throw new InvalidOperationException(
+                $"Expected Inactive after session teardown, got {roundController.CurrentPhase}.");
         }
     }
 }

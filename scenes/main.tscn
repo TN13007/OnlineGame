@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/Main.cs" id="2_main"]
 [ext_resource type="Script" path="res://scripts/combat/CombatNetwork.cs" id="3_combat_network"]
 [ext_resource type="PackedScene" path="res://scenes/ui/room_lobby.tscn" id="4_room_lobby"]
+[ext_resource type="Script" path="res://scripts/round/RoundController.cs" id="5_round_controller"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("2_main")
@@ -16,6 +17,10 @@ spawn_limit = 12
 
 [node name="CombatNetwork" type="Node" parent="."]
 script = ExtResource("3_combat_network")
+
+[node name="RoundController" type="Node" parent="."]
+script = ExtResource("5_round_controller")
+PrepareDurationSeconds = 20.0
 
 [node name="RoomLobby" parent="." instance=ExtResource("4_room_lobby")]
 

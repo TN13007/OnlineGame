@@ -202,3 +202,15 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Round-flow observation:** RoomConfiguration stores `RoundTimeSeconds` and `RoundCount`, but runtime state currently only has Lobby/Match phases. There is no round index/score/timer, no round-end condition, and no respawn/reset between rounds. PlayerHealth depletion currently queues the Player node for deletion. This is a missing feature, not a failure of the room-config UI.
 - **Round design remains open:** The first mode's vision describes bomb-objective win conditions, but bomb plant/defuse is not implemented; side switching and round-count victory semantics are also undecided. Do not invent these rules while fixing the disconnect bug.
 - **Verification:** Fix and regression test pending CI on the resulting exact branch head. Manual client-exit retest pending.
+
+
+### 2026-12-18 — Five-zone arena and timed Prepare phase (Issue #14)
+
+- **Owner decision:** Build the test map as two waiting rooms at opposite ends, Mid between them, and A/B sites near Team B's waiting room. Move each team's six spawn markers into its waiting room. Prepare lasts 20 seconds.
+- **Research:** Godot 4.7 High-level Multiplayer documents authority-only RPCs, `CallLocal` for host execution and reliable delivery for discrete state changes. The implementation uses the existing ENet listen server and a reliable authority RPC rather than adding a second replication system.
+- **Current code evidence:** `RoomLobby` owns Lobby/Match and emits `MatchActiveChanged`; `Main` already composes Player and CombatNetwork lifecycles. The existing spawn callback resolves Team+Slot to editor-authored Marker2D nodes, so moving markers requires no spawn algorithm change.
+- **Implementation boundary:** New `RoundController` owns only `Inactive → Prepare → Combat` and the Prepare timer. Main wires Match lifecycle and late-join phase synchronization. RoomLobby remains responsible for Lobby/Match and broadcasts RoomChanged after server snapshots.
+- **Non-goals:** No bomb, scoring, round result, side switch, respawn, next round, economy or Prepare action restrictions.
+- **Verification target:** Extend the existing headless lifecycle integration test to assert immediate Prepare, timed Combat and Inactive after session teardown. Owner manual acceptance is required for visual map readability/pathing and two-instance phase sync.
+- **Branch:** `feat/14-five-zone-round-prepare`, based on main `19c2a6f2edc4b2db5361c4c93b0a5f7b94d72ffc`.
+- **Verification status:** Implementation and CI pending; no local Godot/.NET execution is claimed.

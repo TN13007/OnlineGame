@@ -1,6 +1,6 @@
 # Multiplayer test setup
 
-This document describes the host-authoritative networking prototype. Issue #10 adds server-authoritative combat on `feat/10-server-authoritative-combat`; that work is not merged or manually verified yet. This is not a production deployment or public matchmaking guide.
+This document describes the host-authoritative networking prototype. Issue #10 / PR #11 adds server-authoritative combat and is merged. Issue #12 / PR #13 adds the configurable room lobby and Spectator roles and is also merged. This is not a production deployment or public matchmaking guide.
 
 ## Requirements
 
@@ -72,7 +72,7 @@ This is a prototype authority boundary, not anti-cheat hardening for public clie
 ## Current limitations
 
 - On `main`, network combat is not yet merged. Issue #10 implements firing, hit resolution, HP replication and elimination on a working branch; PR CI #203 passed on implementation SHA `16029f77c10c49182df58d46dfde823267a2fd66`; separate-peer and owner multiplayer acceptance are still pending.
-- Teams, objectives, rounds and economy are not replicated.
+- Teams, objectives, round phases and economy are not fully implemented. Issue #14 adds a host-authoritative Inactive → Prepare (20 seconds) → Combat phase flow; the phase is replicated through reliable authority RPCs. Round resolution and economy remain out of scope.
 - There is no lobby browser, matchmaking, authentication or dedicated server.
 - This friend-playtest setup is not hardened for untrusted public clients.
 
@@ -241,7 +241,7 @@ The automated same-process lifecycle test does not create two isolated Multiplay
 
 ## Configurable room lobby — Issue #12 feature branch
 
-The room/lobby implementation is being developed on `feat/12-configurable-room-lobby`, based on the server-authoritative combat branch. It is not part of `main` until PR #12 is merged.
+The room/lobby implementation is merged on `main` through PR #13.
 
 - `Main` owns the ENet peer and Player scene lifecycle. `RoomLobby` owns room participants, roles, Team A/B slot assignments, configuration, locks, match phase, room RPCs and lobby presentation. Main injects Player spawn/despawn and lookup callbacks into RoomLobby.
 - `ENetMultiplayerPeer.CreateServer` is configured for 17 remote clients; the host is an additional connection. The application room limit is 18 participants: up to 12 Players and 6 Spectators.
@@ -252,4 +252,4 @@ The room/lobby implementation is being developed on `feat/12-configurable-room-l
 - Player late-join during Match is rejected. Spectator late-join is accepted and receives the current room snapshot. Reconnect does not restore a previous role/slot; the client requests its selected role again.
 - The only available map/mode entries are Test Arena and the draft Bomb objective. Numeric settings are validated (round time 30–300 seconds, 1–30 rounds, 1–6 slots/team, 0–6 Spectators). The 2v2 bomb-mode design remains distinct from the room's 6v6 capacity ceiling.
 
-Automated lifecycle coverage checks that Host creates a Lobby without spawning a Player, that an unlocked lineup cannot start, and that a locked lineup can start and spawn the host Player. Separate-peer role/capacity, late-join Spectator, drag/drop, spectator camera and Radmin tests remain manual acceptance requirements.
+Automated lifecycle coverage checks Host/Lobby/Match start and teardown, Player spawn/despawn, and the Prepare-to-Combat timer transition. Separate-peer role/capacity, late-join Spectator phase synchronization, drag/drop, spectator camera and Radmin tests remain manual acceptance requirements.
