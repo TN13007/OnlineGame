@@ -507,9 +507,11 @@ public partial class NetworkSessionLifecycleTest : Node
             "resume-token-1",
             7_000,
             out _,
-            out _))
+            out _)
+            || !membership.TryGetResumeToken(20, out string? storedToken)
+            || storedToken != "resume-token-1")
         {
-            throw new InvalidOperationException("A consumed resume token was accepted a second time.");
+            throw new InvalidOperationException("A connected Player accepted a duplicate claim or lost its stable resume token.");
         }
 
         if (!membership.TryReserveDisconnectedPlayer(20, 10_000, 30_000)
@@ -548,6 +550,15 @@ public partial class NetworkSessionLifecycleTest : Node
             || membership.Contains(30))
         {
             throw new InvalidOperationException("Match-end cleanup did not release disconnected Player reservations.");
+        }
+
+        if (!membership.TryAddPlayer(31, 2, out _)
+            || !membership.TrySetResumeToken(31, "resume-token-6")
+            || !membership.TryReserveDisconnectedPlayer(31, 100_000, 30_000)
+            || !membership.TryReserveDisconnectedPlayer(31, 110_000, 30_000)
+            || !membership.ExpireReservations(130_000).SequenceEqual(new[] { 31 }))
+        {
+            throw new InvalidOperationException("A repeated disconnect extended the original 30-second reservation.");
         }
     }
 
