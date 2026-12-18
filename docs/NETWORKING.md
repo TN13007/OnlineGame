@@ -31,7 +31,13 @@ For two instances on one computer, use `127.0.0.1` as the address. For separate 
 
 ### Disconnect
 
-Press **Esc** to release the mouse, then click **Disconnect**. If the host exits, clients return to the disconnected state.
+Press **Esc** to release the mouse, then click **Disconnect**.
+
+Disconnect behavior has two separate scopes:
+
+- If one remote client closes its game, the host handles that peer only through RoomLobby.RemovePeer. The host room and the other connected clients remain active. The current implementation removes that participant and despawns their Player during Match; reconnect reservation is a separate membership feature and is not implemented by this cleanup path.
+- If the local client loses the host connection, it clears its own replicated room/round/combat state, closes its local ENet peer and retries. This does not reset the host's room.
+- If the host cancels or exits, it tears down the authoritative room and ends the session for everyone.
 
 ## Current network behavior
 
