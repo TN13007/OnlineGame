@@ -501,13 +501,12 @@ public partial class Main : Node2D
 
     private void OnSpectatorTargetChangeRequested(int direction)
     {
-        if (!_roomLobby.IsLocalSpectator())
+        if (!_roomLobby.IsLocalSpectator() && !_roomLobby.IsLocalEliminatedPlayer())
         {
             return;
         }
 
-        List<int> availableTargets = _roomLobby.GetPlayerPeerIds()
-            .FindAll(peerId => ResolvePlayer(peerId) is not null);
+        List<int> availableTargets = GetAvailableSpectatorTargets();
         if (availableTargets.Count == 0)
         {
             return;
@@ -532,29 +531,17 @@ public partial class Main : Node2D
             return;
         }
 
-        if (!_roomLobby.IsLocalSpectator())
+        if (!_roomLobby.IsLocalSpectator() && !_roomLobby.IsLocalEliminatedPlayer())
         {
-            foreach (PlayerController player in _playersByPeer.Values)
-            {
-                if (GodotObject.IsInstanceValid(player))
-                {
-                    player.SetSpectatorCameraActive(false);
-                }
-            }
-
+            DisableSpectatorCameras();
             _spectatorTargetPeerId = 0;
             return;
         }
 
-        List<int> availableTargets = _roomLobby.GetPlayerPeerIds()
-            .FindAll(peerId => ResolvePlayer(peerId) is not null);
+        List<int> availableTargets = GetAvailableSpectatorTargets();
         if (availableTargets.Count == 0)
         {
-            foreach (PlayerController player in _playersByPeer.Values)
-            {
-                player.SetSpectatorCameraActive(false);
-            }
-
+            DisableSpectatorCameras();
             _spectatorTargetPeerId = 0;
             return;
         }
@@ -569,6 +556,26 @@ public partial class Main : Node2D
             if (GodotObject.IsInstanceValid(player))
             {
                 player.SetSpectatorCameraActive(player.OwnerPeerId == _spectatorTargetPeerId);
+            }
+        }
+    }
+
+    private List<int> GetAvailableSpectatorTargets()
+    {
+        List<int> candidatePeerIds = _roomLobby.IsLocalEliminatedPlayer()
+            ? _roomLobby.GetLivingTeammatePeerIds(Multiplayer.GetUniqueId())
+            : _roomLobby.GetPlayerPeerIds();
+
+        return candidatePeerIds.FindAll(peerId => ResolvePlayer(peerId) is not null);
+    }
+
+    private void DisableSpectatorCameras()
+    {
+        foreach (PlayerController player in _playersByPeer.Values)
+        {
+            if (GodotObject.IsInstanceValid(player))
+            {
+                player.SetSpectatorCameraActive(false);
             }
         }
     }
