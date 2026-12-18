@@ -4,7 +4,7 @@
 **Status:** Host-authoritative multiplayer, server-authoritative combat, configurable room lobby and RoomLobby ownership refactor are Implemented; round phase/timer responsibility split is In Progress  
 **Last reviewed:** 2026-12-19  
 **Default branch:** main  
-**Active implementation branch:** `refactor/16-split-round-phase-timer` (Issue #16; PR pending)
+**Active implementation branch:** `refactor/16-split-round-phase-timer` (Issue #16; [PR #26](https://github.com/TN13007/OnlineGame/pull/26) open)
 
 ## Implemented baseline
 
