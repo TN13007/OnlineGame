@@ -154,7 +154,6 @@ public sealed class RoomMembership
         int newPeerId,
         string token,
         ulong nowMilliseconds,
-        string replacementToken,
         out int previousPeerId,
         out RoomParticipant? participant)
     {
@@ -163,8 +162,6 @@ public sealed class RoomMembership
 
         if (newPeerId <= 0
             || string.IsNullOrWhiteSpace(token)
-            || string.IsNullOrWhiteSpace(replacementToken)
-            || replacementToken.Length > 128
             || !_peerIdsByResumeToken.TryGetValue(token, out previousPeerId)
             || !_participants.TryGetValue(previousPeerId, out RoomParticipant? existing)
             || existing.Role != RoomRoles.Player
@@ -172,22 +169,20 @@ public sealed class RoomMembership
             || !_reservationExpiresAt.TryGetValue(previousPeerId, out ulong expiry)
             || nowMilliseconds >= expiry
             || (_participants.ContainsKey(newPeerId) && newPeerId != previousPeerId)
-            || (_peerIdsByResumeToken.TryGetValue(replacementToken, out int tokenOwner)
-                && tokenOwner != previousPeerId))
         {
             previousPeerId = 0;
             return false;
         }
 
-        RemoveResumeToken(previousPeerId);
         _reservationExpiresAt.Remove(previousPeerId);
         _participants.Remove(previousPeerId);
 
         existing.PeerId = newPeerId;
         existing.IsConnected = true;
         _participants[newPeerId] = existing;
-        _resumeTokensByPeer[newPeerId] = replacementToken;
-        _peerIdsByResumeToken[replacementToken] = newPeerId;
+        _resumeTokensByPeer.Remove(previousPeerId);
+        _resumeTokensByPeer[newPeerId] = token;
+        _peerIdsByResumeToken[token] = newPeerId;
 
         participant = CloneParticipant(existing);
         return true;
