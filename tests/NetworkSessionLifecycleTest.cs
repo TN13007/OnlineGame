@@ -18,6 +18,13 @@ public partial class NetworkSessionLifecycleTest : Node
             Node main = mainScene.Instantiate();
             AddChild(main);
 
+            NetworkConnection networkConnection = main.GetNode<NetworkConnection>("NetworkConnection");
+            main.GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
+            if (networkConnection.State != NetworkConnection.ConnectionState.Disconnected)
+            {
+                throw new InvalidOperationException("NetworkConnection did not start disconnected.");
+            }
+
             LineEdit addressInput = main.GetNode<LineEdit>(
                 "CanvasLayer/SessionPanel/Layout/AddressInput");
             Button hostButton = main.GetNode<Button>(
@@ -36,6 +43,11 @@ public partial class NetworkSessionLifecycleTest : Node
 
             addressInput.Text = "127.0.0.1";
             joinButton.EmitSignal(BaseButton.SignalName.Pressed);
+
+            if (networkConnection.State != NetworkConnection.ConnectionState.Connecting)
+            {
+                throw new InvalidOperationException("NetworkConnection did not enter Connecting after Join.");
+            }
 
             if (!status.Text.StartsWith("Connecting"))
             {
@@ -81,6 +93,11 @@ public partial class NetworkSessionLifecycleTest : Node
             for (int attempt = 1; attempt <= 3; attempt++)
             {
                 hostButton.EmitSignal(BaseButton.SignalName.Pressed);
+
+                if (!networkConnection.IsServer)
+                {
+                    throw new InvalidOperationException("NetworkConnection did not own the hosted server.");
+                }
 
                 if (!status.Text.StartsWith("Hosting"))
                 {
@@ -367,6 +384,13 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             throw new InvalidOperationException(
                 "MultiplayerAPI still references an ENet peer after session teardown.");
+        }
+
+        NetworkConnection networkConnection = main.GetNode<NetworkConnection>("NetworkConnection");
+        if (networkConnection.State != NetworkConnection.ConnectionState.Disconnected)
+        {
+            throw new InvalidOperationException(
+                $"Expected NetworkConnection to be Disconnected, got {networkConnection.State}.");
         }
 
         if (spawnedPlayers.GetChildCount() != 0)
