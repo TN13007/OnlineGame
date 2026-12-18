@@ -253,6 +253,7 @@ RoomMembership stores the token in memory only. The server creates a 256-bit cry
 ### Ordering and race rules
 
 - RoomLobby calls reservation expiry before processing a Join request. At the exact 30-second boundary, expiry wins; the old Player slot cannot be reclaimed.
+- If the new connection requests resume before the old peer's disconnect callback arrives, RoomLobby queues one pending request against that old peer for up to 30 seconds. When the old peer disconnects, the server reserves and resumes in the same callback path. A second claimant is rejected; if the old peer does not disconnect before the pending wait expires, the client is told to retry Join.
 - A successful resume changes IsConnected from false to true synchronously before another Join request can claim the same token. A second simultaneous claim therefore cannot create a second Player.
 - Repeated disconnect notifications do not extend the original deadline.
 - On expiry, Main removes the old PeerId from movement/combat lookup before setting OwnerPeerId to 0. The surviving character is deliberately not despawned solely because its owner disconnected; detaching the old identity prevents an ENet PeerId reuse from controlling it.
