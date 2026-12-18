@@ -1,14 +1,14 @@
 # Project Status and Handoff
 
 **Project:** OnlineGame — 2D tactical shooter prototype  
-**Status:** Host-authoritative multiplayer, server-authoritative combat, RoomLobby ownership refactor and RoundController phase/timer split are Implemented; Player reconnect reservation is In Progress  
+**Status:** Host-authoritative multiplayer, server-authoritative combat, RoomLobby ownership refactor, RoundController phase/timer split and Player reconnect reservation are Implemented; round spectating/reset and bomb-mode resolution remain open  
 **Last reviewed:** 2026-12-19  
 **Default branch:** main  
-**Active implementation branch:** `feat/18-player-reconnect-reservation` (Issue #18; [PR #27](https://github.com/TN13007/OnlineGame/pull/27) open)
+**Active feature implementation:** none; documentation sync is under [PR #29](https://github.com/TN13007/OnlineGame/pull/29)
 
 ## Implemented baseline
 
-Verified from the current default-branch tree at `6c0ed245bd33c70a62db9a412015bf766fea23ad`:
+Verified from the current default-branch tree at `9d832cd9f42cdeca854c6288f1f80d8efae27236`:
 
 - Godot 4.7.2 .NET project using C# and .NET 10.
 - Editor-authored top-down test arena and reusable circular Player scene.
@@ -20,7 +20,7 @@ Verified from the current default-branch tree at `6c0ed245bd33c70a62db9a412015bf
 - Client retry after failed Join or host loss, with per-attempt timeout, exponential backoff, jitter and Cancel.
 - GitHub Actions validation, validator regression tests, Godot import, C# build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
 
-PR #8, #9, #11, #13, #15, #23, #25 and #26 are merged into `main`. Issue #16 tracks the remaining round/reconnect lifecycle work; Issue #18 implements the next Player reconnect increment.
+PR #8, #9, #11, #13, #15, #23, #25, #26 and #27 are merged into `main`. Issues #7, #10, #12, #14, #17, #18 and #24 are closed as implemented. Issue #16 remains the parent tracker for unfinished round/bomb work in #19–#22.
 
 ## Product direction
 
@@ -74,21 +74,21 @@ OnlineGame is a tactical top-down 2D multiplayer shooter prototype. The first in
 - **Automated coverage:** the multiplayer lifecycle test injects a throwing `MatchActiveChanged` subscriber and verifies teardown continuation; it also frees Main during an active Match and verifies a replacement Main can bind UDP 7000.
 - **Verification:** CI run [#50359327617](https://github.com/TN13007/OnlineGame/actions/runs/50359327617) passed on exact code/test head SHA `b1eab4a270583fc070e2c11e681d7e770e7d9c7b`. Manual two-instance reconnect acceptance has not been performed.
 
-## Player reconnect reservation — Issue #18 (In Progress)
+## Player reconnect reservation — Issue #18 / PR #27 (Implemented)
 
-- **Branch / PR:** `feat/18-player-reconnect-reservation` / [PR #27](https://github.com/TN13007/OnlineGame/pull/27); based on main commit `6c0ed245`.
-- **Behavior:** a Player disconnecting during Match retains their Team/Slot for exactly 30 seconds. The server issues a cryptographically random, session-scoped bearer token when a Player joins; the client sends it with its next Join request. The token is not included in room snapshots.
-- **Reconnect:** a valid token rebinds the same participant to the new PeerId and preserves Team, Slot and eliminated state. The existing living Player node is rebound rather than respawned. A connected flag prevents a second connection from claiming the same reservation while it is already active. If Join arrives before the old PeerDisconnected callback, one pending claim waits up to 30 seconds and resumes automatically when the old peer is released.
-- **Control and expiry:** Main sets the replicated PlayerController.IsControllable flag false immediately on disconnect. Movement and combat RPCs reject input from that character, but damage remains enabled. At or after the 30-second deadline, the reservation and token are removed. Main detaches the old PeerId from any surviving character but leaves that character in the world, stationary and still vulnerable. A later Match join is admitted as Spectator if capacity allows, otherwise rejected.
-- **Elimination:** PlayerController reports authoritative elimination; Main records it in RoomMembership so a reconnect does not turn an eliminated Player back into a living character.
-- **Cleanup:** Match end clears disconnected reservations; session teardown and host/Lobby reset clear all session tokens.
-- **Automated coverage:** deterministic tests cover reconnect at 5 and 29 seconds, Team/Slot and elimination preservation, duplicate claim rejection, exact 30-second expiry, fixed deadline across repeated disconnect notifications, same-PeerId reuse, token exclusion from snapshots and Match-end reservation cleanup. Push run [#391](https://github.com/TN13007/OnlineGame/actions/runs/50381702794) and PR run [#392](https://github.com/TN13007/OnlineGame/actions/runs/50381712949) both passed on exact head SHA `60c9f5244507ebffb40133cc097c1765fcf88162`.
-- **Manual acceptance still required:** two-instance host/client disconnect/reconnect at 5 and 29 seconds; kill a disconnected Player before reconnect; verify old character remains stationary/vulnerable; reconnect after expiry and test Spectator capacity; repeat reconnect cycles and verify no duplicate Player nodes or stale input ownership.
+- **Merge:** PR #27 merged into `main` at `9d832cd9f42cdeca854c6288f1f80d8efae27236`; implementation head was `ef19cc1a2ffa7201a86b5a934b1253e2bba9dbc2`.
+- **Behavior:** a Player disconnecting during Match retains their Team/Slot for exactly 30 seconds. The server issues a cryptographically random, session-scoped bearer token; it is sent only to its owner and is excluded from room snapshots.
+- **Reconnect:** a valid token rebinds the same participant to the new PeerId and preserves Team, Slot and eliminated state. A living Player resumes the existing character; no duplicate is spawned. A connected flag prevents simultaneous duplicate claims. A pending claim handles Join arriving before the old PeerDisconnected callback.
+- **Control and expiry:** Main disables control on disconnect while leaving the character stationary and vulnerable. Movement/combat input is rejected, but incoming damage remains enabled. At expiry, the reservation/token is removed and the old PeerId is detached from any surviving character. A later Match join falls back to Spectator if capacity allows, otherwise it is rejected.
+- **Elimination and cleanup:** authoritative Player elimination is recorded in RoomMembership. Match end clears disconnected reservations; session teardown and host/Lobby reset clear session tokens.
+- **Automated verification:** deterministic tests cover 5s/29s resume, Team/Slot and eliminated-state preservation, duplicate claim rejection, exact 30s expiry, no deadline extension, same-PeerId reuse, token exclusion from snapshots and Match-end cleanup. CI passed on exact PR head `ef19cc1a2ffa7201a86b5a934b1253e2bba9dbc2`: [push run](https://github.com/TN13007/OnlineGame/actions/runs/50383653048) and [PR run](https://github.com/TN13007/OnlineGame/actions/runs/50383657537).
+- **Owner manual retest:** in two separate game instances, used the in-game Disconnect during Match, moved around, then reconnected. The same character resumed at its exact previous position. While disconnected it remained stationary and vulnerable; after being killed while disconnected, reconnect preserved the eliminated/dead state. This confirms the primary reconnect path.
+- **Remaining manual edge checks:** exact 5s/29s reconnect windows, reconnect after reservation expiry with and without Spectator capacity, pending-claim race, repeated reconnect cycles and duplicate/stale ownership checks have not all been manually exercised. Do not mark NET-05 fully Verified yet.
 - **Security boundary:** the token is an unguessable session bearer credential, not account identity. ENet transport is not encrypted; this remains a private friend-playtest prototype, not public-client authentication.
 
 ## Verification
 
-The current main-branch CI evidence is recorded in the GitHub Actions history. This branch must pass the exact validation commands in `docs/VALIDATION.md` and CI on its exact latest PR head SHA before handoff.
+Main branch CI passed for PR #27's exact implementation head `ef19cc1a2ffa7201a86b5a934b1253e2bba9dbc2` (push and PR workflows). The merge commit is `9d832cd9f42cdeca854c6288f1f80d8efae27236`. CI evidence is not a substitute for the outstanding manual edge checks listed above.
 
 Passed checks on main include repository validation, validator regression tests, Godot 4.7.2 import, .NET Release build, Godot solution generation, main-scene smoke and multiplayer host shutdown/port reuse integration test.
 
@@ -103,7 +103,8 @@ Passed checks on main include repository validation, validator regression tests,
 
 ## Next handoff
 
-1. Owner reviews [PR #27](https://github.com/TN13007/OnlineGame/pull/27) for Issue #18 and performs separate-instance reconnect acceptance.
-2. Implement eliminated-Player spectating and next-round reset under Issues #19–#20.
-3. Add Bomb Objective and one-time round result resolution under Issues #21–#22; Match scoring and side rotation remain outside RoundController.
-4. Keep Radmin, late-join and reconnect edge cases outstanding until manually exercised.
+1. Implement eliminated-Player spectating in Issue #19.
+2. Implement Prepare reset and Player restoration in Issue #20.
+3. In parallel, develop the isolated Bomb Objective core for Issue #21 only after agreeing its integration contract with #20/#22; avoid shared Main/RoundController edits until integration.
+4. Integrate the objective and implement ordered round/Match result resolution in Issue #22.
+5. Keep reconnect edge cases, Radmin, late-join and full-capacity acceptance outstanding until manually exercised.
