@@ -364,6 +364,20 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("RoomMembership exceeded the configured Spectator capacity.");
         }
 
+        if (!membership.TryGetParticipant(1, out RoomParticipant? hostParticipant)
+            || hostParticipant is null)
+        {
+            throw new InvalidOperationException("RoomMembership did not return the host participant.");
+        }
+
+        hostParticipant.Team = 1;
+        if (!membership.TryGetParticipant(1, out RoomParticipant? unchangedHost)
+            || unchangedHost is null
+            || unchangedHost.Team != 0)
+        {
+            throw new InvalidOperationException("RoomMembership exposed mutable internal participant state.");
+        }
+
         if (!membership.HasValidLineup(2, 6, 6)
             || !membership.TrySetLineupLocked(true, 2, 6, 6, out _))
         {
