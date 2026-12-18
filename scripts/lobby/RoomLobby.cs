@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using Godot;
 
 /// <summary>
@@ -12,6 +13,7 @@ public partial class RoomLobby : CanvasLayer
     private const int MaximumPlayersPerTeam = 6;
     private const int MaximumSpectators = 6;
     private const int MaximumRoomParticipants = 18;
+    private const ulong PlayerReservationDurationMilliseconds = 30_000;
 
     private readonly RoomMembership _membership = new();
     private readonly RoomConfiguration _configuration = new();
@@ -22,6 +24,7 @@ public partial class RoomLobby : CanvasLayer
 
     private int _teamASpawnCount;
     private int _teamBSpawnCount;
+    private string _resumeToken = string.Empty;
 
     private PanelContainer _panel = null!;
     private Control _configurationContainer = null!;
@@ -56,9 +59,21 @@ public partial class RoomLobby : CanvasLayer
     public event Action<IReadOnlyList<RoomParticipant>>? MatchStartRequested;
     public event Action? MatchEndRequested;
     public event Action<int>? SpectatorTargetChangeRequested;
+    public event Action<int, int>? PlayerResumed;
+    public event Action<int>? PlayerReservationExpired;
 
     public bool IsMatchActive => _lifecycle.IsMatchActive;
     public bool IsSessionActive => _lifecycle.IsSessionActive;
+
+    public override void _Process(double delta)
+    {
+        if (!_lifecycle.IsMatchActive || !Multiplayer.HasMultiplayerPeer() || !Multiplayer.IsServer())
+        {
+            return;
+        }
+
+        ExpireReservations();
+    }
 
     public override void _Ready()
     {
@@ -162,6 +177,7 @@ public partial class RoomLobby : CanvasLayer
         }
 
         _lifecycle.CreateHostRoom();
+        _resumeToken = string.Empty;
         _configuration.Reset();
         _membership.Reset();
         if (!_membership.TryAddHost(hostPeerId))
@@ -184,29 +200,59 @@ public partial class RoomLobby : CanvasLayer
         _panel.Visible = true;
         if (Multiplayer.IsServer())
         {
-            HandleJoinRequest(Multiplayer.GetUniqueId(), requestedRole);
+            HandleJoinRequest(Multiplayer.GetUniqueId(), requestedRole, _resumeToken);
             return;
         }
 
-        RpcId(1, MethodName.RequestJoinRoom, requestedRole);
+        RpcId(1, MethodName.RequestJoinRoom, requestedRole, _resumeToken);
         _statusLabel.Text = $"Requesting {requestedRole} role...";
         RefreshUi();
     }
 
-    public void ResetSession()
+    public void ResetSession(bool preserveResumeToken = false)
     {
+        string resumeToken = preserveResumeToken ? _resumeToken : string.Empty;
         _lifecycle.ResetSession();
         _membership.Reset();
         _configuration.Reset();
+        _resumeToken = resumeToken;
         _panel.Visible = false;
         MatchActiveChanged?.Invoke(false);
         RoomChanged?.Invoke();
     }
 
-    public void RemovePeer(int peerId)
+    public bool RemovePeer(int peerId)
     {
-        if (!_lifecycle.IsSessionActive || !Multiplayer.IsServer()
-            || !_membership.TryRemove(peerId, out _))
+        if (!_lifecycle.IsSessionActive || !Multiplayer.IsServer())
+        {
+            return false;
+        }
+
+        ExpireReservations();
+        if (_lifecycle.IsMatchActive
+            && _membership.TryReserveDisconnectedPlayer(
+                peerId,
+                Time.GetTicksMsec(),
+                PlayerReservationDurationMilliseconds))
+        {
+            BroadcastSnapshot();
+            return true;
+        }
+
+        if (_membership.TryRemove(peerId, out _))
+        {
+            BroadcastSnapshot();
+        }
+
+        return false;
+    }
+
+    public void MarkPlayerEliminated(int peerId)
+    {
+        if (!_lifecycle.IsMatchActive
+            || !Multiplayer.HasMultiplayerPeer()
+            || !Multiplayer.IsServer()
+            || !_membership.TryMarkEliminated(peerId))
         {
             return;
         }
@@ -278,6 +324,7 @@ public partial class RoomLobby : CanvasLayer
             return;
         }
 
+        _membership.ClearDisconnectedReservations();
         _membership.TrySetLineupLocked(
             false,
             _configuration.Current.SlotsPerTeam,
@@ -465,11 +512,11 @@ public partial class RoomLobby : CanvasLayer
         MultiplayerApi.RpcMode.AnyPeer,
         CallLocal = false,
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void RequestJoinRoom(string role)
+    private void RequestJoinRoom(string role, string resumeToken)
     {
         if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
-            HandleJoinRequest(Multiplayer.GetRemoteSenderId(), role);
+            HandleJoinRequest(Multiplayer.GetRemoteSenderId(), role, resumeToken);
         }
     }
 
@@ -599,22 +646,59 @@ public partial class RoomLobby : CanvasLayer
         _statusLabel.Text = message;
     }
 
-    private void HandleJoinRequest(int peerId, string requestedRole)
+    private void HandleJoinRequest(int peerId, string requestedRole, string resumeToken)
     {
         if (!_lifecycle.IsSessionActive || !Multiplayer.IsServer() || peerId <= 0)
         {
             return;
         }
 
+        ExpireReservations();
         if (_membership.Contains(peerId))
         {
             SendSnapshotToPeer(peerId);
             return;
         }
 
+        if (!string.IsNullOrWhiteSpace(resumeToken))
+        {
+            string replacementToken = CreateResumeToken();
+            if (_membership.TryResumePlayer(
+                peerId,
+                resumeToken,
+                Time.GetTicksMsec(),
+                replacementToken,
+                out int previousPeerId,
+                out _))
+            {
+                PlayerResumed?.Invoke(previousPeerId, peerId);
+                BroadcastSnapshot();
+                SendResumeToken(peerId, replacementToken);
+                SendMessageToPeer(peerId, "Reconnected to the existing Player.");
+                return;
+            }
+
+            if (_lifecycle.IsMatchActive)
+            {
+                if (!_membership.TryAddSpectator(
+                    peerId,
+                    _configuration.Current.SpectatorSlots,
+                    out string spectatorError))
+                {
+                    SendMessageToPeer(peerId, spectatorError);
+                    return;
+                }
+
+                BroadcastSnapshot();
+                SendResumeToken(peerId, string.Empty);
+                SendMessageToPeer(peerId, "Player reservation expired or invalid. Joined as Spectator.");
+                return;
+            }
+        }
+
         if (_membership.Count >= MaximumRoomParticipants)
         {
-            SendMessageToPeer(peerId, "Room is full (18/18 connections).");
+            SendMessageToPeer(peerId, "Room is full (18/18 participants).");
             return;
         }
 
@@ -640,8 +724,22 @@ public partial class RoomLobby : CanvasLayer
                 SendMessageToPeer(peerId, error);
                 return;
             }
+
+            string newToken = CreateResumeToken();
+            if (!_membership.TrySetResumeToken(peerId, newToken))
+            {
+                _membership.TryRemove(peerId, out _);
+                SendMessageToPeer(peerId, "Could not create a Player resume reservation.");
+                return;
+            }
+
+            BroadcastSnapshot();
+            SendResumeToken(peerId, newToken);
+            SendMessageToPeer(peerId, $"Joined room as {requestedRole}.");
+            return;
         }
-        else if (requestedRole == RoomRoles.Spectator)
+
+        if (requestedRole == RoomRoles.Spectator)
         {
             if (!_membership.TryAddSpectator(
                 peerId,
@@ -696,6 +794,29 @@ public partial class RoomLobby : CanvasLayer
             }
 
             return;
+        }
+
+        if (requestedRole == RoomRoles.Player)
+        {
+            string resumeToken = CreateResumeToken();
+            if (!_membership.TrySetResumeToken(targetPeerId, resumeToken))
+            {
+                _membership.TryChangeRole(
+                    targetPeerId,
+                    RoomRoles.Spectator,
+                    _configuration.Current.SlotsPerTeam,
+                    _configuration.Current.SpectatorSlots,
+                    out _);
+                SendMessageToPeer(senderPeerId, "Could not create a Player resume reservation.");
+                BroadcastSnapshot();
+                return;
+            }
+
+            SendResumeToken(targetPeerId, resumeToken);
+        }
+        else if (requestedRole == RoomRoles.Spectator)
+        {
+            SendResumeToken(targetPeerId, string.Empty);
         }
 
         BroadcastSnapshot();
@@ -895,6 +1016,55 @@ public partial class RoomLobby : CanvasLayer
         {
             RpcId(peerId, MethodName.ReceiveRoomMessage, message);
         }
+    }
+
+    [Rpc(
+        MultiplayerApi.RpcMode.Authority,
+        CallLocal = false,
+        TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void ReceiveResumeToken(string token)
+    {
+        if (_lifecycle.IsSessionActive && !Multiplayer.IsServer() && token.Length <= 128)
+        {
+            _resumeToken = token;
+        }
+    }
+
+    private void ExpireReservations()
+    {
+        List<int> expiredPeerIds = _membership.ExpireReservations(Time.GetTicksMsec());
+        if (expiredPeerIds.Count == 0)
+        {
+            return;
+        }
+
+        foreach (int peerId in expiredPeerIds)
+        {
+            PlayerReservationExpired?.Invoke(peerId);
+        }
+
+        BroadcastSnapshot();
+    }
+
+    private void SendResumeToken(int peerId, string token)
+    {
+        if (!_lifecycle.IsSessionActive || !Multiplayer.IsServer() || peerId <= 0)
+        {
+            return;
+        }
+
+        if (peerId == Multiplayer.GetUniqueId())
+        {
+            _resumeToken = token;
+            return;
+        }
+
+        RpcId(peerId, MethodName.ReceiveResumeToken, token);
+    }
+
+    private static string CreateResumeToken()
+    {
+        return Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     }
 
     private void RefreshUi()
