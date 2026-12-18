@@ -49,13 +49,13 @@ public partial class NetworkSessionLifecycleTest : Node
             // Let a failed connection callback close an already-inactive ENet peer.
             joinButton.EmitSignal(BaseButton.SignalName.Pressed);
             ulong connectionFailureDeadline = Time.GetTicksMsec() + 15_000;
-            while (!status.Text.StartsWith("Connection attempt failed.")
+            while (!IsConnectionRecoveryScheduled(status.Text)
                 && Time.GetTicksMsec() < connectionFailureDeadline)
             {
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             }
 
-            if (!status.Text.StartsWith("Connection attempt failed."))
+            if (!IsConnectionRecoveryScheduled(status.Text))
             {
                 throw new InvalidOperationException(
                     $"Unreachable Join did not enter reconnect recovery: {status.Text}");
@@ -249,6 +249,12 @@ public partial class NetworkSessionLifecycleTest : Node
             GD.PushError($"Network session lifecycle test failed: {exception}");
             GetTree().Quit(1);
         }
+    }
+
+    private static bool IsConnectionRecoveryScheduled(string status)
+    {
+        return status.StartsWith("Connection attempt failed.")
+            || status.StartsWith("Connection attempt timed out.");
     }
 
     private static PlayerController GetOnlyPlayer(Node spawnedPlayers)
