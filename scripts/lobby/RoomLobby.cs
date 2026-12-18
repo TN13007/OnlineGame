@@ -609,7 +609,7 @@ public partial class RoomLobby : CanvasLayer
 
     [Rpc(
         MultiplayerApi.RpcMode.Authority,
-        CallLocal = true,
+        CallLocal = false,
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ReceiveRoomSnapshot(string payload)
     {
@@ -1026,6 +1026,7 @@ public partial class RoomLobby : CanvasLayer
         string payload = _replication.SerializeSnapshot(CreateSnapshot());
         Rpc(MethodName.ReceiveRoomSnapshot, payload);
         RoomChanged?.Invoke();
+        RefreshPresentation();
     }
 
     private void SendSnapshotToPeer(int peerId)
