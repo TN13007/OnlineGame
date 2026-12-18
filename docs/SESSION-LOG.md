@@ -305,7 +305,7 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Observation:** During a Match, using the in-game Disconnect button then reconnecting caused the server to reject the client with the normal "Players cannot join after the match has started" message.
 - **Confirmed cause:** `Main.CloseSession` called `ResetLocalSession()` with its default `preserveResumeToken = false`, clearing the client token before `NetworkConnection.Disconnect()` raised the server-side disconnect event. The server therefore received a normal Player join without a resume token.
 - **Fix:** Preserve the resume token when closing a session while the local RoomLobby snapshot says the Match is active. Lobby disconnects continue to clear the token so a stale reservation token is not carried into a later Match.
-- **Verification:** Pending CI and separate host/client retest. Required retest: press Disconnect during Match, reconnect within 30 seconds, and verify the same Player/Team/Slot is restored.
+- **Verification at time of initial report:** Pending CI and separate host/client retest. This was later resolved by the fix and owner retest recorded in the 2026-12-19 merge-confirmation entry below.
 
 
 ### 2026-12-19 — Player reconnect manual retest and merge confirmation
