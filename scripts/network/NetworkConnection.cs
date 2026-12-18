@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Timer = Godot.Timer;
 
 /// <summary>
 /// Owns the local ENet transport, connection state and reconnect lifecycle.
@@ -36,8 +37,8 @@ public partial class NetworkConnection : Node
     public ConnectionState State { get; private set; } = ConnectionState.Disconnected;
 
     public bool HasPeer => _networkPeer is not null;
-    public bool IsConnected => State == ConnectionState.Connected;
-    public bool IsServer => IsConnected && _networkPeer is not null && Multiplayer.IsServer();
+    public bool IsConnectionEstablished => State == ConnectionState.Connected;
+    public bool IsServer => IsConnectionEstablished && _networkPeer is not null && Multiplayer.IsServer();
 
     public event Action<ConnectionState>? StateChanged;
     public event Action<string>? StatusChanged;
