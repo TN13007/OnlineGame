@@ -128,6 +128,8 @@ public partial class NetworkSessionLifecycleTest : Node
                         $"Prepare timer did not transition to Combat, got {roundController.CurrentPhase}.");
                 }
 
+                PlayerController hostedPlayer = GetOnlyPlayer(spawnedPlayers);
+
                 if (attempt == 2)
                 {
                     Button endMatchButton = main.GetNode<Button>(
@@ -143,8 +145,6 @@ public partial class NetworkSessionLifecycleTest : Node
                             "Ending Match did not reset the round phase and despawn Players.");
                     }
                 }
-
-                PlayerController hostedPlayer = GetOnlyPlayer(spawnedPlayers);
 
                 if (attempt == 1)
                 {
