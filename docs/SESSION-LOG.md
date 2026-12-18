@@ -306,3 +306,13 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Confirmed cause:** `Main.CloseSession` called `ResetLocalSession()` with its default `preserveResumeToken = false`, clearing the client token before `NetworkConnection.Disconnect()` raised the server-side disconnect event. The server therefore received a normal Player join without a resume token.
 - **Fix:** Preserve the resume token when closing a session while the local RoomLobby snapshot says the Match is active. Lobby disconnects continue to clear the token so a stale reservation token is not carried into a later Match.
 - **Verification:** Pending CI and separate host/client retest. Required retest: press Disconnect during Match, reconnect within 30 seconds, and verify the same Player/Team/Slot is restored.
+
+
+### 2026-12-19 — Player reconnect manual retest and merge confirmation
+
+- **Merge:** PR #27 merged into `main` at `9d832cd9f42cdeca854c6288f1f80d8efae27236`. Exact implementation head: `ef19cc1a2ffa7201a86b5a934b1253e2bba9dbc2`.
+- **CI:** Godot C# CI passed on the exact PR head for both push and pull_request events: [push run](https://github.com/TN13007/OnlineGame/actions/runs/50383653048), [PR run](https://github.com/TN13007/OnlineGame/actions/runs/50383657537).
+- **Owner manual test:** used two separate game instances. During Match, the client used the in-game Disconnect button, moved around, then reconnected. It resumed the same character at the exact position where it disconnected. The disconnected character remained stationary and could still take damage. When killed while disconnected, it remained dead/eliminated after reconnect.
+- **Result:** primary in-Match reconnect path and the previously reported manual-Disconnect token-clearing regression are resolved. This manual test does not cover all timing/expiry/race cases.
+- **Still not manually verified:** exact reconnect at 5s and 29s, post-expiry Spectator fallback with/without capacity, pending resume claim racing the old PeerDisconnected callback, repeated reconnect cycles and duplicate/stale ownership checks. Automated deterministic tests cover several of these cases; manual network acceptance remains separate.
+- **Issue state:** #18 implementation merged; #17 and #24 implementation PRs are also merged. Remaining round work stays under #19–#22 and parent #16.
