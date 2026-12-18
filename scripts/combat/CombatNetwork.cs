@@ -58,7 +58,7 @@ public partial class CombatNetwork : Node
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void SubmitShotRequest(long shotId, float aimRotation)
     {
-        if (!Multiplayer.IsServer())
+        if (!_sessionActive || !Multiplayer.IsServer())
         {
             return;
         }

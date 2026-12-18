@@ -67,8 +67,8 @@ OnlineGame is a tactical top-down 2D multiplayer shooter prototype. The first in
 
 - **Branch:** `fix/17-safe-session-teardown`, stacked on the unmerged PR #15 branch. PR #15 remains unchanged.
 - **Outcome:** Session teardown must finish even when a late Multiplayer callback or cleanup event subscriber throws. Connection loss enters Reconnecting synchronously; local round/room/combat callbacks are disabled before deferred peer cleanup; each cleanup step logs failures and continues.
-- **Automated coverage:** the multiplayer lifecycle test injects a throwing `MatchActiveChanged` subscriber and verifies that the session still reaches Disconnected, detaches ENet, releases Players and resets the round phase.
-- **Verification:** CI run [#50358498531](https://github.com/TN13007/OnlineGame/actions/runs/50358498531) passed on exact head SHA `1e283c7f475494150c8d5b46e3e6f0f936446fc4`. Manual two-instance reconnect acceptance has not been performed.
+- **Automated coverage:** the multiplayer lifecycle test injects a throwing `MatchActiveChanged` subscriber and verifies teardown continuation; it also frees Main during an active Match and verifies a replacement Main can bind UDP 7000.
+- **Verification:** pending CI on the final branch head after the room/combat late-callback audit and Main `_ExitTree` regression test. Manual two-instance reconnect acceptance has not been performed.
 
 ## Verification
 

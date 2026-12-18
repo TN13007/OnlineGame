@@ -135,7 +135,8 @@ The cached `ENetConnection.Dispose()` handles the C# wrapper reference behavior 
 
 - Main changes to `Reconnecting` synchronously when connection loss is queued. Deferred recovery only runs if that queued transition is still current; a late connection-success callback is ignored unless the state is `Connecting`.
 - The round controller caches whether the active Match belongs to the host or a client. Its timer and phase callbacks use that cached role; Match/session reset clears it before applying `Inactive`, so phase listeners never query an inactive Multiplayer peer.
-- Room snapshots are ignored after `RoomLobby.ResetSession()` marks the room inactive. Combat result/rejection RPCs are ignored after `CombatNetwork.ResetSession()` clears its active flag.
+- Room snapshots, room messages, room UI actions and incoming room request RPCs are ignored after `RoomLobby.ResetSession()` marks the room inactive. Room RPC handlers check the active flag before querying server authority; snapshot/message publishing also checks it before Multiplayer access.
+- Combat shot-request/result/rejection RPCs are ignored after `CombatNetwork.ResetSession()` clears its active flag. A stopped Player's depletion callback cannot query Multiplayer.
 - Cleanup exceptions are not silently swallowed: each failed step emits a warning containing the operation and exception, then teardown continues. The code does not introduce a generic lifecycle framework or suppress exceptions outside cleanup boundaries.
 
 ### Verification boundaries
@@ -146,6 +147,7 @@ The headless lifecycle test covers:
 - Host → immediate Cancel while the local Player is still in the scene tree; assert Player processing stops before the next frame.
 - Three Host → Disconnect cycles on UDP 7000.
 - An injected exception from a `MatchActiveChanged` subscriber during `RoomLobby.ResetSession()`; assert the remaining teardown still detaches the peer and releases Players.
+- Free the Main scene during an active Match, instantiate it again and Host on UDP 7000 to verify the `_ExitTree` cleanup path releases the socket.
 - Repeated Disconnect after the previous cleanup has completed.
 - No MultiplayerAPI peer and no spawned Player remaining after each teardown.
 
