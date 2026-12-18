@@ -209,263 +209,263 @@ shape = SubResource("boundary_vertical")
 polygon = PackedVector2Array(-20, -520, 20, -520, 20, 520, -20, 520)
 color = Color(0.28, 0.33, 0.4, 1)
 
-[node name="A_WallTop" type="StaticBody2D" parent="."]
+[node name="TeamAUpperWall" type="StaticBody2D" parent="."]
 position = Vector2(-650, -240)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="A_WallTop"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TeamAUpperWall"]
 shape = SubResource("wall_h_300")
 
-[node name="Visual" type="Polygon2D" parent="A_WallTop"]
+[node name="Visual" type="Polygon2D" parent="TeamAUpperWall"]
 polygon = PackedVector2Array(-150, -12, 150, -12, 150, 12, -150, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="A_WallBottom" type="StaticBody2D" parent="."]
+[node name="TeamALowerWall" type="StaticBody2D" parent="."]
 position = Vector2(-650, 240)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="A_WallBottom"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TeamALowerWall"]
 shape = SubResource("wall_h_300")
 
-[node name="Visual" type="Polygon2D" parent="A_WallBottom"]
+[node name="Visual" type="Polygon2D" parent="TeamALowerWall"]
 polygon = PackedVector2Array(-150, -12, 150, -12, 150, 12, -150, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="A_WallWest" type="StaticBody2D" parent="."]
+[node name="TeamAWestWall" type="StaticBody2D" parent="."]
 position = Vector2(-800, 0)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="A_WallWest"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TeamAWestWall"]
 shape = SubResource("wall_v_480")
 
-[node name="Visual" type="Polygon2D" parent="A_WallWest"]
+[node name="Visual" type="Polygon2D" parent="TeamAWestWall"]
 polygon = PackedVector2Array(-12, -240, 12, -240, 12, 240, -12, 240)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="A_WallEastUpper" type="StaticBody2D" parent="."]
+[node name="TeamAEastUpperWall" type="StaticBody2D" parent="."]
 position = Vector2(-500, -160)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="A_WallEastUpper"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TeamAEastUpperWall"]
 shape = SubResource("wall_v_160")
 
-[node name="Visual" type="Polygon2D" parent="A_WallEastUpper"]
+[node name="Visual" type="Polygon2D" parent="TeamAEastUpperWall"]
 polygon = PackedVector2Array(-12, -80, 12, -80, 12, 80, -12, 80)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="A_WallEastLower" type="StaticBody2D" parent="."]
+[node name="TeamAEastLowerWall" type="StaticBody2D" parent="."]
 position = Vector2(-500, 160)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="A_WallEastLower"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TeamAEastLowerWall"]
 shape = SubResource("wall_v_160")
 
-[node name="Visual" type="Polygon2D" parent="A_WallEastLower"]
+[node name="Visual" type="Polygon2D" parent="TeamAEastLowerWall"]
 polygon = PackedVector2Array(-12, -80, 12, -80, 12, 80, -12, 80)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="Mid_WallTop" type="StaticBody2D" parent="."]
+[node name="MidNorthWall" type="StaticBody2D" parent="."]
 position = Vector2(-125, -300)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Mid_WallTop"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MidNorthWall"]
 shape = SubResource("wall_h_350")
 
-[node name="Visual" type="Polygon2D" parent="Mid_WallTop"]
+[node name="Visual" type="Polygon2D" parent="MidNorthWall"]
 polygon = PackedVector2Array(-175, -12, 175, -12, 175, 12, -175, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="Mid_WallBottom" type="StaticBody2D" parent="."]
+[node name="MidSouthWall" type="StaticBody2D" parent="."]
 position = Vector2(-125, 300)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Mid_WallBottom"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MidSouthWall"]
 shape = SubResource("wall_h_350")
 
-[node name="Visual" type="Polygon2D" parent="Mid_WallBottom"]
+[node name="Visual" type="Polygon2D" parent="MidSouthWall"]
 polygon = PackedVector2Array(-175, -12, 175, -12, 175, 12, -175, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="Mid_WallWestUpper" type="StaticBody2D" parent="."]
+[node name="MidWestUpperWall" type="StaticBody2D" parent="."]
 position = Vector2(-300, -190)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Mid_WallWestUpper"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MidWestUpperWall"]
 shape = SubResource("wall_v_220")
 
-[node name="Visual" type="Polygon2D" parent="Mid_WallWestUpper"]
+[node name="Visual" type="Polygon2D" parent="MidWestUpperWall"]
 polygon = PackedVector2Array(-12, -110, 12, -110, 12, 110, -12, 110)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="Mid_WallWestLower" type="StaticBody2D" parent="."]
+[node name="MidWestLowerWall" type="StaticBody2D" parent="."]
 position = Vector2(-300, 190)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Mid_WallWestLower"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MidWestLowerWall"]
 shape = SubResource("wall_v_220")
 
-[node name="Visual" type="Polygon2D" parent="Mid_WallWestLower"]
+[node name="Visual" type="Polygon2D" parent="MidWestLowerWall"]
 polygon = PackedVector2Array(-12, -110, 12, -110, 12, 110, -12, 110)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="Mid_WallEastTop" type="StaticBody2D" parent="."]
+[node name="MidEastNorthEndWall" type="StaticBody2D" parent="."]
 position = Vector2(50, -280)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Mid_WallEastTop"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MidEastNorthEndWall"]
 shape = SubResource("wall_v_40")
 
-[node name="Visual" type="Polygon2D" parent="Mid_WallEastTop"]
+[node name="Visual" type="Polygon2D" parent="MidEastNorthEndWall"]
 polygon = PackedVector2Array(-12, -20, 12, -20, 12, 20, -12, 20)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="Mid_WallEastUpper" type="StaticBody2D" parent="."]
+[node name="MidEastUpperWall" type="StaticBody2D" parent="."]
 position = Vector2(50, -120)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Mid_WallEastUpper"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MidEastUpperWall"]
 shape = SubResource("wall_v_120")
 
-[node name="Visual" type="Polygon2D" parent="Mid_WallEastUpper"]
+[node name="Visual" type="Polygon2D" parent="MidEastUpperWall"]
 polygon = PackedVector2Array(-12, -60, 12, -60, 12, 60, -12, 60)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="Mid_WallEastLower" type="StaticBody2D" parent="."]
+[node name="MidEastLowerWall" type="StaticBody2D" parent="."]
 position = Vector2(50, 120)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Mid_WallEastLower"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MidEastLowerWall"]
 shape = SubResource("wall_v_120")
 
-[node name="Visual" type="Polygon2D" parent="Mid_WallEastLower"]
+[node name="Visual" type="Polygon2D" parent="MidEastLowerWall"]
 polygon = PackedVector2Array(-12, -60, 12, -60, 12, 60, -12, 60)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="Mid_WallEastBottom" type="StaticBody2D" parent="."]
+[node name="MidEastSouthEndWall" type="StaticBody2D" parent="."]
 position = Vector2(50, 280)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Mid_WallEastBottom"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MidEastSouthEndWall"]
 shape = SubResource("wall_v_40")
 
-[node name="Visual" type="Polygon2D" parent="Mid_WallEastBottom"]
+[node name="Visual" type="Polygon2D" parent="MidEastSouthEndWall"]
 polygon = PackedVector2Array(-12, -20, 12, -20, 12, 20, -12, 20)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="SiteA_WallTop" type="StaticBody2D" parent="."]
+[node name="SiteTeamAUpperWall" type="StaticBody2D" parent="."]
 position = Vector2(370, -440)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteA_WallTop"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteTeamAUpperWall"]
 shape = SubResource("wall_h_280")
 
-[node name="Visual" type="Polygon2D" parent="SiteA_WallTop"]
+[node name="Visual" type="Polygon2D" parent="SiteTeamAUpperWall"]
 polygon = PackedVector2Array(-140, -12, 140, -12, 140, 12, -140, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="SiteA_WallBottom" type="StaticBody2D" parent="."]
+[node name="SiteTeamALowerWall" type="StaticBody2D" parent="."]
 position = Vector2(370, -160)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteA_WallBottom"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteTeamALowerWall"]
 shape = SubResource("wall_h_280")
 
-[node name="Visual" type="Polygon2D" parent="SiteA_WallBottom"]
+[node name="Visual" type="Polygon2D" parent="SiteTeamALowerWall"]
 polygon = PackedVector2Array(-140, -12, 140, -12, 140, 12, -140, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="SiteA_WallLeft" type="StaticBody2D" parent="."]
+[node name="SiteAWestWall" type="StaticBody2D" parent="."]
 position = Vector2(230, -350)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteA_WallLeft"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteAWestWall"]
 shape = SubResource("wall_v_180")
 
-[node name="Visual" type="Polygon2D" parent="SiteA_WallLeft"]
+[node name="Visual" type="Polygon2D" parent="SiteAWestWall"]
 polygon = PackedVector2Array(-12, -90, 12, -90, 12, 90, -12, 90)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="SiteA_WallRight" type="StaticBody2D" parent="."]
+[node name="SiteAEastWall" type="StaticBody2D" parent="."]
 position = Vector2(510, -340)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteA_WallRight"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteAEastWall"]
 shape = SubResource("wall_v_200")
 
-[node name="Visual" type="Polygon2D" parent="SiteA_WallRight"]
+[node name="Visual" type="Polygon2D" parent="SiteAEastWall"]
 polygon = PackedVector2Array(-12, -100, 12, -100, 12, 100, -12, 100)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="SiteB_WallBottom" type="StaticBody2D" parent="."]
+[node name="SiteBSouthWall" type="StaticBody2D" parent="."]
 position = Vector2(370, 440)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteB_WallBottom"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteBSouthWall"]
 shape = SubResource("wall_h_280")
 
-[node name="Visual" type="Polygon2D" parent="SiteB_WallBottom"]
+[node name="Visual" type="Polygon2D" parent="SiteBSouthWall"]
 polygon = PackedVector2Array(-140, -12, 140, -12, 140, 12, -140, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="SiteB_WallTop" type="StaticBody2D" parent="."]
+[node name="SiteBNorthWall" type="StaticBody2D" parent="."]
 position = Vector2(370, 160)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteB_WallTop"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteBNorthWall"]
 shape = SubResource("wall_h_280")
 
-[node name="Visual" type="Polygon2D" parent="SiteB_WallTop"]
+[node name="Visual" type="Polygon2D" parent="SiteBNorthWall"]
 polygon = PackedVector2Array(-140, -12, 140, -12, 140, 12, -140, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="SiteB_WallLeft" type="StaticBody2D" parent="."]
+[node name="SiteBWestWall" type="StaticBody2D" parent="."]
 position = Vector2(230, 350)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteB_WallLeft"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteBWestWall"]
 shape = SubResource("wall_v_180")
 
-[node name="Visual" type="Polygon2D" parent="SiteB_WallLeft"]
+[node name="Visual" type="Polygon2D" parent="SiteBWestWall"]
 polygon = PackedVector2Array(-12, -90, 12, -90, 12, 90, -12, 90)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="SiteB_WallRight" type="StaticBody2D" parent="."]
+[node name="SiteBEastWall" type="StaticBody2D" parent="."]
 position = Vector2(510, 340)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteB_WallRight"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="SiteBEastWall"]
 shape = SubResource("wall_v_200")
 
-[node name="Visual" type="Polygon2D" parent="SiteB_WallRight"]
+[node name="Visual" type="Polygon2D" parent="SiteBEastWall"]
 polygon = PackedVector2Array(-12, -100, 12, -100, 12, 100, -12, 100)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="B_WallTop" type="StaticBody2D" parent="."]
+[node name="TeamBNorthWall" type="StaticBody2D" parent="."]
 position = Vector2(670, -240)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="B_WallTop"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TeamBNorthWall"]
 shape = SubResource("wall_h_260")
 
-[node name="Visual" type="Polygon2D" parent="B_WallTop"]
+[node name="Visual" type="Polygon2D" parent="TeamBNorthWall"]
 polygon = PackedVector2Array(-130, -12, 130, -12, 130, 12, -130, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="B_WallBottom" type="StaticBody2D" parent="."]
+[node name="TeamBSouthWall" type="StaticBody2D" parent="."]
 position = Vector2(670, 240)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="B_WallBottom"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TeamBSouthWall"]
 shape = SubResource("wall_h_260")
 
-[node name="Visual" type="Polygon2D" parent="B_WallBottom"]
+[node name="Visual" type="Polygon2D" parent="TeamBSouthWall"]
 polygon = PackedVector2Array(-130, -12, 130, -12, 130, 12, -130, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="B_WallEast" type="StaticBody2D" parent="."]
+[node name="TeamBEastWall" type="StaticBody2D" parent="."]
 position = Vector2(800, 0)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="B_WallEast"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TeamBEastWall"]
 shape = SubResource("wall_v_480")
 
-[node name="Visual" type="Polygon2D" parent="B_WallEast"]
+[node name="Visual" type="Polygon2D" parent="TeamBEastWall"]
 polygon = PackedVector2Array(-12, -240, 12, -240, 12, 240, -12, 240)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="B_WallWestUpper" type="StaticBody2D" parent="."]
+[node name="TeamBWestUpperWall" type="StaticBody2D" parent="."]
 position = Vector2(540, -110)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="B_WallWestUpper"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TeamBWestUpperWall"]
 shape = SubResource("wall_v_100")
 
-[node name="Visual" type="Polygon2D" parent="B_WallWestUpper"]
+[node name="Visual" type="Polygon2D" parent="TeamBWestUpperWall"]
 polygon = PackedVector2Array(-12, -50, 12, -50, 12, 50, -12, 50)
 color = Color(0.32, 0.38, 0.44, 1)
 
-[node name="B_WallWestLower" type="StaticBody2D" parent="."]
+[node name="TeamBWestLowerWall" type="StaticBody2D" parent="."]
 position = Vector2(540, 110)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="B_WallWestLower"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TeamBWestLowerWall"]
 shape = SubResource("wall_v_100")
 
-[node name="Visual" type="Polygon2D" parent="B_WallWestLower"]
+[node name="Visual" type="Polygon2D" parent="TeamBWestLowerWall"]
 polygon = PackedVector2Array(-12, -50, 12, -50, 12, 50, -12, 50)
 color = Color(0.32, 0.38, 0.44, 1)
 

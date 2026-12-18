@@ -71,7 +71,7 @@ This is a prototype authority boundary, not anti-cheat hardening for public clie
 
 ## Current limitations
 
-- On `main`, network combat is not yet merged. Issue #10 implements firing, hit resolution, HP replication and elimination on a working branch; PR CI #203 passed on implementation SHA `16029f77c10c49182df58d46dfde823267a2fd66`; separate-peer and owner multiplayer acceptance are still pending.
+- Network combat is merged through Issue #10 / PR #11. The server resolves cooldown, raycast, damage, HP and elimination; separate-peer and owner multiplayer acceptance are still pending.
 - Teams, objectives, round phases and economy are not fully implemented. Issue #14 adds a host-authoritative Inactive → Prepare (20 seconds) → Combat phase flow; the phase is replicated through reliable authority RPCs. Round resolution and economy remain out of scope.
 - There is no lobby browser, matchmaking, authentication or dedicated server.
 - This friend-playtest setup is not hardened for untrusted public clients.
@@ -239,7 +239,7 @@ The backoff policy is intentionally simple and bounded. It is suitable for this 
 
 The automated same-process lifecycle test does not create two isolated MultiplayerAPI instances and does not replace Radmin or four-player manual acceptance. The original client-freeze root cause was not isolated; the owner confirmed successful reconnect after the fix, with a brief pause still observed.
 
-## Configurable room lobby — Issue #12 feature branch
+## Configurable room lobby — Issue #12 (merged)
 
 The room/lobby implementation is merged on `main` through PR #13.
 
