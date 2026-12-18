@@ -43,6 +43,16 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 
 ## Session entries
 
+### 2026-12-18 — Five-zone map and round phase review / runtime diagnostics
+
+- **Branch:** `feat/14-five-zone-round-prepare`; PR #15.
+- **Code review:** `RoundController` owns only Inactive/Prepare/Combat and the host-side Prepare timer. `Main` composes it with `RoomLobby.MatchActiveChanged`; RoomLobby continues to own Lobby/Match. Host sends reliable phase RPCs; room changes while Match is active trigger a phase broadcast so late-joining Spectators receive the current phase.
+- **Map review:** five named floor zones and six corridor polygons are present; static-body walls leave openings at the intended connections. Team A/B spawn markers are positioned in their respective waiting rooms. Spawn selection remains the existing team/slot marker lookup in Main.
+- **Review findings:** no blocking defect identified in the inspected phase transition/lifecycle path. Late-join phase replication and visual/pathing remain manual acceptance items; phase broadcasts are sent to all peers on room changes, not only the joining peer.
+- **Owner request:** add readable Godot Output logs for Prepare countdown start and every actual phase transition. Logs are emitted on host and clients; duplicate phase snapshots do not print duplicate transition lines.
+- **Verification:** pending CI on the updated PR head. No local Godot execution is claimed.
+
+
 ### NET-LIFE-03 — Host could not recreate the ENet server after Disconnect (resolved)
 
 - **First reported:** 2026-12-18

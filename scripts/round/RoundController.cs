@@ -87,6 +87,7 @@ public partial class RoundController : Node
         PublishPhase(Phase.Prepare);
 
         _prepareTimer.WaitTime = Math.Max(0.1, PrepareDurationSeconds);
+        GD.Print($"[Round][Host] Prepare countdown started: {_prepareTimer.WaitTime:0.0}s.");
         _prepareTimer.Start();
     }
 
@@ -138,7 +139,12 @@ public partial class RoundController : Node
             return;
         }
 
+        Phase previousPhase = CurrentPhase;
         CurrentPhase = phase;
+
+        string peerRole = Multiplayer.IsServer() ? "Host" : "Client";
+        GD.Print($"[Round][{peerRole}] Phase changed: {previousPhase} -> {phase}.");
+
         PhaseChanged?.Invoke(phase);
     }
 }
