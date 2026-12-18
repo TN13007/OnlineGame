@@ -117,7 +117,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 for (int frame = 0;
-                     frame < 60 && roundController.CurrentPhase == RoundController.Phase.Prepare;
+                     frame < 60 && roundController.CurrentPhase == GameState.RoundPhase.Prepare;
                      frame++)
                 {
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -297,7 +297,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 $"found {spawnedPlayers.GetChildCount()}.");
         }
 
-        if (roundController.CurrentPhase != RoundController.Phase.Inactive)
+        if (roundController.CurrentPhase != GameState.RoundPhase.Inactive)
         {
             throw new InvalidOperationException(
                 $"Expected Inactive after session teardown, got {roundController.CurrentPhase}.");
