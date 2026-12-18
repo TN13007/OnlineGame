@@ -7,7 +7,7 @@ public sealed class RoomMembership
 
     public bool LineupLocked { get; private set; }
     public int Count => _participants.Count;
-    public IReadOnlyCollection<RoomParticipant> Participants => _participants.Values;
+    public IReadOnlyCollection<RoomParticipant> Participants => GetSnapshot();
 
     public void Reset()
     {
@@ -19,7 +19,14 @@ public sealed class RoomMembership
 
     public bool TryGetParticipant(int peerId, out RoomParticipant? participant)
     {
-        return _participants.TryGetValue(peerId, out participant);
+        if (!_participants.TryGetValue(peerId, out RoomParticipant? existing))
+        {
+            participant = null;
+            return false;
+        }
+
+        participant = CloneParticipant(existing);
+        return true;
     }
 
     public bool TryAddHost(int peerId)
