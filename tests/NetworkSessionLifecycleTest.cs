@@ -489,7 +489,6 @@ public partial class NetworkSessionLifecycleTest : Node
             20,
             "resume-token-1",
             6_000,
-            "resume-token-2",
             out int previousPeerId,
             out RoomParticipant? resumed)
             || previousPeerId != 2
@@ -507,7 +506,6 @@ public partial class NetworkSessionLifecycleTest : Node
             21,
             "resume-token-1",
             7_000,
-            "resume-token-duplicate",
             out _,
             out _))
         {
@@ -517,9 +515,8 @@ public partial class NetworkSessionLifecycleTest : Node
         if (!membership.TryReserveDisconnectedPlayer(20, 10_000, 30_000)
             || !membership.TryResumePlayer(
                 22,
-                "resume-token-2",
+                "resume-token-1",
                 39_000,
-                "resume-token-3",
                 out previousPeerId,
                 out resumed)
             || previousPeerId != 20
@@ -536,9 +533,8 @@ public partial class NetworkSessionLifecycleTest : Node
             || membership.ExpireReservations(70_001).Count != 0
             || membership.TryResumePlayer(
                 23,
-                "resume-token-3",
+                "resume-token-1",
                 70_001,
-                "resume-token-4",
                 out _,
                 out _))
         {
