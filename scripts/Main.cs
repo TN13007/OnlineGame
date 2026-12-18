@@ -347,7 +347,7 @@ public partial class Main : Node2D
 
     private void OnPlayerEliminated(PlayerController player)
     {
-        if (_networkConnection.IsServer() && player.OwnerPeerId > 0)
+        if (_networkConnection.IsServer && player.OwnerPeerId > 0)
         {
             _roomLobby.MarkPlayerEliminated(player.OwnerPeerId);
         }
@@ -361,6 +361,12 @@ public partial class Main : Node2D
         }
 
         _playersByPeer.Remove(previousPeerId);
+        if (!GodotObject.IsInstanceValid(player))
+        {
+            _combatNetwork?.ForgetPlayer(previousPeerId);
+            return;
+        }
+
         UnregisterPlayer(player);
         player.OwnerPeerId = newPeerId;
         RegisterPlayer(player);
@@ -373,12 +379,15 @@ public partial class Main : Node2D
             return;
         }
 
-        UnregisterPlayer(player);
-        if (GodotObject.IsInstanceValid(player))
+        if (!GodotObject.IsInstanceValid(player))
         {
-            // Keep the disconnected character in the world, but remove its old network identity.
-            player.OwnerPeerId = 0;
+            _combatNetwork?.ForgetPlayer(peerId);
+            return;
         }
+
+        UnregisterPlayer(player);
+        // Keep the disconnected character in the world, but remove its old network identity.
+        player.OwnerPeerId = 0;
     }
 
     private void RemovePlayer(int peerId)
