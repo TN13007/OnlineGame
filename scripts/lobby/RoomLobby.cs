@@ -1,42 +1,27 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 using Godot;
 
 /// <summary>
-/// Owns authoritative room configuration, participant roles, lineup, match phase and lobby UI.
-/// Main supplies the Player lifecycle callbacks; this node never owns the ENet peer.
+/// Coordinates the room's direct child systems and owns Lobby presentation.
+/// Player and gameplay lifecycle work is requested from Main through events.
 /// </summary>
 public partial class RoomLobby : CanvasLayer
 {
     private const int MaximumPlayersPerTeam = 6;
     private const int MaximumSpectators = 6;
     private const int MaximumRoomParticipants = 18;
-    private const string SupportedMapId = "test_arena";
-    private const string SupportedGameModeId = "bomb";
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true
-    };
-
-    private readonly Dictionary<int, RoomParticipant> _participants = new();
+    private readonly RoomMembership _membership = new();
+    private readonly RoomConfiguration _configuration = new();
+    private readonly RoomLifecycle _lifecycle = new();
+    private readonly RoomReplication _replication = new();
     private readonly List<LobbySlot> _teamASlots = new();
     private readonly List<LobbySlot> _teamBSlots = new();
 
-    private Func<RoomParticipant, bool>? _spawnPlayer;
-    private Action<int>? _despawnPlayer;
-    private Func<int, PlayerController?>? _resolvePlayer;
     private int _teamASpawnCount;
     private int _teamBSpawnCount;
-    private bool _sessionActive;
-    private string _phase = "Lobby";
-    private RoomConfiguration _configuration = new();
-    private bool _lineupLocked;
-    private bool _roomConfigLocked;
-    private int _spectatorTargetPeerId;
 
     private PanelContainer _panel = null!;
     private Control _configurationContainer = null!;
@@ -68,8 +53,12 @@ public partial class RoomLobby : CanvasLayer
 
     public event Action<bool>? MatchActiveChanged;
     public event Action? RoomChanged;
+    public event Action<IReadOnlyList<RoomParticipant>>? MatchStartRequested;
+    public event Action? MatchEndRequested;
+    public event Action<int>? SpectatorTargetChangeRequested;
 
-    public bool IsMatchActive => _sessionActive && _phase == "Match";
+    public bool IsMatchActive => _lifecycle.IsMatchActive;
+    public bool IsSessionActive => _lifecycle.IsSessionActive;
 
     public override void _Ready()
     {
@@ -159,16 +148,8 @@ public partial class RoomLobby : CanvasLayer
         }
     }
 
-    public void Initialize(
-        Func<RoomParticipant, bool> spawnPlayer,
-        Action<int> despawnPlayer,
-        Func<int, PlayerController?> resolvePlayer,
-        int teamASpawnCount,
-        int teamBSpawnCount)
+    public void Initialize(int teamASpawnCount, int teamBSpawnCount)
     {
-        _spawnPlayer = spawnPlayer ?? throw new ArgumentNullException(nameof(spawnPlayer));
-        _despawnPlayer = despawnPlayer ?? throw new ArgumentNullException(nameof(despawnPlayer));
-        _resolvePlayer = resolvePlayer ?? throw new ArgumentNullException(nameof(resolvePlayer));
         _teamASpawnCount = teamASpawnCount;
         _teamBSpawnCount = teamBSpawnCount;
     }
@@ -180,19 +161,14 @@ public partial class RoomLobby : CanvasLayer
             return;
         }
 
-        _sessionActive = true;
-        _phase = "Lobby";
-        _configuration = new RoomConfiguration();
-        _lineupLocked = false;
-        _roomConfigLocked = false;
-        _participants.Clear();
-        _participants[hostPeerId] = new RoomParticipant
+        _lifecycle.CreateHostRoom();
+        _configuration.Reset();
+        _membership.Reset();
+        if (!_membership.TryAddHost(hostPeerId))
         {
-            PeerId = hostPeerId,
-            Role = RoomRoles.Player,
-            Team = 0,
-            Slot = 0
-        };
+            _lifecycle.ResetSession();
+            return;
+        }
 
         MatchActiveChanged?.Invoke(false);
         BroadcastSnapshot();
@@ -200,7 +176,11 @@ public partial class RoomLobby : CanvasLayer
 
     public void JoinRoom(string requestedRole)
     {
-        _sessionActive = true;
+        if (!_lifecycle.IsSessionActive)
+        {
+            _lifecycle.BeginClientSession();
+        }
+
         _panel.Visible = true;
         if (Multiplayer.IsServer())
         {
@@ -215,35 +195,20 @@ public partial class RoomLobby : CanvasLayer
 
     public void ResetSession()
     {
-        _sessionActive = false;
-        _phase = "Lobby";
-        _participants.Clear();
-        _configuration = new RoomConfiguration();
-        _lineupLocked = false;
-        _roomConfigLocked = false;
-        _spectatorTargetPeerId = 0;
+        _lifecycle.ResetSession();
+        _membership.Reset();
+        _configuration.Reset();
         _panel.Visible = false;
         MatchActiveChanged?.Invoke(false);
         RoomChanged?.Invoke();
-        RefreshSpectatorCamera();
     }
 
     public void RemovePeer(int peerId)
     {
-        if (!_sessionActive || !Multiplayer.IsServer()
-            || !_participants.Remove(peerId, out RoomParticipant? participant))
+        if (!_lifecycle.IsSessionActive || !Multiplayer.IsServer()
+            || !_membership.TryRemove(peerId, out _))
         {
             return;
-        }
-
-        if (participant.Role == RoomRoles.Player && IsMatchActive)
-        {
-            _despawnPlayer?.Invoke(peerId);
-        }
-
-        if (_spectatorTargetPeerId == peerId)
-        {
-            _spectatorTargetPeerId = 0;
         }
 
         BroadcastSnapshot();
@@ -252,21 +217,74 @@ public partial class RoomLobby : CanvasLayer
     public void RefreshPresentation()
     {
         RefreshUi();
-        RefreshSpectatorCamera();
     }
 
     public string GetSummary()
     {
-        int players = _participants.Values.Count(item => item.Role == RoomRoles.Player);
-        int spectators = _participants.Values.Count(item => item.Role == RoomRoles.Spectator);
-        return $"{_phase} · {players}/{_configuration.SlotsPerTeam * 2} Players · " +
-            $"{spectators}/{_configuration.SpectatorSlots} Spectators";
+        RoomConfigurationData configuration = _configuration.Current;
+        return $"{_lifecycle.Phase} · {_membership.GetPlayerCount()}/{configuration.SlotsPerTeam * 2} Players · " +
+            $"{_membership.GetSpectatorCount()}/{configuration.SpectatorSlots} Spectators";
     }
 
-    private void CreateTeamSlots(
-        int teamId,
-        VBoxContainer container,
-        List<LobbySlot> slots)
+    public bool IsLocalSpectator()
+    {
+        if (!_lifecycle.IsSessionActive || !Multiplayer.HasMultiplayerPeer())
+        {
+            return false;
+        }
+
+        return _membership.TryGetParticipant(Multiplayer.GetUniqueId(), out RoomParticipant? participant)
+            && participant?.Role == RoomRoles.Spectator;
+    }
+
+    public List<int> GetPlayerPeerIds()
+    {
+        return _membership.GetPlayerPeerIds();
+    }
+
+    public void CompleteMatchStart(bool succeeded)
+    {
+        if (!_lifecycle.CompleteStart(succeeded))
+        {
+            return;
+        }
+
+        if (!succeeded)
+        {
+            SendMessageToPeer(1, "Could not spawn every Player. Match start was cancelled.");
+            return;
+        }
+
+        _configuration.SetLocked(true);
+        MatchActiveChanged?.Invoke(true);
+        BroadcastSnapshot();
+    }
+
+    public void CompleteMatchEnd(bool succeeded)
+    {
+        if (!_lifecycle.CompleteEnd(succeeded))
+        {
+            return;
+        }
+
+        if (!succeeded)
+        {
+            SendMessageToPeer(1, "Could not complete Match cleanup.");
+            return;
+        }
+
+        _membership.TrySetLineupLocked(
+            false,
+            _configuration.Current.SlotsPerTeam,
+            _teamASpawnCount,
+            _teamBSpawnCount,
+            out _);
+        _configuration.SetLocked(false);
+        MatchActiveChanged?.Invoke(false);
+        BroadcastSnapshot();
+    }
+
+    private void CreateTeamSlots(int teamId, VBoxContainer container, List<LobbySlot> slots)
     {
         for (int slotIndex = 0; slotIndex < MaximumPlayersPerTeam; slotIndex++)
         {
@@ -280,11 +298,10 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnJoinRoomPressed()
     {
-        if (!_sessionActive)
+        if (!_lifecycle.IsSessionActive)
         {
             return;
         }
-
 
         string role = _joinRoleOption.Selected == 1
             ? RoomRoles.Spectator
@@ -294,11 +311,10 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnChangeRolePressed()
     {
-        if (!_sessionActive)
+        if (!_lifecycle.IsSessionActive)
         {
             return;
         }
-
 
         string role = _roleOption.Selected == 1
             ? RoomRoles.Spectator
@@ -317,23 +333,22 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnApplyConfigPressed()
     {
-        if (!_sessionActive)
+        if (!_lifecycle.IsSessionActive)
         {
             return;
         }
 
-
-        RoomConfiguration requested = new()
+        RoomConfigurationData requested = new()
         {
-            MapId = SupportedMapId,
-            GameModeId = SupportedGameModeId,
+            MapId = "test_arena",
+            GameModeId = "bomb",
             RoundTimeSeconds = (int)_roundTimeInput.Value,
             RoundCount = (int)_roundCountInput.Value,
             SlotsPerTeam = (int)_slotsPerTeamInput.Value,
             SpectatorSlots = (int)_spectatorSlotsInput.Value
         };
 
-        string payload = JsonSerializer.Serialize(requested, JsonOptions);
+        string payload = _replication.SerializeConfiguration(requested);
         if (Multiplayer.IsServer())
         {
             HandleApplyConfiguration(Multiplayer.GetUniqueId(), payload);
@@ -346,13 +361,12 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnLineupLockPressed()
     {
-        if (!_sessionActive)
+        if (!_lifecycle.IsSessionActive)
         {
             return;
         }
 
-
-        bool nextValue = !_lineupLocked;
+        bool nextValue = !_membership.LineupLocked;
         if (Multiplayer.IsServer())
         {
             HandleSetLineupLocked(Multiplayer.GetUniqueId(), nextValue);
@@ -365,13 +379,12 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnConfigLockPressed()
     {
-        if (!_sessionActive)
+        if (!_lifecycle.IsSessionActive)
         {
             return;
         }
 
-
-        bool nextValue = !_roomConfigLocked;
+        bool nextValue = !_configuration.IsLocked;
         if (Multiplayer.IsServer())
         {
             HandleSetConfigLocked(Multiplayer.GetUniqueId(), nextValue);
@@ -384,11 +397,10 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnStartMatchPressed()
     {
-        if (!_sessionActive)
+        if (!_lifecycle.IsSessionActive)
         {
             return;
         }
-
 
         if (Multiplayer.IsServer())
         {
@@ -402,11 +414,10 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnEndMatchPressed()
     {
-        if (!_sessionActive)
+        if (!_lifecycle.IsSessionActive)
         {
             return;
         }
-
 
         if (Multiplayer.IsServer())
         {
@@ -420,21 +431,20 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnPreviousSpectatorPressed()
     {
-        CycleSpectatorTarget(-1);
+        SpectatorTargetChangeRequested?.Invoke(-1);
     }
 
     private void OnNextSpectatorPressed()
     {
-        CycleSpectatorTarget(1);
+        SpectatorTargetChangeRequested?.Invoke(1);
     }
 
     private void OnPlayerDropped(int peerId, int team, int slot)
     {
-        if (!_sessionActive)
+        if (!_lifecycle.IsSessionActive)
         {
             return;
         }
-
 
         if (Multiplayer.IsServer())
         {
@@ -452,7 +462,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestJoinRoom(string role)
     {
-        if (_sessionActive && Multiplayer.IsServer())
+        if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
             HandleJoinRequest(Multiplayer.GetRemoteSenderId(), role);
         }
@@ -464,7 +474,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestRoleChange(int targetPeerId, string role)
     {
-        if (_sessionActive && Multiplayer.IsServer())
+        if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
             HandleRoleChange(Multiplayer.GetRemoteSenderId(), targetPeerId, role);
         }
@@ -476,7 +486,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestMovePlayer(int targetPeerId, int team, int slot)
     {
-        if (_sessionActive && Multiplayer.IsServer())
+        if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
             HandleMovePlayer(Multiplayer.GetRemoteSenderId(), targetPeerId, team, slot);
         }
@@ -488,7 +498,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestSetLineupLocked(bool locked)
     {
-        if (_sessionActive && Multiplayer.IsServer())
+        if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
             HandleSetLineupLocked(Multiplayer.GetRemoteSenderId(), locked);
         }
@@ -500,7 +510,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestSetConfigLocked(bool locked)
     {
-        if (_sessionActive && Multiplayer.IsServer())
+        if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
             HandleSetConfigLocked(Multiplayer.GetRemoteSenderId(), locked);
         }
@@ -512,7 +522,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestApplyConfiguration(string payload)
     {
-        if (_sessionActive && Multiplayer.IsServer())
+        if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
             HandleApplyConfiguration(Multiplayer.GetRemoteSenderId(), payload);
         }
@@ -524,7 +534,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestStartMatch()
     {
-        if (_sessionActive && Multiplayer.IsServer())
+        if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
             HandleStartMatch(Multiplayer.GetRemoteSenderId());
         }
@@ -536,7 +546,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestEndMatch()
     {
-        if (_sessionActive && Multiplayer.IsServer())
+        if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
             HandleEndMatch(Multiplayer.GetRemoteSenderId());
         }
@@ -548,42 +558,25 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ReceiveRoomSnapshot(string payload)
     {
-        if (!_sessionActive)
+        if (!_lifecycle.IsSessionActive)
         {
             return;
         }
 
-        try
+        if (!_replication.TryDeserializeSnapshot(payload, out RoomSnapshot? snapshot)
+            || snapshot is null)
         {
-            RoomSnapshot? snapshot = JsonSerializer.Deserialize<RoomSnapshot>(payload, JsonOptions);
-            if (snapshot is null || snapshot.Configuration is null || snapshot.Participants is null)
-            {
-                return;
-            }
-
-            _sessionActive = true;
-            _phase = snapshot.Phase;
-            _configuration = snapshot.Configuration;
-            _lineupLocked = snapshot.LineupLocked;
-            _roomConfigLocked = snapshot.RoomConfigLocked;
-            _participants.Clear();
-
-            foreach (RoomParticipant participant in snapshot.Participants)
-            {
-                if (participant.PeerId > 0)
-                {
-                    _participants[participant.PeerId] = participant;
-                }
-            }
-
-            MatchActiveChanged?.Invoke(IsMatchActive);
-            RoomChanged?.Invoke();
-            RefreshPresentation();
+            GD.PushError("Could not read room snapshot: invalid payload.");
+            return;
         }
-        catch (JsonException exception)
-        {
-            GD.PushError($"Could not read room snapshot: {exception.Message}");
-        }
+
+        _lifecycle.ApplySnapshot(snapshot.Phase);
+        _configuration.ApplySnapshot(snapshot.Configuration, snapshot.RoomConfigLocked);
+        _membership.Replace(snapshot.Participants, snapshot.LineupLocked);
+
+        MatchActiveChanged?.Invoke(IsMatchActive);
+        RoomChanged?.Invoke();
+        RefreshPresentation();
     }
 
     [Rpc(
@@ -592,7 +585,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ReceiveRoomMessage(string message)
     {
-        if (!_sessionActive)
+        if (!_lifecycle.IsSessionActive)
         {
             return;
         }
@@ -603,18 +596,18 @@ public partial class RoomLobby : CanvasLayer
 
     private void HandleJoinRequest(int peerId, string requestedRole)
     {
-        if (!_sessionActive || !Multiplayer.IsServer() || peerId <= 0)
+        if (!_lifecycle.IsSessionActive || !Multiplayer.IsServer() || peerId <= 0)
         {
             return;
         }
 
-        if (_participants.ContainsKey(peerId))
+        if (_membership.Contains(peerId))
         {
             SendSnapshotToPeer(peerId);
             return;
         }
 
-        if (_participants.Count >= MaximumRoomParticipants)
+        if (_membership.Count >= MaximumRoomParticipants)
         {
             SendMessageToPeer(peerId, "Room is full (18/18 connections).");
             return;
@@ -622,45 +615,37 @@ public partial class RoomLobby : CanvasLayer
 
         if (requestedRole == RoomRoles.Player)
         {
-            if (_phase != "Lobby")
+            if (_lifecycle.Phase != RoomLifecycle.LobbyPhase)
             {
                 SendMessageToPeer(peerId, "Players cannot join after the match has started.");
                 return;
             }
 
-            if (_lineupLocked)
+            if (_membership.LineupLocked)
             {
                 SendMessageToPeer(peerId, "The lineup is locked. Ask the host to unlock it.");
                 return;
             }
 
-            if (!TryFindAvailablePlayerSlot(out int team, out int slot))
+            if (!_membership.TryAddPlayer(
+                peerId,
+                _configuration.Current.SlotsPerTeam,
+                out string error))
             {
-                SendMessageToPeer(peerId, "No Player slot is available. Try joining as Spectator.");
+                SendMessageToPeer(peerId, error);
                 return;
             }
-
-            _participants[peerId] = new RoomParticipant
-            {
-                PeerId = peerId,
-                Role = RoomRoles.Player,
-                Team = team,
-                Slot = slot
-            };
         }
         else if (requestedRole == RoomRoles.Spectator)
         {
-            if (GetSpectatorCount() >= _configuration.SpectatorSlots)
+            if (!_membership.TryAddSpectator(
+                peerId,
+                _configuration.Current.SpectatorSlots,
+                out string error))
             {
-                SendMessageToPeer(peerId, "No Spectator slot is available.");
+                SendMessageToPeer(peerId, error);
                 return;
             }
-
-            _participants[peerId] = new RoomParticipant
-            {
-                PeerId = peerId,
-                Role = RoomRoles.Spectator
-            };
         }
         else
         {
@@ -679,44 +664,26 @@ public partial class RoomLobby : CanvasLayer
             return;
         }
 
-        if (_phase != "Lobby" || _lineupLocked
-            || !_participants.TryGetValue(targetPeerId, out RoomParticipant? participant))
+        if (_lifecycle.Phase != RoomLifecycle.LobbyPhase
+            || _membership.LineupLocked
+            || !_membership.Contains(targetPeerId))
         {
             SendMessageToPeer(senderPeerId, "Role changes are only available while the lineup is unlocked in Lobby.");
             return;
         }
 
-        if (requestedRole == participant.Role)
+        if (!_membership.TryChangeRole(
+            targetPeerId,
+            requestedRole,
+            _configuration.Current.SlotsPerTeam,
+            _configuration.Current.SpectatorSlots,
+            out string error))
         {
-            return;
-        }
-
-        if (requestedRole == RoomRoles.Spectator)
-        {
-            if (GetSpectatorCount() >= _configuration.SpectatorSlots)
+            if (!string.IsNullOrEmpty(error))
             {
-                SendMessageToPeer(senderPeerId, "No Spectator slot is available.");
-                return;
+                SendMessageToPeer(senderPeerId, error);
             }
 
-            participant.Role = RoomRoles.Spectator;
-            participant.Team = -1;
-            participant.Slot = -1;
-        }
-        else if (requestedRole == RoomRoles.Player)
-        {
-            if (!TryFindAvailablePlayerSlot(out int team, out int slot))
-            {
-                SendMessageToPeer(senderPeerId, "No Player slot is available.");
-                return;
-            }
-
-            participant.Role = RoomRoles.Player;
-            participant.Team = team;
-            participant.Slot = slot;
-        }
-        else
-        {
             return;
         }
 
@@ -726,310 +693,183 @@ public partial class RoomLobby : CanvasLayer
     private void HandleMovePlayer(int senderPeerId, int targetPeerId, int team, int slot)
     {
         if ((!CanHost(senderPeerId) && senderPeerId != targetPeerId)
-            || _phase != "Lobby"
-            || _lineupLocked
-            || team is < 0 or > 1
-            || slot < 0
-            || slot >= _configuration.SlotsPerTeam
-            || !_participants.TryGetValue(targetPeerId, out RoomParticipant? participant)
-            || participant.Role != RoomRoles.Player)
+            || _lifecycle.Phase != RoomLifecycle.LobbyPhase
+            || _membership.LineupLocked)
         {
             return;
         }
 
-        bool occupied = _participants.Values.Any(item =>
-            item.PeerId != targetPeerId
-            && item.Role == RoomRoles.Player
-            && item.Team == team
-            && item.Slot == slot);
-
-        if (occupied)
+        if (!_membership.TryMovePlayer(
+            targetPeerId,
+            team,
+            slot,
+            _configuration.Current.SlotsPerTeam,
+            out string error))
         {
-            SendMessageToPeer(senderPeerId, "That Player slot is already occupied.");
+            if (!string.IsNullOrEmpty(error))
+            {
+                SendMessageToPeer(senderPeerId, error);
+            }
+
             return;
         }
 
-        participant.Team = team;
-        participant.Slot = slot;
         BroadcastSnapshot();
     }
 
     private void HandleSetLineupLocked(int senderPeerId, bool locked)
     {
-        if (!CanHost(senderPeerId) || _phase != "Lobby")
+        if (!CanHost(senderPeerId) || _lifecycle.Phase != RoomLifecycle.LobbyPhase)
         {
             return;
         }
 
-        if (locked && !HasValidLineup())
+        if (!_membership.TrySetLineupLocked(
+            locked,
+            _configuration.Current.SlotsPerTeam,
+            _teamASpawnCount,
+            _teamBSpawnCount,
+            out string error))
         {
-            SendMessageToPeer(senderPeerId, "Cannot lock lineup: assign at least one Player to a valid slot.");
+            SendMessageToPeer(senderPeerId, error);
             return;
         }
 
-        _lineupLocked = locked;
         BroadcastSnapshot();
     }
 
     private void HandleSetConfigLocked(int senderPeerId, bool locked)
     {
-        if (!CanHost(senderPeerId) || _phase != "Lobby")
+        if (!CanHost(senderPeerId) || _lifecycle.Phase != RoomLifecycle.LobbyPhase)
         {
             return;
         }
 
-        _roomConfigLocked = locked;
+        _configuration.SetLocked(locked);
         BroadcastSnapshot();
     }
 
     private void HandleApplyConfiguration(int senderPeerId, string payload)
     {
-        if (!CanHost(senderPeerId) || _phase != "Lobby" || _roomConfigLocked)
+        if (!CanHost(senderPeerId)
+            || _lifecycle.Phase != RoomLifecycle.LobbyPhase
+            || _configuration.IsLocked)
         {
             SendMessageToPeer(senderPeerId, "Room configuration cannot be changed in the current state.");
             return;
         }
 
-        RoomConfiguration? requested;
-        try
-        {
-            requested = JsonSerializer.Deserialize<RoomConfiguration>(payload, JsonOptions);
-        }
-        catch (JsonException)
+        if (!_replication.TryDeserializeConfiguration(payload, out RoomConfigurationData? requested)
+            || requested is null)
         {
             SendMessageToPeer(senderPeerId, "Invalid room configuration.");
             return;
         }
 
-        if (requested is null
-            || requested.MapId != SupportedMapId
-            || requested.GameModeId != SupportedGameModeId
-            || requested.RoundTimeSeconds is < 30 or > 300
-            || requested.RoundCount is < 1 or > 30
-            || requested.SlotsPerTeam is < 1 or > MaximumPlayersPerTeam
-            || requested.SpectatorSlots is < 0 or > MaximumSpectators
-            || requested.SlotsPerTeam > _teamASpawnCount
-            || requested.SlotsPerTeam > _teamBSpawnCount)
+        if (!_configuration.TryApply(
+            requested,
+            _membership.Participants,
+            _teamASpawnCount,
+            _teamBSpawnCount,
+            out string error))
         {
-            SendMessageToPeer(senderPeerId, "Invalid settings or the selected map lacks enough team spawn points.");
+            SendMessageToPeer(senderPeerId, error);
             return;
         }
 
-        bool removesOccupiedSlot = _participants.Values.Any(item =>
-            item.Role == RoomRoles.Player && item.Slot >= requested.SlotsPerTeam);
-
-        if (GetSpectatorCount() > requested.SpectatorSlots)
-        {
-            SendMessageToPeer(senderPeerId, "Remove excess Spectators before reducing spectator capacity.");
-            return;
-        }
-
-        if (removesOccupiedSlot)
-        {
-            SendMessageToPeer(senderPeerId, "Move Players out of the slots being removed before reducing team capacity.");
-            return;
-        }
-
-        _configuration = requested;
         BroadcastSnapshot();
     }
 
     private void HandleStartMatch(int senderPeerId)
     {
-        if (!CanHost(senderPeerId) || _phase != "Lobby")
+        if (!CanHost(senderPeerId) || _lifecycle.Phase != RoomLifecycle.LobbyPhase)
         {
             return;
         }
 
-        if (!_lineupLocked || !HasValidLineup())
+        if (!_membership.LineupLocked
+            || !_membership.HasValidLineup(
+                _configuration.Current.SlotsPerTeam,
+                _teamASpawnCount,
+                _teamBSpawnCount))
         {
             SendMessageToPeer(senderPeerId, "Lock a valid lineup before starting the match.");
             return;
         }
 
-        List<int> spawnedPeerIds = new();
-        foreach (RoomParticipant participant in _participants.Values
-            .Where(item => item.Role == RoomRoles.Player)
-            .OrderBy(item => item.PeerId))
+        if (!_lifecycle.TryBeginStart())
         {
-            if (_spawnPlayer is null || !_spawnPlayer(participant))
-            {
-                foreach (int peerId in spawnedPeerIds)
-                {
-                    _despawnPlayer?.Invoke(peerId);
-                }
-
-                SendMessageToPeer(senderPeerId, "Could not spawn every Player. Match start was cancelled.");
-                return;
-            }
-
-            spawnedPeerIds.Add(participant.PeerId);
+            return;
         }
 
-        _phase = "Match";
-        _roomConfigLocked = true;
-        MatchActiveChanged?.Invoke(true);
-        BroadcastSnapshot();
+        if (MatchStartRequested is null)
+        {
+            CompleteMatchStart(false);
+            return;
+        }
+
+        MatchStartRequested.Invoke(_membership.GetPlayerSnapshot());
     }
 
     private void HandleEndMatch(int senderPeerId)
     {
-        if (!CanHost(senderPeerId) || _phase != "Match")
+        if (!CanHost(senderPeerId) || !_lifecycle.TryBeginEnd())
         {
             return;
         }
 
-        foreach (RoomParticipant participant in _participants.Values)
+        if (MatchEndRequested is null)
         {
-            if (participant.Role == RoomRoles.Player)
-            {
-                _despawnPlayer?.Invoke(participant.PeerId);
-            }
+            CompleteMatchEnd(false);
+            return;
         }
 
-        _phase = "Lobby";
-        _lineupLocked = false;
-        _roomConfigLocked = false;
-        _spectatorTargetPeerId = 0;
-        MatchActiveChanged?.Invoke(false);
-        BroadcastSnapshot();
+        MatchEndRequested.Invoke();
     }
 
     private bool CanHost(int peerId)
     {
-        return _sessionActive && Multiplayer.IsServer() && peerId == 1;
+        return _lifecycle.IsSessionActive && Multiplayer.IsServer() && peerId == 1;
     }
 
-    private bool TryFindAvailablePlayerSlot(out int team, out int slot)
+    private RoomSnapshot CreateSnapshot()
     {
-        int teamACount = _participants.Values.Count(item =>
-            item.Role == RoomRoles.Player && item.Team == 0);
-        int teamBCount = _participants.Values.Count(item =>
-            item.Role == RoomRoles.Player && item.Team == 1);
-
-        int firstTeam = teamACount <= teamBCount ? 0 : 1;
-        for (int attempt = 0; attempt < 2; attempt++)
+        return new RoomSnapshot
         {
-            int candidateTeam = attempt == 0 ? firstTeam : 1 - firstTeam;
-            for (int candidateSlot = 0; candidateSlot < _configuration.SlotsPerTeam; candidateSlot++)
-            {
-                bool occupied = _participants.Values.Any(item =>
-                    item.Role == RoomRoles.Player
-                    && item.Team == candidateTeam
-                    && item.Slot == candidateSlot);
-
-                if (!occupied)
-                {
-                    team = candidateTeam;
-                    slot = candidateSlot;
-                    return true;
-                }
-            }
-        }
-
-        team = -1;
-        slot = -1;
-        return false;
-    }
-
-    private bool HasValidLineup()
-    {
-        HashSet<string> occupiedSlots = new();
-        int playerCount = 0;
-
-        foreach (RoomParticipant participant in _participants.Values)
-        {
-            if (participant.Role != RoomRoles.Player)
-            {
-                continue;
-            }
-
-            playerCount++;
-            if (participant.Team is < 0 or > 1
-                || participant.Slot < 0
-                || participant.Slot >= _configuration.SlotsPerTeam)
-            {
-                return false;
-            }
-
-            string key = $"{participant.Team}:{participant.Slot}";
-            if (!occupiedSlots.Add(key))
-            {
-                return false;
-            }
-        }
-
-        return playerCount > 0
-            && playerCount <= _configuration.SlotsPerTeam * 2
-            && _configuration.SlotsPerTeam <= _teamASpawnCount
-            && _configuration.SlotsPerTeam <= _teamBSpawnCount;
-    }
-
-    private int GetSpectatorCount()
-    {
-        return _participants.Values.Count(item => item.Role == RoomRoles.Spectator);
+            Phase = _lifecycle.Phase,
+            Configuration = _configuration.Current,
+            LineupLocked = _membership.LineupLocked,
+            RoomConfigLocked = _configuration.IsLocked,
+            Participants = _membership.GetSnapshot()
+        };
     }
 
     private void BroadcastSnapshot()
     {
-        if (!_sessionActive || !Multiplayer.IsServer())
+        if (!_lifecycle.IsSessionActive || !Multiplayer.IsServer())
         {
             return;
         }
 
-        RoomSnapshot snapshot = new()
-        {
-            Phase = _phase,
-            Configuration = _configuration,
-            LineupLocked = _lineupLocked,
-            RoomConfigLocked = _roomConfigLocked,
-            Participants = _participants.Values
-                .OrderBy(item => item.PeerId)
-                .Select(item => new RoomParticipant
-                {
-                    PeerId = item.PeerId,
-                    Role = item.Role,
-                    Team = item.Team,
-                    Slot = item.Slot
-                })
-                .ToList()
-        };
-
-        Rpc(MethodName.ReceiveRoomSnapshot, JsonSerializer.Serialize(snapshot, JsonOptions));
+        string payload = _replication.SerializeSnapshot(CreateSnapshot());
+        Rpc(MethodName.ReceiveRoomSnapshot, payload);
         RoomChanged?.Invoke();
     }
 
     private void SendSnapshotToPeer(int peerId)
     {
-        if (!_sessionActive || !Multiplayer.IsServer())
+        if (!_lifecycle.IsSessionActive || !Multiplayer.IsServer())
         {
             return;
         }
 
-        RoomSnapshot snapshot = new()
-        {
-            Phase = _phase,
-            Configuration = _configuration,
-            LineupLocked = _lineupLocked,
-            RoomConfigLocked = _roomConfigLocked,
-            Participants = _participants.Values
-                .OrderBy(item => item.PeerId)
-                .Select(item => new RoomParticipant
-                {
-                    PeerId = item.PeerId,
-                    Role = item.Role,
-                    Team = item.Team,
-                    Slot = item.Slot
-                })
-                .ToList()
-        };
-
-        RpcId(peerId, MethodName.ReceiveRoomSnapshot, JsonSerializer.Serialize(snapshot, JsonOptions));
+        string payload = _replication.SerializeSnapshot(CreateSnapshot());
+        RpcId(peerId, MethodName.ReceiveRoomSnapshot, payload);
     }
 
     private void SendMessageToPeer(int peerId, string message)
     {
-        if (!_sessionActive)
+        if (!_lifecycle.IsSessionActive)
         {
             return;
         }
@@ -1048,25 +888,25 @@ public partial class RoomLobby : CanvasLayer
 
     private void RefreshUi()
     {
-        if (!_sessionActive)
+        if (!_lifecycle.IsSessionActive)
         {
             _panel.Visible = false;
             return;
         }
 
         int localPeerId = Multiplayer.GetUniqueId();
-        _participants.TryGetValue(localPeerId, out RoomParticipant? localParticipant);
+        _membership.TryGetParticipant(localPeerId, out RoomParticipant? localParticipant);
+        RoomConfigurationData configuration = _configuration.Current;
         bool isHost = Multiplayer.IsServer();
-        bool inLobby = _phase == "Lobby";
-        bool inMatch = _phase == "Match";
+        bool inLobby = _lifecycle.Phase == RoomLifecycle.LobbyPhase;
+        bool inMatch = _lifecycle.Phase == RoomLifecycle.MatchPhase;
         bool localIsSpectator = localParticipant?.Role == RoomRoles.Spectator;
-        bool canEditLineup = inLobby && !_lineupLocked;
-        bool canEditConfig = isHost && inLobby && !_roomConfigLocked;
+        bool canEditLineup = inLobby && !_membership.LineupLocked;
+        bool canEditConfig = isHost && inLobby && !_configuration.IsLocked;
 
         if (inMatch && localParticipant?.Role == RoomRoles.Player && !isHost)
         {
             _panel.Visible = false;
-            RefreshSpectatorCamera();
             return;
         }
 
@@ -1076,9 +916,9 @@ public partial class RoomLobby : CanvasLayer
         _panel.OffsetTop = 16.0f;
         _panel.OffsetRight = inMatch ? 700.0f - viewportSize.X : -16.0f;
         _panel.OffsetBottom = inMatch ? 180.0f - viewportSize.Y : -16.0f;
-        _headerLabel.Text = $"Room · {_phase} · {_participants.Count}/{MaximumRoomParticipants} connections";
+        _headerLabel.Text = $"Room · {_lifecycle.Phase} · {_membership.Count}/{MaximumRoomParticipants} connections";
         _joinControls.Visible = !isHost && localParticipant is null;
-        _roleControls.Visible = localParticipant is not null && inLobby && !_lineupLocked;
+        _roleControls.Visible = localParticipant is not null && inLobby && !_membership.LineupLocked;
         _configurationContainer.Visible = inLobby;
         _teamsContainer.Visible = inLobby;
         _spectatorsContainer.Visible = inLobby;
@@ -1093,22 +933,26 @@ public partial class RoomLobby : CanvasLayer
         _applyConfigButton.Visible = isHost && inLobby;
         _applyConfigButton.Disabled = !canEditConfig;
         _lineupLockButton.Visible = isHost && inLobby;
-        _lineupLockButton.Text = _lineupLocked ? "Unlock lineup" : "Lock lineup";
+        _lineupLockButton.Text = _membership.LineupLocked ? "Unlock lineup" : "Lock lineup";
         _configLockButton.Visible = isHost && inLobby;
-        _configLockButton.Text = _roomConfigLocked ? "Unlock room config" : "Lock room config";
+        _configLockButton.Text = _configuration.IsLocked ? "Unlock room config" : "Lock room config";
         _startMatchButton.Visible = isHost && inLobby;
-        _startMatchButton.Disabled = !_lineupLocked || !HasValidLineup();
+        _startMatchButton.Disabled = !_membership.LineupLocked
+            || !_membership.HasValidLineup(
+                configuration.SlotsPerTeam,
+                _teamASpawnCount,
+                _teamBSpawnCount);
         _endMatchButton.Visible = isHost && inMatch;
 
-        _roundTimeInput.Value = _configuration.RoundTimeSeconds;
-        _roundCountInput.Value = _configuration.RoundCount;
-        _slotsPerTeamInput.Value = _configuration.SlotsPerTeam;
-        _spectatorSlotsInput.Value = _configuration.SpectatorSlots;
+        _roundTimeInput.Value = configuration.RoundTimeSeconds;
+        _roundCountInput.Value = configuration.RoundCount;
+        _slotsPerTeamInput.Value = configuration.SlotsPerTeam;
+        _spectatorSlotsInput.Value = configuration.SpectatorSlots;
 
-        RefreshTeamSlots(_teamASlots, 0, localPeerId, isHost, canEditLineup);
-        RefreshTeamSlots(_teamBSlots, 1, localPeerId, isHost, canEditLineup);
+        RefreshTeamSlots(_teamASlots, 0, localPeerId, isHost, canEditLineup, configuration.SlotsPerTeam);
+        RefreshTeamSlots(_teamBSlots, 1, localPeerId, isHost, canEditLineup, configuration.SlotsPerTeam);
 
-        string[] spectators = _participants.Values
+        string[] spectators = _membership.Participants
             .Where(item => item.Role == RoomRoles.Spectator)
             .OrderBy(item => item.PeerId)
             .Select(item => item.PeerId == 1 ? "Host" : $"Peer {item.PeerId}")
@@ -1128,13 +972,11 @@ public partial class RoomLobby : CanvasLayer
             }
             else
             {
-                _statusLabel.Text = _lineupLocked
+                _statusLabel.Text = _membership.LineupLocked
                     ? "Lineup locked. The host can still adjust room settings."
                     : "Drag your Player slot to an empty slot. The host can start when ready.";
             }
         }
-
-        RefreshSpectatorCamera();
     }
 
     private void RefreshTeamSlots(
@@ -1142,14 +984,15 @@ public partial class RoomLobby : CanvasLayer
         int team,
         int localPeerId,
         bool isHost,
-        bool canEditLineup)
+        bool canEditLineup,
+        int slotsPerTeam)
     {
         for (int slotIndex = 0; slotIndex < slots.Count; slotIndex++)
         {
             LobbySlot slotControl = slots[slotIndex];
-            slotControl.Visible = slotIndex < _configuration.SlotsPerTeam;
+            slotControl.Visible = slotIndex < slotsPerTeam;
 
-            RoomParticipant? occupant = _participants.Values.FirstOrDefault(item =>
+            RoomParticipant? occupant = _membership.Participants.FirstOrDefault(item =>
                 item.Role == RoomRoles.Player
                 && item.Team == team
                 && item.Slot == slotIndex);
@@ -1160,68 +1003,5 @@ public partial class RoomLobby : CanvasLayer
             string displayName = peerId == 1 ? "Host" : $"Peer {peerId}";
             slotControl.SetSlot(peerId, displayName, canDrag, canDrop);
         }
-    }
-
-    private void RefreshSpectatorCamera()
-    {
-        if (!_sessionActive || _resolvePlayer is null)
-        {
-            return;
-        }
-
-        int localPeerId = Multiplayer.HasMultiplayerPeer() ? Multiplayer.GetUniqueId() : 0;
-        bool localIsSpectator = _participants.TryGetValue(localPeerId, out RoomParticipant? local)
-            && local.Role == RoomRoles.Spectator;
-
-        List<int> availableTargets = _participants.Values
-            .Where(item => item.Role == RoomRoles.Player && _resolvePlayer(item.PeerId) is not null)
-            .OrderBy(item => item.PeerId)
-            .Select(item => item.PeerId)
-            .ToList();
-
-        if (!localIsSpectator || availableTargets.Count == 0)
-        {
-            foreach (int peerId in _participants.Keys)
-            {
-                _resolvePlayer(peerId)?.SetSpectatorCameraActive(false);
-            }
-
-            return;
-        }
-
-        if (!availableTargets.Contains(_spectatorTargetPeerId))
-        {
-            _spectatorTargetPeerId = availableTargets[0];
-        }
-
-        foreach (int peerId in availableTargets)
-        {
-            _resolvePlayer(peerId)?.SetSpectatorCameraActive(peerId == _spectatorTargetPeerId);
-        }
-    }
-
-    private void CycleSpectatorTarget(int direction)
-    {
-        List<int> availableTargets = _participants.Values
-            .Where(item => item.Role == RoomRoles.Player && _resolvePlayer?.Invoke(item.PeerId) is not null)
-            .OrderBy(item => item.PeerId)
-            .Select(item => item.PeerId)
-            .ToList();
-
-        if (availableTargets.Count == 0)
-        {
-            return;
-        }
-
-        int currentIndex = availableTargets.IndexOf(_spectatorTargetPeerId);
-        if (currentIndex < 0)
-        {
-            currentIndex = 0;
-        }
-
-        int nextIndex = (currentIndex + direction + availableTargets.Count) % availableTargets.Count;
-        _spectatorTargetPeerId = availableTargets[nextIndex];
-        RefreshSpectatorCamera();
-        _statusLabel.Text = $"Spectating Peer {_spectatorTargetPeerId}.";
     }
 }
