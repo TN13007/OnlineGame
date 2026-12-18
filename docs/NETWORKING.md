@@ -203,8 +203,8 @@ This audit records the baseline before the reconnect implementation below. Its o
 
 The client now retains the entered host address and retries after either `ConnectionFailed` or `ServerDisconnected`. This is a client recovery policy; it does not change the host-authoritative movement protocol.
 
-- Session phases are tracked inside `Main`: Disconnected, Connecting, Connected, Reconnecting and Stopping.
-- A failed initial Join and a lost established connection both enter Reconnecting.
+- Connection phases are tracked inside `NetworkConnection`: Disconnected, Connecting, Connected, Reconnecting and Stopping. Main reads this state for UI and gameplay guards.
+- A failed initial Join and a lost established connection both enter Reconnecting inside NetworkConnection. Main receives ConnectionLost only for the local client connection and clears that process's replicated gameplay state.
 - Each retry creates a fresh `ENetMultiplayerPeer`; the previous peer is detached before another attempt begins.
 - Each connection attempt has a 10-second application-level timeout. A timeout and Godot's `ConnectionFailed` signal both enter the same recovery path, so a silent attempt cannot leave the UI stuck indefinitely.
 - Retry delay starts at approximately 1 second and doubles to a 15-second cap. Each delay receives up to ±20% jitter, capped at 15 seconds.
@@ -212,10 +212,10 @@ The client now retains the entered host address and retries after either `Connec
 - While Connecting or Reconnecting, Host/Join and address editing are disabled; the Disconnect button becomes **Cancel**.
 - Cancel stops the retry timer, invalidates the pending recovery state, releases session resources and returns to Disconnected.
 - A successful connection resets the retry counter and returns the button label to **Disconnect**.
-- Recovery cleanup is deferred out of the multiplayer signal callback. Session teardown stops both connection timers, unregisters Player event handlers, queues Player deletion, clears registries, detaches the peer from MultiplayerAPI, disposes the temporary C# `Host` wrapper and closes the ENet peer.
+- On connection loss, NetworkConnection changes state and stops timers synchronously, then emits ConnectionLost. Main synchronously stops Players, resets local Room/Round/Combat state and clears its Player registry. Only after that callback returns does NetworkConnection defer transport teardown, detach the peer, dispose the cached C# `Host` wrapper and close the ENet peer.
 - In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself destroys its owned `ENetConnection`. The code therefore does not call `Host.Destroy()` before `Close()`, which would request a second destroy. It disposes the C# wrapper returned by `peer.Host` before closing the peer, addressing the wrapper-reference issue documented in Godot issue #98365.
 - Failed `CreateServer` and `CreateClient` attempts close their candidate peer. If session attachment is rejected because a peer is already active, the candidate is also closed immediately.
-- `CreateSession` and `DestroySession` now form the session ownership boundary. Application-lifetime signal subscriptions and Timer nodes remain owned by Main and are disconnected/freed with Main; Player event subscriptions are paired through `UnregisterPlayer` on normal despawn, peer removal and full session teardown.
+- `NetworkConnection` owns peer creation/transport teardown, Multiplayer signal subscriptions and connection Timer nodes. Main owns its UI, spawner and gameplay-feature subscriptions and disconnects them in Main._ExitTree. Player event subscriptions are paired through `UnregisterPlayer` on normal despawn, peer removal and local gameplay reset.
 - Player local ownership is cached when ownership is initialized/changed. Notifications and input processing no longer call `Multiplayer.GetUniqueId()` repeatedly while the session is being torn down.
 - A reconnect creates a fresh network session. This prototype does not preserve match state or player state across a host restart.
 
@@ -249,7 +249,7 @@ The automated same-process lifecycle test does not create two isolated Multiplay
 
 The room/lobby implementation is merged on `main` through PR #13.
 
-- `Main` owns the ENet peer and Player scene lifecycle. `RoomLobby` owns room participants, roles, Team A/B slot assignments, configuration, locks, match phase, room RPCs and lobby presentation. Main injects Player spawn/despawn and lookup callbacks into RoomLobby.
+- `NetworkConnection` owns the ENet peer and transport lifecycle. `Main` composes the Player scene lifecycle and injects Player spawn/despawn and lookup callbacks into `RoomLobby`. `RoomLobby` owns room participants, roles, Team A/B slot assignments, configuration, locks, match phase, room RPCs and lobby presentation.
 - `ENetMultiplayerPeer.CreateServer` is configured for 17 remote clients; the host is an additional connection. The application room limit is 18 participants: up to 12 Players and 6 Spectators.
 - The host starts as a Player in Team A slot 1. Joining clients explicitly request Player or Spectator. The server assigns an available Player slot or validates Spectator capacity; rejected requests do not create participants.
 - Room snapshots are serialized as JSON strings and sent by an authority-only RPC. Client requests contain only role, target peer, slot or configuration intent; the server derives the sender from `GetRemoteSenderId` and validates host/self permissions, phase, locks, capacity and slot occupancy.
