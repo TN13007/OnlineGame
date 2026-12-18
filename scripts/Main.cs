@@ -204,7 +204,11 @@ public partial class Main : Node2D
 
         // This is one remote participant leaving the host; it must not tear down the host session.
         bool playerReserved = _roomLobby.RemovePeer((int)peerId);
-        if (!playerReserved)
+        if (playerReserved)
+        {
+            SetPlayerControllable((int)peerId, false);
+        }
+        else
         {
             RemovePlayer((int)peerId);
         }
@@ -345,6 +349,15 @@ public partial class Main : Node2D
         RegisterPlayer(player);
     }
 
+    private void SetPlayerControllable(int peerId, bool controllable)
+    {
+        if (_playersByPeer.TryGetValue(peerId, out PlayerController? player)
+            && GodotObject.IsInstanceValid(player))
+        {
+            player.IsControllable = controllable;
+        }
+    }
+
     private void OnPlayerEliminated(PlayerController player)
     {
         if (_networkConnection.IsServer && player.OwnerPeerId > 0)
@@ -369,6 +382,7 @@ public partial class Main : Node2D
 
         UnregisterPlayer(player);
         player.OwnerPeerId = newPeerId;
+        player.IsControllable = true;
         RegisterPlayer(player);
     }
 
@@ -386,6 +400,7 @@ public partial class Main : Node2D
         }
 
         UnregisterPlayer(player);
+        player.IsControllable = false;
         // Keep the disconnected character in the world, but remove its old network identity.
         player.OwnerPeerId = 0;
     }
