@@ -862,6 +862,7 @@ public partial class RoomLobby : CanvasLayer
             return;
         }
 
+        CancelPendingResumeForPeer(targetPeerId);
         if (requestedRole == RoomRoles.Player)
         {
             string resumeToken = CreateResumeToken();
@@ -1094,6 +1095,16 @@ public partial class RoomLobby : CanvasLayer
         if (_lifecycle.IsSessionActive && !Multiplayer.IsServer() && token is not null && token.Length <= 128)
         {
             _resumeToken = token;
+        }
+    }
+
+    private void CancelPendingResumeForPeer(int previousPeerId)
+    {
+        if (_pendingResumeRequests.Remove(previousPeerId, out var pendingRequest))
+        {
+            SendMessageToPeer(
+                pendingRequest.PeerId,
+                "The Player role changed before reconnect completed. Retry Join.");
         }
     }
 
