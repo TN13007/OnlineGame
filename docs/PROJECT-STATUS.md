@@ -56,11 +56,11 @@ OnlineGame is a tactical top-down 2D multiplayer shooter prototype. The first in
 
 - **Branch:** `feat/14-five-zone-round-prepare`.
 - **Map:** two waiting rooms at opposite ends, Mid between them, A/B sites near Team B's waiting room, and corridors connecting the five areas. Team spawn markers are moved into their waiting rooms.
-- **Round phase:** `RoundController` owns `Inactive → Prepare (20 seconds) → Combat`. Host is authoritative; reliable RPCs replicate phase changes. A late-joining Spectator receives the current phase when the room snapshot is broadcast.
+- **Round phase:** `RoundController` owns `Inactive → Prepare (20 seconds) → Combat`. Host is authoritative; reliable RPCs replicate phase changes. Godot Output logs Prepare countdown start and actual phase transitions on host and clients. A late-joining Spectator receives the current phase when the room snapshot is broadcast.
 - **Lifecycle:** Match start begins Prepare; timer expiry begins Combat; Match end/session teardown returns to Inactive.
 - **Non-goals:** bomb plant/defuse, scoring, round resolution, side switching, respawn, next-round flow, economy and Prepare action restrictions.
 - **Automated coverage:** the headless multiplayer lifecycle test asserts Prepare, timer transition to Combat, Match-end reset to Inactive and session-teardown reset.
-- **CI:** [Run #226](https://github.com/TN13007/OnlineGame/actions/runs/50340288921) passed on exact PR head SHA `d02df989edd4a7b78010f1f99ed9f16eed02b56b`: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
+- **CI:** [Run #231](https://github.com/TN13007/OnlineGame/actions/runs/50342343086) passed on exact PR head SHA `457b88eba21827872d576be74220eaa4a1a97bf2`, including the new Output diagnostics: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
 - **Manual acceptance:** owner visual/pathing review of all five areas and two-instance phase synchronization remain required.
 
 ## Verification

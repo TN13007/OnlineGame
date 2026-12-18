@@ -50,7 +50,7 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Map review:** five named floor zones and six corridor polygons are present; static-body walls leave openings at the intended connections. Team A/B spawn markers are positioned in their respective waiting rooms. Spawn selection remains the existing team/slot marker lookup in Main.
 - **Review findings:** no blocking defect identified in the inspected phase transition/lifecycle path. Late-join phase replication and visual/pathing remain manual acceptance items; phase broadcasts are sent to all peers on room changes, not only the joining peer.
 - **Owner request:** add readable Godot Output logs for Prepare countdown start and every actual phase transition. Logs are emitted on host and clients; duplicate phase snapshots do not print duplicate transition lines.
-- **Verification:** pending CI on the updated PR head. No local Godot execution is claimed.
+- **Verification:** [PR CI #231](https://github.com/TN13007/OnlineGame/actions/runs/50342343086) passed on exact code/logging commit `457b88eba21827872d576be74220eaa4a1a97bf2`: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test. No local Godot execution is claimed.
 
 
 ### NET-LIFE-03 — Host could not recreate the ENet server after Disconnect (resolved)
