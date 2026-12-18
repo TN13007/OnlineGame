@@ -14,6 +14,7 @@ public partial class RoomLobby : CanvasLayer
     private const int MaximumSpectators = 6;
     private const int MaximumRoomParticipants = 18;
     private const ulong PlayerReservationDurationMilliseconds = 30_000;
+    private const ulong PendingResumeTimeoutMilliseconds = 5_000;
 
     private readonly RoomMembership _membership = new();
     private readonly RoomConfiguration _configuration = new();
@@ -21,6 +22,7 @@ public partial class RoomLobby : CanvasLayer
     private readonly RoomReplication _replication = new();
     private readonly List<LobbySlot> _teamASlots = new();
     private readonly List<LobbySlot> _teamBSlots = new();
+    private readonly Dictionary<int, (int PeerId, string Role, string Token, ulong ExpiresAt)> _pendingResumeRequests = new();
 
     private int _teamASpawnCount;
     private int _teamBSpawnCount;
@@ -67,12 +69,17 @@ public partial class RoomLobby : CanvasLayer
 
     public override void _Process(double delta)
     {
-        if (!_lifecycle.IsMatchActive || !Multiplayer.HasMultiplayerPeer() || !Multiplayer.IsServer())
+        if (!_lifecycle.IsSessionActive || !Multiplayer.HasMultiplayerPeer() || !Multiplayer.IsServer())
         {
             return;
         }
 
-        ExpireReservations();
+        if (_lifecycle.IsMatchActive)
+        {
+            ExpireReservations();
+        }
+
+        ExpirePendingResumeRequests();
     }
 
     public override void _Ready()
@@ -178,6 +185,7 @@ public partial class RoomLobby : CanvasLayer
 
         _lifecycle.CreateHostRoom();
         _resumeToken = string.Empty;
+        _pendingResumeRequests.Clear();
         _configuration.Reset();
         _membership.Reset();
         if (!_membership.TryAddHost(hostPeerId))
@@ -214,6 +222,7 @@ public partial class RoomLobby : CanvasLayer
         string resumeToken = preserveResumeToken ? _resumeToken : string.Empty;
         _lifecycle.ResetSession();
         _membership.Reset();
+        _pendingResumeRequests.Clear();
         _configuration.Reset();
         _resumeToken = resumeToken;
         _panel.Visible = false;
@@ -229,6 +238,8 @@ public partial class RoomLobby : CanvasLayer
         }
 
         ExpireReservations();
+        RemovePendingResumeForPeer(peerId);
+
         if (_lifecycle.IsMatchActive
             && _membership.TryReserveDisconnectedPlayer(
                 peerId,
@@ -236,6 +247,7 @@ public partial class RoomLobby : CanvasLayer
                 PlayerReservationDurationMilliseconds))
         {
             BroadcastSnapshot();
+            CompletePendingResume(peerId);
             return true;
         }
 
@@ -244,6 +256,7 @@ public partial class RoomLobby : CanvasLayer
             BroadcastSnapshot();
         }
 
+        CompletePendingResume(peerId);
         return false;
     }
 
@@ -327,6 +340,7 @@ public partial class RoomLobby : CanvasLayer
             return;
         }
 
+        _pendingResumeRequests.Clear();
         _membership.ClearDisconnectedReservations();
         _membership.TrySetLineupLocked(
             false,
@@ -675,11 +689,23 @@ public partial class RoomLobby : CanvasLayer
                     SendSnapshotToPeer(peerId);
                     SendResumeToken(peerId, resumeToken);
                 }
+                else if (_pendingResumeRequests.TryGetValue(tokenPeerId, out var pendingRequest))
+                {
+                    string message = pendingRequest.PeerId == peerId
+                        ? "Waiting for the previous connection to close; reconnect will resume automatically."
+                        : "Another reconnect request is already waiting for this Player.";
+                    SendMessageToPeer(peerId, message);
+                }
                 else
                 {
+                    _pendingResumeRequests[tokenPeerId] = (
+                        peerId,
+                        requestedRole,
+                        resumeToken,
+                        Time.GetTicksMsec() + PendingResumeTimeoutMilliseconds);
                     SendMessageToPeer(
                         peerId,
-                        "The previous connection is still active. Retry Join after it disconnects.");
+                        "Waiting for the previous connection to close; reconnect will resume automatically.");
                 }
 
                 return;
@@ -1069,6 +1095,57 @@ public partial class RoomLobby : CanvasLayer
         {
             _resumeToken = token;
         }
+    }
+
+    private void ExpirePendingResumeRequests()
+    {
+        ulong nowMilliseconds = Time.GetTicksMsec();
+        List<int> expiredPreviousPeerIds = _pendingResumeRequests
+            .Where(item => nowMilliseconds >= item.Value.ExpiresAt)
+            .Select(item => item.Key)
+            .ToList();
+
+        foreach (int previousPeerId in expiredPreviousPeerIds)
+        {
+            if (_pendingResumeRequests.Remove(previousPeerId, out var pendingRequest))
+            {
+                SendMessageToPeer(
+                    pendingRequest.PeerId,
+                    "The previous connection did not close in time. Retry Join.");
+            }
+        }
+    }
+
+    private void RemovePendingResumeForPeer(int peerId)
+    {
+        List<int> previousPeerIds = _pendingResumeRequests
+            .Where(item => item.Value.PeerId == peerId)
+            .Select(item => item.Key)
+            .ToList();
+
+        foreach (int previousPeerId in previousPeerIds)
+        {
+            _pendingResumeRequests.Remove(previousPeerId);
+        }
+    }
+
+    private void CompletePendingResume(int previousPeerId)
+    {
+        if (!_pendingResumeRequests.Remove(previousPeerId, out var pendingRequest))
+        {
+            return;
+        }
+
+        if (Time.GetTicksMsec() >= pendingRequest.ExpiresAt)
+        {
+            SendMessageToPeer(pendingRequest.PeerId, "The previous connection did not close in time. Retry Join.");
+            return;
+        }
+
+        HandleJoinRequest(
+            pendingRequest.PeerId,
+            pendingRequest.Role,
+            pendingRequest.Token);
     }
 
     private void ExpireReservations()
