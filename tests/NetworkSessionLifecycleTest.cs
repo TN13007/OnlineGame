@@ -509,7 +509,9 @@ public partial class NetworkSessionLifecycleTest : Node
             out _,
             out _)
             || !membership.TryGetResumeToken(20, out string? storedToken)
-            || storedToken != "resume-token-1")
+            || storedToken != "resume-token-1"
+            || !membership.TryGetPeerIdForResumeToken("resume-token-1", out int tokenPeerId)
+            || tokenPeerId != 20)
         {
             throw new InvalidOperationException("A connected Player accepted a duplicate claim or lost its stable resume token.");
         }
@@ -559,6 +561,22 @@ public partial class NetworkSessionLifecycleTest : Node
             || !membership.ExpireReservations(130_000).SequenceEqual(new[] { 31 }))
         {
             throw new InvalidOperationException("A repeated disconnect extended the original 30-second reservation.");
+        }
+
+        if (!membership.TryAddPlayer(32, 2, out _)
+            || !membership.TrySetResumeToken(32, "resume-token-7")
+            || !membership.TryReserveDisconnectedPlayer(32, 140_000, 30_000)
+            || !membership.TryResumePlayer(
+                32,
+                "resume-token-7",
+                145_000,
+                out previousPeerId,
+                out resumed)
+            || previousPeerId != 32
+            || resumed is null
+            || !resumed.IsConnected)
+        {
+            throw new InvalidOperationException("A reconnect that reuses the original PeerId did not reclaim its reservation.");
         }
     }
 
