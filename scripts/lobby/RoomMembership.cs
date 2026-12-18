@@ -19,7 +19,8 @@ public sealed class RoomMembership
 
     public bool TryGetParticipant(int peerId, out RoomParticipant? participant)
     {
-        if (!_participants.TryGetValue(peerId, out RoomParticipant? existing))
+        if (!_participants.TryGetValue(peerId, out RoomParticipant? existing)
+            || existing is null)
         {
             participant = null;
             return false;
