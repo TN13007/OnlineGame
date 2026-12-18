@@ -254,3 +254,10 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Host behavior:** Main.OnPeerDisconnected remains a separate server-side path and calls only RoomLobby.RemovePeer(peerId). It does not reset the host's RoomLobby, RoundController, CombatNetwork or ENet session. The current membership policy removes that participant and despawns their Player during Match; reconnect reservation remains a separate follow-up.
 - **Host shutdown:** Full DestroySession remains reserved for the local process ending its own session (host Cancel/exit, or a client cleaning up its own lost connection).
 - **Verification boundary:** Existing headless lifecycle tests cover local teardown/recovery, not a real remote-peer disconnect. Manual two-instance acceptance must confirm that closing one client leaves the host and a second client in the room.
+
+### 2026-12-19 — Extract connection transport and movement RPC ownership
+
+- NetworkConnection owns ENet peer creation and closure, cached host wrapper, connection state, Multiplayer connection signal subscriptions, timeout and reconnect backoff. It reports local connection loss synchronously so Main can clear only its own replicated gameplay state before deferred transport teardown.
+- PlayerMovementNetwork owns the unreliable-ordered movement RPC and sender-to-Player validation. Main forwards PlayerController input to this feature adapter. The RPC node path changes to Main/PlayerMovementNetwork; host and clients must use matching scene/script versions.
+- Main remains the scene composition root and coordinates local gameplay cleanup. Remote peer disconnect only calls RoomLobby.RemovePeer. CombatNetwork remains unchanged.
+- The headless lifecycle test asserts NetworkConnection state transitions and ownership while retaining host teardown, retry and UDP port-reuse coverage. Separate-peer movement and disconnect behavior still require manual acceptance.
