@@ -1,117 +1,93 @@
 # Project Status and Handoff
 
 **Project:** OnlineGame — 2D tactical shooter prototype  
-**Status:** Product direction Draft; host-authoritative multiplayer slice Implemented; server-authoritative combat In Progress  
-**Last reviewed:** 2026-12-18  
+**Status:** Host-authoritative multiplayer, server-authoritative combat and configurable room lobby are Implemented; arena/round preparation increment In Progress  
+**Last reviewed:** 2026-12-19  
 **Default branch:** main  
-**Active implementation branch:** `feat/10-server-authoritative-combat` (Issue #10; PR #11 open)
+**Active implementation branches:** `feat/14-five-zone-round-prepare` (Issue #14; PR #15 open) and stacked `fix/17-safe-session-teardown` (Issue #17)
 
 ## Implemented baseline
 
-Verified from the current default-branch tree at `5715e0ffcae9810a02eb2c2577fdd3a0091006d7`:
+Verified from the current default-branch tree at `19c2a6f2edc4b2db5361c4c93b0a5f7b94d72ffc`:
 
 - Godot 4.7.2 .NET project using C# and .NET 10.
 - Editor-authored top-down test arena and reusable circular Player scene.
 - Local WASD movement relative to facing and horizontal mouse-driven facing.
-- Local hitscan pistol, temporary 3 HP target, damage feedback and target removal.
-- Host-authoritative ENet listen server for up to four peers (host + three clients).
+- Server-authoritative hitscan pistol, cooldown, damage, replicated health and Player elimination.
+- Host-authoritative ENet listen server for up to 18 room participants (12 Players and 6 Spectators).
 - Server-owned Player spawning/despawning and replicated Player movement/facing.
+- Configurable room settings, Team A/B lineup slots, separate lineup/config locks, host-controlled Match start/end and Spectator follow/cycle.
 - Client retry after failed Join or host loss, with per-attempt timeout, exponential backoff, jitter and Cancel.
 - GitHub Actions validation, validator regression tests, Godot import, C# build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
 
-PR #8 and cleanup PR #9 are merged into `main`. The current baseline includes the reorganized `scripts/combat/` and `scripts/player/` folders. Issue #10 is being implemented on a focused branch; it is not part of `main`.
+PR #8, #9, #11 and #13 are merged into `main`. Issue #14 is the active increment for the five-zone arena and timed Prepare-to-Combat phase.
 
 ## Product direction
 
-OnlineGame is a four-player top-down 2D tactical shooter prototype. The current product direction is a 2v2 bomb-plant/defuse mode with a pre-round buy phase, tactical movement/aiming and obstacle-based visibility. Detailed controls, weapon balance, economy values, bomb timings, match structure and delivery target remain exploratory. The full draft GDD and open decisions are maintained in `docs/PROJECT-VISION.md`; the capability inventory and feature lifecycle are maintained in `docs/FEATURE-CATALOG.md`.
+OnlineGame is a tactical top-down 2D multiplayer shooter prototype. The first intended mode remains a 2v2 bomb-plant/defuse mode. Detailed controls, weapon balance, economy values, bomb timings, match structure and delivery target remain exploratory. The full draft GDD and open decisions are maintained in `docs/PROJECT-VISION.md`; the capability inventory and feature lifecycle are maintained in `docs/FEATURE-CATALOG.md`.
 
 ## Multiplayer implementation
 
 - **Issue:** https://github.com/TN13007/OnlineGame/issues/7
 - **Merged PR:** https://github.com/TN13007/OnlineGame/pull/8
-- **Merge commit:** `e502219ba1d0ed0766cb9889e1918eea72db8ce3`
 - **Authority:** host-authoritative listen server; host is also a player.
-- **Capacity:** configured for one host plus at most three remote clients.
+- **Capacity:** one host plus up to 17 remote clients, with application capacity of 12 Players and 6 Spectators.
 - **Transport:** Godot `ENetMultiplayerPeer` over UDP, direct IP and port 7000; Radmin VPN is the intended friend-playtest network.
-- **Replication:** Godot `MultiplayerSpawner` and `MultiplayerSynchronizer`.
-- **Input:** clients send movement direction and facing intent; server performs basic finite-value and movement-magnitude validation before simulating movement. This is prototype input validation, not public-client security hardening.
-- **Reconnect:** clients automatically retry failed joins and lost host connections without an attempt limit. Each attempt times out after 10 seconds; retry backoff grows from about 1 second to a 15-second cap with ±20% jitter. Players can Cancel during connection attempts or backoff.
-- **Feature status:** NET-01 and NET-02 are Implemented, not fully Verified. Radmin two-machine testing and four-player capacity/fifth-peer rejection remain deferred.
+- **Replication:** Godot `MultiplayerSpawner`, `MultiplayerSynchronizer` and reliable authority RPCs for discrete state changes.
+- **Reconnect:** clients retry failed joins and lost host connections. Each attempt times out after 10 seconds; retry backoff grows from about 1 second to a 15-second cap with ±20% jitter.
+- **Feature status:** NET-01, NET-02 and NET-04 are Implemented, not fully Verified. Radmin two-machine, full capacity and separate-peer acceptance remain deferred.
 
-## Combat implementation in progress — Issue #10
+## Combat implementation
 
-- **Branch:** `feat/10-server-authoritative-combat`.
-- **Architecture:** server-authoritative simulation, client-side presentation prediction, reliable shot request/result events.
+- **Issue / PR:** [Issue #10](https://github.com/TN13007/OnlineGame/issues/10) / [PR #11](https://github.com/TN13007/OnlineGame/pull/11), merged.
+- **Architecture:** server-authoritative simulation and client-side presentation prediction.
 - **Responsibilities:** `Pistol` resolves cooldown/spread/raycast; `PistolPresentation` owns effects/audio; `CombatNetwork` owns RPC routing; `PlayerHealth` owns HP and is replicated by `MultiplayerSynchronizer`.
-- **Security boundary:** client sends only shot ID and aim angle. Server derives origin, target, hit and damage.
-- **Automated coverage added:** local authoritative wall raycast, weapon cooldown, server-owned HP mutation and MultiplayerSpawner elimination in the existing headless lifecycle test.
-- **CI evidence:** PR CI #203 passed on implementation SHA `16029f77c10c49182df58d46dfde823267a2fd66`: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
-- **Manual acceptance still pending:** separate-peer shot replication, hit/HP consistency, forged/replayed requests, late-join HP snapshot and visual de-duplication. CI does not replace these tests.
+- **Manual acceptance:** separate-peer shot replication, hit/HP consistency, late-join HP snapshot and visual de-duplication remain pending.
 
-## Scope boundaries
+## Room lobby implementation
 
-Included:
-- Host / Join / Disconnect flow and connection status.
-- Server-owned Player spawn/despawn.
-- Per-peer local camera and input ownership.
-- Server-authoritative movement and facing replication.
-- Client reconnect after failed Join or host loss.
+- **Issue / PR:** [Issue #12](https://github.com/TN13007/OnlineGame/issues/12) / [PR #13](https://github.com/TN13007/OnlineGame/pull/13), merged.
+- **Ownership:** `RoomLobby` owns roles, slots, configuration, locks, Lobby/Match state, room RPCs and presentation. `Main` owns ENet and Player lifecycle.
+- **Player lifecycle:** no Player is spawned in Lobby; host Match start spawns the locked lineup; Match end despawns Players and returns participants to Lobby.
+- **Spectators:** late-join Spectators receive the current room snapshot and follow an active Player. Free camera and voice/chat are not included.
+- **Manual acceptance:** separate-peer role requests, 12 Player + 6 Spectator capacity, late-join Spectator behavior, drag/drop and Radmin remain pending.
 
-Not included:
-- On `main`, network-authoritative firing, damage, health or elimination remain unmerged; Issue #10 is implementing them on the active branch.
-- Client prediction or custom interpolation.
-- Buy phase, bomb objective, round flow or economy.
-- Matchmaking, authentication, dedicated server or public Internet hosting.
+## Active increment — Issue #14
 
-Network firing is disabled in this slice because the current pistol applies damage locally and is not server-authoritative.
+- **Branch:** `feat/14-five-zone-round-prepare`.
+- **Map:** two waiting rooms at opposite ends, Mid between them, A/B sites near Team B's waiting room, and corridors connecting the five areas. Team spawn markers are moved into their waiting rooms.
+- **Round state:** `GameState` stores the current phase and the local monotonic timestamp of its latest transition. Systems read `CurrentPhase` and `PhaseElapsedSeconds`; `RoundController` owns transitions and the host-only 20-second Prepare timer. Host phase changes replicate reliably; each peer records its own local observation time when applying a phase.
+- **Lifecycle:** Match start begins Prepare; timer expiry begins Combat; `CompleteRound()` lets the future round-resolution system start the next Prepare; Match end/session teardown returns to Inactive. No gameplay condition calls `CompleteRound()` yet.
+- **Non-goals:** bomb plant/defuse, scoring, round resolution/win conditions, side switching, respawn, economy and Prepare action restrictions.
+- **Automated coverage:** the headless multiplayer lifecycle test asserts phase timestamps, Prepare-to-Combat timing, explicit round completion followed by another Prepare-to-Combat cycle, Match-end reset and session-teardown reset.
+- **CI:** [Run #231](https://github.com/TN13007/OnlineGame/actions/runs/50342343086) passed on exact PR head SHA `457b88eba21827872d576be74220eaa4a1a97bf2`, including the new Output diagnostics: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
+- **Manual acceptance:** owner visual/pathing review of all five areas and two-instance phase synchronization remain required.
+
+## Active fix — Issue #17
+
+- **Branch:** `fix/17-safe-session-teardown`, stacked on the unmerged PR #15 branch. PR #15 remains unchanged.
+- **Outcome:** Session teardown must finish even when a late Multiplayer callback or cleanup event subscriber throws. Connection loss enters Reconnecting synchronously; local round/room/combat callbacks are disabled before deferred peer cleanup; each cleanup step logs failures and continues.
+- **Automated coverage:** the multiplayer lifecycle test injects a throwing `MatchActiveChanged` subscriber and verifies teardown continuation; it also frees Main during an active Match and verifies a replacement Main can bind UDP 7000.
+- **Verification:** CI run [#50359327617](https://github.com/TN13007/OnlineGame/actions/runs/50359327617) passed on exact code/test head SHA `b1eab4a270583fc070e2c11e681d7e770e7d9c7b`. Manual two-instance reconnect acceptance has not been performed.
 
 ## Verification
 
-The latest main-branch CI run is [Push CI #50155064697](https://github.com/TN13007/OnlineGame/actions/runs/50155064697), passed on exact merge commit `e502219ba1d0ed0766cb9889e1918eea72db8ce3`.
+The current main-branch CI evidence is recorded in the GitHub Actions history. This branch must pass the exact validation commands in `docs/VALIDATION.md` and CI on its exact latest PR head SHA before handoff.
 
-Passed steps:
-- Repository validator.
-- Validator regression suite — 13 tests.
-- Godot 4.7.2 resource import.
-- .NET Release build.
-- Godot solution generation.
-- Main-scene headless smoke test.
-- Multiplayer host shutdown and port reuse integration test.
-
-### Manual multiplayer evidence
-
-The owner reported the following results during two-instance testing:
-
-| Scenario | Result |
-|---|---|
-| Host plus one client connects | Passed |
-| Each joining client creates exactly one Player with a distinct color | Passed |
-| Client disconnect and rejoin repeatedly | Passed |
-| Host closes while a client is connected | Client pauses briefly, leaves the old room and starts retrying |
-| Host restarts at the same address | Client reconnects successfully; owner reports no error |
-| Join while no host is listening | 10-second timeout and retry loop observed |
-| Radmin VPN test across separate machines | Not run |
-| Four-player capacity and fifth-peer rejection | Not run |
-| Movement/facing replication after reconnect and duplicate-Player check | Not explicitly confirmed in the latest retest |
-
-The latest reconnect retest confirms that the client can recover after the host is restarted. It does not establish that the brief pause is eliminated or complete every networking acceptance criterion. Keep the remaining manual checks deferred rather than claiming full multiplayer acceptance.
-
-### Known asset warning
-
-An earlier Godot import reported that `assets/audio/pistol_shot.wav` was smaller than its expected size (5146 bytes vs 7541) and emitted a seek-position error. The import command still exited successfully. Audio integrity remains unverified; do not silently replace the asset.
+Passed checks on main include repository validation, validator regression tests, Godot 4.7.2 import, .NET Release build, Godot solution generation, main-scene smoke and multiplayer host shutdown/port reuse integration test.
 
 ## Known limitations
 
-- Network combat is not yet merged to `main`; Issue #10 implementation and CI are in progress.
-- No client prediction or custom interpolation; movement responsiveness must be judged in manual tests.
+- No bomb plant/defuse, scoring, round-end condition, side switching or next-round reset.
+- No buy phase or match economy.
+- Existing asset warning remains: `assets/audio/pistol_shot.wav` is smaller than its expected size (5146 bytes vs 7541); import logs a seek-position error. The asset was not changed in this increment.
 - Radmin/firewall setup is a private friend-playtest path, not public-client security.
-- The current prototype has no matchmaking, lobby browser or dedicated server.
 - The host's machine and network connection determine session availability.
 - The current GitHub ruleset requires PRs but does not require status checks or approving reviews; owner-only merge remains a process rule rather than technical enforcement.
 
 ## Next handoff
 
-1. Complete Issue #12 on `feat/12-configurable-room-lobby`; inspect CI on the exact final SHA before handoff.
-2. Owner playtest Player/Spectator join, team slot drag/drop, host permissions, locks, configuration validation, match start/end and spectator camera.
-3. Test 12 Players + 6 Spectators and rejection of the 19th connection; test Player late-join rejection and Spectator late-join acceptance.
-4. Keep Radmin two-machine testing, reconnect role/slot restoration and the existing WAV integrity warning as separate follow-ups.
+1. Owner tests the five-zone map visually and verifies all corridors are traversable and cover placement is sensible.
+2. Owner tests host + client phase synchronization: Prepare starts immediately, Combat begins after 20 seconds, and Match end returns to Inactive.
+3. Owner joins as a Spectator during an active Match and confirms the current phase is received.
+4. Keep Radmin two-machine, full room capacity and late-join/reconnect edge cases as separate multiplayer acceptance checks.

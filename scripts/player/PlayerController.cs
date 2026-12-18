@@ -393,7 +393,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     private void OnPlayerDepleted()
     {
-        if (Multiplayer.IsServer())
+        if (!_sessionStopping && Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer())
         {
             QueueFree();
         }

@@ -1,6 +1,6 @@
 # Multiplayer test setup
 
-This document describes the host-authoritative networking prototype. Issue #10 adds server-authoritative combat on `feat/10-server-authoritative-combat`; that work is not merged or manually verified yet. This is not a production deployment or public matchmaking guide.
+This document describes the host-authoritative networking prototype. Issue #10 / PR #11 adds server-authoritative combat and is merged. Issue #12 / PR #13 adds the configurable room lobby and Spectator roles and is also merged. This is not a production deployment or public matchmaking guide.
 
 ## Requirements
 
@@ -31,7 +31,13 @@ For two instances on one computer, use `127.0.0.1` as the address. For separate 
 
 ### Disconnect
 
-Press **Esc** to release the mouse, then click **Disconnect**. If the host exits, clients return to the disconnected state.
+Press **Esc** to release the mouse, then click **Disconnect**.
+
+Disconnect behavior has two separate scopes:
+
+- If one remote client closes its game, the host handles that peer only through RoomLobby.RemovePeer. The host room and the other connected clients remain active. The current implementation removes that participant and despawns their Player during Match; reconnect reservation is a separate membership feature and is not implemented by this cleanup path.
+- If the local client loses the host connection, it clears its own replicated room/round/combat state, closes its local ENet peer and retries. This does not reset the host's room.
+- If the host cancels or exits, it tears down the authoritative room and ends the session for everyone.
 
 ## Current network behavior
 
@@ -44,7 +50,7 @@ Press **Esc** to release the mouse, then click **Disconnect**. If the host exits
 - Input packets use unreliable-ordered delivery because each new physics-frame input supersedes the previous one. The server stops movement if a peer's input becomes stale.
 - The first movement version has no client prediction or custom interpolation.
 
-## Combat architecture — Issue #10 (implementation branch)
+## Combat architecture — Issue #10 (merged)
 
 The combat branch keeps Godot High-level Multiplayer and the existing listen server. It separates presentation from gameplay simulation because they have different authority:
 
@@ -71,8 +77,8 @@ This is a prototype authority boundary, not anti-cheat hardening for public clie
 
 ## Current limitations
 
-- On `main`, network combat is not yet merged. Issue #10 implements firing, hit resolution, HP replication and elimination on a working branch; PR CI #203 passed on implementation SHA `16029f77c10c49182df58d46dfde823267a2fd66`; separate-peer and owner multiplayer acceptance are still pending.
-- Teams, objectives, rounds and economy are not replicated.
+- Network combat is merged through Issue #10 / PR #11. The server resolves cooldown, raycast, damage, HP and elimination; separate-peer and owner multiplayer acceptance are still pending.
+- `GameState` stores the current round phase and each peer's local phase-start time as read-only data. Other systems can read `CurrentPhase` and `PhaseElapsedSeconds`; `RoundController` owns host-authoritative Inactive → Prepare (20 seconds) → Combat transitions. `CompleteRound()` is the explicit hook for starting the next Prepare, but no gameplay win condition calls it yet. Bomb objectives, round resolution and economy remain out of scope.
 - There is no lobby browser, matchmaking, authentication or dedicated server.
 - This friend-playtest setup is not hardened for untrusted public clients.
 
@@ -197,8 +203,8 @@ This audit records the baseline before the reconnect implementation below. Its o
 
 The client now retains the entered host address and retries after either `ConnectionFailed` or `ServerDisconnected`. This is a client recovery policy; it does not change the host-authoritative movement protocol.
 
-- Session phases are tracked inside `Main`: Disconnected, Connecting, Connected, Reconnecting and Stopping.
-- A failed initial Join and a lost established connection both enter Reconnecting.
+- Connection phases are tracked inside `NetworkConnection`: Disconnected, Connecting, Connected, Reconnecting and Stopping. Main reads this state for UI and gameplay guards.
+- A failed initial Join and a lost established connection both enter Reconnecting inside NetworkConnection. Main receives ConnectionLost only for the local client connection and clears that process's replicated gameplay state.
 - Each retry creates a fresh `ENetMultiplayerPeer`; the previous peer is detached before another attempt begins.
 - Each connection attempt has a 10-second application-level timeout. A timeout and Godot's `ConnectionFailed` signal both enter the same recovery path, so a silent attempt cannot leave the UI stuck indefinitely.
 - Retry delay starts at approximately 1 second and doubles to a 15-second cap. Each delay receives up to ±20% jitter, capped at 15 seconds.
@@ -206,10 +212,10 @@ The client now retains the entered host address and retries after either `Connec
 - While Connecting or Reconnecting, Host/Join and address editing are disabled; the Disconnect button becomes **Cancel**.
 - Cancel stops the retry timer, invalidates the pending recovery state, releases session resources and returns to Disconnected.
 - A successful connection resets the retry counter and returns the button label to **Disconnect**.
-- Recovery cleanup is deferred out of the multiplayer signal callback. Session teardown stops both connection timers, unregisters Player event handlers, queues Player deletion, clears registries, detaches the peer from MultiplayerAPI, disposes the temporary C# `Host` wrapper and closes the ENet peer.
+- On connection loss, NetworkConnection changes state and stops timers synchronously, then emits ConnectionLost. Main synchronously stops Players, resets local Room/Round/Combat state and clears its Player registry. Only after that callback returns does NetworkConnection defer transport teardown, detach the peer, dispose the cached C# `Host` wrapper and close the ENet peer.
 - In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself destroys its owned `ENetConnection`. The code therefore does not call `Host.Destroy()` before `Close()`, which would request a second destroy. It disposes the C# wrapper returned by `peer.Host` before closing the peer, addressing the wrapper-reference issue documented in Godot issue #98365.
 - Failed `CreateServer` and `CreateClient` attempts close their candidate peer. If session attachment is rejected because a peer is already active, the candidate is also closed immediately.
-- `CreateSession` and `DestroySession` now form the session ownership boundary. Application-lifetime signal subscriptions and Timer nodes remain owned by Main and are disconnected/freed with Main; Player event subscriptions are paired through `UnregisterPlayer` on normal despawn, peer removal and full session teardown.
+- `NetworkConnection` owns peer creation/transport teardown, Multiplayer signal subscriptions and connection Timer nodes. Main owns its UI, spawner and gameplay-feature subscriptions and disconnects them in Main._ExitTree. Player event subscriptions are paired through `UnregisterPlayer` on normal despawn, peer removal and local gameplay reset.
 - Player local ownership is cached when ownership is initialized/changed. Notifications and input processing no longer call `Multiplayer.GetUniqueId()` repeatedly while the session is being torn down.
 - A reconnect creates a fresh network session. This prototype does not preserve match state or player state across a host restart.
 
@@ -239,11 +245,11 @@ The backoff policy is intentionally simple and bounded. It is suitable for this 
 
 The automated same-process lifecycle test does not create two isolated MultiplayerAPI instances and does not replace Radmin or four-player manual acceptance. The original client-freeze root cause was not isolated; the owner confirmed successful reconnect after the fix, with a brief pause still observed.
 
-## Configurable room lobby — Issue #12 feature branch
+## Configurable room lobby — Issue #12 (merged)
 
-The room/lobby implementation is being developed on `feat/12-configurable-room-lobby`, based on the server-authoritative combat branch. It is not part of `main` until PR #12 is merged.
+The room/lobby implementation is merged on `main` through PR #13.
 
-- `Main` owns the ENet peer and Player scene lifecycle. `RoomLobby` owns room participants, roles, Team A/B slot assignments, configuration, locks, match phase, room RPCs and lobby presentation. Main injects Player spawn/despawn and lookup callbacks into RoomLobby.
+- `NetworkConnection` owns the ENet peer and transport lifecycle. `Main` composes the Player scene lifecycle and injects Player spawn/despawn and lookup callbacks into `RoomLobby`. `RoomLobby` owns room participants, roles, Team A/B slot assignments, configuration, locks, match phase, room RPCs and lobby presentation.
 - `ENetMultiplayerPeer.CreateServer` is configured for 17 remote clients; the host is an additional connection. The application room limit is 18 participants: up to 12 Players and 6 Spectators.
 - The host starts as a Player in Team A slot 1. Joining clients explicitly request Player or Spectator. The server assigns an available Player slot or validates Spectator capacity; rejected requests do not create participants.
 - Room snapshots are serialized as JSON strings and sent by an authority-only RPC. Client requests contain only role, target peer, slot or configuration intent; the server derives the sender from `GetRemoteSenderId` and validates host/self permissions, phase, locks, capacity and slot occupancy.
@@ -252,4 +258,13 @@ The room/lobby implementation is being developed on `feat/12-configurable-room-l
 - Player late-join during Match is rejected. Spectator late-join is accepted and receives the current room snapshot. Reconnect does not restore a previous role/slot; the client requests its selected role again.
 - The only available map/mode entries are Test Arena and the draft Bomb objective. Numeric settings are validated (round time 30–300 seconds, 1–30 rounds, 1–6 slots/team, 0–6 Spectators). The 2v2 bomb-mode design remains distinct from the room's 6v6 capacity ceiling.
 
-Automated lifecycle coverage checks that Host creates a Lobby without spawning a Player, that an unlocked lineup cannot start, and that a locked lineup can start and spawn the host Player. Separate-peer role/capacity, late-join Spectator, drag/drop, spectator camera and Radmin tests remain manual acceptance requirements.
+Automated lifecycle coverage checks Host/Lobby/Match start and teardown, Player spawn/despawn, and the Prepare-to-Combat timer transition. Separate-peer role/capacity, late-join Spectator phase synchronization, drag/drop, spectator camera and Radmin tests remain manual acceptance requirements.
+
+
+## Network component ownership
+
+- `NetworkConnection` owns ENet creation/closure, connection state, Multiplayer connection callbacks, timeout and reconnect backoff. It emits peer-level and local-connection lifecycle events.
+- `Main` coordinates the local Room/Round/Combat/Player cleanup after its own client loses the host. A remote peer leaving the host only removes that participant through RoomLobby; it never resets the host's room or match.
+- `PlayerMovementNetwork` owns the unreliable-ordered movement-input RPC and validates that the RPC sender owns the resolved Player. Main forwards local Player input to it.
+- `CombatNetwork` continues to own the reliable combat request/result RPCs independently.
+- Movement RPC routing uses the matching scene path `Main/PlayerMovementNetwork` on host and clients. All peers must run the same build.

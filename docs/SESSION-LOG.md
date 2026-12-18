@@ -43,6 +43,25 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 
 ## Session entries
 
+### 2026-12-19 — Shared round state and repeatable Prepare transition
+
+- **Branch:** `feat/14-five-zone-round-prepare`; PR #15 remains open.
+- **Owner decision:** Add a small shared GameState for round phase/time. Other systems read it; RoundController owns phase transitions and the Prepare timer. Completing a round should return to Prepare.
+- **Implementation:** GameState exposes the current phase, the local monotonic phase-start tick and elapsed seconds as read-only data. RoundController applies host-authoritative phase changes into GameState, starts its timer from the recorded transition time, and exposes CompleteRound() to begin another Prepare from Combat. Each peer records its own local timestamp when it receives a phase; remote monotonic clocks are not compared.
+- **Scope boundary:** No round-resolution or victory condition exists yet, so CompleteRound() is an explicit hook and is not called automatically by gameplay.
+- **CI feedback:** Run #235 caught two stale `RoundController.Phase` references in the lifecycle test; both were changed to `GameState.RoundPhase` in commit `98cadc7141df33c01b15d2479bd9bc1dc6030a01`. Run #237 compiled and completed its listed jobs, but its log had no lifecycle-test `PASS` line because `--quit-after 10` could terminate the async test early. Run #238 removed that frame limit and exposed a test issue: it waited 900 frames although Main's application timeout is 10 seconds; CI failed with `Unreachable Join did not enter reconnect recovery`. The wait now uses a 15-second monotonic deadline and accepts either valid recovery status (`Connection attempt failed.` or `Connection attempt timed out.`), with CI retaining a 60-second watchdog. Run #243 then passed the full lifecycle integration test and confirmed the repeated Prepare cycle, but exposed `No multiplayer peer is assigned. Unable to get unique ID.` in `RoundController.SetMatchActive(false)` during session reset. The stack trace showed `RoomLobby.ResetSession → Main.OnMatchActiveChanged → RoundController.SetMatchActive` after the peer had been detached. RoundController now checks for an assigned peer before querying server authority; its phase-change logging also handles the local no-peer teardown path. Main's late-phase broadcast guard now follows the same check order. Run #245 confirmed that guard but exposed a second path: a disconnected client fell through to `SetInactive()`, which attempted an RPC because a peer object still existed even though it was not connected. The fallback now applies Inactive locally, and `PublishPhase()` only sends an RPC when the peer has server authority; otherwise it applies the local state. **Final verification:** PR CI #247 passed on exact code head SHA `9b9bff765bd70a236465c9ff46955fd060094897`: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and the complete multiplayer lifecycle integration test. The log contains the `PASS` line for the repeated Prepare cycle and three Host/Disconnect cycles; neither the unassigned-peer error nor disconnected-RPC error remains. The pre-existing `pistol_shot.wav` import warning remains unchanged. Manual two-instance phase synchronization is still owner acceptance.
+
+
+### 2026-12-18 — Five-zone map and round phase review / runtime diagnostics
+
+- **Branch:** `feat/14-five-zone-round-prepare`; PR #15.
+- **Code review:** `RoundController` owns only Inactive/Prepare/Combat and the host-side Prepare timer. `Main` composes it with `RoomLobby.MatchActiveChanged`; RoomLobby continues to own Lobby/Match. Host sends reliable phase RPCs; room changes while Match is active trigger a phase broadcast so late-joining Spectators receive the current phase.
+- **Map review:** five named floor zones and six corridor polygons are present; static-body walls leave openings at the intended connections. Team A/B spawn markers are positioned in their respective waiting rooms. Spawn selection remains the existing team/slot marker lookup in Main.
+- **Review findings:** no blocking defect identified in the inspected phase transition/lifecycle path. Late-join phase replication and visual/pathing remain manual acceptance items; phase broadcasts are sent to all peers on room changes, not only the joining peer.
+- **Owner request:** add readable Godot Output logs for Prepare countdown start and every actual phase transition. Logs are emitted on host and clients; duplicate phase snapshots do not print duplicate transition lines.
+- **Verification:** [PR CI #231](https://github.com/TN13007/OnlineGame/actions/runs/50342343086) passed on exact code/logging commit `457b88eba21827872d576be74220eaa4a1a97bf2`: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test. No local Godot execution is claimed.
+
+
 ### NET-LIFE-03 — Host could not recreate the ENet server after Disconnect (resolved)
 
 - **First reported:** 2026-12-18
@@ -202,3 +221,43 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Round-flow observation:** RoomConfiguration stores `RoundTimeSeconds` and `RoundCount`, but runtime state currently only has Lobby/Match phases. There is no round index/score/timer, no round-end condition, and no respawn/reset between rounds. PlayerHealth depletion currently queues the Player node for deletion. This is a missing feature, not a failure of the room-config UI.
 - **Round design remains open:** The first mode's vision describes bomb-objective win conditions, but bomb plant/defuse is not implemented; side switching and round-count victory semantics are also undecided. Do not invent these rules while fixing the disconnect bug.
 - **Verification:** Fix and regression test pending CI on the resulting exact branch head. Manual client-exit retest pending.
+
+
+### 2026-12-18 — Five-zone arena and timed Prepare phase (Issue #14)
+
+- **Owner decision:** Build the test map as two waiting rooms at opposite ends, Mid between them, and A/B sites near Team B's waiting room. Move each team's six spawn markers into its waiting room. Prepare lasts 20 seconds.
+- **Research:** Godot 4.7 High-level Multiplayer documents authority-only RPCs, `CallLocal` for host execution and reliable delivery for discrete state changes. The implementation uses the existing ENet listen server and a reliable authority RPC rather than adding a second replication system.
+- **Current code evidence:** `RoomLobby` owns Lobby/Match and emits `MatchActiveChanged`; `Main` already composes Player and CombatNetwork lifecycles. The existing spawn callback resolves Team+Slot to editor-authored Marker2D nodes, so moving markers requires no spawn algorithm change.
+- **Implementation boundary:** New `RoundController` owns only `Inactive → Prepare → Combat` and the Prepare timer. Main wires Match lifecycle and late-join phase synchronization. RoomLobby remains responsible for Lobby/Match and broadcasts RoomChanged after server snapshots.
+- **Non-goals:** No bomb, scoring, round result, side switch, respawn, next round, economy or Prepare action restrictions.
+- **Verification target:** Extend the existing headless lifecycle integration test to assert immediate Prepare, timed Combat and Inactive after session teardown. Owner manual acceptance is required for visual map readability/pathing and two-instance phase sync.
+- **Branch:** `feat/14-five-zone-round-prepare`, based on main `19c2a6f2edc4b2db5361c4c93b0a5f7b94d72ffc`.
+- **CI feedback:** The first CI head failed repository validation because wall node names contained underscores; these were renamed to PascalCase. The next build exposed an ambiguous `Timer` reference between `Godot.Timer` and `System.Threading.Timer`; the Godot type is now explicitly aliased. CI run #224 passed all configured steps, but its Godot logs exposed a teardown `NullReferenceException`: `ResetSession` called `RefreshSpectatorCamera` after marking the room inactive, and that method still accessed Multiplayer during `Main._ExitTree`. A session-active guard was added so camera refresh does not query Multiplayer after reset.
+- **Verification:** CI run #226 passed on exact head SHA `d02df989edd4a7b78010f1f99ed9f16eed02b56b`: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test. The teardown `NullReferenceException` no longer appears in the final CI logs. The pre-existing `pistol_shot.wav` size/seek warning remains unchanged.
+- **Manual acceptance pending:** owner visual/pathing review and host-client phase synchronization, including late-joining Spectator.
+
+
+### 2026-12-19 — Safe multiplayer teardown (Issue #17)
+
+- **Context:** PR #15 `feat/14-five-zone-round-prepare` is still open. This fix is developed as a stacked PR based on its exact head `e676c362631a3138d3de3d57a0f502c6fb876848`; PR #15 itself is not modified or merged.
+- **Confirmed failure path:** an inactive ENet peer can still be assigned to MultiplayerAPI when `ServerDisconnected` arrives. A late callback querying `Multiplayer.IsServer()` can fail; if that happens inside `RoomLobby.ResetSession()` event dispatch, the exception previously aborted `Main.DestroySession()` before timers, Players and the peer were all released.
+- **Implementation:** enter `Reconnecting` synchronously before deferring recovery; stop Player processing and reset local session systems before later callbacks; cache host/client role in `RoundController` for the active Match and reset phase locally without Multiplayer queries; guard room UI/RPC and combat RPC callbacks before authority queries; isolate each cleanup operation, log failures and continue releasing remaining resources; always attempt `peer.Close()` even if disposing the cached Host wrapper fails.
+- **Regression coverage:** the multiplayer lifecycle integration test injects a one-shot throwing `MatchActiveChanged` subscriber during teardown, asserts cleanup continuation, then frees Main during an active Match and verifies a replacement Main can bind UDP 7000.
+- **Branch:** `fix/17-safe-session-teardown`, stacked on PR #15.
+- **Verification:** CI run [#50359327617](https://github.com/TN13007/OnlineGame/actions/runs/50359327617) passed on exact code/test head SHA `b1eab4a270583fc070e2c11e681d7e770e7d9c7b`: repository validation, 13 validator tests, Godot import, .NET Release build (0 warnings / 0 errors), solution generation, main-scene smoke and multiplayer lifecycle integration test. The test confirmed cleanup continues after the injected callback failure and that freeing Main during an active Match releases UDP 7000 for a replacement Main. The expected cleanup warning was logged. The pre-existing `pistol_shot.wav` import-size/seek error remains unchanged. No local Godot/.NET run is claimed. Manual two-instance host-loss/reconnect acceptance remains outstanding.
+
+
+### 2026-12-19 — Separate remote-peer disconnect from local connection recovery
+
+- **Context:** While reviewing the session lifecycle split on `feat/14-five-zone-round-prepare`, the cleanup flow was ambiguous because QueueConnectionRecovery sounded like a generic response to every disconnect.
+- **Code clarification:** Rename the client-local recovery path to QueueLocalConnectionRecovery / ProcessLocalConnectionRecovery. Its callers are local connection failure, server loss and connection timeout. It clears only the current process's replicated room/round/combat state before reconnecting.
+- **Host behavior:** Main.OnPeerDisconnected remains a separate server-side path and calls only RoomLobby.RemovePeer(peerId). It does not reset the host's RoomLobby, RoundController, CombatNetwork or ENet session. The current membership policy removes that participant and despawns their Player during Match; reconnect reservation remains a separate follow-up.
+- **Host shutdown:** Full DestroySession remains reserved for the local process ending its own session (host Cancel/exit, or a client cleaning up its own lost connection).
+- **Verification boundary:** Existing headless lifecycle tests cover local teardown/recovery, not a real remote-peer disconnect. Manual two-instance acceptance must confirm that closing one client leaves the host and a second client in the room.
+
+### 2026-12-19 — Extract connection transport and movement RPC ownership
+
+- NetworkConnection owns ENet peer creation and closure, cached host wrapper, connection state, Multiplayer connection signal subscriptions, timeout and reconnect backoff. It reports local connection loss synchronously so Main can clear only its own replicated gameplay state before deferred transport teardown.
+- PlayerMovementNetwork owns the unreliable-ordered movement RPC and sender-to-Player validation. Main forwards PlayerController input to this feature adapter. The RPC node path changes to Main/PlayerMovementNetwork; host and clients must use matching scene/script versions.
+- Main remains the scene composition root and coordinates local gameplay cleanup. Remote peer disconnect only calls RoomLobby.RemovePeer. CombatNetwork remains unchanged.
+- The headless lifecycle test asserts NetworkConnection state transitions and ownership while retaining host teardown, retry and UDP port-reuse coverage. Separate-peer movement and disconnect behavior still require manual acceptance.

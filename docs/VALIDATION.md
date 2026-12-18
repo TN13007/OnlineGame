@@ -30,6 +30,12 @@ Run after static validation and Python tests:
     godot --headless --build-solutions --path . --quit
     godot --headless --path . --quit-after 3
 
+Run the multiplayer lifecycle integration test separately:
+
+    godot --headless --path . res://scenes/tests/network_session_lifecycle_test.tscn
+
+The test scene exits itself after its assertions. Do not add a short `--quit-after` frame limit; it can terminate the process before the asynchronous lifecycle checks finish. CI wraps the command in a 60-second watchdog.
+
 These establish resource import, C# compilation, Godot solution generation and basic main-scene startup.
 
 ## CI expectations

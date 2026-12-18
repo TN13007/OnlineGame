@@ -280,6 +280,12 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnJoinRoomPressed()
     {
+        if (!_sessionActive)
+        {
+            return;
+        }
+
+
         string role = _joinRoleOption.Selected == 1
             ? RoomRoles.Spectator
             : RoomRoles.Player;
@@ -288,6 +294,12 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnChangeRolePressed()
     {
+        if (!_sessionActive)
+        {
+            return;
+        }
+
+
         string role = _roleOption.Selected == 1
             ? RoomRoles.Spectator
             : RoomRoles.Player;
@@ -305,6 +317,12 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnApplyConfigPressed()
     {
+        if (!_sessionActive)
+        {
+            return;
+        }
+
+
         RoomConfiguration requested = new()
         {
             MapId = SupportedMapId,
@@ -328,6 +346,12 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnLineupLockPressed()
     {
+        if (!_sessionActive)
+        {
+            return;
+        }
+
+
         bool nextValue = !_lineupLocked;
         if (Multiplayer.IsServer())
         {
@@ -341,6 +365,12 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnConfigLockPressed()
     {
+        if (!_sessionActive)
+        {
+            return;
+        }
+
+
         bool nextValue = !_roomConfigLocked;
         if (Multiplayer.IsServer())
         {
@@ -354,6 +384,12 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnStartMatchPressed()
     {
+        if (!_sessionActive)
+        {
+            return;
+        }
+
+
         if (Multiplayer.IsServer())
         {
             HandleStartMatch(Multiplayer.GetUniqueId());
@@ -366,6 +402,12 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnEndMatchPressed()
     {
+        if (!_sessionActive)
+        {
+            return;
+        }
+
+
         if (Multiplayer.IsServer())
         {
             HandleEndMatch(Multiplayer.GetUniqueId());
@@ -388,6 +430,12 @@ public partial class RoomLobby : CanvasLayer
 
     private void OnPlayerDropped(int peerId, int team, int slot)
     {
+        if (!_sessionActive)
+        {
+            return;
+        }
+
+
         if (Multiplayer.IsServer())
         {
             HandleMovePlayer(Multiplayer.GetUniqueId(), peerId, team, slot);
@@ -404,7 +452,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestJoinRoom(string role)
     {
-        if (Multiplayer.IsServer())
+        if (_sessionActive && Multiplayer.IsServer())
         {
             HandleJoinRequest(Multiplayer.GetRemoteSenderId(), role);
         }
@@ -416,7 +464,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestRoleChange(int targetPeerId, string role)
     {
-        if (Multiplayer.IsServer())
+        if (_sessionActive && Multiplayer.IsServer())
         {
             HandleRoleChange(Multiplayer.GetRemoteSenderId(), targetPeerId, role);
         }
@@ -428,7 +476,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestMovePlayer(int targetPeerId, int team, int slot)
     {
-        if (Multiplayer.IsServer())
+        if (_sessionActive && Multiplayer.IsServer())
         {
             HandleMovePlayer(Multiplayer.GetRemoteSenderId(), targetPeerId, team, slot);
         }
@@ -440,7 +488,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestSetLineupLocked(bool locked)
     {
-        if (Multiplayer.IsServer())
+        if (_sessionActive && Multiplayer.IsServer())
         {
             HandleSetLineupLocked(Multiplayer.GetRemoteSenderId(), locked);
         }
@@ -452,7 +500,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestSetConfigLocked(bool locked)
     {
-        if (Multiplayer.IsServer())
+        if (_sessionActive && Multiplayer.IsServer())
         {
             HandleSetConfigLocked(Multiplayer.GetRemoteSenderId(), locked);
         }
@@ -464,7 +512,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestApplyConfiguration(string payload)
     {
-        if (Multiplayer.IsServer())
+        if (_sessionActive && Multiplayer.IsServer())
         {
             HandleApplyConfiguration(Multiplayer.GetRemoteSenderId(), payload);
         }
@@ -476,7 +524,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestStartMatch()
     {
-        if (Multiplayer.IsServer())
+        if (_sessionActive && Multiplayer.IsServer())
         {
             HandleStartMatch(Multiplayer.GetRemoteSenderId());
         }
@@ -488,7 +536,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestEndMatch()
     {
-        if (Multiplayer.IsServer())
+        if (_sessionActive && Multiplayer.IsServer())
         {
             HandleEndMatch(Multiplayer.GetRemoteSenderId());
         }
@@ -500,6 +548,11 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ReceiveRoomSnapshot(string payload)
     {
+        if (!_sessionActive)
+        {
+            return;
+        }
+
         try
         {
             RoomSnapshot? snapshot = JsonSerializer.Deserialize<RoomSnapshot>(payload, JsonOptions);
@@ -539,6 +592,11 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ReceiveRoomMessage(string message)
     {
+        if (!_sessionActive)
+        {
+            return;
+        }
+
         RefreshUi();
         _statusLabel.Text = message;
     }
@@ -914,7 +972,7 @@ public partial class RoomLobby : CanvasLayer
 
     private void BroadcastSnapshot()
     {
-        if (!Multiplayer.IsServer() || !_sessionActive)
+        if (!_sessionActive || !Multiplayer.IsServer())
         {
             return;
         }
@@ -938,6 +996,7 @@ public partial class RoomLobby : CanvasLayer
         };
 
         Rpc(MethodName.ReceiveRoomSnapshot, JsonSerializer.Serialize(snapshot, JsonOptions));
+        RoomChanged?.Invoke();
     }
 
     private void SendSnapshotToPeer(int peerId)
@@ -970,6 +1029,11 @@ public partial class RoomLobby : CanvasLayer
 
     private void SendMessageToPeer(int peerId, string message)
     {
+        if (!_sessionActive)
+        {
+            return;
+        }
+
         if (peerId == Multiplayer.GetUniqueId())
         {
             _statusLabel.Text = message;
@@ -1100,7 +1164,7 @@ public partial class RoomLobby : CanvasLayer
 
     private void RefreshSpectatorCamera()
     {
-        if (_resolvePlayer is null)
+        if (!_sessionActive || _resolvePlayer is null)
         {
             return;
         }

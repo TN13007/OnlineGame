@@ -102,43 +102,64 @@ This section records the current implementation contract for `Main`, not a gener
 
 ### Ownership boundaries
 
-| Lifetime | Owner | Created / registered | Released / unregistered |
+| Lifetime / responsibility | Owner | Created / registered | Released / unregistered |
 |---|---|---|---|
-| Main application | `Main` scene instance | UI references; `MultiplayerSpawner` configuration and its signals; MultiplayerAPI signals; UI button signals; reconnect and connection-timeout Timer nodes and their Timeout signals | `Main._ExitTree` disconnects application-lifetime signals; `DestroySession` stops both timers; the scene tree frees the Timer child nodes when Main is freed |
-| Session | `Main` | Configured `ENetMultiplayerPeer`; assignment to `Multiplayer.MultiplayerPeer`; Player instances; Player-to-peer and peer-to-spawn-slot registry entries; Player event subscriptions | `DestroySession` stops session timers, unregisters Player events, queues Players for deletion, clears registries, detaches the MultiplayerAPI peer, releases the C# Host wrapper and closes the ENet peer |
-| Connection attempt | `Main`, using an application-owned timeout Timer | A fresh ENet peer per attempt; assignment to MultiplayerAPI; active timeout | The shared `DestroySession` path stops the timeout and closes the attempt peer before retry or Cancel |
+| Main application composition | `Main` scene instance | UI references, PlayerSpawner configuration, Player registry, RoomLobby/Round/Combat dependencies and UI/feature signal subscriptions | Main._ExitTree unsubscribes its own UI, spawner and feature events; resets local gameplay state |
+| Network connection | `NetworkConnection` child | ENetMultiplayerPeer, cached ENetConnection wrapper, MultiplayerAPI assignment, connection state, Multiplayer signal subscriptions, timeout and reconnect timers | Disconnect or NetworkConnection._ExitTree stops timers, detaches MultiplayerAPI peer, disposes cached wrapper and closes ENet peer |
+| Gameplay session on this process | `Main` coordinating feature owners | Player instances and registry; RoomLobby, RoundController and CombatNetwork local state | ResetLocalSession stops Players, resets feature state, unregisters Player events and queues Players for deletion |
+| Movement communication | `PlayerMovementNetwork` child | Movement RPC endpoint and Player resolver dependency injected by Main | Stateless adapter; no per-session buffer or reset operation |
 
-The reconnect and timeout Timer nodes are application-lifetime children, not per-session allocations. A session starts/stops their work; Main owns their node lifetime. MultiplayerAPI, MultiplayerSpawner and UI signal subscriptions are also Main-lifetime subscriptions, so they are disconnected in `_ExitTree`, not on every reconnect.
+Main is the composition root, not the transport owner. NetworkConnection owns MultiplayerAPI connection signals and connection timers. Main subscribes to NetworkConnection events and coordinates the gameplay systems that participate in its local session.
 
 ### Paired operations
 
-- `CreateSession(peer)` accepts ownership only when Main has no session peer. Godot's MultiplayerAPI may already expose an engine-managed `OfflineMultiplayerPeer` while disconnected; that is a valid baseline, not a conflicting active session. If Main already owns a session peer, it closes the candidate and reports failure.
-- Host and client paths create/configure their candidate peer first. Only a successfully configured peer is passed to `CreateSession`.
-- Player registration pairs `OwnerPeerIdChanged` and `InputUpdated` subscriptions with `UnregisterPlayer`. Normal despawn, peer removal and full session teardown all use the same unregistration helper.
-- `DestroySession` is safe to call when there is no active peer and may be called by Cancel, reconnect recovery or `_ExitTree`. It does not change the caller's session state or UI; those callers own their transition and feedback.
+- `NetworkConnection.StartHost` and `StartClient` create a candidate ENet peer and attach it to MultiplayerAPI only after successful peer creation. The cached Host wrapper is captured while the peer is active.
+- `NetworkConnection.Disconnect` and its `_ExitTree` path stop timers, clear owned peer references, detach MultiplayerAPI and close the peer. Cleanup is safe to repeat after the peer has already been cleared.
+- `NetworkConnection` owns the connection attempt timeout and retry/backoff timers. Cancel stops the active timer and moves the connection state to Disconnected; late connection callbacks are ignored unless the state permits them.
+- Player registration pairs `OwnerPeerIdChanged`, `InputUpdated` and `ShotRequested` subscriptions with `UnregisterPlayer`. Normal despawn, peer removal and local gameplay-session reset all use the same unregistration helper.
+- `Main.ResetLocalSession` resets only this process's RoomLobby, RoundController, CombatNetwork and Player state. It does not detach or close the network peer.
+- `PlayerMovementNetwork` owns the unreliable-ordered movement RPC and validates the remote sender against the resolved Player. It has no retained session state, so it does not need a ResetSession method.
+
+### Disconnect scopes
+
+A remote participant disconnecting from the host and a client losing its connection to the host are different events:
+
+- **One remote peer disconnects on the host:** NetworkConnection emits `PeerDisconnected(peerId)`; Main handles that participant through `RoomLobby.RemovePeer(peerId)`. This does not call ResetLocalSession, reset Round/Combat or close the host's ENet peer. Reconnect reservation belongs in RoomLobby membership handling.
+- **A client loses its server connection:** NetworkConnection changes its own state to Reconnecting, stops timers and emits `ConnectionLost(reason)`. Main clears only that process's replicated gameplay state. NetworkConnection then closes its local peer and schedules a retry.
+- **The local process explicitly disconnects or exits:** Main resets its local gameplay state, then calls `NetworkConnection.Disconnect()` to close its own transport. If this process is the host, that ends the authoritative room for everyone.
 
 ### Shutdown order
 
-1. Caller first changes the session state to `Stopping` or `Reconnecting`, preventing new session work.
-2. `DestroySession` stops reconnect and connection-timeout timers.
-3. Main calls `PlayerController.StopSessionProcessing()` so queued-for-deletion Players cannot execute another physics or unhandled-input callback against a detached peer.
-4. Main unregisters Player event handlers before queueing each Player for deletion.
-5. Main clears both Player registries.
-6. Main clears its owned peer reference so late callbacks cannot treat the old peer as current.
-7. Main detaches the peer from MultiplayerAPI so it is no longer polled by the API.
-8. Main disposes the C# `ENetConnection` wrapper captured immediately after successful peer creation, then calls `peer.Close()`. Teardown must not call the `peer.Host` getter: Godot's `get_host()` requires an active peer and can return an engine error after a disconnect callback has already made it inactive. In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself flushes and destroys the underlying `ENetConnection`; do not call `Host.Destroy()` and then `peer.Close()`, because that asks the engine to destroy the same host twice.
-9. Godot completes queued Player deletion. Each Player's own `_ExitTree` releases its health subscriptions and mouse capture.
+1. **Local client loses its connection:** `NetworkConnection` changes its state to `Reconnecting` synchronously and stops its timers before emitting `ConnectionLost`. This prevents late connection callbacks from treating the old peer as active.
+2. **Main clears local gameplay state:** its `ConnectionLost` handler calls `ResetLocalSession`. Main stops Player processing, resets RoomLobby, RoundController and CombatNetwork as separate isolated cleanup steps, unregisters Players, queues valid Players for deletion and clears its Player registry. This affects only the current process; a host handling one remote `PeerDisconnected` does not call this method.
+3. **Transport teardown is deferred:** after the synchronous gameplay cleanup callback returns, NetworkConnection's deferred recovery clears its owned peer references, detaches the peer from MultiplayerAPI, disposes the cached ENet host wrapper and calls `peer.Close()`. It then schedules the next reconnect attempt.
+4. **Local manual Disconnect or Main scene exit:** Main calls `ResetLocalSession` first, then calls `NetworkConnection.Disconnect()`. NetworkConnection enters `Stopping`, stops its timers, detaches and closes its transport, then enters `Disconnected`.
+5. **NetworkConnection exits:** its own `_ExitTree` unsubscribes Multiplayer signals and performs an idempotent transport cleanup. In the normal Main scene exit path, the peer has already been cleared by Main's explicit Disconnect.
+6. **Godot completes queued Player deletion.** Each Player's own `_ExitTree` releases its health subscriptions and mouse capture.
+
+NetworkConnection captures the `ENetConnection` wrapper immediately after successful peer creation. Teardown must not call the `peer.Host` getter: Godot's `get_host()` requires an active peer and can return an engine error after a disconnect callback has already made it inactive. In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself flushes and destroys the underlying `ENetConnection`; do not call `Host.Destroy()` and then `peer.Close()`, because that asks the engine to destroy the same host twice.
 
 The cached `ENetConnection.Dispose()` handles the C# wrapper reference behavior documented in Godot issue #98365 without querying the peer during teardown. The engine's own `close()` implementation remains responsible for destroying the native ENet host. Candidate peers whose CreateServer/CreateClient call fails have no cached Host wrapper and are closed without accessing `peer.Host`. This is deliberately different from manually calling `Host.Destroy()` before `Close()`.
 
+### Late callback rules
+
+- NetworkConnection changes to `Reconnecting` synchronously when local connection loss is queued. Deferred transport recovery only runs if that queued transition is still current; a late connection-success callback is ignored unless the state is `Connecting`.
+- The round controller caches whether the active Match belongs to the host or a client. Its timer and phase callbacks use that cached role; Match/session reset clears it before applying `Inactive`, so phase listeners never query an inactive Multiplayer peer.
+- Room snapshots, room messages, room UI actions and incoming room request RPCs are ignored after `RoomLobby.ResetSession()` marks the room inactive. Room RPC handlers check the active flag before querying server authority; snapshot/message publishing also checks it before Multiplayer access.
+- Combat shot-request/result/rejection RPCs are ignored after `CombatNetwork.ResetSession()` clears its active flag. A stopped Player's depletion callback cannot query Multiplayer.
+- Cleanup exceptions are not silently swallowed: each failed step emits a warning containing the operation and exception, then teardown continues. The code does not introduce a generic lifecycle framework or suppress exceptions outside cleanup boundaries.
+
 ### Verification boundaries
 
-The headless lifecycle test now covers:
+The headless lifecycle test covers:
 - Join to a local address and Cancel while the connection attempt is active.
-- Join with no server listening; let the failure callback enter reconnect recovery and clean up the now-inactive ENet peer without querying `peer.Host`.
-- Host → immediate Cancel while the local Player is still in the scene tree; assert physics and unhandled-input processing stop synchronously before the next frame.
+- Join with no server listening; enter reconnect recovery and clean up the now-inactive ENet peer without querying `peer.Host`.
+- Host → immediate Cancel while the local Player is still in the scene tree; assert Player processing stops before the next frame.
 - Three Host → Disconnect cycles on UDP 7000.
+- An injected exception from a `MatchActiveChanged` subscriber during `RoomLobby.ResetSession()`; assert the remaining teardown still detaches the peer and releases Players.
+- Free the Main scene during an active Match, instantiate it again and Host on UDP 7000 to verify the `_ExitTree` cleanup path releases the socket.
 - Repeated Disconnect after the previous cleanup has completed.
 - No MultiplayerAPI peer and no spawned Player remaining after each teardown.
+- NetworkConnection enters Connecting, Reconnecting and Disconnected at the expected points; hosting reports server ownership.
 
 This verifies same-process ownership and cleanup. It does not prove host-loss responsiveness, successful remote reconnect, or Radmin connectivity; those remain manual two-instance acceptance cases.
