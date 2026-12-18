@@ -307,7 +307,9 @@ public partial class RoomLobby : CanvasLayer
             return false;
         }
 
-        return participant?.Role == RoomRoles.Player && participant.IsEliminated;
+        return participant is not null
+            && participant.Role == RoomRoles.Player
+            && participant.IsEliminated;
     }
 
     public List<int> GetPlayerPeerIds()
