@@ -1,14 +1,14 @@
 # Project Status and Handoff
 
 **Project:** OnlineGame — 2D tactical shooter prototype  
-**Status:** Host-authoritative multiplayer, server-authoritative combat, RoomLobby ownership refactor, RoundController phase/timer split and Player reconnect reservation are Implemented; round spectating/reset and bomb-mode resolution remain open  
+**Status:** Host-authoritative multiplayer, server-authoritative combat, RoomLobby ownership refactor, RoundController phase/timer split and Player reconnect reservation are Implemented; eliminated-Player spectating is in progress under PR #30; round reset and bomb-mode resolution remain open  
 **Last reviewed:** 2026-12-19  
 **Default branch:** main  
-**Active feature implementation:** none; documentation sync is under [PR #29](https://github.com/TN13007/OnlineGame/pull/29)
+**Active feature implementation:** eliminated-Player spectating under [PR #30](https://github.com/TN13007/OnlineGame/pull/30)
 
 ## Implemented baseline
 
-Verified from the current default-branch tree at `9d832cd9f42cdeca854c6288f1f80d8efae27236`:
+Verified from the current default-branch tree at `ac3e1569c3b65eb162ca24bb45c41e6fad176faf`:
 
 - Godot 4.7.2 .NET project using C# and .NET 10.
 - Editor-authored top-down test arena and reusable circular Player scene.
@@ -103,7 +103,7 @@ Passed checks on main include repository validation, validator regression tests,
 
 ## Next handoff
 
-1. Implement eliminated-Player spectating in Issue #19.
+1. Complete and verify eliminated-Player spectating in Issue #19 / PR #30.
 2. Implement Prepare reset and Player restoration in Issue #20.
 3. In parallel, develop the isolated Bomb Objective core for Issue #21 only after agreeing its integration contract with #20/#22; avoid shared Main/RoundController edits until integration.
 4. Integrate the objective and implement ordered round/Match result resolution in Issue #22.
