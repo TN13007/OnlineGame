@@ -161,3 +161,13 @@ The headless lifecycle test covers:
 - No MultiplayerAPI peer and no spawned Player remaining after each teardown.
 
 This verifies same-process ownership and cleanup. It does not prove host-loss responsiveness, successful remote reconnect, or Radmin connectivity; those remain manual two-instance acceptance cases.
+
+
+### Network ownership after extraction
+
+- `NetworkConnection` owns the local ENet peer, cached ENet host wrapper, connection state, Multiplayer connection-signal subscriptions, timeout/retry timers and reconnect backoff. It reports connection loss but does not reset RoomLobby, RoundController, CombatNetwork or Players.
+- `Main` remains the scene composition root. It coordinates local gameplay cleanup when its own client loses the server or when the local process explicitly disconnects/exits. This cleanup affects only that process.
+- A remote peer disconnect on the host remains a participant-level event: NetworkConnection emits PeerDisconnected, and Main asks RoomLobby to remove that peer. It does not invoke local session cleanup.
+- `PlayerMovementNetwork` owns the movement RPC and validates the remote sender against the resolved Player. Main only forwards the PlayerController input event to this adapter.
+- `CombatNetwork` remains a separate feature adapter; its RPC path and shot validation are unchanged.
+- The movement RPC now lives at the scene path `Main/PlayerMovementNetwork`. Host and clients must run the same scene/script version because Godot RPC routing uses matching node paths.
