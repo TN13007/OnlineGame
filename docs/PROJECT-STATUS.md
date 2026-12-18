@@ -1,14 +1,14 @@
 # Project Status and Handoff
 
 **Project:** OnlineGame — 2D tactical shooter prototype  
-**Status:** Host-authoritative multiplayer, server-authoritative combat and configurable room lobby are Implemented; arena/round preparation increment In Progress  
+**Status:** Host-authoritative multiplayer, server-authoritative combat, configurable room lobby and RoomLobby ownership refactor are Implemented; round phase/timer responsibility split is In Progress  
 **Last reviewed:** 2026-12-19  
 **Default branch:** main  
-**Active implementation branch:** `refactor/24-split-room-lobby-systems` (Issue #24; PR #25 open)
+**Active implementation branch:** `refactor/16-split-round-phase-timer` (Issue #16; [PR #26](https://github.com/TN13007/OnlineGame/pull/26) open)
 
 ## Implemented baseline
 
-Verified from the current default-branch tree at `dc1e57bcda7c43d551e97091b9f3f1f03f95ff17`:
+Verified from the current default-branch tree at `5cfff355111b335451d9bdd53de21750bdd876e2`:
 
 - Godot 4.7.2 .NET project using C# and .NET 10.
 - Editor-authored top-down test arena and reusable circular Player scene.
@@ -20,7 +20,7 @@ Verified from the current default-branch tree at `dc1e57bcda7c43d551e97091b9f3f1
 - Client retry after failed Join or host loss, with per-attempt timeout, exponential backoff, jitter and Cancel.
 - GitHub Actions validation, validator regression tests, Godot import, C# build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
 
-PR #8, #9, #11, #13 and #15 are merged into `main`; PR #23's safe session teardown fix is also included in `main`. Issue #16 tracks the next complete round/reconnect lifecycle increment. Issue #24 / PR #25 is the current RoomLobby ownership refactor.
+PR #8, #9, #11, #13, #15, #23 and #25 are merged into `main`. Issue #16 tracks the remaining round/reconnect lifecycle work; PR #25 completed the RoomLobby ownership refactor.
 
 ## Product direction
 
@@ -47,7 +47,7 @@ OnlineGame is a tactical top-down 2D multiplayer shooter prototype. The first in
 ## Room lobby implementation
 
 - **Feature:** [Issue #12](https://github.com/TN13007/OnlineGame/issues/12) / [PR #13](https://github.com/TN13007/OnlineGame/pull/13), merged.
-- **Ownership refactor:** [Issue #24](https://github.com/TN13007/OnlineGame/issues/24) / [PR #25](https://github.com/TN13007/OnlineGame/pull/25), in review.
+- **Ownership refactor:** [Issue #24](https://github.com/TN13007/OnlineGame/issues/24) / [PR #25](https://github.com/TN13007/OnlineGame/pull/25), merged into `main` at `5cfff355`.
 - **RoomLobby:** coordinates `RoomMembership`, `RoomConfiguration`, `RoomLifecycle` and `RoomReplication`. It owns Lobby presentation and remains the RPC endpoint to preserve the existing RPC node path.
 - **Child responsibilities:** RoomMembership owns participants, roles, Team/Slot and lineup rules; RoomConfiguration owns settings, validation and config lock; RoomLifecycle owns Lobby/Match state and pending transitions; RoomReplication owns snapshot/configuration serialization and validation.
 - **Main:** coordinates Match start/end with Player Lifecycle, RoundController and CombatNetwork. It owns Player spawning/despawning and Spectator camera targeting. RoomLobby has no PlayerController references, Player resolver, or Player lifecycle callbacks.
@@ -60,11 +60,11 @@ OnlineGame is a tactical top-down 2D multiplayer shooter prototype. The first in
 
 - **Branch:** `feat/14-five-zone-round-prepare` (merged into `main` through PR #15).
 - **Map:** two waiting rooms at opposite ends, Mid between them, A/B sites near Team B's waiting room, and corridors connecting the five areas. Team spawn markers are moved into their waiting rooms.
-- **Round state:** `GameState` stores the current phase and the local monotonic timestamp of its latest transition. Systems read `CurrentPhase` and `PhaseElapsedSeconds`; `RoundController` owns transitions and the host-only 20-second Prepare timer. Host phase changes replicate reliably; each peer records its own local observation time when applying a phase.
-- **Lifecycle:** Match start begins Prepare; timer expiry begins Combat; `CompleteRound()` lets the future round-resolution system start the next Prepare; Match end/session teardown returns to Inactive. No gameplay condition calls `CompleteRound()` yet.
-- **Non-goals:** bomb plant/defuse, scoring, round resolution/win conditions, side switching, respawn, economy and Prepare action restrictions.
+- **Round state:** `GameState` stores the current phase and the local monotonic timestamp of its latest transition. Systems read `CurrentPhase` and `PhaseElapsedSeconds`. `RoundController` owns authority/RPC coordination and composes `RoundPhase` and `RoundTimer`; `RoundPhase` applies shared phase changes and `RoundTimer` owns the Prepare countdown. PR #26 extracts these responsibilities without changing behavior. CI run [#326](https://github.com/TN13007/OnlineGame/actions/runs/50376311898) passed on exact head SHA `f3c00aea3081e6da95c3fa5d1d6d9597c54b8cdb`. Host phase changes replicate reliably; each peer records its own local observation time when applying a phase.
+- **Lifecycle:** Match start begins Prepare; timer expiry begins Combat; `CompleteRound()` remains an explicit hook to begin the next Prepare. No gameplay condition calls it yet.
+- **Current gaps:** no round result/win condition, round summary, active-round timeout, scoring, side switching, respawn/reset or bomb objective. These require the outcome-producing gameplay systems and are tracked under Issue #16.
 - **Automated coverage:** the headless multiplayer lifecycle test asserts phase timestamps, Prepare-to-Combat timing, explicit round completion followed by another Prepare-to-Combat cycle, Match-end reset and session-teardown reset.
-- **CI:** [Run #231](https://github.com/TN13007/OnlineGame/actions/runs/50342343086) passed on exact PR head SHA `457b88eba21827872d576be74220eaa4a1a97bf2`, including the new Output diagnostics: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
+- **CI:** Main push run [#322](https://github.com/TN13007/OnlineGame/actions/runs/50374322813) passed on exact SHA `5cfff355111b335451d9bdd53de21750bdd876e2`: repository validation, validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
 - **Manual acceptance:** owner visual/pathing review of all five areas and two-instance phase synchronization remain required.
 
 ## Completed fix — Issue #17 / PR #23
@@ -82,7 +82,7 @@ Passed checks on main include repository validation, validator regression tests,
 
 ## Known limitations
 
-- No bomb plant/defuse, scoring, round-end condition, side switching or next-round reset.
+- No bomb plant/defuse, round result/summary, active-round timeout, scoring, side switching or next-round reset.
 - No buy phase or match economy.
 - Existing asset warning remains: `assets/audio/pistol_shot.wav` is smaller than its expected size (5146 bytes vs 7541); import logs a seek-position error. The asset was not changed in this increment.
 - Radmin/firewall setup is a private friend-playtest path, not public-client security.
@@ -91,7 +91,7 @@ Passed checks on main include repository validation, validator regression tests,
 
 ## Next handoff
 
-1. Owner tests the five-zone map visually and verifies all corridors are traversable and cover placement is sensible.
-2. Owner tests host + client phase synchronization: Prepare starts immediately, Combat begins after 20 seconds, and Match end returns to Inactive.
-3. Owner joins as a Spectator during an active Match and confirms the current phase is received.
-4. Keep Radmin two-machine, full room capacity and late-join/reconnect edge cases as separate multiplayer acceptance checks.
+1. Owner reviews PR #26; separate-instance host/client phase synchronization remains a manual acceptance check.
+2. Implement the round-reset/reconnect dependencies tracked by Issues #18–#20 before adding objective-driven result resolution.
+3. Add Bomb Objective and one-time round result resolution under Issues #21–#22; Match scoring and side rotation remain outside RoundController.
+4. Keep Radmin, late-join and reconnect acceptance checks outstanding until manually exercised.

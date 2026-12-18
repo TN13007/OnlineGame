@@ -3,8 +3,8 @@ using Godot;
 using Timer = Godot.Timer;
 
 /// <summary>
-/// Owns round transitions and the authoritative Prepare countdown.
-/// GameState stores the current phase and its local transition time.
+/// Coordinates round phase, timer and network authority.
+/// GameState remains the shared read-only snapshot consumed by other systems.
 /// </summary>
 public partial class RoundController : Node
 {
@@ -12,50 +12,56 @@ public partial class RoundController : Node
     public double PrepareDurationSeconds { get; set; } = 20.0;
 
     public GameState.RoundPhase CurrentPhase =>
-        _gameState?.CurrentPhase ?? GameState.RoundPhase.Inactive;
+        _roundPhase?.CurrentPhase ?? GameState.RoundPhase.Inactive;
 
     public event Action<GameState.RoundPhase>? PhaseChanged;
 
     private GameState? _gameState;
-    private Timer _prepareTimer = null!;
+    private RoundPhase? _roundPhase;
+    private RoundTimer? _roundTimer;
     private bool _matchActive;
     private bool _isServer;
 
     public override void _Ready()
     {
-        _prepareTimer = new Timer
+        Timer timer = new()
         {
             OneShot = true
         };
-        _prepareTimer.Timeout += OnPrepareTimerTimeout;
-        AddChild(_prepareTimer);
+        AddChild(timer);
+
+        _roundTimer = new RoundTimer(timer);
+        _roundTimer.TimedOut += OnPrepareTimerTimeout;
     }
 
     public override void _ExitTree()
     {
-        if (_gameState is not null)
+        if (_roundPhase is not null)
         {
-            _gameState.PhaseChanged -= OnGameStatePhaseChanged;
+            _roundPhase.Changed -= OnGameStatePhaseChanged;
+            _roundPhase.Dispose();
+            _roundPhase = null;
         }
 
-        if (_prepareTimer is null)
+        if (_roundTimer is not null)
         {
-            return;
+            _roundTimer.TimedOut -= OnPrepareTimerTimeout;
+            _roundTimer.Dispose();
+            _roundTimer = null;
         }
-
-        _prepareTimer.Timeout -= OnPrepareTimerTimeout;
-        _prepareTimer.Stop();
     }
 
     public void Initialize(GameState gameState)
     {
-        if (_gameState is not null)
+        if (_roundPhase is not null)
         {
-            _gameState.PhaseChanged -= OnGameStatePhaseChanged;
+            _roundPhase.Changed -= OnGameStatePhaseChanged;
+            _roundPhase.Dispose();
         }
 
         _gameState = gameState ?? throw new ArgumentNullException(nameof(gameState));
-        _gameState.PhaseChanged += OnGameStatePhaseChanged;
+        _roundPhase = new RoundPhase(_gameState);
+        _roundPhase.Changed += OnGameStatePhaseChanged;
     }
 
     public void SetMatchActive(bool active)
@@ -83,7 +89,7 @@ public partial class RoundController : Node
     {
         _matchActive = false;
         _isServer = false;
-        _prepareTimer.Stop();
+        _roundTimer?.Stop();
         ApplyPhase(GameState.RoundPhase.Inactive);
     }
 
@@ -160,7 +166,7 @@ public partial class RoundController : Node
 
     private void ApplyPhase(GameState.RoundPhase phase)
     {
-        _gameState?.TrySetPhase(phase);
+        _roundPhase?.Apply(phase);
     }
 
     private void OnGameStatePhaseChanged(
@@ -172,22 +178,19 @@ public partial class RoundController : Node
 
         PhaseChanged?.Invoke(currentPhase);
 
-        _prepareTimer.Stop();
+        _roundTimer?.Stop();
         if (!HasServerAuthority() || currentPhase != GameState.RoundPhase.Prepare)
         {
             return;
         }
 
         double duration = Math.Max(0.1, PrepareDurationSeconds);
-        double remaining = duration - _gameState!.PhaseElapsedSeconds;
-        if (remaining <= 0.0)
+        if (!_roundTimer!.Start(duration, _gameState!.PhaseElapsedSeconds))
         {
             PublishPhase(GameState.RoundPhase.Combat);
             return;
         }
 
-        _prepareTimer.WaitTime = remaining;
-        GD.Print($"[Round][Host] Prepare countdown started: {_prepareTimer.WaitTime:0.0}s.");
-        _prepareTimer.Start();
+        GD.Print($"[Round][Host] Prepare countdown started: {_roundTimer.RemainingSeconds:0.0}s.");
     }
 }
