@@ -262,6 +262,6 @@ RoomMembership stores the token in memory only. The server creates a 256-bit cry
 
 ### Verification
 
-Automated lifecycle assertions cover 5-second and 29-second resume, Team/Slot preservation, eliminated-state preservation, duplicate claim rejection, exact 30-second expiry, no deadline extension on repeated disconnect notification, token exclusion from serialized snapshots and Match-end reservation cleanup.
+Automated lifecycle assertions cover 5-second and 29-second resume, Team/Slot preservation, eliminated-state preservation, duplicate claim rejection, exact 30-second expiry, no deadline extension on repeated disconnect notification, same-PeerId reuse, token exclusion from serialized snapshots and Match-end reservation cleanup. Push CI run #391 and PR CI run #392 passed on exact head SHA `60c9f5244507ebffb40133cc097c1765fcf88162`. Separate host/client manual acceptance remains outstanding.
 
 Manual acceptance still required with separate host/client instances: reconnect at 5 and 29 seconds, kill while disconnected, verify the surviving character is stationary and vulnerable, reconnect after expiry with both available/full Spectator capacity, and repeat reconnect cycles while checking for duplicate Player nodes and stale PeerId input. ENet is not encrypted; the bearer token is suitable only for the current private playtest scope.
