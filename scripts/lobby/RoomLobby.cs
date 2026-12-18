@@ -268,7 +268,10 @@ public partial class RoomLobby : CanvasLayer
     public string GetSummary()
     {
         RoomConfigurationData configuration = _configuration.Current;
-        return $"{_lifecycle.Phase} · {_membership.GetPlayerCount()}/{configuration.SlotsPerTeam * 2} Players · " +
+        int reservedPlayers = _membership.Participants.Count(item =>
+            item.Role == RoomRoles.Player && !item.IsConnected);
+        string reservationSummary = reservedPlayers > 0 ? $" · {reservedPlayers} reserved" : string.Empty;
+        return $"{_lifecycle.Phase} · {_membership.GetPlayerCount()}/{configuration.SlotsPerTeam * 2} Players{reservationSummary} · " +
             $"{_membership.GetSpectatorCount()}/{configuration.SpectatorSlots} Spectators";
     }
 
@@ -662,6 +665,12 @@ public partial class RoomLobby : CanvasLayer
         ExpireReservations();
         if (_membership.Contains(peerId))
         {
+            if (_membership.TryGetResumeToken(peerId, out string? existingToken)
+                && existingToken is not null)
+            {
+                SendResumeToken(peerId, existingToken);
+            }
+
             SendSnapshotToPeer(peerId);
             return;
         }
@@ -1103,7 +1112,7 @@ public partial class RoomLobby : CanvasLayer
         _panel.OffsetTop = 16.0f;
         _panel.OffsetRight = inMatch ? 700.0f - viewportSize.X : -16.0f;
         _panel.OffsetBottom = inMatch ? 180.0f - viewportSize.Y : -16.0f;
-        _headerLabel.Text = $"Room · {_lifecycle.Phase} · {_membership.Count}/{MaximumRoomParticipants} connections";
+        _headerLabel.Text = $"Room · {_lifecycle.Phase} · {_membership.Count}/{MaximumRoomParticipants} participants";
         _joinControls.Visible = !isHost && localParticipant is null;
         _roleControls.Visible = localParticipant is not null && inLobby && !_membership.LineupLocked;
         _configurationContainer.Visible = inLobby;
