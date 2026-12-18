@@ -1193,7 +1193,7 @@ public partial class RoomLobby : CanvasLayer
 
     private static string CreateResumeToken()
     {
-        return Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        return Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     }
 
     private void RefreshUi()
