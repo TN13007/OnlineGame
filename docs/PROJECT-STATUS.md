@@ -4,7 +4,7 @@
 **Status:** Host-authoritative multiplayer, server-authoritative combat, RoomLobby ownership refactor, RoundController phase/timer split and Player reconnect reservation are Implemented; round spectating/reset and bomb-mode resolution remain open  
 **Last reviewed:** 2026-12-19  
 **Default branch:** main  
-**Active implementation:** none (no open PRs at last review)
+**Active feature implementation:** none; documentation sync is under [PR #28](https://github.com/TN13007/OnlineGame/pull/28)
 
 ## Implemented baseline
 
