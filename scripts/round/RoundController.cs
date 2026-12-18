@@ -62,7 +62,8 @@ public partial class RoundController : Node
         {
             if (!active)
             {
-                SetInactive();
+                _prepareTimer.Stop();
+                ApplyPhase(GameState.RoundPhase.Inactive);
             }
 
             return;
@@ -132,7 +133,7 @@ public partial class RoundController : Node
 
     private void PublishPhase(GameState.RoundPhase phase)
     {
-        if (Multiplayer.HasMultiplayerPeer())
+        if (HasServerAuthority())
         {
             Rpc(MethodName.ReceivePhase, (int)phase);
             return;
