@@ -128,21 +128,20 @@ A remote participant disconnecting from the host and a client losing its connect
 QueueLocalConnectionRecovery is deliberately named for the local client path. Do not route PeerDisconnected through it.
 ### Shutdown order
 
-1. A caller changes the session state to `Stopping` or `Reconnecting` before teardown. On a connection-loss signal, `QueueLocalConnectionRecovery` changes the state synchronously, stops both timers and stops Player processing before scheduling deferred cleanup. This prevents later input, peer and room callbacks from treating the disconnected peer as active.
-2. `DestroySession` stops reconnect and connection-timeout timers and stops every still-valid Player before invoking session-reset callbacks.
-3. Main resets `RoomLobby`, `RoundController` and `CombatNetwork` as separate cleanup steps. Each step is isolated: if an event subscriber throws, the failure is logged and later cleanup steps still run. `RoundController.ResetSession()` is local-only and does not query Multiplayer or publish an RPC.
-4. Main unregisters each Player's event handlers and queues each still-valid Player for deletion independently. One failing Player cleanup does not prevent other Players from being released.
-5. Main clears the Player registry.
-6. Main clears its owned peer references so late callbacks cannot treat the old peer as current.
-7. Main attempts to detach the peer from MultiplayerAPI.
-8. Main disposes the C# `ENetConnection` wrapper captured immediately after successful peer creation, then calls `peer.Close()` in a `finally` block. Teardown must not call the `peer.Host` getter: Godot's `get_host()` requires an active peer and can return an engine error after a disconnect callback has already made it inactive. In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself flushes and destroys the underlying `ENetConnection`; do not call `Host.Destroy()` and then `peer.Close()`, because that asks the engine to destroy the same host twice.
-9. Godot completes queued Player deletion. Each Player's own `_ExitTree` releases its health subscriptions and mouse capture.
+1. **Local client loses its connection:** `NetworkConnection` changes its state to `Reconnecting` synchronously and stops its timers before emitting `ConnectionLost`. This prevents late connection callbacks from treating the old peer as active.
+2. **Main clears local gameplay state:** its `ConnectionLost` handler calls `ResetLocalSession`. Main stops Player processing, resets RoomLobby, RoundController and CombatNetwork as separate isolated cleanup steps, unregisters Players, queues valid Players for deletion and clears its Player registry. This affects only the current process; a host handling one remote `PeerDisconnected` does not call this method.
+3. **Transport teardown is deferred:** after the synchronous gameplay cleanup callback returns, NetworkConnection's deferred recovery clears its owned peer references, detaches the peer from MultiplayerAPI, disposes the cached ENet host wrapper and calls `peer.Close()`. It then schedules the next reconnect attempt.
+4. **Local manual Disconnect or Main scene exit:** Main calls `ResetLocalSession` first, then calls `NetworkConnection.Disconnect()`. NetworkConnection enters `Stopping`, stops its timers, detaches and closes its transport, then enters `Disconnected`.
+5. **NetworkConnection exits:** its own `_ExitTree` unsubscribes Multiplayer signals and performs an idempotent transport cleanup. In the normal Main scene exit path, the peer has already been cleared by Main's explicit Disconnect.
+6. **Godot completes queued Player deletion.** Each Player's own `_ExitTree` releases its health subscriptions and mouse capture.
+
+NetworkConnection captures the `ENetConnection` wrapper immediately after successful peer creation. Teardown must not call the `peer.Host` getter: Godot's `get_host()` requires an active peer and can return an engine error after a disconnect callback has already made it inactive. In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself flushes and destroys the underlying `ENetConnection`; do not call `Host.Destroy()` and then `peer.Close()`, because that asks the engine to destroy the same host twice.
 
 The cached `ENetConnection.Dispose()` handles the C# wrapper reference behavior documented in Godot issue #98365 without querying the peer during teardown. The engine's own `close()` implementation remains responsible for destroying the native ENet host. Candidate peers whose CreateServer/CreateClient call fails have no cached Host wrapper and are closed without accessing `peer.Host`. This is deliberately different from manually calling `Host.Destroy()` before `Close()`.
 
 ### Late callback rules
 
-- Main changes to `Reconnecting` synchronously when connection loss is queued. Deferred recovery only runs if that queued transition is still current; a late connection-success callback is ignored unless the state is `Connecting`.
+- NetworkConnection changes to `Reconnecting` synchronously when local connection loss is queued. Deferred transport recovery only runs if that queued transition is still current; a late connection-success callback is ignored unless the state is `Connecting`.
 - The round controller caches whether the active Match belongs to the host or a client. Its timer and phase callbacks use that cached role; Match/session reset clears it before applying `Inactive`, so phase listeners never query an inactive Multiplayer peer.
 - Room snapshots, room messages, room UI actions and incoming room request RPCs are ignored after `RoomLobby.ResetSession()` marks the room inactive. Room RPC handlers check the active flag before querying server authority; snapshot/message publishing also checks it before Multiplayer access.
 - Combat shot-request/result/rejection RPCs are ignored after `CombatNetwork.ResetSession()` clears its active flag. A stopped Player's depletion callback cannot query Multiplayer.
