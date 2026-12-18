@@ -117,9 +117,18 @@ The reconnect and timeout Timer nodes are application-lifetime children, not per
 - Player registration pairs `OwnerPeerIdChanged` and `InputUpdated` subscriptions with `UnregisterPlayer`. Normal despawn, peer removal and full session teardown all use the same unregistration helper.
 - `DestroySession` is safe to call when there is no active peer and may be called by Cancel, reconnect recovery or `_ExitTree`. It does not change the caller's session state or UI; those callers own their transition and feedback.
 
+### Disconnect scopes
+
+A remote participant disconnecting from the host and a client losing its connection to the host are different events:
+
+- **One remote peer disconnects on the host:** Main.OnPeerDisconnected calls RoomLobby.RemovePeer(peerId). This updates only that participant and, in the current implementation, despawns that participant's Player during Match. It does not call local connection recovery, reset Round/Combat, or destroy the host's ENet session. Reconnect reservation belongs in RoomLobby membership handling; it must not become a whole-room teardown.
+- **A client loses its server connection:** OnConnectionFailed, OnServerDisconnected or the connection timeout enters QueueLocalConnectionRecovery. It stops and clears that client's local replicated session state, detaches its local peer, then retries. These resets affect only the client process; they do not send a command to reset the host's authoritative room.
+- **The host cancels or exits:** the host calls DestroySession to release its authoritative room, match, Players and ENet resources. This is the full host-session teardown.
+
+QueueLocalConnectionRecovery is deliberately named for the local client path. Do not route PeerDisconnected through it.
 ### Shutdown order
 
-1. A caller changes the session state to `Stopping` or `Reconnecting` before teardown. On a connection-loss signal, `QueueConnectionRecovery` changes the state synchronously, stops both timers and stops Player processing before scheduling deferred cleanup. This prevents later input, peer and room callbacks from treating the disconnected peer as active.
+1. A caller changes the session state to `Stopping` or `Reconnecting` before teardown. On a connection-loss signal, `QueueLocalConnectionRecovery` changes the state synchronously, stops both timers and stops Player processing before scheduling deferred cleanup. This prevents later input, peer and room callbacks from treating the disconnected peer as active.
 2. `DestroySession` stops reconnect and connection-timeout timers and stops every still-valid Player before invoking session-reset callbacks.
 3. Main resets `RoomLobby`, `RoundController` and `CombatNetwork` as separate cleanup steps. Each step is isolated: if an event subscriber throws, the failure is logged and later cleanup steps still run. `RoundController.ResetSession()` is local-only and does not query Multiplayer or publish an RPC.
 4. Main unregisters each Player's event handlers and queues each still-valid Player for deletion independently. One failing Player cleanup does not prevent other Players from being released.
