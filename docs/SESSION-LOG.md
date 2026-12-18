@@ -245,3 +245,12 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Regression coverage:** the multiplayer lifecycle integration test injects a one-shot throwing `MatchActiveChanged` subscriber during teardown, asserts cleanup continuation, then frees Main during an active Match and verifies a replacement Main can bind UDP 7000.
 - **Branch:** `fix/17-safe-session-teardown`, stacked on PR #15.
 - **Verification:** CI run [#50359327617](https://github.com/TN13007/OnlineGame/actions/runs/50359327617) passed on exact code/test head SHA `b1eab4a270583fc070e2c11e681d7e770e7d9c7b`: repository validation, 13 validator tests, Godot import, .NET Release build (0 warnings / 0 errors), solution generation, main-scene smoke and multiplayer lifecycle integration test. The test confirmed cleanup continues after the injected callback failure and that freeing Main during an active Match releases UDP 7000 for a replacement Main. The expected cleanup warning was logged. The pre-existing `pistol_shot.wav` import-size/seek error remains unchanged. No local Godot/.NET run is claimed. Manual two-instance host-loss/reconnect acceptance remains outstanding.
+
+
+### 2026-12-19 — Separate remote-peer disconnect from local connection recovery
+
+- **Context:** While reviewing the session lifecycle split on `feat/14-five-zone-round-prepare`, the cleanup flow was ambiguous because QueueConnectionRecovery sounded like a generic response to every disconnect.
+- **Code clarification:** Rename the client-local recovery path to QueueLocalConnectionRecovery / ProcessLocalConnectionRecovery. Its callers are local connection failure, server loss and connection timeout. It clears only the current process's replicated room/round/combat state before reconnecting.
+- **Host behavior:** Main.OnPeerDisconnected remains a separate server-side path and calls only RoomLobby.RemovePeer(peerId). It does not reset the host's RoomLobby, RoundController, CombatNetwork or ENet session. The current membership policy removes that participant and despawns their Player during Match; reconnect reservation remains a separate follow-up.
+- **Host shutdown:** Full DestroySession remains reserved for the local process ending its own session (host Cancel/exit, or a client cleaning up its own lost connection).
+- **Verification boundary:** Existing headless lifecycle tests cover local teardown/recovery, not a real remote-peer disconnect. Manual two-instance acceptance must confirm that closing one client leaves the host and a second client in the room.
