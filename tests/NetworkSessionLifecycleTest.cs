@@ -505,6 +505,16 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("Spectate target selection changed the eliminated Player's identity or slot.");
         }
 
+        membership.Replace(new[]
+        {
+            new RoomParticipant { PeerId = 1, Role = RoomRoles.Player, Team = 0, Slot = 0 },
+            new RoomParticipant { PeerId = 5, Role = RoomRoles.Player, Team = 0, Slot = 2 }
+        }, false);
+        if (!membership.GetLivingTeammatePeerIds(1).SequenceEqual(new[] { 5 }))
+        {
+            throw new InvalidOperationException("A teammate who became eligible again was not restored as a spectate target.");
+        }
+
         if (membership.GetLivingTeammatePeerIds(999).Count != 0
             || membership.GetLivingTeammatePeerIds(2).Count != 0)
         {
