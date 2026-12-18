@@ -49,7 +49,7 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Owner decision:** Add a small shared GameState for round phase/time. Other systems read it; RoundController owns phase transitions and the Prepare timer. Completing a round should return to Prepare.
 - **Implementation:** GameState exposes the current phase, the local monotonic phase-start tick and elapsed seconds as read-only data. RoundController applies host-authoritative phase changes into GameState, starts its timer from the recorded transition time, and exposes CompleteRound() to begin another Prepare from Combat. Each peer records its own local timestamp when it receives a phase; remote monotonic clocks are not compared.
 - **Scope boundary:** No round-resolution or victory condition exists yet, so CompleteRound() is an explicit hook and is not called automatically by gameplay.
-- **Verification:** Pending CI on the updated PR head. Manual two-instance retest is still required. No local Godot execution is claimed.
+- **CI feedback:** Run #235 caught two stale `RoundController.Phase` references in the lifecycle test; both were changed to `GameState.RoundPhase` in commit `98cadc7141df33c01b15d2479bd9bc1dc6030a01`. Run #237 compiled and completed its listed jobs, but its log had no lifecycle-test `PASS` line and showed only early cleanup output. The workflow used `--quit-after 10` (a frame limit), which could terminate the async test before its assertions finished. CI is being changed to let the test self-terminate under a 60-second watchdog.
 
 
 ### 2026-12-18 — Five-zone map and round phase review / runtime diagnostics

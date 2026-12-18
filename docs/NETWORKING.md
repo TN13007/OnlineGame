@@ -72,7 +72,7 @@ This is a prototype authority boundary, not anti-cheat hardening for public clie
 ## Current limitations
 
 - Network combat is merged through Issue #10 / PR #11. The server resolves cooldown, raycast, damage, HP and elimination; separate-peer and owner multiplayer acceptance are still pending.
-- Teams, objectives, round phases and economy are not fully implemented. Issue #14 adds a host-authoritative Inactive → Prepare (20 seconds) → Combat phase flow; the phase is replicated through reliable authority RPCs. Round resolution and economy remain out of scope.
+- `GameState` stores the current round phase and each peer's local phase-start time as read-only data. Other systems can read `CurrentPhase` and `PhaseElapsedSeconds`; `RoundController` owns host-authoritative Inactive → Prepare (20 seconds) → Combat transitions. `CompleteRound()` is the explicit hook for starting the next Prepare, but no gameplay win condition calls it yet. Bomb objectives, round resolution and economy remain out of scope.
 - There is no lobby browser, matchmaking, authentication or dedicated server.
 - This friend-playtest setup is not hardened for untrusted public clients.
 
