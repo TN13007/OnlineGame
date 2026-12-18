@@ -85,6 +85,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public event Action<PlayerController, long, float>? ShotRequested;
     public event Action<PlayerController>? OwnerPeerIdChanged;
     public event Action<PlayerController, Vector2, float>? InputUpdated;
+    public event Action<PlayerController>? Eliminated;
 
     public override void _Ready()
     {
@@ -395,6 +396,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     {
         if (!_sessionStopping && Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer())
         {
+            Eliminated?.Invoke(this);
             QueueFree();
         }
     }
