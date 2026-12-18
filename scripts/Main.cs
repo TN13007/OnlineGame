@@ -24,6 +24,7 @@ public partial class Main : Node2D
     private RoundController _roundController = null!;
     private NetworkConnection _networkConnection = null!;
     private PlayerMovementNetwork _movementNetwork = null!;
+    private int _spectatorTargetPeerId;
     private Marker2D[] _teamASpawnPoints = new Marker2D[MaximumPlayersPerTeam];
     private Marker2D[] _teamBSpawnPoints = new Marker2D[MaximumPlayersPerTeam];
 
@@ -70,12 +71,7 @@ public partial class Main : Node2D
         _roundController.Initialize(_gameState);
         _combatNetwork.Initialize(ResolvePlayer);
         _movementNetwork.Initialize(ResolvePlayer);
-        _roomLobby.Initialize(
-            SpawnPlayer,
-            RemovePlayer,
-            ResolvePlayer,
-            _teamASpawnPoints.Length,
-            _teamBSpawnPoints.Length);
+        _roomLobby.Initialize(_teamASpawnPoints.Length, _teamBSpawnPoints.Length);
 
         for (int slot = 0; slot < MaximumPlayersPerTeam; slot++)
         {
@@ -94,6 +90,9 @@ public partial class Main : Node2D
         _joinButton.Pressed += OnJoinPressed;
         _disconnectButton.Pressed += OnDisconnectPressed;
         _roomLobby.MatchActiveChanged += OnMatchActiveChanged;
+        _roomLobby.MatchStartRequested += OnMatchStartRequested;
+        _roomLobby.MatchEndRequested += OnMatchEndRequested;
+        _roomLobby.SpectatorTargetChangeRequested += OnSpectatorTargetChangeRequested;
         _networkConnection.StateChanged += OnConnectionStateChanged;
         _networkConnection.StatusChanged += OnConnectionStatusChanged;
         _networkConnection.PeerConnected += OnPeerConnected;
@@ -124,6 +123,9 @@ public partial class Main : Node2D
         if (_roomLobby is not null)
         {
             _roomLobby.MatchActiveChanged -= OnMatchActiveChanged;
+            _roomLobby.MatchStartRequested -= OnMatchStartRequested;
+            _roomLobby.MatchEndRequested -= OnMatchEndRequested;
+            _roomLobby.SpectatorTargetChangeRequested -= OnSpectatorTargetChangeRequested;
             _roomLobby.RoomChanged -= OnRoomChanged;
         }
 
@@ -198,6 +200,7 @@ public partial class Main : Node2D
 
         // This is one remote participant leaving the host; it must not tear down the host session.
         _roomLobby.RemovePeer((int)peerId);
+        RemovePlayer((int)peerId);
         UpdateSessionStatus();
     }
 
@@ -274,6 +277,7 @@ public partial class Main : Node2D
         {
             RegisterPlayer(player);
             _roomLobby?.RefreshPresentation();
+            RefreshSpectatorCamera();
         }
     }
 
@@ -292,6 +296,7 @@ public partial class Main : Node2D
         }
 
         _roomLobby?.RefreshPresentation();
+        RefreshSpectatorCamera();
         UpdateSessionStatus();
     }
 
@@ -322,6 +327,7 @@ public partial class Main : Node2D
         player.ShotRequested += OnPlayerShotRequested;
 
         _roomLobby?.RefreshPresentation();
+        RefreshSpectatorCamera();
         UpdateSessionStatus();
     }
 
@@ -362,8 +368,42 @@ public partial class Main : Node2D
         _movementNetwork.SubmitInput(player, localDirection, targetRotation);
     }
 
+    private void OnMatchStartRequested(IReadOnlyList<RoomParticipant> participants)
+    {
+        List<int> spawnedPeerIds = new();
+        foreach (RoomParticipant participant in participants)
+        {
+            if (!SpawnPlayer(participant))
+            {
+                foreach (int peerId in spawnedPeerIds)
+                {
+                    RemovePlayer(peerId);
+                }
+
+                _roomLobby.CompleteMatchStart(false);
+                return;
+            }
+
+            spawnedPeerIds.Add(participant.PeerId);
+        }
+
+        _roomLobby.CompleteMatchStart(true);
+    }
+
+    private void OnMatchEndRequested()
+    {
+        List<int> peerIds = new(_playersByPeer.Keys);
+        foreach (int peerId in peerIds)
+        {
+            RemovePlayer(peerId);
+        }
+
+        _roomLobby.CompleteMatchEnd(true);
+    }
+
     private void OnMatchActiveChanged(bool active)
     {
+        _spectatorTargetPeerId = 0;
         _roundController.SetMatchActive(active);
 
         if (active)
@@ -374,10 +414,82 @@ public partial class Main : Node2D
         {
             _combatNetwork.ResetSession();
         }
+
+        RefreshSpectatorCamera();
+    }
+
+    private void OnSpectatorTargetChangeRequested(int direction)
+    {
+        if (!_roomLobby.IsLocalSpectator())
+        {
+            return;
+        }
+
+        List<int> availableTargets = _roomLobby.GetPlayerPeerIds()
+            .FindAll(peerId => ResolvePlayer(peerId) is not null);
+        if (availableTargets.Count == 0)
+        {
+            return;
+        }
+
+        int currentIndex = availableTargets.IndexOf(_spectatorTargetPeerId);
+        if (currentIndex < 0)
+        {
+            currentIndex = 0;
+        }
+
+        int nextIndex = (currentIndex + direction + availableTargets.Count) % availableTargets.Count;
+        _spectatorTargetPeerId = availableTargets[nextIndex];
+        RefreshSpectatorCamera();
+        _roomLobby.ShowSpectatorTarget(_spectatorTargetPeerId);
+    }
+
+    private void RefreshSpectatorCamera()
+    {
+        if (_roomLobby is null)
+        {
+            return;
+        }
+
+        if (!_roomLobby.IsLocalSpectator())
+        {
+            foreach (PlayerController player in _playersByPeer.Values)
+            {
+                player.SetSpectatorCameraActive(false);
+            }
+
+            _spectatorTargetPeerId = 0;
+            return;
+        }
+
+        List<int> availableTargets = _roomLobby.GetPlayerPeerIds()
+            .FindAll(peerId => ResolvePlayer(peerId) is not null);
+        if (availableTargets.Count == 0)
+        {
+            foreach (PlayerController player in _playersByPeer.Values)
+            {
+                player.SetSpectatorCameraActive(false);
+            }
+
+            _spectatorTargetPeerId = 0;
+            return;
+        }
+
+        if (!availableTargets.Contains(_spectatorTargetPeerId))
+        {
+            _spectatorTargetPeerId = availableTargets[0];
+        }
+
+        foreach (PlayerController player in _playersByPeer.Values)
+        {
+            player.SetSpectatorCameraActive(player.OwnerPeerId == _spectatorTargetPeerId);
+        }
     }
 
     private void OnRoomChanged()
     {
+        RefreshSpectatorCamera();
+
         if (_networkConnection.IsServer && _roomLobby.IsMatchActive)
         {
             _roundController.BroadcastCurrentPhase();
