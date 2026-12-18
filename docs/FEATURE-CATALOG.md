@@ -1,7 +1,7 @@
 # Feature Catalog — OnlineGame
 
 - **Status:** Active catalog — confirmed product direction with draft, ready and implemented features
-- **Last updated:** 2026-12-18
+- **Last updated:** 2026-12-19
 - **Product source:** docs/PROJECT-VISION.md
 - **Implementation truth:** current default-branch code, scenes, resources and recorded verification
 
@@ -23,7 +23,7 @@ This is the canonical inventory of product capabilities. GitHub Issues track wor
 
 ## Candidate feature catalog
 
-Priority is provisional and must not be interpreted as a committed delivery roadmap. PR #6, #8, #9, #11 and #13 are merged. NET-03 server-authoritative combat and NET-04 configurable room lobby are implemented on `main`; separate-peer acceptance remains a manual test. Issue #14 tracks the five-zone arena and Prepare-to-Combat increment.
+Priority is provisional and must not be interpreted as a committed delivery roadmap. PR #6, #8, #9, #11, #13, #15, #23, #25 and #26 are merged. NET-03 server-authoritative combat and NET-04 configurable room lobby are implemented on `main`; separate-peer acceptance remains a manual test. Issue #18's Player reconnect reservation is in progress.
 
 | ID | Area | Candidate feature | Intended player value | Priority | Status | Dependencies / open questions |
 |---|---|---|---|---|---|---|
@@ -57,6 +57,7 @@ Priority is provisional and must not be interpreted as a committed delivery road
 | NET-02 | Networking | Player movement synchronization | Keeps remote player movement and facing consistent | Must candidate | Implemented | PR #8 is merged: MultiplayerSpawner and MultiplayerSynchronizer replicate server-owned Player spawn, movement and facing. Full four-peer acceptance and movement/facing verification after reconnect remain outstanding. |
 | NET-03 | Networking | Server-authoritative combat | Makes firing, hit detection, health and elimination consistent across peers | Must candidate | Implemented | Issue #10 / PR #11 is merged: client sends shot intent, server resolves cooldown/spread/raycast/damage, client predicts presentation, HP uses MultiplayerSynchronizer and server despawns depleted Players. Separate-peer and late-join manual acceptance remains pending. |
 | NET-04 | Networking | Configurable room lobby and spectator roles | Lets a host configure a room and lets players arrange teams before a match | Must candidate | Implemented | Issue #12 / PR #13 is merged: 12 Player slots, 6 Spectator slots, authoritative roles/lineup/config/phase, late-join Spectators and follow-target camera. Separate-peer capacity and UI acceptance remains pending. |
+| NET-05 | Networking | Player disconnect reservation and reconnect | Preserves a Player's Team/Slot and surviving character through a short connection interruption | Must candidate | In Progress | Issue #18 adds a 30-second server-owned reservation, session-scoped resume token, eliminated-state preservation and expiry fallback to Spectator. Two-instance reconnect, kill-while-disconnected and repeated-cycle acceptance remain pending. |
 | AI-01 | Opponents | Bot or practice opponent | Enables testing without four human players | Could candidate | Draft | Needed for first slice or use test dummies? |
 | UI-01 | Interface | Combat HUD and status feedback | Communicates essential round and equipment state without exposing exact HP during live combat | Should candidate | Draft | Decide which non-health information is essential to the first mode |
 | UI-02 | Interface | Post-death damage recap | Shows the damage a player dealt after being eliminated | Could candidate | Draft | Presentation, aggregation scope and display duration remain open |
