@@ -417,6 +417,7 @@ public sealed class RoomMembership
     public List<int> GetLivingTeammatePeerIds(int peerId)
     {
         if (!_participants.TryGetValue(peerId, out RoomParticipant? participant)
+            || participant is null
             || participant.Role != RoomRoles.Player
             || participant.Team is < 0 or > 1)
         {
