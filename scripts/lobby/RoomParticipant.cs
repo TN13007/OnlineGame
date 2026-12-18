@@ -6,6 +6,8 @@ public sealed class RoomParticipant
     public string Role { get; set; } = RoomRoles.Player;
     public int Team { get; set; } = -1;
     public int Slot { get; set; } = -1;
+    public bool IsConnected { get; set; } = true;
+    public bool IsEliminated { get; set; }
 }
 
 public static class RoomRoles
