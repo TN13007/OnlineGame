@@ -4,11 +4,11 @@
 **Status:** Host-authoritative multiplayer, server-authoritative combat and configurable room lobby are Implemented; arena/round preparation increment In Progress  
 **Last reviewed:** 2026-12-19  
 **Default branch:** main  
-**Active implementation branches:** `feat/14-five-zone-round-prepare` (Issue #14; PR #15 open) and stacked `fix/17-safe-session-teardown` (Issue #17)
+**Active implementation branch:** `refactor/24-split-room-lobby-systems` (Issue #24; PR #25 open)
 
 ## Implemented baseline
 
-Verified from the current default-branch tree at `19c2a6f2edc4b2db5361c4c93b0a5f7b94d72ffc`:
+Verified from the current default-branch tree at `dc1e57bcda7c43d551e97091b9f3f1f03f95ff17`:
 
 - Godot 4.7.2 .NET project using C# and .NET 10.
 - Editor-authored top-down test arena and reusable circular Player scene.
@@ -20,7 +20,7 @@ Verified from the current default-branch tree at `19c2a6f2edc4b2db5361c4c93b0a5f
 - Client retry after failed Join or host loss, with per-attempt timeout, exponential backoff, jitter and Cancel.
 - GitHub Actions validation, validator regression tests, Godot import, C# build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
 
-PR #8, #9, #11 and #13 are merged into `main`. Issue #14 is the active increment for the five-zone arena and timed Prepare-to-Combat phase.
+PR #8, #9, #11, #13 and #15 are merged into `main`; PR #23's safe session teardown fix is also included in `main`. Issue #16 tracks the next complete round/reconnect lifecycle increment. Issue #24 / PR #25 is the current RoomLobby ownership refactor.
 
 ## Product direction
 
@@ -46,15 +46,19 @@ OnlineGame is a tactical top-down 2D multiplayer shooter prototype. The first in
 
 ## Room lobby implementation
 
-- **Issue / PR:** [Issue #12](https://github.com/TN13007/OnlineGame/issues/12) / [PR #13](https://github.com/TN13007/OnlineGame/pull/13), merged.
-- **Ownership:** `RoomLobby` owns roles, slots, configuration, locks, Lobby/Match state, room RPCs and presentation. `Main` owns ENet and Player lifecycle.
-- **Player lifecycle:** no Player is spawned in Lobby; host Match start spawns the locked lineup; Match end despawns Players and returns participants to Lobby.
-- **Spectators:** late-join Spectators receive the current room snapshot and follow an active Player. Free camera and voice/chat are not included.
-- **Manual acceptance:** separate-peer role requests, 12 Player + 6 Spectator capacity, late-join Spectator behavior, drag/drop and Radmin remain pending.
+- **Feature:** [Issue #12](https://github.com/TN13007/OnlineGame/issues/12) / [PR #13](https://github.com/TN13007/OnlineGame/pull/13), merged.
+- **Ownership refactor:** [Issue #24](https://github.com/TN13007/OnlineGame/issues/24) / [PR #25](https://github.com/TN13007/OnlineGame/pull/25), in review.
+- **RoomLobby:** coordinates `RoomMembership`, `RoomConfiguration`, `RoomLifecycle` and `RoomReplication`. It owns Lobby presentation and remains the RPC endpoint to preserve the existing RPC node path.
+- **Child responsibilities:** RoomMembership owns participants, roles, Team/Slot and lineup rules; RoomConfiguration owns settings, validation and config lock; RoomLifecycle owns Lobby/Match state and pending transitions; RoomReplication owns snapshot/configuration serialization and validation.
+- **Main:** coordinates Match start/end with Player Lifecycle, RoundController and CombatNetwork. It owns Player spawning/despawning and Spectator camera targeting. RoomLobby has no PlayerController references, Player resolver, or Player lifecycle callbacks.
+- **Match start:** RoomLobby validates the host request and lineup, emits a participant snapshot to Main, then commits Match state only after Main reports whether all Players spawned successfully. Main rolls back already spawned Players if a later spawn fails.
+- **Match end:** RoomLobby requests completion; Main despawns registered Players and reports completion before RoomLobby returns to Lobby.
+- **Networking contract:** room RPC endpoints remain on the RoomLobby node; JSON snapshot field names and data shape remain unchanged.
+- **Manual acceptance:** separate-peer role requests, 12 Player + 6 Spectator capacity, late-join Spectator behavior, drag/drop, spectator camera and Radmin remain pending.
 
-## Active increment — Issue #14
+## Completed increment — Issue #14 / PR #15
 
-- **Branch:** `feat/14-five-zone-round-prepare`.
+- **Branch:** `feat/14-five-zone-round-prepare` (merged into `main` through PR #15).
 - **Map:** two waiting rooms at opposite ends, Mid between them, A/B sites near Team B's waiting room, and corridors connecting the five areas. Team spawn markers are moved into their waiting rooms.
 - **Round state:** `GameState` stores the current phase and the local monotonic timestamp of its latest transition. Systems read `CurrentPhase` and `PhaseElapsedSeconds`; `RoundController` owns transitions and the host-only 20-second Prepare timer. Host phase changes replicate reliably; each peer records its own local observation time when applying a phase.
 - **Lifecycle:** Match start begins Prepare; timer expiry begins Combat; `CompleteRound()` lets the future round-resolution system start the next Prepare; Match end/session teardown returns to Inactive. No gameplay condition calls `CompleteRound()` yet.
@@ -63,7 +67,7 @@ OnlineGame is a tactical top-down 2D multiplayer shooter prototype. The first in
 - **CI:** [Run #231](https://github.com/TN13007/OnlineGame/actions/runs/50342343086) passed on exact PR head SHA `457b88eba21827872d576be74220eaa4a1a97bf2`, including the new Output diagnostics: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
 - **Manual acceptance:** owner visual/pathing review of all five areas and two-instance phase synchronization remain required.
 
-## Active fix — Issue #17
+## Completed fix — Issue #17 / PR #23
 
 - **Branch:** `fix/17-safe-session-teardown`, stacked on the unmerged PR #15 branch. PR #15 remains unchanged.
 - **Outcome:** Session teardown must finish even when a late Multiplayer callback or cleanup event subscriber throws. Connection loss enters Reconnecting synchronously; local round/room/combat callbacks are disabled before deferred peer cleanup; each cleanup step logs failures and continues.

@@ -8,14 +8,13 @@ public sealed class RoomParticipant
     public int Slot { get; set; } = -1;
 }
 
-
 public static class RoomRoles
 {
     public const string Player = "Player";
     public const string Spectator = "Spectator";
 }
 
-public sealed class RoomConfiguration
+public sealed class RoomConfigurationData
 {
     public string MapId { get; set; } = "test_arena";
     public string GameModeId { get; set; } = "bomb";
@@ -28,7 +27,7 @@ public sealed class RoomConfiguration
 public sealed class RoomSnapshot
 {
     public string Phase { get; set; } = "Lobby";
-    public RoomConfiguration Configuration { get; set; } = new();
+    public RoomConfigurationData Configuration { get; set; } = new();
     public bool LineupLocked { get; set; }
     public bool RoomConfigLocked { get; set; }
     public List<RoomParticipant> Participants { get; set; } = new();

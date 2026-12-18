@@ -163,3 +163,61 @@ The headless lifecycle test covers:
 - NetworkConnection enters Connecting, Reconnecting and Disconnected at the expected points; hosting reports server ownership.
 
 This verifies same-process ownership and cleanup. It does not prove host-loss responsiveness, successful remote reconnect, or Radmin connectivity; those remain manual two-instance acceptance cases.
+
+
+## RoomLobby ownership — Issue #24 / PR #25
+
+This section records the refactored ownership contract. It supersedes the earlier Issue #12 implementation note in `docs/SESSION-LOG.md`, which described the original callback-based composition.
+
+### Dependency tree
+
+```text
+Main
+├── RoomLobby
+│   ├── RoomMembership
+│   ├── RoomConfiguration
+│   ├── RoomLifecycle
+│   └── RoomReplication
+├── Player lifecycle / registry
+├── RoundController
+├── CombatNetwork
+└── NetworkConnection
+```
+
+The four RoomLobby subsystems are plain C# objects owned by RoomLobby; they do not need independent Godot scene lifetimes. RoomLobby's RPC methods remain on the existing RoomLobby node so the RPC node path does not change. RoomReplication owns snapshot/configuration serialization and payload validation; RoomLobby remains the network endpoint and coordinates when snapshots are sent.
+
+### Responsibilities and dependency rules
+
+| System | Owns | Must not know |
+|---|---|---|
+| Main | Composition, Player registry/spawn/despawn, cross-system Match coordination and Spectator camera targeting | Internal RoomMembership/RoomConfiguration/RoomLifecycle/RoomReplication objects |
+| RoomLobby | Lobby requests, authority checks at the Lobby boundary, UI and coordination of its child systems | PlayerController, Player lookup, Player spawn/despawn, RoundController or CombatNetwork |
+| RoomMembership | Participant collection, roles, Team/Slot allocation, lineup lock and validation | RoomConfiguration, RoomLifecycle, Player nodes or networking |
+| RoomConfiguration | Room settings, configuration lock and validation | Membership internals, Player nodes or networking |
+| RoomLifecycle | Session active flag, Lobby/Match phase and pending Start/End transitions | Membership, configuration, Player and gameplay systems |
+| RoomReplication | Snapshot/configuration serialization and deserialization | Lobby UI, membership mutation and gameplay systems |
+
+RoomLobby passes the relevant values or participant snapshots to child systems rather than making child systems depend on siblings. Main uses only RoomLobby's public API/events and does not reach into its child objects.
+
+### Match transition flow
+
+**Start:** RoomLobby validates Host permission, locked lineup and lineup validity. It starts a pending transition and emits `MatchStartRequested` with a copied Player participant list. Main spawns the lineup in deterministic peer order. If a spawn fails, Main removes the Players spawned during that attempt and calls `CompleteMatchStart(false)`; otherwise it calls `CompleteMatchStart(true)`. Only then does RoomLifecycle commit Lobby → Match and RoomLobby publish the snapshot/event.
+
+**End:** RoomLobby validates Host permission and begins a pending end transition. Main removes its registered Players and calls `CompleteMatchEnd(true)`. RoomLifecycle commits Match → Lobby, lineup/config locks are released and the room snapshot is broadcast.
+
+**Remote peer disconnect:** Main calls `RoomLobby.RemovePeer(peerId)` to update room membership, then independently removes the Player from its own registry if one exists. RoomLobby never invokes Player cleanup.
+
+**Spectator camera:** RoomLobby exposes participant role/peer IDs and emits a target-cycle intent. Main resolves Player instances and toggles their cameras. RoomLobby does not resolve or retain PlayerController references.
+
+### Lifecycle and failure invariants
+
+- A Start/End request is accepted only when the matching phase is active and no transition is already pending.
+- Match phase is not committed until Main reports successful Player spawn. A failed spawn leaves the room in Lobby and unlocks no additional state.
+- A failed End completion leaves the room in Match; it does not falsely advertise Lobby while Player cleanup failed.
+- ResetSession clears room-owned state and pending transitions; it does not clean up Player nodes. Main owns that cleanup sequence.
+- Room snapshots preserve the existing JSON field names and values. RoomConfigurationData is the serialized DTO; RoomConfiguration is the state/validation owner.
+- The existing RPC node path is unchanged. All peers still need the same application build, as before.
+
+### Verification
+
+The Issue #24 integration test adds direct assertions for membership allocation/capacity/role changes, duplicate slot rejection, configuration validation, transition gating and snapshot round-trip. The existing headless lifecycle test continues to exercise Host → lineup lock → Match start → Prepare/Combat → Match end and session teardown. CI evidence must be checked against the exact latest PR head SHA. Separate-peer Spectator camera and Radmin acceptance remain manual.

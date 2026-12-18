@@ -12,6 +12,8 @@ public partial class NetworkSessionLifecycleTest : Node
     {
         try
         {
+            AssertRoomSubsystems();
+
             PackedScene mainScene = GD.Load<PackedScene>("res://scenes/main.tscn")
                 ?? throw new InvalidOperationException("Could not load the main scene.");
 
@@ -344,6 +346,106 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             GD.PushError($"Network session lifecycle test failed: {exception}");
             GetTree().Quit(1);
+        }
+    }
+
+    private static void AssertRoomSubsystems()
+    {
+        RoomMembership membership = new();
+        if (!membership.TryAddHost(1)
+            || !membership.TryAddPlayer(2, 2, out _)
+            || !membership.TryAddSpectator(3, 1, out _))
+        {
+            throw new InvalidOperationException("RoomMembership could not add the expected participants.");
+        }
+
+        if (membership.TryAddSpectator(4, 1, out _))
+        {
+            throw new InvalidOperationException("RoomMembership exceeded the configured Spectator capacity.");
+        }
+
+        if (!membership.TryGetParticipant(1, out RoomParticipant? hostParticipant)
+            || hostParticipant is null)
+        {
+            throw new InvalidOperationException("RoomMembership did not return the host participant.");
+        }
+
+        hostParticipant.Team = 1;
+        if (!membership.TryGetParticipant(1, out RoomParticipant? unchangedHost)
+            || unchangedHost is null
+            || unchangedHost.Team != 0)
+        {
+            throw new InvalidOperationException("RoomMembership exposed mutable internal participant state.");
+        }
+
+        if (!membership.HasValidLineup(2, 6, 6)
+            || !membership.TrySetLineupLocked(true, 2, 6, 6, out _))
+        {
+            throw new InvalidOperationException("RoomMembership rejected a valid Player lineup.");
+        }
+
+        if (membership.TryMovePlayer(2, 0, 0, 2, out _))
+        {
+            throw new InvalidOperationException("RoomMembership allowed two Players to occupy the same slot.");
+        }
+
+        if (!membership.TryChangeRole(3, RoomRoles.Player, 2, 1, out _)
+            || !membership.TryChangeRole(2, RoomRoles.Spectator, 2, 1, out _))
+        {
+            throw new InvalidOperationException("RoomMembership could not change participant roles.");
+        }
+
+        RoomConfiguration configuration = new();
+        RoomConfigurationData reducedCapacity = new()
+        {
+            SlotsPerTeam = 1,
+            SpectatorSlots = 1
+        };
+        if (configuration.TryApply(reducedCapacity, membership.Participants, 6, 6, out _))
+        {
+            throw new InvalidOperationException("RoomConfiguration removed an occupied Player slot.");
+        }
+
+        RoomConfigurationData validConfiguration = new()
+        {
+            RoundTimeSeconds = 150,
+            RoundCount = 13,
+            SlotsPerTeam = 2,
+            SpectatorSlots = 1
+        };
+        if (!configuration.TryApply(validConfiguration, membership.Participants, 6, 6, out _))
+        {
+            throw new InvalidOperationException("RoomConfiguration rejected valid room settings.");
+        }
+
+        RoomLifecycle lifecycle = new();
+        lifecycle.CreateHostRoom();
+        if (!lifecycle.TryBeginStart()
+            || lifecycle.TryBeginStart()
+            || !lifecycle.CompleteStart(true)
+            || !lifecycle.IsMatchActive
+            || !lifecycle.TryBeginEnd()
+            || !lifecycle.CompleteEnd(true)
+            || lifecycle.Phase != RoomLifecycle.LobbyPhase)
+        {
+            throw new InvalidOperationException("RoomLifecycle accepted an invalid transition or rejected a valid one.");
+        }
+
+        RoomReplication replication = new();
+        RoomSnapshot snapshot = new()
+        {
+            Phase = lifecycle.Phase,
+            Configuration = configuration.Current,
+            LineupLocked = membership.LineupLocked,
+            Participants = membership.GetSnapshot()
+        };
+        string payload = replication.SerializeSnapshot(snapshot);
+        if (!replication.TryDeserializeSnapshot(payload, out RoomSnapshot? restored)
+            || restored is null
+            || restored.Configuration.RoundTimeSeconds != validConfiguration.RoundTimeSeconds
+            || restored.Participants.Count != membership.Count)
+        {
+            throw new InvalidOperationException("RoomReplication did not preserve the room snapshot.");
         }
     }
 
