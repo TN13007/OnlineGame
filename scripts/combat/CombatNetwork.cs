@@ -58,7 +58,7 @@ public partial class CombatNetwork : Node
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void SubmitShotRequest(long shotId, float aimRotation)
     {
-        if (!Multiplayer.IsServer())
+        if (!_sessionActive || !Multiplayer.IsServer())
         {
             return;
         }
@@ -151,7 +151,7 @@ public partial class CombatNetwork : Node
         Vector2 hitNormal,
         Vector2 direction)
     {
-        if (_resolvePlayer is null
+        if (!_sessionActive || _resolvePlayer is null
             || _resolvePlayer(shooterPeerId) is not PlayerController player)
         {
             return;
@@ -181,6 +181,11 @@ public partial class CombatNetwork : Node
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ReceiveShotRejected(long shotId)
     {
+        if (!_sessionActive)
+        {
+            return;
+        }
+
         PlayerController? player = _resolvePlayer?.Invoke(Multiplayer.GetUniqueId());
         player?.RejectShot(shotId);
     }

@@ -266,7 +266,7 @@ public partial class Main : Node2D
 
     private void OnConnectedToServer()
     {
-        if (_sessionState is not (SessionState.Connecting or SessionState.Reconnecting))
+        if (_sessionState != SessionState.Connecting)
         {
             return;
         }
@@ -338,26 +338,34 @@ public partial class Main : Node2D
     {
         if (_connectionLossQueued
             || _networkPeer is null
-            || _sessionState is SessionState.Disconnected or SessionState.Stopping)
+            || _sessionState is not (SessionState.Connecting or SessionState.Connected))
         {
             return;
         }
 
         _connectionLossQueued = true;
         _pendingConnectionLossReason = reason;
+        _sessionState = SessionState.Reconnecting;
+        _reconnectTimer?.Stop();
+        _connectionTimeoutTimer?.Stop();
+
+        StopSpawnedPlayerProcessing();
+        RunCleanupStep("RoundController.ResetSession", () => _roundController?.ResetSession());
+        RunCleanupStep("CombatNetwork.ResetSession", () => _combatNetwork?.ResetSession());
+        RunCleanupStep("RoomLobby.ResetSession", () => _roomLobby?.ResetSession());
+
         Callable.From(ProcessConnectionRecovery).CallDeferred();
     }
 
     private void ProcessConnectionRecovery()
     {
-        _connectionLossQueued = false;
-        if (_sessionState is not (SessionState.Connecting or SessionState.Connected))
+        if (!_connectionLossQueued || _sessionState != SessionState.Reconnecting)
         {
             return;
         }
 
+        _connectionLossQueued = false;
         GD.Print($"Network session lost: {_pendingConnectionLossReason}");
-        _sessionState = SessionState.Reconnecting;
         DestroySession();
         ScheduleReconnect(_pendingConnectionLossReason);
     }
@@ -584,7 +592,9 @@ public partial class Main : Node2D
 
     private void OnRoomChanged()
     {
-        if (_roomLobby.IsMatchActive
+        if (_sessionState == SessionState.Connected
+            && _networkPeer is not null
+            && _roomLobby.IsMatchActive
             && Multiplayer.HasMultiplayerPeer()
             && Multiplayer.IsServer())
         {
@@ -633,27 +643,15 @@ public partial class Main : Node2D
 
     private void DestroySession()
     {
-        _roomLobby?.ResetSession();
-        _combatNetwork?.ResetSession();
         _reconnectTimer?.Stop();
         _connectionTimeoutTimer?.Stop();
+        StopSpawnedPlayerProcessing();
 
-        GD.Print("Releasing multiplayer session players.");
-        if (_spawnedPlayers is not null)
-        {
-            foreach (Node node in _spawnedPlayers.GetChildren())
-            {
-                if (node is not PlayerController player)
-                {
-                    continue;
-                }
+        RunCleanupStep("RoomLobby.ResetSession", () => _roomLobby?.ResetSession());
+        RunCleanupStep("RoundController.ResetSession", () => _roundController?.ResetSession());
+        RunCleanupStep("CombatNetwork.ResetSession", () => _combatNetwork?.ResetSession());
 
-                player.StopSessionProcessing();
-                UnregisterPlayer(player);
-                player.QueueFree();
-            }
-        }
-
+        ReleaseSpawnedPlayers();
         _playersByPeer.Clear();
 
         ENetMultiplayerPeer? peer = _networkPeer;
@@ -661,31 +659,93 @@ public partial class Main : Node2D
         _networkPeer = null;
         _networkHost = null;
 
+        RunCleanupStep("detach MultiplayerAPI peer", () =>
+        {
+            if (Multiplayer.HasMultiplayerPeer())
+            {
+                Multiplayer.MultiplayerPeer = null;
+            }
+        });
+
         if (peer is null)
         {
-            host?.Dispose();
+            RunCleanupStep("dispose ENet host wrapper", () => host?.Dispose());
             return;
         }
 
         GD.Print("Detaching and closing ENet peer.");
-        if (Multiplayer.HasMultiplayerPeer())
+        RunCleanupStep("close ENet peer", () => CloseEnetPeer(peer, host));
+        GD.Print("Multiplayer peer detached and ENet resources released.");
+    }
+
+    private void StopSpawnedPlayerProcessing()
+    {
+        if (_spawnedPlayers is null)
         {
-            Multiplayer.MultiplayerPeer = null;
+            return;
         }
 
-        CloseEnetPeer(peer, host);
-        GD.Print("Multiplayer peer detached and ENet resources released.");
+        foreach (Node node in _spawnedPlayers.GetChildren())
+        {
+            if (node is not PlayerController player || !GodotObject.IsInstanceValid(player))
+            {
+                continue;
+            }
+
+            RunCleanupStep($"stop Player {player.Name}", player.StopSessionProcessing);
+        }
+    }
+
+    private void ReleaseSpawnedPlayers()
+    {
+        if (_spawnedPlayers is null)
+        {
+            return;
+        }
+
+        foreach (Node node in _spawnedPlayers.GetChildren())
+        {
+            if (node is not PlayerController player)
+            {
+                continue;
+            }
+
+            bool isValid = GodotObject.IsInstanceValid(player);
+            RunCleanupStep($"unregister Player {player.OwnerPeerId}", () => UnregisterPlayer(player));
+            if (isValid)
+            {
+                RunCleanupStep($"queue Player {player.Name} for deletion", player.QueueFree);
+            }
+        }
+    }
+
+    private static void RunCleanupStep(string operation, Action cleanup)
+    {
+        try
+        {
+            cleanup();
+        }
+        catch (Exception exception)
+        {
+            GD.PushWarning(
+                $"Session cleanup step '{operation}' failed; continuing teardown. {exception}");
+        }
     }
 
     private static void CloseEnetPeer(
         ENetMultiplayerPeer peer,
         ENetConnection? host)
     {
-        // Use the wrapper captured while the peer was active; peer.Host throws after ENet closes.
-        host?.Dispose();
-
-        // ENetMultiplayerPeer.Close() destroys its owned ENetConnection when still active.
-        peer.Close();
+        // The wrapper may already be disposed after a disconnect callback; always attempt peer.Close().
+        try
+        {
+            host?.Dispose();
+        }
+        finally
+        {
+            // ENetMultiplayerPeer.Close() destroys its owned ENetConnection when still active.
+            peer.Close();
+        }
     }
 
     private void UnregisterPlayer(PlayerController player)

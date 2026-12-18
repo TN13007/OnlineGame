@@ -119,25 +119,35 @@ The reconnect and timeout Timer nodes are application-lifetime children, not per
 
 ### Shutdown order
 
-1. Caller first changes the session state to `Stopping` or `Reconnecting`, preventing new session work.
-2. `DestroySession` stops reconnect and connection-timeout timers.
-3. Main calls `PlayerController.StopSessionProcessing()` so queued-for-deletion Players cannot execute another physics or unhandled-input callback against a detached peer.
-4. Main unregisters Player event handlers before queueing each Player for deletion.
-5. Main clears both Player registries.
-6. Main clears its owned peer reference so late callbacks cannot treat the old peer as current.
-7. Main detaches the peer from MultiplayerAPI so it is no longer polled by the API.
-8. Main disposes the C# `ENetConnection` wrapper captured immediately after successful peer creation, then calls `peer.Close()`. Teardown must not call the `peer.Host` getter: Godot's `get_host()` requires an active peer and can return an engine error after a disconnect callback has already made it inactive. In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself flushes and destroys the underlying `ENetConnection`; do not call `Host.Destroy()` and then `peer.Close()`, because that asks the engine to destroy the same host twice.
+1. A caller changes the session state to `Stopping` or `Reconnecting` before teardown. On a connection-loss signal, `QueueConnectionRecovery` changes the state synchronously, stops both timers and stops Player processing before scheduling deferred cleanup. This prevents later input, peer and room callbacks from treating the disconnected peer as active.
+2. `DestroySession` stops reconnect and connection-timeout timers and stops every still-valid Player before invoking session-reset callbacks.
+3. Main resets `RoomLobby`, `RoundController` and `CombatNetwork` as separate cleanup steps. Each step is isolated: if an event subscriber throws, the failure is logged and later cleanup steps still run. `RoundController.ResetSession()` is local-only and does not query Multiplayer or publish an RPC.
+4. Main unregisters each Player's event handlers and queues each still-valid Player for deletion independently. One failing Player cleanup does not prevent other Players from being released.
+5. Main clears the Player registry.
+6. Main clears its owned peer references so late callbacks cannot treat the old peer as current.
+7. Main attempts to detach the peer from MultiplayerAPI.
+8. Main disposes the C# `ENetConnection` wrapper captured immediately after successful peer creation, then calls `peer.Close()` in a `finally` block. Teardown must not call the `peer.Host` getter: Godot's `get_host()` requires an active peer and can return an engine error after a disconnect callback has already made it inactive. In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself flushes and destroys the underlying `ENetConnection`; do not call `Host.Destroy()` and then `peer.Close()`, because that asks the engine to destroy the same host twice.
 9. Godot completes queued Player deletion. Each Player's own `_ExitTree` releases its health subscriptions and mouse capture.
 
 The cached `ENetConnection.Dispose()` handles the C# wrapper reference behavior documented in Godot issue #98365 without querying the peer during teardown. The engine's own `close()` implementation remains responsible for destroying the native ENet host. Candidate peers whose CreateServer/CreateClient call fails have no cached Host wrapper and are closed without accessing `peer.Host`. This is deliberately different from manually calling `Host.Destroy()` before `Close()`.
 
+### Late callback rules
+
+- Main changes to `Reconnecting` synchronously when connection loss is queued. Deferred recovery only runs if that queued transition is still current; a late connection-success callback is ignored unless the state is `Connecting`.
+- The round controller caches whether the active Match belongs to the host or a client. Its timer and phase callbacks use that cached role; Match/session reset clears it before applying `Inactive`, so phase listeners never query an inactive Multiplayer peer.
+- Room snapshots, room messages, room UI actions and incoming room request RPCs are ignored after `RoomLobby.ResetSession()` marks the room inactive. Room RPC handlers check the active flag before querying server authority; snapshot/message publishing also checks it before Multiplayer access.
+- Combat shot-request/result/rejection RPCs are ignored after `CombatNetwork.ResetSession()` clears its active flag. A stopped Player's depletion callback cannot query Multiplayer.
+- Cleanup exceptions are not silently swallowed: each failed step emits a warning containing the operation and exception, then teardown continues. The code does not introduce a generic lifecycle framework or suppress exceptions outside cleanup boundaries.
+
 ### Verification boundaries
 
-The headless lifecycle test now covers:
+The headless lifecycle test covers:
 - Join to a local address and Cancel while the connection attempt is active.
-- Join with no server listening; let the failure callback enter reconnect recovery and clean up the now-inactive ENet peer without querying `peer.Host`.
-- Host → immediate Cancel while the local Player is still in the scene tree; assert physics and unhandled-input processing stop synchronously before the next frame.
+- Join with no server listening; enter reconnect recovery and clean up the now-inactive ENet peer without querying `peer.Host`.
+- Host → immediate Cancel while the local Player is still in the scene tree; assert Player processing stops before the next frame.
 - Three Host → Disconnect cycles on UDP 7000.
+- An injected exception from a `MatchActiveChanged` subscriber during `RoomLobby.ResetSession()`; assert the remaining teardown still detaches the peer and releases Players.
+- Free the Main scene during an active Match, instantiate it again and Host on UDP 7000 to verify the `_ExitTree` cleanup path releases the socket.
 - Repeated Disconnect after the previous cleanup has completed.
 - No MultiplayerAPI peer and no spawned Player remaining after each teardown.
 

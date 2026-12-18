@@ -31,6 +31,7 @@ public partial class NetworkSessionLifecycleTest : Node
             Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
             GameState gameState = main.GetNode<GameState>("GameState");
             RoundController roundController = main.GetNode<RoundController>("RoundController");
+            RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
             roundController.PrepareDurationSeconds = 0.1;
 
             addressInput.Text = "127.0.0.1";
@@ -217,6 +218,24 @@ public partial class NetworkSessionLifecycleTest : Node
                     hostedPlayer.StopSessionProcessing();
                 }
 
+                bool injectedCleanupFailure = false;
+                if (attempt == 3)
+                {
+                    void ThrowOnceAfterMatchReset(bool active)
+                    {
+                        if (active)
+                        {
+                            return;
+                        }
+
+                        roomLobby.MatchActiveChanged -= ThrowOnceAfterMatchReset;
+                        injectedCleanupFailure = true;
+                        throw new InvalidOperationException("Injected cleanup callback failure.");
+                    }
+
+                    roomLobby.MatchActiveChanged += ThrowOnceAfterMatchReset;
+                }
+
                 disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
                 PlayerController? queuedPlayer = spawnedPlayers.GetChildCount() > 0
                     ? spawnedPlayers.GetChild(0) as PlayerController
@@ -229,6 +248,11 @@ public partial class NetworkSessionLifecycleTest : Node
 
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
+                if (attempt == 3 && !injectedCleanupFailure)
+                {
+                    throw new InvalidOperationException(
+                        "The injected cleanup callback did not run during session teardown.");
+                }
 
                 // A second Disconnect after cleanup must remain harmless.
                 disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -236,11 +260,60 @@ public partial class NetworkSessionLifecycleTest : Node
                 AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
             }
 
+            main.QueueFree();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+            Node exitMain = mainScene.Instantiate();
+            AddChild(exitMain);
+            exitMain.GetNode<Button>("CanvasLayer/SessionPanel/Layout/HostButton")
+                .EmitSignal(BaseButton.SignalName.Pressed);
+            exitMain.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/LineupLockButton")
+                .EmitSignal(BaseButton.SignalName.Pressed);
+            exitMain.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/StartMatchButton")
+                .EmitSignal(BaseButton.SignalName.Pressed);
+
+            RoundController exitRoundController = exitMain.GetNode<RoundController>("RoundController");
+            if (exitRoundController.CurrentPhase != GameState.RoundPhase.Prepare)
+            {
+                throw new InvalidOperationException(
+                    "Could not start a Match before testing Main scene exit.");
+            }
+
+            exitMain.QueueFree();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+            Node replacementMain = mainScene.Instantiate();
+            AddChild(replacementMain);
+            Button replacementHostButton = replacementMain.GetNode<Button>(
+                "CanvasLayer/SessionPanel/Layout/HostButton");
+            Label replacementStatus = replacementMain.GetNode<Label>(
+                "CanvasLayer/SessionPanel/Layout/SessionStatus");
+            Button replacementDisconnectButton = replacementMain.GetNode<Button>(
+                "CanvasLayer/SessionPanel/Layout/DisconnectButton");
+            replacementHostButton.EmitSignal(BaseButton.SignalName.Pressed);
+
+            if (!replacementStatus.Text.StartsWith("Hosting"))
+            {
+                throw new InvalidOperationException(
+                    $"Main scene exit did not release UDP 7000: {replacementStatus.Text}");
+            }
+
+            replacementDisconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            AssertSessionDestroyed(
+                replacementMain,
+                replacementMain.GetNode<Node>("TestArena/SpawnedPlayers"),
+                replacementStatus,
+                replacementMain.GetNode<RoundController>("RoundController"));
+
             GD.Print(
                 "PASS: active Join cancellation, failed-connection recovery, immediate Host " +
-                "cancellation, Prepare-to-Combat timing, round completion and the next Prepare cycle, three Host/Disconnect cycles and repeated " +
-                "post-cleanup Disconnect release Players, reset round phase, detach MultiplayerAPI " +
-                "and reuse UDP 7000.");
+                "cancellation, Prepare-to-Combat timing, round completion and the next Prepare cycle, " +
+                "three Host/Disconnect cycles, injected cleanup callback failure recovery, Main exit " +
+                "during Match, UDP port reuse and repeated post-cleanup Disconnect release Players, " +
+                "reset round phase and detach MultiplayerAPI.");
 
             GetTree().Quit();
         }

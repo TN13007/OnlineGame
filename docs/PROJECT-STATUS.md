@@ -2,9 +2,9 @@
 
 **Project:** OnlineGame — 2D tactical shooter prototype  
 **Status:** Host-authoritative multiplayer, server-authoritative combat and configurable room lobby are Implemented; arena/round preparation increment In Progress  
-**Last reviewed:** 2026-12-18  
+**Last reviewed:** 2026-12-19  
 **Default branch:** main  
-**Active implementation branch:** `feat/14-five-zone-round-prepare` (Issue #14; PR #15 open)
+**Active implementation branches:** `feat/14-five-zone-round-prepare` (Issue #14; PR #15 open) and stacked `fix/17-safe-session-teardown` (Issue #17)
 
 ## Implemented baseline
 
@@ -62,6 +62,13 @@ OnlineGame is a tactical top-down 2D multiplayer shooter prototype. The first in
 - **Automated coverage:** the headless multiplayer lifecycle test asserts phase timestamps, Prepare-to-Combat timing, explicit round completion followed by another Prepare-to-Combat cycle, Match-end reset and session-teardown reset.
 - **CI:** [Run #231](https://github.com/TN13007/OnlineGame/actions/runs/50342343086) passed on exact PR head SHA `457b88eba21827872d576be74220eaa4a1a97bf2`, including the new Output diagnostics: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
 - **Manual acceptance:** owner visual/pathing review of all five areas and two-instance phase synchronization remain required.
+
+## Active fix — Issue #17
+
+- **Branch:** `fix/17-safe-session-teardown`, stacked on the unmerged PR #15 branch. PR #15 remains unchanged.
+- **Outcome:** Session teardown must finish even when a late Multiplayer callback or cleanup event subscriber throws. Connection loss enters Reconnecting synchronously; local round/room/combat callbacks are disabled before deferred peer cleanup; each cleanup step logs failures and continues.
+- **Automated coverage:** the multiplayer lifecycle test injects a throwing `MatchActiveChanged` subscriber and verifies teardown continuation; it also frees Main during an active Match and verifies a replacement Main can bind UDP 7000.
+- **Verification:** CI run [#50359327617](https://github.com/TN13007/OnlineGame/actions/runs/50359327617) passed on exact code/test head SHA `b1eab4a270583fc070e2c11e681d7e770e7d9c7b`. Manual two-instance reconnect acceptance has not been performed.
 
 ## Verification
 
