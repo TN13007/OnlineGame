@@ -29,6 +29,7 @@ public partial class NetworkSessionLifecycleTest : Node
             Label status = main.GetNode<Label>(
                 "CanvasLayer/SessionPanel/Layout/SessionStatus");
             Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
+            GameState gameState = main.GetNode<GameState>("GameState");
             RoundController roundController = main.GetNode<RoundController>("RoundController");
             roundController.PrepareDurationSeconds = 0.1;
 
@@ -109,7 +110,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 startMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
-                if (roundController.CurrentPhase != RoundController.Phase.Prepare)
+                if (roundController.CurrentPhase != GameState.RoundPhase.Prepare)
                 {
                     throw new InvalidOperationException(
                         $"Expected Prepare immediately after Match start, got {roundController.CurrentPhase}.");
@@ -122,10 +123,36 @@ public partial class NetworkSessionLifecycleTest : Node
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 }
 
-                if (roundController.CurrentPhase != RoundController.Phase.Combat)
+                if (roundController.CurrentPhase != GameState.RoundPhase.Combat)
                 {
                     throw new InvalidOperationException(
                         $"Prepare timer did not transition to Combat, got {roundController.CurrentPhase}.");
+                }
+
+                ulong firstPrepareStartedAt = gameState.PhaseStartedAtTicks;
+                if (!roundController.CompleteRound())
+                {
+                    throw new InvalidOperationException("Host could not complete the active round.");
+                }
+
+                if (roundController.CurrentPhase != GameState.RoundPhase.Prepare
+                    || gameState.PhaseStartedAtTicks <= firstPrepareStartedAt)
+                {
+                    throw new InvalidOperationException(
+                        "Completing a round did not publish a new Prepare phase timestamp.");
+                }
+
+                for (int frame = 0;
+                     frame < 60 && roundController.CurrentPhase == GameState.RoundPhase.Prepare;
+                     frame++)
+                {
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                }
+
+                if (roundController.CurrentPhase != GameState.RoundPhase.Combat)
+                {
+                    throw new InvalidOperationException(
+                        "The next Prepare countdown did not transition back to Combat.");
                 }
 
                 PlayerController hostedPlayer = GetOnlyPlayer(spawnedPlayers);
@@ -138,7 +165,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
-                    if (roundController.CurrentPhase != RoundController.Phase.Inactive
+                    if (roundController.CurrentPhase != GameState.RoundPhase.Inactive
                         || spawnedPlayers.GetChildCount() != 0)
                     {
                         throw new InvalidOperationException(
@@ -211,7 +238,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
             GD.Print(
                 "PASS: active Join cancellation, failed-connection recovery, immediate Host " +
-                "cancellation, Prepare-to-Combat timing, three Host/Disconnect cycles and repeated " +
+                "cancellation, Prepare-to-Combat timing, round completion and the next Prepare cycle, three Host/Disconnect cycles and repeated " +
                 "post-cleanup Disconnect release Players, reset round phase, detach MultiplayerAPI " +
                 "and reuse UDP 7000.");
 

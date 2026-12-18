@@ -37,6 +37,7 @@ public partial class Main : Node2D
     private Node2D _spawnedPlayers = null!;
     private CombatNetwork _combatNetwork = null!;
     private RoomLobby _roomLobby = null!;
+    private GameState _gameState = null!;
     private RoundController _roundController = null!;
     private Marker2D[] _teamASpawnPoints = new Marker2D[MaximumPlayersPerTeam];
     private Marker2D[] _teamBSpawnPoints = new Marker2D[MaximumPlayersPerTeam];
@@ -87,7 +88,9 @@ public partial class Main : Node2D
         _spawnedPlayers = GetNode<Node2D>("TestArena/SpawnedPlayers");
         _combatNetwork = GetNode<CombatNetwork>("CombatNetwork");
         _roomLobby = GetNode<RoomLobby>("RoomLobby");
+        _gameState = GetNode<GameState>("GameState");
         _roundController = GetNode<RoundController>("RoundController");
+        _roundController.Initialize(_gameState);
         _combatNetwork.Initialize(ResolvePlayer);
         _roomLobby.Initialize(
             SpawnPlayer,

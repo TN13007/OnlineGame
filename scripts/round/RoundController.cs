@@ -3,24 +3,20 @@ using Godot;
 using Timer = Godot.Timer;
 
 /// <summary>
-/// Owns the authoritative round phase and the Prepare countdown.
+/// Owns round transitions and the authoritative Prepare countdown.
+/// GameState stores the current phase and its local transition time.
 /// </summary>
 public partial class RoundController : Node
 {
-    public enum Phase
-    {
-        Inactive,
-        Prepare,
-        Combat
-    }
-
     [Export(PropertyHint.Range, "0.1,60,0.1")]
     public double PrepareDurationSeconds { get; set; } = 20.0;
 
-    public Phase CurrentPhase { get; private set; } = Phase.Inactive;
+    public GameState.RoundPhase CurrentPhase =>
+        _gameState?.CurrentPhase ?? GameState.RoundPhase.Inactive;
 
-    public event Action<Phase>? PhaseChanged;
+    public event Action<GameState.RoundPhase>? PhaseChanged;
 
+    private GameState? _gameState;
     private Timer _prepareTimer = null!;
 
     public override void _Ready()
@@ -35,6 +31,11 @@ public partial class RoundController : Node
 
     public override void _ExitTree()
     {
+        if (_gameState is not null)
+        {
+            _gameState.PhaseChanged -= OnGameStatePhaseChanged;
+        }
+
         if (_prepareTimer is null)
         {
             return;
@@ -44,13 +45,24 @@ public partial class RoundController : Node
         _prepareTimer.Stop();
     }
 
+    public void Initialize(GameState gameState)
+    {
+        if (_gameState is not null)
+        {
+            _gameState.PhaseChanged -= OnGameStatePhaseChanged;
+        }
+
+        _gameState = gameState ?? throw new ArgumentNullException(nameof(gameState));
+        _gameState.PhaseChanged += OnGameStatePhaseChanged;
+    }
+
     public void SetMatchActive(bool active)
     {
         if (!Multiplayer.IsServer())
         {
             if (!active)
             {
-                ApplyPhase(Phase.Inactive);
+                ApplyPhase(GameState.RoundPhase.Inactive);
             }
 
             return;
@@ -66,6 +78,17 @@ public partial class RoundController : Node
         }
     }
 
+    public bool CompleteRound()
+    {
+        if (!Multiplayer.IsServer() || CurrentPhase != GameState.RoundPhase.Combat)
+        {
+            return false;
+        }
+
+        PublishPhase(GameState.RoundPhase.Prepare);
+        return true;
+    }
+
     public void BroadcastCurrentPhase()
     {
         if (!Multiplayer.IsServer() || !Multiplayer.HasMultiplayerPeer())
@@ -78,36 +101,31 @@ public partial class RoundController : Node
 
     private void StartPrepare()
     {
-        if (CurrentPhase != Phase.Inactive)
+        if (CurrentPhase != GameState.RoundPhase.Inactive)
         {
             return;
         }
 
-        _prepareTimer.Stop();
-        PublishPhase(Phase.Prepare);
-
-        _prepareTimer.WaitTime = Math.Max(0.1, PrepareDurationSeconds);
-        GD.Print($"[Round][Host] Prepare countdown started: {_prepareTimer.WaitTime:0.0}s.");
-        _prepareTimer.Start();
+        PublishPhase(GameState.RoundPhase.Prepare);
     }
 
     private void OnPrepareTimerTimeout()
     {
-        if (!Multiplayer.IsServer() || CurrentPhase != Phase.Prepare)
+        if (!Multiplayer.IsServer() || CurrentPhase != GameState.RoundPhase.Prepare)
         {
             return;
         }
 
-        PublishPhase(Phase.Combat);
+        PublishPhase(GameState.RoundPhase.Combat);
     }
 
     private void SetInactive()
     {
         _prepareTimer.Stop();
-        PublishPhase(Phase.Inactive);
+        PublishPhase(GameState.RoundPhase.Inactive);
     }
 
-    private void PublishPhase(Phase phase)
+    private void PublishPhase(GameState.RoundPhase phase)
     {
         if (Multiplayer.HasMultiplayerPeer())
         {
@@ -124,27 +142,44 @@ public partial class RoundController : Node
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ReceivePhase(int phaseValue)
     {
-        if (!Enum.IsDefined(typeof(Phase), phaseValue))
+        if (!Enum.IsDefined(typeof(GameState.RoundPhase), phaseValue))
         {
             return;
         }
 
-        ApplyPhase((Phase)phaseValue);
+        ApplyPhase((GameState.RoundPhase)phaseValue);
     }
 
-    private void ApplyPhase(Phase phase)
+    private void ApplyPhase(GameState.RoundPhase phase)
     {
-        if (CurrentPhase == phase)
+        _gameState?.TrySetPhase(phase);
+    }
+
+    private void OnGameStatePhaseChanged(
+        GameState.RoundPhase previousPhase,
+        GameState.RoundPhase currentPhase)
+    {
+        string peerRole = Multiplayer.IsServer() ? "Host" : "Client";
+        GD.Print($"[Round][{peerRole}] Phase changed: {previousPhase} -> {currentPhase}.");
+
+        PhaseChanged?.Invoke(currentPhase);
+
+        _prepareTimer.Stop();
+        if (!Multiplayer.IsServer() || currentPhase != GameState.RoundPhase.Prepare)
         {
             return;
         }
 
-        Phase previousPhase = CurrentPhase;
-        CurrentPhase = phase;
+        double duration = Math.Max(0.1, PrepareDurationSeconds);
+        double remaining = duration - _gameState!.PhaseElapsedSeconds;
+        if (remaining <= 0.0)
+        {
+            PublishPhase(GameState.RoundPhase.Combat);
+            return;
+        }
 
-        string peerRole = Multiplayer.IsServer() ? "Host" : "Client";
-        GD.Print($"[Round][{peerRole}] Phase changed: {previousPhase} -> {phase}.");
-
-        PhaseChanged?.Invoke(phase);
+        _prepareTimer.WaitTime = remaining;
+        GD.Print($"[Round][Host] Prepare countdown started: {_prepareTimer.WaitTime:0.0}s.");
+        _prepareTimer.Start();
     }
 }

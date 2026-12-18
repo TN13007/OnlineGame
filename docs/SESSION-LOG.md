@@ -43,6 +43,15 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 
 ## Session entries
 
+### 2026-12-19 — Shared round state and repeatable Prepare transition
+
+- **Branch:** `feat/14-five-zone-round-prepare`; PR #15 remains open.
+- **Owner decision:** Add a small shared GameState for round phase/time. Other systems read it; RoundController owns phase transitions and the Prepare timer. Completing a round should return to Prepare.
+- **Implementation:** GameState exposes the current phase, the local monotonic phase-start tick and elapsed seconds as read-only data. RoundController applies host-authoritative phase changes into GameState, starts its timer from the recorded transition time, and exposes CompleteRound() to begin another Prepare from Combat. Each peer records its own local timestamp when it receives a phase; remote monotonic clocks are not compared.
+- **Scope boundary:** No round-resolution or victory condition exists yet, so CompleteRound() is an explicit hook and is not called automatically by gameplay.
+- **Verification:** Pending CI on the updated PR head. Manual two-instance retest is still required. No local Godot execution is claimed.
+
+
 ### 2026-12-18 — Five-zone map and round phase review / runtime diagnostics
 
 - **Branch:** `feat/14-five-zone-round-prepare`; PR #15.
