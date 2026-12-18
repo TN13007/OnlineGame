@@ -274,3 +274,12 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Regression coverage:** the lifecycle integration test now asserts RoomMembership capacity, role/slot rules, RoomConfiguration validation, RoomLifecycle transition gating and RoomReplication snapshot round-trip. Existing Match start/end and teardown integration checks remain in place.
 - **Branch / PR:** `refactor/24-split-room-lobby-systems` / [PR #25](https://github.com/TN13007/OnlineGame/pull/25).
 - **Verification:** CI run [#50372721206](https://github.com/TN13007/OnlineGame/actions/runs/50372721206) passed on exact head SHA `7d134c0cfd2b4fc90e27a3a5c92d7d669d937e3e`: repository validation, validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test. Manual separate-peer/Radmin and visual Spectator-camera acceptance have not been run for this refactor.
+
+
+### 2026-12-19 — Split RoundController phase and timer responsibilities (Issue #16)
+
+- **Base:** `main` commit `5cfff355111b335451d9bdd53de21750bdd876e2`; CI push run #322 passed on that exact SHA.
+- **Owner-approved boundary:** RoundController is the parent coordinator. It owns the phase and timer components; Main remains the composition root. GameState stays a Main-level shared snapshot so other systems can read phase/time without depending on RoundController internals.
+- **Implementation:** Extract `RoundPhase` to apply phase changes to GameState and forward transition notifications. Extract `RoundTimer` to own the timed-phase countdown. RoundController retains host authority, RPC replication, Match activation and composition of these components. The existing Inactive → Prepare → Combat flow and public CompleteRound() hook are preserved.
+- **Deliberate deferral:** Do not create an empty RoundResult component yet. Combat elimination and Bomb Objective do not currently produce round-outcome inputs. Add result commitment/resolution when those sources are implemented under Issues #21–#22. Match scoring and side rotation remain a separate MatchController responsibility.
+- **Verification target:** Existing multiplayer lifecycle integration test must continue to prove immediate Prepare, timed Combat, repeated Prepare → Combat, Match-end reset and session teardown. CI must pass on the exact PR head SHA; two-instance phase replication remains manual acceptance.
