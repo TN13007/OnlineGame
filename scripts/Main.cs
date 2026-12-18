@@ -352,7 +352,8 @@ public partial class Main : Node2D
     private void SetPlayerControllable(int peerId, bool controllable)
     {
         if (_playersByPeer.TryGetValue(peerId, out PlayerController? player)
-            && GodotObject.IsInstanceValid(player))
+            && GodotObject.IsInstanceValid(player)
+            && player.OwnerPeerId == peerId)
         {
             player.IsControllable = controllable;
         }
