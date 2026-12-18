@@ -671,7 +671,8 @@ public partial class RoomLobby : CanvasLayer
 
         if (_lifecycle.Phase != RoomLifecycle.LobbyPhase
             || _membership.LineupLocked
-            || !_membership.TryGetParticipant(targetPeerId, out RoomParticipant? currentParticipant))
+            || !_membership.TryGetParticipant(targetPeerId, out RoomParticipant? currentParticipant)
+            || currentParticipant is null)
         {
             SendMessageToPeer(senderPeerId, "Role changes are only available while the lineup is unlocked in Lobby.");
             return;
