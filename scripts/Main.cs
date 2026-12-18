@@ -584,7 +584,9 @@ public partial class Main : Node2D
 
     private void OnRoomChanged()
     {
-        if (_roomLobby.IsMatchActive && Multiplayer.IsServer())
+        if (_roomLobby.IsMatchActive
+            && Multiplayer.HasMultiplayerPeer()
+            && Multiplayer.IsServer())
         {
             _roundController.BroadcastCurrentPhase();
         }

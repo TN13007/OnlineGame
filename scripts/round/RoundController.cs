@@ -58,11 +58,11 @@ public partial class RoundController : Node
 
     public void SetMatchActive(bool active)
     {
-        if (!Multiplayer.IsServer())
+        if (!HasServerAuthority())
         {
             if (!active)
             {
-                ApplyPhase(GameState.RoundPhase.Inactive);
+                SetInactive();
             }
 
             return;
@@ -80,7 +80,7 @@ public partial class RoundController : Node
 
     public bool CompleteRound()
     {
-        if (!Multiplayer.IsServer() || CurrentPhase != GameState.RoundPhase.Combat)
+        if (!HasServerAuthority() || CurrentPhase != GameState.RoundPhase.Combat)
         {
             return false;
         }
@@ -91,12 +91,17 @@ public partial class RoundController : Node
 
     public void BroadcastCurrentPhase()
     {
-        if (!Multiplayer.IsServer() || !Multiplayer.HasMultiplayerPeer())
+        if (!HasServerAuthority())
         {
             return;
         }
 
         Rpc(MethodName.ReceivePhase, (int)CurrentPhase);
+    }
+
+    private bool HasServerAuthority()
+    {
+        return Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer();
     }
 
     private void StartPrepare()
@@ -111,7 +116,7 @@ public partial class RoundController : Node
 
     private void OnPrepareTimerTimeout()
     {
-        if (!Multiplayer.IsServer() || CurrentPhase != GameState.RoundPhase.Prepare)
+        if (!HasServerAuthority() || CurrentPhase != GameState.RoundPhase.Prepare)
         {
             return;
         }
@@ -159,13 +164,15 @@ public partial class RoundController : Node
         GameState.RoundPhase previousPhase,
         GameState.RoundPhase currentPhase)
     {
-        string peerRole = Multiplayer.IsServer() ? "Host" : "Client";
+        bool hasPeer = Multiplayer.HasMultiplayerPeer();
+        bool isHost = hasPeer && Multiplayer.IsServer();
+        string peerRole = !hasPeer ? "Local" : isHost ? "Host" : "Client";
         GD.Print($"[Round][{peerRole}] Phase changed: {previousPhase} -> {currentPhase}.");
 
         PhaseChanged?.Invoke(currentPhase);
 
         _prepareTimer.Stop();
-        if (!Multiplayer.IsServer() || currentPhase != GameState.RoundPhase.Prepare)
+        if (!isHost || currentPhase != GameState.RoundPhase.Prepare)
         {
             return;
         }
