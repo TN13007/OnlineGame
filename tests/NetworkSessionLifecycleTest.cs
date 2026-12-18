@@ -262,7 +262,8 @@ public partial class NetworkSessionLifecycleTest : Node
 
             GD.Print(
                 "PASS: active Join cancellation, failed-connection recovery, immediate Host " +
-                "cancellation, Prepare-to-Combat timing, round completion and the next Prepare cycle, three Host/Disconnect cycles and repeated " +
+                "cancellation, Prepare-to-Combat timing, round completion and the next Prepare cycle, " +
+                "three Host/Disconnect cycles, injected cleanup callback failure recovery and repeated " +
                 "post-cleanup Disconnect release Players, reset round phase, detach MultiplayerAPI " +
                 "and reuse UDP 7000.");
 
