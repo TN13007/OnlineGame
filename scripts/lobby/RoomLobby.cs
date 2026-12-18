@@ -677,18 +677,16 @@ public partial class RoomLobby : CanvasLayer
 
         if (!string.IsNullOrWhiteSpace(resumeToken))
         {
-            string replacementToken = CreateResumeToken();
             if (_membership.TryResumePlayer(
                 peerId,
                 resumeToken,
                 Time.GetTicksMsec(),
-                replacementToken,
                 out int previousPeerId,
                 out _))
             {
                 PlayerResumed?.Invoke(previousPeerId, peerId);
                 BroadcastSnapshot();
-                SendResumeToken(peerId, replacementToken);
+                SendResumeToken(peerId, resumeToken);
                 SendMessageToPeer(peerId, "Reconnected to the existing Player.");
                 return;
             }
