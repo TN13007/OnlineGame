@@ -1,8 +1,10 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/Main.cs" id="2_main"]
 [ext_resource type="Script" path="res://scripts/combat/CombatNetwork.cs" id="3_combat_network"]
+[ext_resource type="Script" path="res://scripts/network/NetworkConnection.cs" id="7_network_connection"]
+[ext_resource type="Script" path="res://scripts/network/PlayerMovementNetwork.cs" id="8_player_movement_network"]
 [ext_resource type="PackedScene" path="res://scenes/ui/room_lobby.tscn" id="4_room_lobby"]
 [ext_resource type="Script" path="res://scripts/round/RoundController.cs" id="5_round_controller"]
 [ext_resource type="Script" path="res://scripts/round/GameState.cs" id="6_game_state"]
@@ -18,6 +20,12 @@ spawn_limit = 12
 
 [node name="CombatNetwork" type="Node" parent="."]
 script = ExtResource("3_combat_network")
+
+[node name="NetworkConnection" type="Node" parent="."]
+script = ExtResource("7_network_connection")
+
+[node name="PlayerMovementNetwork" type="Node" parent="."]
+script = ExtResource("8_player_movement_network")
 
 [node name="GameState" type="Node" parent="."]
 script = ExtResource("6_game_state")
