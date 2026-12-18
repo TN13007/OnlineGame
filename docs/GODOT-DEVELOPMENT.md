@@ -26,6 +26,7 @@ Project layout:
 - scripts/: C# scripts grouped by feature; `Main.cs` remains at the root as the scene composition entry point.
   - arena/: arena-specific helpers.
   - combat/: damage contracts, shot results and weapon behavior.
+  - network/: ENet connection lifecycle and feature-specific network adapters.
   - player/: player controller and player components.
 - resources/: authored .tres and reusable resources.
 - assets/: source/imported art, audio, fonts and other game assets.
