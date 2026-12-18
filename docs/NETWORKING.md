@@ -279,3 +279,6 @@ Automated lifecycle coverage checks Host/Lobby/Match start and teardown, Player 
 - A Player killed while disconnected is recorded as eliminated before the character is despawned. Issue #19 owns eliminated-Player spectating; Issue #20 owns next-round reset.
 - All peers must run the same build because the Join RPC now carries a resume-token argument and participant snapshots add IsConnected/IsEliminated fields.
 - This token is a bearer credential, not account authentication. ENet is not encrypted; do not treat this prototype as secure for public clients.
+
+
+Issue #18 automated verification: push run [#391](https://github.com/TN13007/OnlineGame/actions/runs/50381702794) and PR run [#392](https://github.com/TN13007/OnlineGame/actions/runs/50381712949) passed on exact head SHA `60c9f5244507ebffb40133cc097c1765fcf88162`. These runs cover the repository validators, Godot import, C# build, main-scene smoke and the multiplayer lifecycle test. Separate host/client reconnect, kill-while-disconnected, expiry fallback and repeated-cycle tests remain manual acceptance.
