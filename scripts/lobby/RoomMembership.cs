@@ -101,6 +101,11 @@ public sealed class RoomMembership
         return true;
     }
 
+    public bool TryGetResumeToken(int peerId, out string? token)
+    {
+        return _resumeTokensByPeer.TryGetValue(peerId, out token);
+    }
+
     public bool TrySetResumeToken(int peerId, string token)
     {
         if (string.IsNullOrWhiteSpace(token)
