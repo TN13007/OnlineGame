@@ -20,7 +20,8 @@ public partial class PlayerMovementNetwork : Node
     {
         if (_resolvePlayer is null
             || !Multiplayer.HasMultiplayerPeer()
-            || !player.IsLocalPlayer)
+            || !player.IsLocalPlayer
+            || !player.IsControllable)
         {
             return;
         }
@@ -49,7 +50,8 @@ public partial class PlayerMovementNetwork : Node
 
         int senderPeerId = Multiplayer.GetRemoteSenderId();
         if (_resolvePlayer(senderPeerId) is not PlayerController player
-            || player.OwnerPeerId != senderPeerId)
+            || player.OwnerPeerId != senderPeerId
+            || !player.IsControllable)
         {
             return;
         }

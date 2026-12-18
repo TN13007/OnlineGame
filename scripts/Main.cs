@@ -93,6 +93,8 @@ public partial class Main : Node2D
         _roomLobby.MatchStartRequested += OnMatchStartRequested;
         _roomLobby.MatchEndRequested += OnMatchEndRequested;
         _roomLobby.SpectatorTargetChangeRequested += OnSpectatorTargetChangeRequested;
+        _roomLobby.PlayerResumed += OnPlayerResumed;
+        _roomLobby.PlayerReservationExpired += OnPlayerReservationExpired;
         _networkConnection.StateChanged += OnConnectionStateChanged;
         _networkConnection.StatusChanged += OnConnectionStatusChanged;
         _networkConnection.PeerConnected += OnPeerConnected;
@@ -126,6 +128,8 @@ public partial class Main : Node2D
             _roomLobby.MatchStartRequested -= OnMatchStartRequested;
             _roomLobby.MatchEndRequested -= OnMatchEndRequested;
             _roomLobby.SpectatorTargetChangeRequested -= OnSpectatorTargetChangeRequested;
+            _roomLobby.PlayerResumed -= OnPlayerResumed;
+            _roomLobby.PlayerReservationExpired -= OnPlayerReservationExpired;
             _roomLobby.RoomChanged -= OnRoomChanged;
         }
 
@@ -199,8 +203,15 @@ public partial class Main : Node2D
         }
 
         // This is one remote participant leaving the host; it must not tear down the host session.
-        _roomLobby.RemovePeer((int)peerId);
-        RemovePlayer((int)peerId);
+        bool playerReserved = _roomLobby.RemovePeer((int)peerId);
+        if (playerReserved)
+        {
+            SetPlayerControllable((int)peerId, false);
+        }
+        else
+        {
+            RemovePlayer((int)peerId);
+        }
         UpdateSessionStatus();
     }
 
@@ -220,7 +231,7 @@ public partial class Main : Node2D
 
     private void OnConnectionLost(string reason)
     {
-        ResetLocalSession();
+        ResetLocalSession(preserveResumeToken: true);
         SetStatus(reason);
     }
 
@@ -325,6 +336,8 @@ public partial class Main : Node2D
         player.InputUpdated += OnPlayerInputUpdated;
         player.ShotRequested -= OnPlayerShotRequested;
         player.ShotRequested += OnPlayerShotRequested;
+        player.Eliminated -= OnPlayerEliminated;
+        player.Eliminated += OnPlayerEliminated;
 
         _roomLobby?.RefreshPresentation();
         RefreshSpectatorCamera();
@@ -336,6 +349,63 @@ public partial class Main : Node2D
         RegisterPlayer(player);
     }
 
+    private void SetPlayerControllable(int peerId, bool controllable)
+    {
+        if (_playersByPeer.TryGetValue(peerId, out PlayerController? player)
+            && GodotObject.IsInstanceValid(player)
+            && player.OwnerPeerId == peerId)
+        {
+            player.IsControllable = controllable;
+        }
+    }
+
+    private void OnPlayerEliminated(PlayerController player)
+    {
+        if (_networkConnection.IsServer && player.OwnerPeerId > 0)
+        {
+            _roomLobby.MarkPlayerEliminated(player.OwnerPeerId);
+        }
+    }
+
+    private void OnPlayerResumed(int previousPeerId, int newPeerId)
+    {
+        if (!_playersByPeer.TryGetValue(previousPeerId, out PlayerController? player))
+        {
+            return;
+        }
+
+        _playersByPeer.Remove(previousPeerId);
+        if (!GodotObject.IsInstanceValid(player))
+        {
+            _combatNetwork?.ForgetPlayer(previousPeerId);
+            return;
+        }
+
+        UnregisterPlayer(player);
+        player.OwnerPeerId = newPeerId;
+        player.IsControllable = true;
+        RegisterPlayer(player);
+    }
+
+    private void OnPlayerReservationExpired(int peerId)
+    {
+        if (!_playersByPeer.Remove(peerId, out PlayerController? player))
+        {
+            return;
+        }
+
+        if (!GodotObject.IsInstanceValid(player))
+        {
+            _combatNetwork?.ForgetPlayer(peerId);
+            return;
+        }
+
+        UnregisterPlayer(player);
+        player.IsControllable = false;
+        // Keep the disconnected character in the world, but remove its old network identity.
+        player.OwnerPeerId = 0;
+    }
+
     private void RemovePlayer(int peerId)
     {
         if (!_playersByPeer.Remove(peerId, out PlayerController? player))
@@ -343,14 +413,23 @@ public partial class Main : Node2D
             return;
         }
 
-        UnregisterPlayer(player);
+        RemovePlayer(player);
+    }
 
-        // MultiplayerSpawner may already have disposed the replicated Player when its peer disconnects.
+    private void RemovePlayer(PlayerController player)
+    {
         if (!GodotObject.IsInstanceValid(player))
         {
             return;
         }
 
+        if (_playersByPeer.TryGetValue(player.OwnerPeerId, out PlayerController? registeredPlayer)
+            && registeredPlayer == player)
+        {
+            _playersByPeer.Remove(player.OwnerPeerId);
+        }
+
+        UnregisterPlayer(player);
         player.StopSessionProcessing();
         player.QueueFree();
     }
@@ -392,10 +471,12 @@ public partial class Main : Node2D
 
     private void OnMatchEndRequested()
     {
-        List<int> peerIds = new(_playersByPeer.Keys);
-        foreach (int peerId in peerIds)
+        foreach (Node node in _spawnedPlayers.GetChildren())
         {
-            RemovePlayer(peerId);
+            if (node is PlayerController player)
+            {
+                RemovePlayer(player);
+            }
         }
 
         _roomLobby.CompleteMatchEnd(true);
@@ -517,17 +598,19 @@ public partial class Main : Node2D
 
     private void CloseSession(string status)
     {
-        ResetLocalSession();
+        ResetLocalSession(preserveResumeToken: _roomLobby.IsMatchActive);
         _networkConnection.Disconnect();
         SetSessionControls(false);
         SetStatus(status);
     }
 
-    private void ResetLocalSession()
+    private void ResetLocalSession(bool preserveResumeToken = false)
     {
         StopSpawnedPlayerProcessing();
 
-        RunCleanupStep("RoomLobby.ResetSession", () => _roomLobby?.ResetSession());
+        RunCleanupStep(
+            "RoomLobby.ResetSession",
+            () => _roomLobby?.ResetSession(preserveResumeToken));
         RunCleanupStep("RoundController.ResetSession", () => _roundController?.ResetSession());
         RunCleanupStep("CombatNetwork.ResetSession", () => _combatNetwork?.ResetSession());
 
@@ -594,6 +677,7 @@ public partial class Main : Node2D
         player.OwnerPeerIdChanged -= OnPlayerOwnerPeerIdChanged;
         player.InputUpdated -= OnPlayerInputUpdated;
         player.ShotRequested -= OnPlayerShotRequested;
+        player.Eliminated -= OnPlayerEliminated;
         _combatNetwork?.ForgetPlayer(player.OwnerPeerId);
     }
 

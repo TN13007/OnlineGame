@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 
 public partial class NetworkSessionLifecycleTest : Node
@@ -13,6 +14,7 @@ public partial class NetworkSessionLifecycleTest : Node
         try
         {
             AssertRoomSubsystems();
+            AssertPlayerReservations();
 
             PackedScene mainScene = GD.Load<PackedScene>("res://scenes/main.tscn")
                 ?? throw new InvalidOperationException("Could not load the main scene.");
@@ -446,6 +448,135 @@ public partial class NetworkSessionLifecycleTest : Node
             || restored.Participants.Count != membership.Count)
         {
             throw new InvalidOperationException("RoomReplication did not preserve the room snapshot.");
+        }
+    }
+
+    private static void AssertPlayerReservations()
+    {
+        RoomMembership membership = new();
+        if (!membership.TryAddHost(1)
+            || !membership.TryAddPlayer(2, 2, out _)
+            || !membership.TrySetResumeToken(2, "resume-token-1")
+            || !membership.TryMarkEliminated(2)
+            || !membership.TryReserveDisconnectedPlayer(2, 1_000, 30_000))
+        {
+            throw new InvalidOperationException("RoomMembership could not create a disconnected Player reservation.");
+        }
+
+        if (!membership.TryGetParticipant(2, out RoomParticipant? disconnected)
+            || disconnected is null
+            || disconnected.IsConnected
+            || !disconnected.IsEliminated)
+        {
+            throw new InvalidOperationException("A disconnected reservation did not preserve connection and elimination state.");
+        }
+
+        RoomReplication replication = new();
+        string reservationSnapshot = replication.SerializeSnapshot(new RoomSnapshot
+        {
+            Participants = membership.GetSnapshot()
+        });
+        if (!reservationSnapshot.Contains("\"isConnected\":false")
+            || !reservationSnapshot.Contains("\"isEliminated\":true")
+            || reservationSnapshot.Contains("resume-token-1"))
+        {
+            throw new InvalidOperationException("RoomReplication exposed a resume token or lost reserved Player state.");
+        }
+
+        int originalTeam = disconnected.Team;
+        int originalSlot = disconnected.Slot;
+        if (!membership.TryResumePlayer(
+            20,
+            "resume-token-1",
+            6_000,
+            out int previousPeerId,
+            out RoomParticipant? resumed)
+            || previousPeerId != 2
+            || resumed is null
+            || resumed.PeerId != 20
+            || resumed.Team != originalTeam
+            || resumed.Slot != originalSlot
+            || !resumed.IsConnected
+            || !resumed.IsEliminated)
+        {
+            throw new InvalidOperationException("A Player could not resume after 5 seconds with the same identity, Team, Slot and eliminated state.");
+        }
+
+        if (membership.TryResumePlayer(
+            21,
+            "resume-token-1",
+            7_000,
+            out _,
+            out _)
+            || !membership.TryGetResumeToken(20, out string? storedToken)
+            || storedToken != "resume-token-1"
+            || !membership.TryGetPeerIdForResumeToken("resume-token-1", out int tokenPeerId)
+            || tokenPeerId != 20)
+        {
+            throw new InvalidOperationException("A connected Player accepted a duplicate claim or lost its stable resume token.");
+        }
+
+        if (!membership.TryReserveDisconnectedPlayer(20, 10_000, 30_000)
+            || !membership.TryResumePlayer(
+                22,
+                "resume-token-1",
+                39_000,
+                out previousPeerId,
+                out resumed)
+            || previousPeerId != 20
+            || resumed is null
+            || resumed.Team != originalTeam
+            || resumed.Slot != originalSlot)
+        {
+            throw new InvalidOperationException("A Player could not resume at 29 seconds with the same Team and Slot.");
+        }
+
+        if (!membership.TryReserveDisconnectedPlayer(22, 40_000, 30_000)
+            || !membership.ExpireReservations(70_000).SequenceEqual(new[] { 22 })
+            || membership.Contains(22)
+            || membership.ExpireReservations(70_001).Count != 0
+            || membership.TryResumePlayer(
+                23,
+                "resume-token-1",
+                70_001,
+                out _,
+                out _))
+        {
+            throw new InvalidOperationException("A reservation was not released exactly once at the 30-second expiry boundary.");
+        }
+
+        if (!membership.TryAddPlayer(30, 2, out _)
+            || !membership.TrySetResumeToken(30, "resume-token-5")
+            || !membership.TryReserveDisconnectedPlayer(30, 80_000, 30_000)
+            || !membership.ClearDisconnectedReservations().SequenceEqual(new[] { 30 })
+            || membership.Contains(30))
+        {
+            throw new InvalidOperationException("Match-end cleanup did not release disconnected Player reservations.");
+        }
+
+        if (!membership.TryAddPlayer(31, 2, out _)
+            || !membership.TrySetResumeToken(31, "resume-token-6")
+            || !membership.TryReserveDisconnectedPlayer(31, 100_000, 30_000)
+            || !membership.TryReserveDisconnectedPlayer(31, 110_000, 30_000)
+            || !membership.ExpireReservations(130_000).SequenceEqual(new[] { 31 }))
+        {
+            throw new InvalidOperationException("A repeated disconnect extended the original 30-second reservation.");
+        }
+
+        if (!membership.TryAddPlayer(32, 2, out _)
+            || !membership.TrySetResumeToken(32, "resume-token-7")
+            || !membership.TryReserveDisconnectedPlayer(32, 140_000, 30_000)
+            || !membership.TryResumePlayer(
+                32,
+                "resume-token-7",
+                145_000,
+                out previousPeerId,
+                out resumed)
+            || previousPeerId != 32
+            || resumed is null
+            || !resumed.IsConnected)
+        {
+            throw new InvalidOperationException("A reconnect that reuses the original PeerId did not reclaim its reservation.");
         }
     }
 

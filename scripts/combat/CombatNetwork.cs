@@ -20,7 +20,11 @@ public partial class CombatNetwork : Node
 
     public void SubmitShot(PlayerController player, long shotId, float aimRotation)
     {
-        if (!_sessionActive || _resolvePlayer is null || shotId <= 0 || !float.IsFinite(aimRotation))
+        if (!_sessionActive
+            || _resolvePlayer is null
+            || !player.IsControllable
+            || shotId <= 0
+            || !float.IsFinite(aimRotation))
         {
             return;
         }
@@ -102,7 +106,7 @@ public partial class CombatNetwork : Node
 
         _lastShotIds[senderPeerId] = shotId;
 
-        if (player.OwnerPeerId != senderPeerId || !player.IsAlive)
+        if (player.OwnerPeerId != senderPeerId || !player.IsAlive || !player.IsControllable)
         {
             RejectShot(senderPeerId, player, shotId);
             return;

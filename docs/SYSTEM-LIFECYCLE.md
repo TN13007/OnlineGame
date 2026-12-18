@@ -221,3 +221,47 @@ RoomLobby passes the relevant values or participant snapshots to child systems r
 ### Verification
 
 The Issue #24 integration test adds direct assertions for membership allocation/capacity/role changes, duplicate slot rejection, configuration validation, transition gating and snapshot round-trip. The existing headless lifecycle test continues to exercise Host → lineup lock → Match start → Prepare/Combat → Match end and session teardown. CI evidence must be checked against the exact latest PR head SHA. Separate-peer Spectator camera and Radmin acceptance remain manual.
+
+
+## Player reconnect reservation — Issue #18
+
+### Ownership and dependencies
+
+| Owner | Responsibility | Must not do |
+|---|---|---|
+| RoomMembership (RoomLobby child) | Participant connection/elimination flags, Team/Slot identity, token-to-participant mapping and reservation deadline | Access Player nodes, network peers or Main |
+| RoomLobby | Issue/validate targeted resume-token RPCs, accept Join requests, expire reservations, publish participant snapshots and emit lifecycle events | Resolve, spawn, despawn or mutate PlayerController |
+| Main | Coordinate RoomLobby events with Player registry and existing server-owned Player nodes; toggle the replicated IsControllable flag on disconnect/resume | Store resume tokens or inspect RoomMembership internals |
+| PlayerController | Enforce its server-controlled IsControllable flag, stop movement when disabled, and emit authoritative elimination before despawn | Own room membership or reconnect identity |
+
+RoomMembership stores the token in memory only. The server creates a 256-bit cryptographically random token for a Player and sends it only to that peer. The client keeps it in RoomLobby across a local transport-loss reset; explicit Disconnect/session teardown clears it. Join requests carry the token, but room snapshots never do. The token is a session-scoped bearer credential, not an account identity.
+
+### Lifecycle
+
+| State / event | Server behavior | Participant / Player result |
+|---|---|---|
+| Player joins in Lobby | Create participant and assign resume token | Connected Player identity is established; Player node is spawned only when Match starts |
+| Player disconnects during Match | Mark participant disconnected and set deadline to disconnect time + 30,000 ms; Main sets PlayerController.IsControllable=false | Keep Team/Slot and elimination flag; keep existing Player node if alive, but reject owner input |
+| Reservation active | Check deadline using monotonic server ticks | Existing node receives no more input; current input timeout stops movement; character remains vulnerable |
+| Valid token before deadline | Rebind participant to the new PeerId and clear deadline | Preserve Team/Slot/eliminated state; rebind the existing living node; do not spawn a duplicate |
+| Character dies while disconnected | PlayerController emits server-authoritative elimination; Main updates RoomMembership | Mark eliminated; normal Player despawn occurs; reconnect does not recreate a living Player |
+| Deadline reached | Remove participant and token exactly once; emit expiry event | Main unregisters the old PeerId and sets surviving node OwnerPeerId to 0; keep node in world, stationary and vulnerable |
+| Join with expired/invalid token during Match | Attempt Spectator admission | Admit only if Spectator capacity allows; otherwise reject |
+| Match ends | Main removes every spawned Player node; RoomLobby clears disconnected reservations | Connected room participants remain in Lobby; disconnected reservation slots are released |
+| Session/Lobby reset | Reset RoomMembership and client token as appropriate | All session-scoped tokens and reservations are invalidated |
+
+### Ordering and race rules
+
+- RoomLobby calls reservation expiry before processing a Join request. At the exact 30-second boundary, expiry wins; the old Player slot cannot be reclaimed.
+- If the new connection requests resume before the old peer's disconnect callback arrives, RoomLobby queues one pending request against that old peer for up to 30 seconds. When the old peer disconnects, the server reserves and resumes in the same callback path. A second claimant is rejected; if the old peer does not disconnect before the pending wait expires, the client is told to retry Join.
+- A successful resume changes IsConnected from false to true synchronously before another Join request can claim the same token. A second simultaneous claim therefore cannot create a second Player.
+- Repeated disconnect notifications do not extend the original deadline.
+- On disconnect, IsControllable=false is replicated and checked by both movement and combat RPCs, so a reused PeerId cannot control or fire from the reserved character. On expiry, Main removes the old PeerId from movement/combat lookup and sets OwnerPeerId to 0. The surviving character is deliberately not despawned solely because its owner disconnected.
+- Main handles PlayerResumed and PlayerReservationExpired events. RoomLobby never calls PlayerController or accesses the Main registry.
+- Match-end cleanup iterates all spawned Player nodes, not only registered peer IDs, so expired/disconnected orphan characters are also removed at normal Match cleanup.
+
+### Verification
+
+Automated lifecycle assertions cover 5-second and 29-second resume, Team/Slot preservation, eliminated-state preservation, duplicate claim rejection, exact 30-second expiry, no deadline extension on repeated disconnect notification, same-PeerId reuse, token exclusion from serialized snapshots and Match-end reservation cleanup. Push CI run #391 and PR CI run #392 passed on exact head SHA `60c9f5244507ebffb40133cc097c1765fcf88162`. Separate host/client manual acceptance remains outstanding.
+
+Manual acceptance still required with separate host/client instances: reconnect at 5 and 29 seconds, kill while disconnected, verify the surviving character is stationary and vulnerable, reconnect after expiry with both available/full Spectator capacity, and repeat reconnect cycles while checking for duplicate Player nodes and stale PeerId input. ENet is not encrypted; the bearer token is suitable only for the current private playtest scope.

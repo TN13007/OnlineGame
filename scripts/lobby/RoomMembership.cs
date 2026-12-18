@@ -4,6 +4,9 @@ using System.Linq;
 public sealed class RoomMembership
 {
     private readonly Dictionary<int, RoomParticipant> _participants = new();
+    private readonly Dictionary<int, string> _resumeTokensByPeer = new();
+    private readonly Dictionary<string, int> _peerIdsByResumeToken = new();
+    private readonly Dictionary<int, ulong> _reservationExpiresAt = new();
 
     public bool LineupLocked { get; private set; }
     public int Count => _participants.Count;
@@ -12,6 +15,9 @@ public sealed class RoomMembership
     public void Reset()
     {
         _participants.Clear();
+        _resumeTokensByPeer.Clear();
+        _peerIdsByResumeToken.Clear();
+        _reservationExpiresAt.Clear();
         LineupLocked = false;
     }
 
@@ -95,8 +101,140 @@ public sealed class RoomMembership
         return true;
     }
 
+    public bool TryGetPeerIdForResumeToken(string token, out int peerId)
+    {
+        return _peerIdsByResumeToken.TryGetValue(token, out peerId);
+    }
+
+    public bool TryGetResumeToken(int peerId, out string? token)
+    {
+        return _resumeTokensByPeer.TryGetValue(peerId, out token);
+    }
+
+    public bool TrySetResumeToken(int peerId, string token)
+    {
+        if (string.IsNullOrWhiteSpace(token)
+            || token.Length > 128
+            || !_participants.TryGetValue(peerId, out RoomParticipant? participant)
+            || participant.Role != RoomRoles.Player)
+        {
+            return false;
+        }
+
+        if (_peerIdsByResumeToken.TryGetValue(token, out int existingPeerId)
+            && existingPeerId != peerId)
+        {
+            return false;
+        }
+
+        RemoveResumeToken(peerId);
+        _resumeTokensByPeer[peerId] = token;
+        _peerIdsByResumeToken[token] = peerId;
+        return true;
+    }
+
+    public bool TryReserveDisconnectedPlayer(
+        int peerId,
+        ulong nowMilliseconds,
+        ulong reservationDurationMilliseconds)
+    {
+        if (!_participants.TryGetValue(peerId, out RoomParticipant? participant)
+            || participant.Role != RoomRoles.Player)
+        {
+            return false;
+        }
+
+        if (!participant.IsConnected)
+        {
+            return _reservationExpiresAt.TryGetValue(peerId, out ulong existingExpiry)
+                && nowMilliseconds < existingExpiry;
+        }
+
+        participant.IsConnected = false;
+        _reservationExpiresAt[peerId] = nowMilliseconds + reservationDurationMilliseconds;
+        return true;
+    }
+
+    public bool TryResumePlayer(
+        int newPeerId,
+        string token,
+        ulong nowMilliseconds,
+        out int previousPeerId,
+        out RoomParticipant? participant)
+    {
+        previousPeerId = 0;
+        participant = null;
+
+        if (newPeerId <= 0
+            || string.IsNullOrWhiteSpace(token)
+            || !_peerIdsByResumeToken.TryGetValue(token, out previousPeerId)
+            || !_participants.TryGetValue(previousPeerId, out RoomParticipant? existing)
+            || existing.Role != RoomRoles.Player
+            || existing.IsConnected
+            || !_reservationExpiresAt.TryGetValue(previousPeerId, out ulong expiry)
+            || nowMilliseconds >= expiry
+            || (_participants.ContainsKey(newPeerId) && newPeerId != previousPeerId))
+        {
+            previousPeerId = 0;
+            return false;
+        }
+
+        _reservationExpiresAt.Remove(previousPeerId);
+        _participants.Remove(previousPeerId);
+
+        existing.PeerId = newPeerId;
+        existing.IsConnected = true;
+        _participants[newPeerId] = existing;
+        _resumeTokensByPeer.Remove(previousPeerId);
+        _resumeTokensByPeer[newPeerId] = token;
+        _peerIdsByResumeToken[token] = newPeerId;
+
+        participant = CloneParticipant(existing);
+        return true;
+    }
+
+    public List<int> ExpireReservations(ulong nowMilliseconds)
+    {
+        List<int> expiredPeerIds = _reservationExpiresAt
+            .Where(item => nowMilliseconds >= item.Value)
+            .Select(item => item.Key)
+            .ToList();
+
+        foreach (int peerId in expiredPeerIds)
+        {
+            TryRemove(peerId, out _);
+        }
+
+        return expiredPeerIds;
+    }
+
+    public List<int> ClearDisconnectedReservations()
+    {
+        List<int> disconnectedPeerIds = _reservationExpiresAt.Keys.ToList();
+        foreach (int peerId in disconnectedPeerIds)
+        {
+            TryRemove(peerId, out _);
+        }
+
+        return disconnectedPeerIds;
+    }
+
+    public bool TryMarkEliminated(int peerId)
+    {
+        if (!_participants.TryGetValue(peerId, out RoomParticipant? participant)
+            || participant.Role != RoomRoles.Player)
+        {
+            return false;
+        }
+
+        participant.IsEliminated = true;
+        return true;
+    }
+
     public bool TryRemove(int peerId, out RoomParticipant? participant)
     {
+        RemoveResumeToken(peerId);
+        _reservationExpiresAt.Remove(peerId);
         return _participants.Remove(peerId, out participant);
     }
 
@@ -126,9 +264,12 @@ public sealed class RoomMembership
                 return false;
             }
 
+            RemoveResumeToken(targetPeerId);
+            _reservationExpiresAt.Remove(targetPeerId);
             participant.Role = RoomRoles.Spectator;
             participant.Team = -1;
             participant.Slot = -1;
+            participant.IsEliminated = false;
             return true;
         }
 
@@ -143,6 +284,8 @@ public sealed class RoomMembership
             participant.Role = RoomRoles.Player;
             participant.Team = team;
             participant.Slot = slot;
+            participant.IsConnected = true;
+            participant.IsEliminated = false;
             return true;
         }
 
@@ -273,7 +416,7 @@ public sealed class RoomMembership
 
     public void Replace(IEnumerable<RoomParticipant> participants, bool lineupLocked)
     {
-        _participants.Clear();
+        Reset();
         foreach (RoomParticipant participant in participants)
         {
             if (participant.PeerId > 0)
@@ -317,6 +460,14 @@ public sealed class RoomMembership
         return false;
     }
 
+    private void RemoveResumeToken(int peerId)
+    {
+        if (_resumeTokensByPeer.Remove(peerId, out string? token))
+        {
+            _peerIdsByResumeToken.Remove(token);
+        }
+    }
+
     private static RoomParticipant CloneParticipant(RoomParticipant participant)
     {
         return new RoomParticipant
@@ -324,7 +475,9 @@ public sealed class RoomMembership
             PeerId = participant.PeerId,
             Role = participant.Role,
             Team = participant.Team,
-            Slot = participant.Slot
+            Slot = participant.Slot,
+            IsConnected = participant.IsConnected,
+            IsEliminated = participant.IsEliminated
         };
     }
 }

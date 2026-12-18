@@ -35,7 +35,7 @@ Press **Esc** to release the mouse, then click **Disconnect**.
 
 Disconnect behavior has two separate scopes:
 
-- If one remote client closes its game, the host handles that peer only through RoomLobby.RemovePeer. The host room and the other connected clients remain active. The current implementation removes that participant and despawns their Player during Match; reconnect reservation is a separate membership feature and is not implemented by this cleanup path.
+- If one remote Player disconnects during Match, RoomLobby reserves their Team/Slot for 30 seconds using a server-issued, session-scoped resume token. Main leaves the existing server-owned character in the world; the existing 300 ms input timeout stops its movement, but it remains vulnerable. A valid reconnect rebinds that character to the new PeerId. At expiry, the reservation is released and the old PeerId is detached without despawning the character. Lobby disconnects and Spectator disconnects remove room membership normally.
 - If the local client loses the host connection, it clears its own replicated room/round/combat state, closes its local ENet peer and retries. This does not reset the host's room.
 - If the host cancels or exits, it tears down the authoritative room and ends the session for everyone.
 
@@ -212,12 +212,12 @@ The client now retains the entered host address and retries after either `Connec
 - While Connecting or Reconnecting, Host/Join and address editing are disabled; the Disconnect button becomes **Cancel**.
 - Cancel stops the retry timer, invalidates the pending recovery state, releases session resources and returns to Disconnected.
 - A successful connection resets the retry counter and returns the button label to **Disconnect**.
-- On connection loss, NetworkConnection changes state and stops timers synchronously, then emits ConnectionLost. Main synchronously stops Players, resets local Room/Round/Combat state and clears its Player registry. Only after that callback returns does NetworkConnection defer transport teardown, detach the peer, dispose the cached C# `Host` wrapper and close the ENet peer.
+- On connection loss, NetworkConnection changes state and stops timers synchronously, then emits ConnectionLost. Main synchronously stops local replicated Players, resets local Room/Round/Combat state and clears its Player registry. RoomLobby preserves the client resume token across this transport-loss reset; an explicit Disconnect or session teardown clears it. Only after that callback returns does NetworkConnection defer transport teardown, detach the peer, dispose the cached C# `Host` wrapper and close the ENet peer.
 - In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself destroys its owned `ENetConnection`. The code therefore does not call `Host.Destroy()` before `Close()`, which would request a second destroy. It disposes the C# wrapper returned by `peer.Host` before closing the peer, addressing the wrapper-reference issue documented in Godot issue #98365.
 - Failed `CreateServer` and `CreateClient` attempts close their candidate peer. If session attachment is rejected because a peer is already active, the candidate is also closed immediately.
 - `NetworkConnection` owns peer creation/transport teardown, Multiplayer signal subscriptions and connection Timer nodes. Main owns its UI, spawner and gameplay-feature subscriptions and disconnects them in Main._ExitTree. Player event subscriptions are paired through `UnregisterPlayer` on normal despawn, peer removal and local gameplay reset.
 - Player local ownership is cached when ownership is initialized/changed. Notifications and input processing no longer call `Multiplayer.GetUniqueId()` repeatedly while the session is being torn down.
-- A reconnect creates a fresh network session. This prototype does not preserve match state or player state across a host restart.
+- A reconnect creates a fresh transport session. If the same host session is still active, Issue #18 can rebind a surviving Player through its 30-second room reservation. This is not host migration or persistence across a host/session restart.
 
 The backoff policy is intentionally simple and bounded. It is suitable for this private friend-playtest prototype; it is not a matchmaking or production-grade session-resumption protocol.
 
@@ -255,7 +255,7 @@ The room/lobby implementation is merged on `main` through PR #13.
 - Room snapshots are serialized as JSON strings and sent by an authority-only RPC. Client requests contain only role, target peer, slot or configuration intent; the server derives the sender from `GetRemoteSenderId` and validates host/self permissions, phase, locks, capacity and slot occupancy.
 - Player scenes are spawned only after the host locks a valid lineup and starts the match. Ending the match despawns those Player scenes and returns all participants to Lobby. This prevents movement and combat during the lobby phase; bomb/round gameplay itself remains out of scope.
 - Player slots are two separate editor-authored spawn groups with six markers each. Spectators have no Player scene and follow a selected active Player camera, with previous/next target controls. Free camera and voice/chat are not included.
-- Player late-join during Match is rejected. Spectator late-join is accepted and receives the current room snapshot. Reconnect does not restore a previous role/slot; the client requests its selected role again.
+- New Player joins during Match are rejected; new Spectator joins are accepted if capacity allows. A Player presenting a valid resume token within the 30-second reservation reclaims the same Team/Slot and eliminated state. An expired or invalid token during Match falls back to Spectator if capacity allows, otherwise the join is rejected. Tokens are delivered through a targeted authority RPC and never included in room snapshots.
 - The only available map/mode entries are Test Arena and the draft Bomb objective. Numeric settings are validated (round time 30–300 seconds, 1–30 rounds, 1–6 slots/team, 0–6 Spectators). The 2v2 bomb-mode design remains distinct from the room's 6v6 capacity ceiling.
 
 Automated lifecycle coverage checks Host/Lobby/Match start and teardown, Player spawn/despawn, and the Prepare-to-Combat timer transition. Separate-peer role/capacity, late-join Spectator phase synchronization, drag/drop, spectator camera and Radmin tests remain manual acceptance requirements.
@@ -264,7 +264,21 @@ Automated lifecycle coverage checks Host/Lobby/Match start and teardown, Player 
 ## Network component ownership
 
 - `NetworkConnection` owns ENet creation/closure, connection state, Multiplayer connection callbacks, timeout and reconnect backoff. It emits peer-level and local-connection lifecycle events.
-- `Main` coordinates the local Room/Round/Combat/Player cleanup after its own client loses the host. A remote peer leaving the host only removes that participant through RoomLobby; it never resets the host's room or match.
+- `Main` coordinates local Room/Round/Combat/Player cleanup after its own client loses the host. For a remote Player disconnect during Match, Main keeps the existing Player node and responds to RoomLobby's resume/expiry events by rebinding or detaching its PeerId. RoomLobby never accesses PlayerController.
 - `PlayerMovementNetwork` owns the unreliable-ordered movement-input RPC and validates that the RPC sender owns the resolved Player. Main forwards local Player input to it.
 - `CombatNetwork` continues to own the reliable combat request/result RPCs independently.
 - Movement RPC routing uses the matching scene path `Main/PlayerMovementNetwork` on host and clients. All peers must run the same build.
+
+
+### Player reconnect reservation — Issue #18
+
+- A Player receives a cryptographically random 256-bit resume token from the server when admitted. The token is scoped to the active room session, sent by targeted authority RPC and never included in participant snapshots.
+- The client preserves this token only across automatic transport-loss reset. Explicit Disconnect, Lobby/session reset and host teardown clear it.
+- During Match, disconnect reserves the existing Team/Slot for 30 seconds. Main sets the replicated PlayerController.IsControllable flag false immediately; movement and combat RPCs reject input, but the character remains vulnerable. A valid token rebinds the same participant to the new PeerId; the existing living character is reused, not respawned. The token remains stable across repeated reconnects, while the server's IsConnected flag prevents simultaneous duplicate claims. If the new Join arrives before the old peer's disconnect callback, one pending resume request waits up to 30 seconds and is completed automatically when the old peer is released.
+- At the exact deadline, the reservation is removed. Main detaches the old PeerId from any surviving character but leaves that character stationary and vulnerable. A later Join during Match becomes Spectator only if capacity is available.
+- A Player killed while disconnected is recorded as eliminated before the character is despawned. Issue #19 owns eliminated-Player spectating; Issue #20 owns next-round reset.
+- All peers must run the same build because the Join RPC now carries a resume-token argument and participant snapshots add IsConnected/IsEliminated fields.
+- This token is a bearer credential, not account authentication. ENet is not encrypted; do not treat this prototype as secure for public clients.
+
+
+Issue #18 automated verification: push run [#391](https://github.com/TN13007/OnlineGame/actions/runs/50381702794) and PR run [#392](https://github.com/TN13007/OnlineGame/actions/runs/50381712949) passed on exact head SHA `60c9f5244507ebffb40133cc097c1765fcf88162`. These runs cover the repository validators, Godot import, C# build, main-scene smoke and the multiplayer lifecycle test. Separate host/client reconnect, kill-while-disconnected, expiry fallback and repeated-cycle tests remain manual acceptance.
