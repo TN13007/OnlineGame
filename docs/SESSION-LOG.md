@@ -296,3 +296,13 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Automated coverage added:** reconnect at 5 and 29 seconds, Team/Slot preservation, eliminated-state preservation, duplicate claim rejection, exact expiry at 30 seconds, non-extended deadline on duplicate disconnect notification, snapshot state replication without token leakage, and Match-end reservation cleanup.
 - **Manual acceptance required:** separate host/client instances; disconnect/reconnect at 5 and 29 seconds; kill while disconnected; verify stationary but vulnerable character; reconnect after expiry and test Spectator capacity; repeated reconnect cycles; ensure no duplicate Player nodes or stale PeerId control. CI is not a substitute for these checks.
 - **Branch / PR:** `feat/18-player-reconnect-reservation` / [PR #27](https://github.com/TN13007/OnlineGame/pull/27), open. Initial CI build exposed an ambiguous `RandomNumberGenerator` reference between Godot and .NET; the code now explicitly uses `System.Security.Cryptography.RandomNumberGenerator`. Final push run [#391](https://github.com/TN13007/OnlineGame/actions/runs/50381702794) and PR run [#392](https://github.com/TN13007/OnlineGame/actions/runs/50381712949) both passed on exact head SHA `60c9f5244507ebffb40133cc097c1765fcf88162`.
+
+
+### NET-RECONNECT-02 — Manual Disconnect clears Player resume token
+
+- **First reported:** 2026-12-19
+- **Branch / PR:** `feat/18-player-reconnect-reservation` / [PR #27](https://github.com/TN13007/OnlineGame/pull/27)
+- **Observation:** During a Match, using the in-game Disconnect button then reconnecting caused the server to reject the client with the normal "Players cannot join after the match has started" message.
+- **Confirmed cause:** `Main.CloseSession` called `ResetLocalSession()` with its default `preserveResumeToken = false`, clearing the client token before `NetworkConnection.Disconnect()` raised the server-side disconnect event. The server therefore received a normal Player join without a resume token.
+- **Fix:** Preserve the resume token when closing a session while the local RoomLobby snapshot says the Match is active. Lobby disconnects continue to clear the token so a stale reservation token is not carried into a later Match.
+- **Verification:** Pending CI and separate host/client retest. Required retest: press Disconnect during Match, reconnect within 30 seconds, and verify the same Player/Team/Slot is restored.
