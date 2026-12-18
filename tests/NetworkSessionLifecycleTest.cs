@@ -74,6 +74,12 @@ public partial class NetworkSessionLifecycleTest : Node
                     $"Unreachable Join did not enter reconnect recovery: {status.Text}");
             }
 
+            if (networkConnection.State != NetworkConnection.ConnectionState.Reconnecting)
+            {
+                throw new InvalidOperationException(
+                    $"Expected Reconnecting after failed Join, got {networkConnection.State}.");
+            }
+
             disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
