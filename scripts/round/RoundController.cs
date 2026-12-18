@@ -18,6 +18,8 @@ public partial class RoundController : Node
 
     private GameState? _gameState;
     private Timer _prepareTimer = null!;
+    private bool _matchActive;
+    private bool _isServer;
 
     public override void _Ready()
     {
@@ -58,25 +60,31 @@ public partial class RoundController : Node
 
     public void SetMatchActive(bool active)
     {
-        if (!HasServerAuthority())
+        if (!active)
         {
-            if (!active)
-            {
-                _prepareTimer.Stop();
-                ApplyPhase(GameState.RoundPhase.Inactive);
-            }
-
+            ResetSession();
             return;
         }
 
-        if (active)
+        if (_matchActive)
+        {
+            return;
+        }
+
+        _matchActive = true;
+        _isServer = Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer();
+        if (_isServer)
         {
             StartPrepare();
         }
-        else
-        {
-            SetInactive();
-        }
+    }
+
+    public void ResetSession()
+    {
+        _matchActive = false;
+        _isServer = false;
+        _prepareTimer.Stop();
+        ApplyPhase(GameState.RoundPhase.Inactive);
     }
 
     public bool CompleteRound()
@@ -102,7 +110,7 @@ public partial class RoundController : Node
 
     private bool HasServerAuthority()
     {
-        return Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer();
+        return _matchActive && _isServer;
     }
 
     private void StartPrepare()
@@ -125,12 +133,6 @@ public partial class RoundController : Node
         PublishPhase(GameState.RoundPhase.Combat);
     }
 
-    private void SetInactive()
-    {
-        _prepareTimer.Stop();
-        PublishPhase(GameState.RoundPhase.Inactive);
-    }
-
     private void PublishPhase(GameState.RoundPhase phase)
     {
         if (HasServerAuthority())
@@ -148,7 +150,7 @@ public partial class RoundController : Node
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ReceivePhase(int phaseValue)
     {
-        if (!Enum.IsDefined(typeof(GameState.RoundPhase), phaseValue))
+        if (!_matchActive || !Enum.IsDefined(typeof(GameState.RoundPhase), phaseValue))
         {
             return;
         }
@@ -165,15 +167,13 @@ public partial class RoundController : Node
         GameState.RoundPhase previousPhase,
         GameState.RoundPhase currentPhase)
     {
-        bool hasPeer = Multiplayer.HasMultiplayerPeer();
-        bool isHost = hasPeer && Multiplayer.IsServer();
-        string peerRole = !hasPeer ? "Local" : isHost ? "Host" : "Client";
+        string peerRole = !_matchActive ? "Local" : _isServer ? "Host" : "Client";
         GD.Print($"[Round][{peerRole}] Phase changed: {previousPhase} -> {currentPhase}.");
 
         PhaseChanged?.Invoke(currentPhase);
 
         _prepareTimer.Stop();
-        if (!isHost || currentPhase != GameState.RoundPhase.Prepare)
+        if (!HasServerAuthority() || currentPhase != GameState.RoundPhase.Prepare)
         {
             return;
         }

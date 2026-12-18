@@ -31,6 +31,7 @@ public partial class NetworkSessionLifecycleTest : Node
             Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
             GameState gameState = main.GetNode<GameState>("GameState");
             RoundController roundController = main.GetNode<RoundController>("RoundController");
+            RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
             roundController.PrepareDurationSeconds = 0.1;
 
             addressInput.Text = "127.0.0.1";
@@ -217,6 +218,24 @@ public partial class NetworkSessionLifecycleTest : Node
                     hostedPlayer.StopSessionProcessing();
                 }
 
+                bool injectedCleanupFailure = false;
+                if (attempt == 3)
+                {
+                    void ThrowOnceAfterMatchReset(bool active)
+                    {
+                        if (active)
+                        {
+                            return;
+                        }
+
+                        roomLobby.MatchActiveChanged -= ThrowOnceAfterMatchReset;
+                        injectedCleanupFailure = true;
+                        throw new InvalidOperationException("Injected cleanup callback failure.");
+                    }
+
+                    roomLobby.MatchActiveChanged += ThrowOnceAfterMatchReset;
+                }
+
                 disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
                 PlayerController? queuedPlayer = spawnedPlayers.GetChildCount() > 0
                     ? spawnedPlayers.GetChild(0) as PlayerController
@@ -229,6 +248,11 @@ public partial class NetworkSessionLifecycleTest : Node
 
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
+                if (attempt == 3 && !injectedCleanupFailure)
+                {
+                    throw new InvalidOperationException(
+                        "The injected cleanup callback did not run during session teardown.");
+                }
 
                 // A second Disconnect after cleanup must remain harmless.
                 disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);

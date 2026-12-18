@@ -500,6 +500,11 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ReceiveRoomSnapshot(string payload)
     {
+        if (!_sessionActive)
+        {
+            return;
+        }
+
         try
         {
             RoomSnapshot? snapshot = JsonSerializer.Deserialize<RoomSnapshot>(payload, JsonOptions);
