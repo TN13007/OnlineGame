@@ -60,7 +60,7 @@ OnlineGame is a tactical top-down 2D multiplayer shooter prototype. The first in
 
 - **Branch:** `feat/14-five-zone-round-prepare` (merged into `main` through PR #15).
 - **Map:** two waiting rooms at opposite ends, Mid between them, A/B sites near Team B's waiting room, and corridors connecting the five areas. Team spawn markers are moved into their waiting rooms.
-- **Round state:** `GameState` stores the current phase and the local monotonic timestamp of its latest transition. Systems read `CurrentPhase` and `PhaseElapsedSeconds`. `RoundController` owns authority/RPC coordination and composes `RoundPhase` and `RoundTimer`; `RoundPhase` applies shared phase changes and `RoundTimer` owns the Prepare countdown. Host phase changes replicate reliably; each peer records its own local observation time when applying a phase.
+- **Round state:** `GameState` stores the current phase and the local monotonic timestamp of its latest transition. Systems read `CurrentPhase` and `PhaseElapsedSeconds`. `RoundController` owns authority/RPC coordination and composes `RoundPhase` and `RoundTimer`; `RoundPhase` applies shared phase changes and `RoundTimer` owns the Prepare countdown. PR #26 extracts these responsibilities without changing behavior. CI run [#326](https://github.com/TN13007/OnlineGame/actions/runs/50376311898) passed on exact head SHA `f3c00aea3081e6da95c3fa5d1d6d9597c54b8cdb`. Host phase changes replicate reliably; each peer records its own local observation time when applying a phase.
 - **Lifecycle:** Match start begins Prepare; timer expiry begins Combat; `CompleteRound()` remains an explicit hook to begin the next Prepare. No gameplay condition calls it yet.
 - **Current gaps:** no round result/win condition, round summary, active-round timeout, scoring, side switching, respawn/reset or bomb objective. These require the outcome-producing gameplay systems and are tracked under Issue #16.
 - **Automated coverage:** the headless multiplayer lifecycle test asserts phase timestamps, Prepare-to-Combat timing, explicit round completion followed by another Prepare-to-Combat cycle, Match-end reset and session-teardown reset.
@@ -91,7 +91,7 @@ Passed checks on main include repository validation, validator regression tests,
 
 ## Next handoff
 
-1. Review and merge the round phase/timer responsibility split only after its PR CI passes on the exact head SHA.
+1. Owner reviews PR #26; separate-instance host/client phase synchronization remains a manual acceptance check.
 2. Implement the round-reset/reconnect dependencies tracked by Issues #18–#20 before adding objective-driven result resolution.
 3. Add Bomb Objective and one-time round result resolution under Issues #21–#22; Match scoring and side rotation remain outside RoundController.
-4. Keep separate-peer, Radmin, late-join and reconnect acceptance checks outstanding until manually exercised.
+4. Keep Radmin, late-join and reconnect acceptance checks outstanding until manually exercised.
