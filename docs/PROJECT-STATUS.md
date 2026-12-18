@@ -4,7 +4,7 @@
 **Status:** Host-authoritative multiplayer, server-authoritative combat and configurable room lobby are Implemented; arena/round preparation increment In Progress  
 **Last reviewed:** 2026-12-18  
 **Default branch:** main  
-**Active implementation branch:** `feat/14-five-zone-round-prepare` (Issue #14)
+**Active implementation branch:** `feat/14-five-zone-round-prepare` (Issue #14; PR #15 open)
 
 ## Implemented baseline
 
@@ -59,7 +59,8 @@ OnlineGame is a tactical top-down 2D multiplayer shooter prototype. The first in
 - **Round phase:** `RoundController` owns `Inactive → Prepare (20 seconds) → Combat`. Host is authoritative; reliable RPCs replicate phase changes. A late-joining Spectator receives the current phase when the room snapshot is broadcast.
 - **Lifecycle:** Match start begins Prepare; timer expiry begins Combat; Match end/session teardown returns to Inactive.
 - **Non-goals:** bomb plant/defuse, scoring, round resolution, side switching, respawn, next-round flow, economy and Prepare action restrictions.
-- **Automated coverage:** extend the existing headless multiplayer lifecycle test to assert Prepare, timer transition to Combat and reset to Inactive.
+- **Automated coverage:** the headless multiplayer lifecycle test asserts Prepare, timer transition to Combat, Match-end reset to Inactive and session-teardown reset.
+- **CI:** [Run #226](https://github.com/TN13007/OnlineGame/actions/runs/50340288921) passed on exact PR head SHA `d02df989edd4a7b78010f1f99ed9f16eed02b56b`: repository validation, 13 validator tests, Godot import, .NET Release build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
 - **Manual acceptance:** owner visual/pathing review of all five areas and two-instance phase synchronization remain required.
 
 ## Verification
@@ -72,6 +73,7 @@ Passed checks on main include repository validation, validator regression tests,
 
 - No bomb plant/defuse, scoring, round-end condition, side switching or next-round reset.
 - No buy phase or match economy.
+- Existing asset warning remains: `assets/audio/pistol_shot.wav` is smaller than its expected size (5146 bytes vs 7541); import logs a seek-position error. The asset was not changed in this increment.
 - Radmin/firewall setup is a private friend-playtest path, not public-client security.
 - The host's machine and network connection determine session availability.
 - The current GitHub ruleset requires PRs but does not require status checks or approving reviews; owner-only merge remains a process rule rather than technical enforcement.
