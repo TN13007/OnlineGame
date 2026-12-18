@@ -803,7 +803,7 @@ public partial class RoomLobby : CanvasLayer
             {
                 _membership.TryChangeRole(
                     targetPeerId,
-                    RoomRoles.Spectator,
+                    currentParticipant.Role,
                     _configuration.Current.SlotsPerTeam,
                     _configuration.Current.SpectatorSlots,
                     out _);
@@ -1024,7 +1024,7 @@ public partial class RoomLobby : CanvasLayer
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ReceiveResumeToken(string token)
     {
-        if (_lifecycle.IsSessionActive && !Multiplayer.IsServer() && token.Length <= 128)
+        if (_lifecycle.IsSessionActive && !Multiplayer.IsServer() && token is not null && token.Length <= 128)
         {
             _resumeToken = token;
         }
