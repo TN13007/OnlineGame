@@ -268,3 +268,12 @@ Automated lifecycle coverage checks Host/Lobby/Match start and teardown, Player 
 - `PlayerMovementNetwork` owns the unreliable-ordered movement-input RPC and validates that the RPC sender owns the resolved Player. Main forwards local Player input to it.
 - `CombatNetwork` continues to own the reliable combat request/result RPCs independently.
 - Movement RPC routing uses the matching scene path `Main/PlayerMovementNetwork` on host and clients. All peers must run the same build.
+
+
+## Network component ownership
+
+- `NetworkConnection` owns ENet creation/closure, connection state, Multiplayer connection callbacks, timeout and reconnect backoff. It emits peer-level and local-connection lifecycle events.
+- `Main` coordinates the local Room/Round/Combat/Player cleanup after its own client loses the host. A remote peer leaving the host only removes that participant through RoomLobby; it never resets the host's room or match.
+- `PlayerMovementNetwork` owns the unreliable-ordered movement-input RPC and validates that the RPC sender owns the resolved Player. Main forwards local Player input to it.
+- `CombatNetwork` continues to own the reliable combat request/result RPCs independently.
+- Movement RPC routing uses the matching scene path `Main/PlayerMovementNetwork` on host and clients. All peers must run the same build.
