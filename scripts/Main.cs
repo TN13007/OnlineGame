@@ -455,7 +455,10 @@ public partial class Main : Node2D
         {
             foreach (PlayerController player in _playersByPeer.Values)
             {
-                player.SetSpectatorCameraActive(false);
+                if (GodotObject.IsInstanceValid(player))
+                {
+                    player.SetSpectatorCameraActive(false);
+                }
             }
 
             _spectatorTargetPeerId = 0;
@@ -482,7 +485,10 @@ public partial class Main : Node2D
 
         foreach (PlayerController player in _playersByPeer.Values)
         {
-            player.SetSpectatorCameraActive(player.OwnerPeerId == _spectatorTargetPeerId);
+            if (GodotObject.IsInstanceValid(player))
+            {
+                player.SetSpectatorCameraActive(player.OwnerPeerId == _spectatorTargetPeerId);
+            }
         }
     }
 
