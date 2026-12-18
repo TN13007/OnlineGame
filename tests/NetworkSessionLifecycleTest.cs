@@ -48,9 +48,9 @@ public partial class NetworkSessionLifecycleTest : Node
 
             // Let a failed connection callback close an already-inactive ENet peer.
             joinButton.EmitSignal(BaseButton.SignalName.Pressed);
-            for (int frame = 0;
-                 frame < 900 && !status.Text.StartsWith("Connection attempt failed.");
-                 frame++)
+            ulong connectionFailureDeadline = Time.GetTicksMsec() + 15_000;
+            while (!status.Text.StartsWith("Connection attempt failed.")
+                && Time.GetTicksMsec() < connectionFailureDeadline)
             {
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             }
