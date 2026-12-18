@@ -20,6 +20,11 @@ public sealed class RoomLifecycle
 
     public void BeginClientSession()
     {
+        if (IsSessionActive)
+        {
+            return;
+        }
+
         IsSessionActive = true;
         Phase = LobbyPhase;
         _transitionPending = false;
