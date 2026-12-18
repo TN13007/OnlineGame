@@ -663,20 +663,28 @@ public partial class RoomLobby : CanvasLayer
         }
 
         ExpireReservations();
-        if (_membership.Contains(peerId))
-        {
-            if (_membership.TryGetResumeToken(peerId, out string? existingToken)
-                && existingToken is not null)
-            {
-                SendResumeToken(peerId, existingToken);
-            }
-
-            SendSnapshotToPeer(peerId);
-            return;
-        }
-
         if (!string.IsNullOrWhiteSpace(resumeToken))
         {
+            if (_membership.TryGetPeerIdForResumeToken(resumeToken, out int tokenPeerId)
+                && _membership.TryGetParticipant(tokenPeerId, out RoomParticipant? tokenParticipant)
+                && tokenParticipant is not null
+                && tokenParticipant.IsConnected)
+            {
+                if (tokenPeerId == peerId)
+                {
+                    SendSnapshotToPeer(peerId);
+                    SendResumeToken(peerId, resumeToken);
+                }
+                else
+                {
+                    SendMessageToPeer(
+                        peerId,
+                        "The previous connection is still active. Retry Join after it disconnects.");
+                }
+
+                return;
+            }
+
             if (_membership.TryResumePlayer(
                 peerId,
                 resumeToken,
@@ -690,23 +698,42 @@ public partial class RoomLobby : CanvasLayer
                 SendMessageToPeer(peerId, "Reconnected to the existing Player.");
                 return;
             }
+        }
 
-            if (_lifecycle.IsMatchActive)
+        if (_membership.TryGetParticipant(peerId, out RoomParticipant? existingParticipant)
+            && existingParticipant is not null)
+        {
+            if (!existingParticipant.IsConnected)
             {
-                if (!_membership.TryAddSpectator(
-                    peerId,
-                    _configuration.Current.SpectatorSlots,
-                    out string spectatorError))
-                {
-                    SendMessageToPeer(peerId, spectatorError);
-                    return;
-                }
-
-                BroadcastSnapshot();
-                SendResumeToken(peerId, string.Empty);
-                SendMessageToPeer(peerId, "Player reservation expired or invalid. Joined as Spectator.");
+                SendMessageToPeer(peerId, "This PeerId is reserved. Reconnect with its valid Player token.");
                 return;
             }
+
+            if (_membership.TryGetResumeToken(peerId, out string? existingToken)
+                && existingToken is not null)
+            {
+                SendResumeToken(peerId, existingToken);
+            }
+
+            SendSnapshotToPeer(peerId);
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(resumeToken) && _lifecycle.IsMatchActive)
+        {
+            if (!_membership.TryAddSpectator(
+                peerId,
+                _configuration.Current.SpectatorSlots,
+                out string spectatorError))
+            {
+                SendMessageToPeer(peerId, spectatorError);
+                return;
+            }
+
+            BroadcastSnapshot();
+            SendResumeToken(peerId, string.Empty);
+            SendMessageToPeer(peerId, "Player reservation expired or invalid. Joined as Spectator.");
+            return;
         }
 
         if (_membership.Count >= MaximumRoomParticipants)
