@@ -298,9 +298,26 @@ public partial class RoomLobby : CanvasLayer
             && participant?.Role == RoomRoles.Spectator;
     }
 
+    public bool IsLocalEliminatedPlayer()
+    {
+        if (!_lifecycle.IsMatchActive
+            || !Multiplayer.HasMultiplayerPeer()
+            || !_membership.TryGetParticipant(Multiplayer.GetUniqueId(), out RoomParticipant? participant))
+        {
+            return false;
+        }
+
+        return participant?.Role == RoomRoles.Player && participant.IsEliminated;
+    }
+
     public List<int> GetPlayerPeerIds()
     {
         return _membership.GetPlayerPeerIds();
+    }
+
+    public List<int> GetLivingTeammatePeerIds(int peerId)
+    {
+        return _membership.GetLivingTeammatePeerIds(peerId);
     }
 
     public void ShowSpectatorTarget(int peerId)
@@ -1211,10 +1228,16 @@ public partial class RoomLobby : CanvasLayer
         bool inLobby = _lifecycle.Phase == RoomLifecycle.LobbyPhase;
         bool inMatch = _lifecycle.Phase == RoomLifecycle.MatchPhase;
         bool localIsSpectator = localParticipant?.Role == RoomRoles.Spectator;
+        bool localIsEliminatedPlayer = localParticipant?.Role == RoomRoles.Player
+            && localParticipant.IsEliminated;
+        bool canSpectate = localIsSpectator || localIsEliminatedPlayer;
         bool canEditLineup = inLobby && !_membership.LineupLocked;
         bool canEditConfig = isHost && inLobby && !_configuration.IsLocked;
 
-        if (inMatch && localParticipant?.Role == RoomRoles.Player && !isHost)
+        if (inMatch
+            && localParticipant?.Role == RoomRoles.Player
+            && !isHost
+            && !localIsEliminatedPlayer)
         {
             _panel.Visible = false;
             return;
@@ -1232,7 +1255,7 @@ public partial class RoomLobby : CanvasLayer
         _configurationContainer.Visible = inLobby;
         _teamsContainer.Visible = inLobby;
         _spectatorsContainer.Visible = inLobby;
-        _spectatorControls.Visible = inMatch && localIsSpectator;
+        _spectatorControls.Visible = inMatch && canSpectate;
 
         _mapOption.Disabled = !canEditConfig;
         _modeOption.Disabled = !canEditConfig;
@@ -1276,8 +1299,10 @@ public partial class RoomLobby : CanvasLayer
             _roleOption.Select(localParticipant.Role == RoomRoles.Spectator ? 1 : 0);
             if (inMatch)
             {
-                _statusLabel.Text = localIsSpectator
-                    ? "Spectating an active Player. Use Previous/Next to change target."
+                _statusLabel.Text = canSpectate
+                    ? localIsEliminatedPlayer
+                        ? "Eliminated. Spectating a living teammate. Use Previous/Next to change target."
+                        : "Spectating an active Player. Use Previous/Next to change target."
                     : "Match in progress. The host can end the match.";
             }
             else
