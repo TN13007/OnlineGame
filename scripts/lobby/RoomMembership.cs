@@ -173,7 +173,7 @@ public sealed class RoomMembership
             || existing.IsConnected
             || !_reservationExpiresAt.TryGetValue(previousPeerId, out ulong expiry)
             || nowMilliseconds >= expiry
-            || (_participants.ContainsKey(newPeerId) && newPeerId != previousPeerId)
+            || (_participants.ContainsKey(newPeerId) && newPeerId != previousPeerId))
         {
             previousPeerId = 0;
             return false;
