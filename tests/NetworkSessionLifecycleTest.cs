@@ -476,8 +476,8 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             Participants = membership.GetSnapshot()
         });
-        if (!reservationSnapshot.Contains("\\\"isConnected\\\":false")
-            || !reservationSnapshot.Contains("\\\"isEliminated\\\":true")
+        if (!reservationSnapshot.Contains("\"isConnected\":false")
+            || !reservationSnapshot.Contains("\"isEliminated\":true")
             || reservationSnapshot.Contains("resume-token-1"))
         {
             throw new InvalidOperationException("RoomReplication exposed a resume token or lost reserved Player state.");
