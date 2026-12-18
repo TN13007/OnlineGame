@@ -598,7 +598,7 @@ public partial class Main : Node2D
 
     private void CloseSession(string status)
     {
-        ResetLocalSession();
+        ResetLocalSession(preserveResumeToken: _roomLobby.IsMatchActive);
         _networkConnection.Disconnect();
         SetSessionControls(false);
         SetStatus(status);
