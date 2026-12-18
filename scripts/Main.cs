@@ -203,7 +203,7 @@ public partial class Main : Node2D
 
     private void OnConnectedToServer()
     {
-        if (!_networkConnection.IsConnected)
+        if (!_networkConnection.IsConnectionEstablished)
         {
             return;
         }
@@ -235,7 +235,7 @@ public partial class Main : Node2D
 
     private bool SpawnPlayer(RoomParticipant participant)
     {
-        if (!_networkConnection.IsConnected
+        if (!_networkConnection.IsConnectionEstablished
             || !_networkConnection.IsServer
             || !_networkConnection.HasPeer
             || participant.Role != RoomRoles.Player
@@ -354,7 +354,7 @@ public partial class Main : Node2D
         Vector2 localDirection,
         float targetRotation)
     {
-        if (!_networkConnection.IsConnected || !player.IsLocalPlayer)
+        if (!_networkConnection.IsConnectionEstablished || !player.IsLocalPlayer)
         {
             return;
         }
@@ -388,7 +388,7 @@ public partial class Main : Node2D
 
     private void UpdateSessionStatus()
     {
-        if (!_networkConnection.IsConnected || !_networkConnection.HasPeer)
+        if (!_networkConnection.IsConnectionEstablished || !_networkConnection.HasPeer)
         {
             return;
         }
@@ -487,7 +487,7 @@ public partial class Main : Node2D
 
     private void OnPlayerShotRequested(PlayerController player, long shotId, float aimRotation)
     {
-        if (!_networkConnection.IsConnected
+        if (!_networkConnection.IsConnectionEstablished
             || !_networkConnection.HasPeer
             || !_roomLobby.IsMatchActive)
         {
