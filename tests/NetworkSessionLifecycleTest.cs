@@ -14,6 +14,7 @@ public partial class NetworkSessionLifecycleTest : Node
         try
         {
             AssertRoomSubsystems();
+            AssertEliminatedSpectatingEligibility();
             AssertPlayerReservations();
 
             PackedScene mainScene = GD.Load<PackedScene>("res://scenes/main.tscn")
@@ -448,6 +449,65 @@ public partial class NetworkSessionLifecycleTest : Node
             || restored.Participants.Count != membership.Count)
         {
             throw new InvalidOperationException("RoomReplication did not preserve the room snapshot.");
+        }
+    }
+
+    private static void AssertEliminatedSpectatingEligibility()
+    {
+        RoomMembership membership = new();
+        if (!membership.TryAddHost(1)
+            || !membership.TryAddPlayer(2, 3, out _)
+            || !membership.TryAddPlayer(3, 3, out _)
+            || !membership.TryAddPlayer(4, 3, out _))
+        {
+            throw new InvalidOperationException("Could not create Players for eliminated spectating tests.");
+        }
+
+        List<int> initialTargets = membership.GetLivingTeammatePeerIds(1);
+        if (!initialTargets.SequenceEqual(new[] { 3 }))
+        {
+            throw new InvalidOperationException(
+                $"Expected one living teammate for Peer 1, got [{string.Join(", ", initialTargets)}].");
+        }
+
+        if (!membership.TryAddPlayer(5, 3, out _)
+            || !membership.TryMovePlayer(5, 0, 2, 3, out _))
+        {
+            throw new InvalidOperationException("Could not add a second teammate for spectating tests.");
+        }
+
+        List<int> multipleTargets = membership.GetLivingTeammatePeerIds(1);
+        if (!multipleTargets.SequenceEqual(new[] { 3, 5 }))
+        {
+            throw new InvalidOperationException(
+                $"Expected sorted living teammates [3, 5], got [{string.Join(", ", multipleTargets)}].");
+        }
+
+        if (!membership.TryMarkEliminated(3)
+            || !membership.GetLivingTeammatePeerIds(1).SequenceEqual(new[] { 5 }))
+        {
+            throw new InvalidOperationException("An eliminated teammate remained an eligible spectate target.");
+        }
+
+        if (!membership.TryReserveDisconnectedPlayer(5, 1_000, 30_000)
+            || membership.GetLivingTeammatePeerIds(1).Count != 0)
+        {
+            throw new InvalidOperationException("A disconnected teammate remained an eligible spectate target.");
+        }
+
+        if (!membership.TryGetParticipant(1, out RoomParticipant? owner)
+            || owner is null
+            || owner.Role != RoomRoles.Player
+            || owner.Team != 0
+            || owner.Slot != 0)
+        {
+            throw new InvalidOperationException("Spectate target selection changed the eliminated Player's identity or slot.");
+        }
+
+        if (membership.GetLivingTeammatePeerIds(999).Count != 0
+            || membership.GetLivingTeammatePeerIds(2).Count != 0)
+        {
+            throw new InvalidOperationException("Invalid or enemy-team participants received teammate spectate targets.");
         }
     }
 
