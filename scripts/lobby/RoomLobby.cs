@@ -653,6 +653,12 @@ public partial class RoomLobby : CanvasLayer
             return;
         }
 
+        if (resumeToken is not null && resumeToken.Length > 128)
+        {
+            SendMessageToPeer(peerId, "Invalid Player resume token.");
+            return;
+        }
+
         ExpireReservations();
         if (_membership.Contains(peerId))
         {
