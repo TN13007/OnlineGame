@@ -16,6 +16,7 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             AssertRoomSubsystems();
             AssertEliminatedSpectatingEligibility();
+            AssertEliminatedSpectatorCamera();
             AssertPlayerReservations();
 
             PackedScene mainScene = GD.Load<PackedScene>("res://scenes/main.tscn")
@@ -520,6 +521,38 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             throw new InvalidOperationException("Invalid or enemy-team participants received teammate spectate targets.");
         }
+    }
+
+    private void AssertEliminatedSpectatorCamera()
+    {
+        PackedScene playerScene = GD.Load<PackedScene>("res://scenes/player/player.tscn")
+            ?? throw new InvalidOperationException("Could not load the Player scene for spectating tests.");
+
+        PlayerController player = playerScene.Instantiate<PlayerController>();
+        player.IsControllable = false;
+        AddChild(player);
+
+        Camera2D camera = player.GetNode<Camera2D>("PlayerCamera");
+        if (camera.Enabled)
+        {
+            throw new InvalidOperationException("An eliminated Player camera was enabled before selecting a spectate target.");
+        }
+
+        player.SetSpectatorCameraActive(true);
+        if (!camera.Enabled || player.IsControllable)
+        {
+            throw new InvalidOperationException(
+                "Activating the spectator camera enabled neither the camera nor preserved eliminated input restrictions.");
+        }
+
+        player.SetSpectatorCameraActive(false);
+        if (camera.Enabled || player.IsControllable)
+        {
+            throw new InvalidOperationException(
+                "Clearing the spectator camera left it enabled or changed the eliminated Player controllability.");
+        }
+
+        player.QueueFree();
     }
 
     private static void AssertPlayerReservations()
