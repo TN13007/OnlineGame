@@ -523,6 +523,12 @@ public partial class Main : Node2D
         _roomLobby.ResetRoundEliminations();
         foreach (RoomParticipant participant in _roomLobby.GetPlayerSnapshot())
         {
+            // A reserved disconnected Player keeps the same character and round state until reconnect.
+            if (!participant.IsConnected)
+            {
+                continue;
+            }
+
             Marker2D spawnPoint = GetSpawnPoint(participant.Team, participant.Slot);
             if (_playersByPeer.TryGetValue(participant.PeerId, out PlayerController? player)
                 && GodotObject.IsInstanceValid(player))

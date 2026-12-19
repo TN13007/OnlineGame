@@ -651,6 +651,15 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("A disconnected reservation did not preserve connection and elimination state.");
         }
 
+        if (membership.ResetRoundEliminations()
+            || !membership.TryGetParticipant(2, out RoomParticipant? stillDisconnected)
+            || stillDisconnected is null
+            || !stillDisconnected.IsEliminated)
+        {
+            throw new InvalidOperationException(
+                "Prepare cleared an eliminated reservation while its Player was disconnected.");
+        }
+
         RoomReplication replication = new();
         string reservationSnapshot = replication.SerializeSnapshot(new RoomSnapshot
         {
@@ -680,6 +689,15 @@ public partial class NetworkSessionLifecycleTest : Node
             || !resumed.IsEliminated)
         {
             throw new InvalidOperationException("A Player could not resume after 5 seconds with the same identity, Team, Slot and eliminated state.");
+        }
+
+        if (!membership.ResetRoundEliminations()
+            || !membership.TryGetParticipant(20, out RoomParticipant? resetResumed)
+            || resetResumed is null
+            || resetResumed.IsEliminated)
+        {
+            throw new InvalidOperationException(
+                "Prepare did not restore an eliminated Player after they reconnected.");
         }
 
         if (membership.TryResumePlayer(

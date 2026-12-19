@@ -236,7 +236,9 @@ public sealed class RoomMembership
         bool changed = false;
         foreach (RoomParticipant participant in _participants.Values)
         {
-            if (participant.Role == RoomRoles.Player && participant.IsEliminated)
+            if (participant.Role == RoomRoles.Player
+                && participant.IsConnected
+                && participant.IsEliminated)
             {
                 participant.IsEliminated = false;
                 changed = true;
