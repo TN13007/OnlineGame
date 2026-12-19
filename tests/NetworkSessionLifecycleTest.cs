@@ -205,7 +205,7 @@ public partial class NetworkSessionLifecycleTest : Node
                         "Prepare did not restore Player health and starting position.");
                 }
 
-                if (!teamABarrierCollision.Disabled || !teamABarrierVisual.Visible)
+                if (teamABarrierCollision.Disabled || !teamABarrierVisual.Visible)
                 {
                     throw new InvalidOperationException("Prepare did not close the Team A barrier.");
                 }
