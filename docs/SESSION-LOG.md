@@ -326,3 +326,13 @@ This is the durable handoff log for work sessions on OnlineGame. Read it during 
 - **Result:** primary in-Match reconnect path and the previously reported manual-Disconnect token-clearing regression are resolved. This manual test does not cover all timing/expiry/race cases.
 - **Still not manually verified:** exact reconnect at 5s and 29s, post-expiry Spectator fallback with/without capacity, pending resume claim racing the old PeerDisconnected callback, repeated reconnect cycles and duplicate/stale ownership checks. Automated deterministic tests cover several of these cases; manual network acceptance remains separate.
 - **Issue state:** #18 implementation merged; #17 and #24 implementation PRs are also merged. Remaining round work stays under #19–#22 and parent #16.
+
+
+### 2026-12-19 — Separate-process multiplayer integration test (Issue #31)
+
+- **Base:** `main` at `19cd5996c802f18ec1ff005eebd8d136d10deb3e`; branch `test/31-multiplayer-process-integration`.
+- **Gap:** the existing `NetworkSessionLifecycleTest` runs one Godot process. It verifies local lifecycle and deterministic membership rules, but cannot prove actual ENet communication between independent host/client processes.
+- **Implementation:** add `NetworkPeerIntegrationTest` with host/client roles, plus a Python standard-library runner that launches both Godot processes, waits for host readiness, coordinates client verification through a temporary file, enforces timeouts, prints both logs and cleans up remaining processes.
+- **Scenario:** client joins as Player; both peers observe two Player participants; host locks lineup and starts Match; both peers observe two spawned Player nodes and Prepare; host disconnects; client must enter Reconnecting.
+- **Non-goals:** no gameplay/network protocol changes, new dependencies, cross-machine/VPN testing, reconnect-reservation timing/race coverage or visual/game-feel acceptance.
+- **Verification:** pending CI on the final branch head. Do not treat the new test as verified until the two-process workflow passes on the exact PR SHA and failure-path behavior is reviewed.
