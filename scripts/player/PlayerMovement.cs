@@ -15,6 +15,14 @@ public partial class PlayerMovement : Node
         _body = body;
     }
 
+    public void Stop()
+    {
+        if (_body is not null)
+        {
+            _body.Velocity = Vector2.Zero;
+        }
+    }
+
     public void Move(Vector2 localDirection, float cameraRotation)
     {
         if (_body is null)

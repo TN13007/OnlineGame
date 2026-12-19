@@ -265,3 +265,65 @@ RoomMembership stores the token in memory only. The server creates a 256-bit cry
 Automated lifecycle assertions cover 5-second and 29-second resume, Team/Slot preservation, eliminated-state preservation, duplicate claim rejection, exact 30-second expiry, no deadline extension on repeated disconnect notification, same-PeerId reuse, token exclusion from serialized snapshots and Match-end reservation cleanup. Push CI run #391 and PR CI run #392 passed on exact head SHA `60c9f5244507ebffb40133cc097c1765fcf88162`. Separate host/client manual acceptance remains outstanding.
 
 Manual acceptance still required with separate host/client instances: reconnect at 5 and 29 seconds, kill while disconnected, verify the surviving character is stationary and vulnerable, reconnect after expiry with both available/full Spectator capacity, and repeat reconnect cycles while checking for duplicate Player nodes and stale PeerId input. ENet is not encrypted; the bearer token is suitable only for the current private playtest scope.
+
+
+## Match and round systems — Draft PR #33
+
+This section describes the proposed Match/Round vertical slice. It becomes the integrated contract only after PR #33 is merged.
+
+### Dependency tree
+
+```text
+Main
+├── RoomLobby
+├── MatchController
+│   ├── MatchScore
+│   ├── SideRotation
+│   └── MatchResult
+└── RoundController
+    ├── RoundPhase
+    ├── RoundTimer
+    ├── RoundOutcome
+    ├── RoundReset
+    └── ArenaState
+```
+
+`Main` is the composition root and coordinates the peer systems. `RoomLobby` owns participant membership and exposes copied Player snapshots; it does not reference PlayerController or RoundController. `Main` combines membership snapshots with its Player registry, passes alive counts to RoundController, and forwards the committed round result to MatchController.
+
+### Responsibilities and ownership
+
+| System | Owns / coordinates | Must not know |
+|---|---|---|
+| Main | Scene composition, Player registry/spawn/despawn, cross-system Match/Round coordination | Private state of MatchController or RoundController child systems |
+| MatchController | MatchScore, SideRotation and MatchResult; records each played round | Player nodes, RoomLobby internals or round-phase timer details |
+| MatchScore | Persistent Team A/B points; draws award no point | Physical spawn-side mapping |
+| SideRotation | Persistent Team-to-physical-side mapping; swaps after every 3 played rounds | Player spawn nodes |
+| MatchResult | First-to-7 completion rule | Round phases and Player state |
+| RoundController | RoundPhase, RoundTimer, RoundOutcome, RoundReset and ArenaState; host-authoritative phase/result coordination | RoomMembership internals or Player registry |
+| RoundOutcome | Converts alive counts into Team A, Team B or draw | Membership and Player nodes |
+| RoundReset | Applies round-scoped reset to a connected Player supplied by Main | RoomLobby and Match score |
+| ArenaState | Opens/closes the two waiting-room barriers | Match score and Player lifecycle |
+| GameState | Shared phase and local phase-transition timestamp | Match/Room internals |
+
+The low-level score, rotation, result, outcome and reset helpers are plain C# objects because they have no independent scene lifetime. ArenaState is a child Node because it binds editor-authored barrier nodes. RoundPhase and RoundTimer retain their existing ownership pattern.
+
+### Prepare/reset behavior
+
+- Main invokes the reset path only on the host when a new Prepare phase is applied.
+- RoomLobby clears elimination state only for connected Player participants.
+- Main resets or respawns connected Players at their Team/Slot spawn point. Health and movement state reset; Team identity and equipped loadout remain.
+- A disconnected reserved participant is skipped. Their existing character, position, health and elimination state remain unchanged. If that character was killed while disconnected, no replacement is spawned until the participant reconnects and a later Prepare occurs.
+- ArenaState closes both barriers in Prepare and Result; it opens them in Combat.
+- MatchScore and SideRotation are not reset between rounds. SideRotation advances after every played round, including draws.
+
+### Lifecycle and authority
+
+- MatchController resets at Match start and local session cleanup. The host records round results and determines whether the first-to-7 condition ends the Match.
+- RoundController caches host/client role when Match becomes active. Only the host starts phase timers, commits round results and publishes phase RPCs. Clients apply the reliable phase updates.
+- RoundController owns and disposes RoundPhase/RoundTimer subscriptions. Main owns its subscriptions to RoundController events and removes them in `_ExitTree`.
+- A committed result transitions Combat → Result once. If Match is not complete, Result timer transitions to Prepare. If a Team reaches 7 points, Main asks RoomLobby to end the Match instead of starting another round.
+- Bomb plant/defuse and the Defender timeout rule are outside this vertical slice. Timeout with both Teams alive currently resolves as a draw; the full mode's Defender mapping remains open.
+
+### Verification boundary
+
+The deterministic tests cover RoundOutcome, MatchScore, SideRotation, MatchResult and connected-versus-disconnected elimination reset. The headless lifecycle test covers Prepare → Combat → Result → Prepare, Player health/position restoration and barrier state. CI also runs the separate-process host/client lifecycle scenario, but that scenario does not yet play a complete Match. Two-instance gameplay, reconnect during Prepare and physical-network acceptance remain manual.

@@ -22,6 +22,7 @@ public partial class Main : Node2D
     private RoomLobby _roomLobby = null!;
     private GameState _gameState = null!;
     private RoundController _roundController = null!;
+    private MatchController _matchController = null!;
     private NetworkConnection _networkConnection = null!;
     private PlayerMovementNetwork _movementNetwork = null!;
     private int _spectatorTargetPeerId;
@@ -66,9 +67,16 @@ public partial class Main : Node2D
         _roomLobby = GetNode<RoomLobby>("RoomLobby");
         _gameState = GetNode<GameState>("GameState");
         _roundController = GetNode<RoundController>("RoundController");
+        _matchController = GetNode<MatchController>("MatchController");
         _networkConnection = GetNode<NetworkConnection>("NetworkConnection");
         _movementNetwork = GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
-        _roundController.Initialize(_gameState);
+        _roundController.Initialize(
+            _gameState,
+            GetNode<StaticBody2D>("TestArena/TeamABarrier"),
+            GetNode<StaticBody2D>("TestArena/TeamBBarrier"));
+        _roundController.PhaseChanged += OnRoundPhaseChanged;
+        _roundController.CombatTimerExpired += OnRoundTimerExpired;
+        _roundController.RoundResolved += OnRoundResolved;
         _combatNetwork.Initialize(ResolvePlayer);
         _movementNetwork.Initialize(ResolvePlayer);
         _roomLobby.Initialize(_teamASpawnPoints.Length, _teamBSpawnPoints.Length);
@@ -120,6 +128,13 @@ public partial class Main : Node2D
             _hostButton.Pressed -= OnHostPressed;
             _joinButton.Pressed -= OnJoinPressed;
             _disconnectButton.Pressed -= OnDisconnectPressed;
+        }
+
+        if (_roundController is not null)
+        {
+            _roundController.PhaseChanged -= OnRoundPhaseChanged;
+            _roundController.CombatTimerExpired -= OnRoundTimerExpired;
+            _roundController.RoundResolved -= OnRoundResolved;
         }
 
         if (_roomLobby is not null)
@@ -261,14 +276,17 @@ public partial class Main : Node2D
             return false;
         }
 
-        if (_playersByPeer.ContainsKey(participant.PeerId))
+        if (_playersByPeer.TryGetValue(participant.PeerId, out PlayerController? existingPlayer))
         {
-            return true;
+            if (GodotObject.IsInstanceValid(existingPlayer))
+            {
+                return true;
+            }
+
+            _playersByPeer.Remove(participant.PeerId);
         }
 
-        Marker2D spawnPoint = participant.Team == 0
-            ? _teamASpawnPoints[participant.Slot]
-            : _teamBSpawnPoints[participant.Slot];
+        Marker2D spawnPoint = GetSpawnPoint(participant.Team, participant.Slot);
 
         PlayerController player = _playerScene.Instantiate<PlayerController>();
         player.Name = $"Player_{participant.PeerId}";
@@ -276,6 +294,7 @@ public partial class Main : Node2D
         player.TeamId = participant.Team;
         player.BodyColor = participant.Team == 0 ? TeamAColor : TeamBColor;
         player.Position = spawnPoint.Position;
+        player.IsControllable = participant.IsConnected;
 
         _spawnedPlayers.AddChild(player);
         RegisterPlayer(player);
@@ -364,6 +383,7 @@ public partial class Main : Node2D
         if (_networkConnection.IsServer && player.OwnerPeerId > 0)
         {
             _roomLobby.MarkPlayerEliminated(player.OwnerPeerId);
+            ResolveRoundFromMembership(timedOut: false);
         }
     }
 
@@ -449,6 +469,8 @@ public partial class Main : Node2D
 
     private void OnMatchStartRequested(IReadOnlyList<RoomParticipant> participants)
     {
+        _matchController.StartMatch();
+        _roundController.CombatDurationSeconds = Math.Max(1, _roomLobby.RoundTimeSeconds);
         List<int> spawnedPeerIds = new();
         foreach (RoomParticipant participant in participants)
         {
@@ -459,6 +481,7 @@ public partial class Main : Node2D
                     RemovePlayer(peerId);
                 }
 
+                _matchController.ResetSession();
                 _roomLobby.CompleteMatchStart(false);
                 return;
             }
@@ -480,6 +503,125 @@ public partial class Main : Node2D
         }
 
         _roomLobby.CompleteMatchEnd(true);
+    }
+
+    private Marker2D GetSpawnPoint(int teamId, int slot)
+    {
+        int spawnSide = _matchController.GetSpawnSide(teamId);
+        return spawnSide == 0 ? _teamASpawnPoints[slot] : _teamBSpawnPoints[slot];
+    }
+
+    private void OnRoundPhaseChanged(GameState.RoundPhase phase)
+    {
+        if (!_networkConnection.IsServer || !_roomLobby.IsMatchActive)
+        {
+            return;
+        }
+
+        if (phase == GameState.RoundPhase.Combat)
+        {
+            // A Team may have no Player slots occupied when Combat begins.
+            ResolveRoundFromMembership(timedOut: false);
+            return;
+        }
+
+        if (phase != GameState.RoundPhase.Prepare)
+        {
+            return;
+        }
+
+        _roomLobby.ResetRoundEliminations();
+        foreach (RoomParticipant participant in _roomLobby.GetPlayerSnapshot())
+        {
+            // A reserved disconnected Player keeps the same character and round state until reconnect.
+            if (!participant.IsConnected)
+            {
+                continue;
+            }
+
+            Marker2D spawnPoint = GetSpawnPoint(participant.Team, participant.Slot);
+            if (_playersByPeer.TryGetValue(participant.PeerId, out PlayerController? player)
+                && GodotObject.IsInstanceValid(player))
+            {
+                _roundController.ResetPlayerForRound(
+                    player,
+                    participant.Team,
+                    spawnPoint.Position,
+                    participant.IsConnected);
+                continue;
+            }
+
+            if (SpawnPlayer(participant)
+                && _playersByPeer.TryGetValue(participant.PeerId, out PlayerController? respawnedPlayer)
+                && GodotObject.IsInstanceValid(respawnedPlayer))
+            {
+                _roundController.ResetPlayerForRound(
+                    respawnedPlayer,
+                    participant.Team,
+                    spawnPoint.Position,
+                    participant.IsConnected);
+            }
+        }
+
+        RefreshSpectatorCamera();
+    }
+
+    private void OnRoundTimerExpired()
+    {
+        ResolveRoundFromMembership(timedOut: true);
+    }
+
+    private void ResolveRoundFromMembership(bool timedOut)
+    {
+        if (!_networkConnection.IsServer || !_roomLobby.IsMatchActive)
+        {
+            return;
+        }
+
+        int teamAAlive = 0;
+        int teamBAlive = 0;
+        foreach (RoomParticipant participant in _roomLobby.GetPlayerSnapshot())
+        {
+            if (participant.IsEliminated)
+            {
+                continue;
+            }
+
+            if (participant.Team == 0)
+            {
+                teamAAlive++;
+            }
+            else if (participant.Team == 1)
+            {
+                teamBAlive++;
+            }
+        }
+
+        if (!timedOut && teamAAlive > 0 && teamBAlive > 0)
+        {
+            return;
+        }
+
+        _roundController.ResolveRound(teamAAlive, teamBAlive);
+    }
+
+    private void OnRoundResolved(int winnerTeam)
+    {
+        if (!_networkConnection.IsServer)
+        {
+            return;
+        }
+
+        bool matchFinished = _matchController.RecordRoundResult(winnerTeam);
+        GD.Print(
+            $"[Match][Host] Team A {_matchController.TeamAScore} - " +
+            $"{_matchController.TeamBScore} Team B. Round winner: " +
+            (winnerTeam < 0 ? "Draw" : $"Team {winnerTeam + 1}"));
+
+        if (matchFinished)
+        {
+            _roomLobby.RequestMatchEnd();
+        }
     }
 
     private void OnMatchActiveChanged(bool active)
@@ -620,6 +762,7 @@ public partial class Main : Node2D
             () => _roomLobby?.ResetSession(preserveResumeToken));
         RunCleanupStep("RoundController.ResetSession", () => _roundController?.ResetSession());
         RunCleanupStep("CombatNetwork.ResetSession", () => _combatNetwork?.ResetSession());
+        RunCleanupStep("MatchController.ResetSession", () => _matchController?.ResetSession());
 
         ReleaseSpawnedPlayers();
         _playersByPeer.Clear();

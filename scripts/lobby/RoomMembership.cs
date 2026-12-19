@@ -231,6 +231,23 @@ public sealed class RoomMembership
         return true;
     }
 
+    public bool ResetRoundEliminations()
+    {
+        bool changed = false;
+        foreach (RoomParticipant participant in _participants.Values)
+        {
+            if (participant.Role == RoomRoles.Player
+                && participant.IsConnected
+                && participant.IsEliminated)
+            {
+                participant.IsEliminated = false;
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
     public bool TryRemove(int peerId, out RoomParticipant? participant)
     {
         RemoveResumeToken(peerId);
