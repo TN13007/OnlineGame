@@ -18,7 +18,7 @@ Verified from the current default-branch tree at `ac3e1569c3b65eb162ca24bb45c41e
 - Server-owned Player spawning/despawning and replicated Player movement/facing.
 - Configurable room settings, Team A/B lineup slots, separate lineup/config locks, host-controlled Match start/end and Spectator follow/cycle.
 - Client retry after failed Join or host loss, with per-attempt timeout, exponential backoff, jitter and Cancel.
-- GitHub Actions validation, validator regression tests, Godot import, C# build, solution generation, main-scene smoke and multiplayer lifecycle integration test.
+- GitHub Actions validation, validator regression tests, Godot import, C# build, solution generation, main-scene smoke, single-process multiplayer lifecycle integration and separate-process host/client integration tests.
 
 PR #8, #9, #11, #13, #15, #23, #25, #26 and #27 are merged into `main`. Issues #7, #10, #12, #14, #17, #18 and #24 are closed as implemented. Issue #16 remains the parent tracker for unfinished round/bomb work in #19–#22.
 
