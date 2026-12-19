@@ -2,11 +2,22 @@
 
 Choose checks based on the changed boundary. Exact baseline commands and CI order are maintained in docs/VALIDATION.md.
 
+## Current automated test harness
+
+- `scenes/tests/network_session_lifecycle_test.tscn` runs `tests/NetworkSessionLifecycleTest.cs` as a Godot scene. CI executes it with `godot --headless`; it can exercise real Godot nodes, scenes, signals and session lifecycle.
+- The same C# test scene also checks deterministic `RoomMembership` rules directly. This is currently the smallest maintained path for game-side tests because these scripts compile as part of the Godot .NET project.
+- Python tests under `tests/validators/` test repository validation tools only. They are not gameplay tests.
+- The current Godot test scene runs one Godot process and hosts locally. It does **not** yet prove multi-process client/server replication, rendered camera output, or visual/UI behavior.
+
+Extend this harness for focused game-side regression and integration checks before introducing another test framework. A separate .NET test project is justified only if a meaningful engine-independent code boundary appears and the maintenance cost is lower than testing through the existing Godot project.
+
 ## Unit tests
-Add a separate .NET test project when the game has deterministic rules that can be tested without rendering or a live scene tree. Prefer public behavior and domain rules. Do not create placeholder tests that assert nothing. Python repository-tool tests live under tests/ and use the standard library.
+
+Test deterministic rules in isolation where that can be done through their existing public API. Prefer meaningful input/output assertions; do not create placeholder tests that assert nothing.
 
 ## Integration tests
-Use real Godot nodes/resources when correctness depends on scene composition, signals, resource loading, node paths, lifecycle or persistence integration.
+
+Use real Godot nodes/resources when correctness depends on scene composition, signals, resource loading, node paths, lifecycle or persistence integration. Keep a test close to the actual boundary it claims to verify; a test of a membership query does not prove the Main camera orchestration works.
 
 ## Manual playtest
 Manual acceptance is required when a change affects input/focus, movement/collision/physics/camera, animation/timing/visual readability, UI/dialogue, audio, scene transitions, pause/resume or multiplayer behavior.
