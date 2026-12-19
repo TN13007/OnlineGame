@@ -4,12 +4,23 @@ Choose checks based on the changed boundary. Exact baseline commands and CI orde
 
 ## Current automated test harness
 
-- `scenes/tests/network_session_lifecycle_test.tscn` runs `tests/NetworkSessionLifecycleTest.cs` as a Godot scene. CI executes it with `godot --headless`; it can exercise real Godot nodes, scenes, signals and session lifecycle.
-- The same C# test scene also checks deterministic `RoomMembership` rules directly. This is currently the smallest maintained path for game-side tests because these scripts compile as part of the Godot .NET project.
-- Python tests under `tests/validators/` test repository validation tools only. They are not gameplay tests.
-- The current Godot test scene runs one Godot process and hosts locally. It does **not** yet prove multi-process client/server replication, rendered camera output, or visual/UI behavior.
+- `scenes/tests/network_session_lifecycle_test.tscn` runs `tests/NetworkSessionLifecycleTest.cs` as a Godot scene. CI executes it with `godot --headless`; it exercises real Godot nodes, scenes, signals and local session lifecycle.
+- `scenes/tests/network_peer_integration_test.tscn` runs `tests/NetworkPeerIntegrationTest.cs` in two independent Godot processes. The Python standard-library runner `tools/run_multiplayer_e2e.py` starts the host and client, coordinates readiness, enforces timeouts, captures logs and cleans up both processes.
+- The C# test scenes also check deterministic `RoomMembership` rules directly. Python tests under `tests/validators/` continue to cover repository validation tools only; they are not gameplay tests.
 
-Extend this harness for focused game-side regression and integration checks before introducing another test framework. A separate .NET test project is justified only if a meaningful engine-independent code boundary appears and the maintenance cost is lower than testing through the existing Godot project.
+Keep extending these focused harnesses before introducing another test framework. A separate .NET test project is justified only if a meaningful engine-independent code boundary appears and the maintenance cost is lower than testing through the existing Godot project.
+
+## Separate-process multiplayer integration
+
+The automated loopback scenario verifies that:
+1. A host process starts an ENet room and reports readiness.
+2. A separate client process connects and joins as a Player.
+3. Both peers observe the two-Player room membership.
+4. The host locks the valid lineup and starts a Match.
+5. Both processes observe two spawned Player nodes and the replicated Prepare phase.
+6. The host disconnects and the client enters its connection-recovery state.
+
+This is a real two-process ENet test on one CI machine, not a simulation inside one MultiplayerAPI. It does not prove behavior across physical machines, NAT/Radmin VPN, packet loss, reconnect reservation timing/races, rendered camera output, visual/UI behavior or game feel. Those still need targeted manual acceptance.
 
 ## Unit tests
 
