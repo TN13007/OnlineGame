@@ -414,6 +414,27 @@ public sealed class RoomMembership
             .ToList();
     }
 
+    public List<int> GetLivingTeammatePeerIds(int peerId)
+    {
+        if (!_participants.TryGetValue(peerId, out RoomParticipant? participant)
+            || participant is null
+            || participant.Role != RoomRoles.Player
+            || participant.Team is < 0 or > 1)
+        {
+            return new List<int>();
+        }
+
+        return _participants.Values
+            .Where(item => item.Role == RoomRoles.Player
+                && item.PeerId != peerId
+                && item.Team == participant.Team
+                && item.IsConnected
+                && !item.IsEliminated)
+            .OrderBy(item => item.PeerId)
+            .Select(item => item.PeerId)
+            .ToList();
+    }
+
     public void Replace(IEnumerable<RoomParticipant> participants, bool lineupLocked)
     {
         Reset();

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 
@@ -14,6 +15,8 @@ public partial class NetworkSessionLifecycleTest : Node
         try
         {
             AssertRoomSubsystems();
+            AssertEliminatedSpectatingEligibility();
+            AssertEliminatedSpectatorCamera();
             AssertPlayerReservations();
 
             PackedScene mainScene = GD.Load<PackedScene>("res://scenes/main.tscn")
@@ -449,6 +452,107 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             throw new InvalidOperationException("RoomReplication did not preserve the room snapshot.");
         }
+    }
+
+    private static void AssertEliminatedSpectatingEligibility()
+    {
+        RoomMembership membership = new();
+        if (!membership.TryAddHost(1)
+            || !membership.TryAddPlayer(2, 3, out _)
+            || !membership.TryAddPlayer(3, 3, out _)
+            || !membership.TryAddPlayer(4, 3, out _))
+        {
+            throw new InvalidOperationException("Could not create Players for eliminated spectating tests.");
+        }
+
+        List<int> initialTargets = membership.GetLivingTeammatePeerIds(1);
+        if (!initialTargets.SequenceEqual(new[] { 3 }))
+        {
+            throw new InvalidOperationException(
+                $"Expected one living teammate for Peer 1, got [{string.Join(", ", initialTargets)}].");
+        }
+
+        if (!membership.TryAddPlayer(5, 3, out _)
+            || !membership.TryMovePlayer(5, 0, 2, 3, out _))
+        {
+            throw new InvalidOperationException("Could not add a second teammate for spectating tests.");
+        }
+
+        List<int> multipleTargets = membership.GetLivingTeammatePeerIds(1);
+        if (!multipleTargets.SequenceEqual(new[] { 3, 5 }))
+        {
+            throw new InvalidOperationException(
+                $"Expected sorted living teammates [3, 5], got [{string.Join(", ", multipleTargets)}].");
+        }
+
+        if (!membership.TryMarkEliminated(3)
+            || !membership.GetLivingTeammatePeerIds(1).SequenceEqual(new[] { 5 }))
+        {
+            throw new InvalidOperationException("An eliminated teammate remained an eligible spectate target.");
+        }
+
+        if (!membership.TryReserveDisconnectedPlayer(5, 1_000, 30_000)
+            || membership.GetLivingTeammatePeerIds(1).Count != 0)
+        {
+            throw new InvalidOperationException("A disconnected teammate remained an eligible spectate target.");
+        }
+
+        if (!membership.TryGetParticipant(1, out RoomParticipant? owner)
+            || owner is null
+            || owner.Role != RoomRoles.Player
+            || owner.Team != 0
+            || owner.Slot != 0)
+        {
+            throw new InvalidOperationException("Spectate target selection changed the eliminated Player's identity or slot.");
+        }
+
+        membership.Replace(new[]
+        {
+            new RoomParticipant { PeerId = 1, Role = RoomRoles.Player, Team = 0, Slot = 0 },
+            new RoomParticipant { PeerId = 5, Role = RoomRoles.Player, Team = 0, Slot = 2 }
+        }, false);
+        if (!membership.GetLivingTeammatePeerIds(1).SequenceEqual(new[] { 5 }))
+        {
+            throw new InvalidOperationException("A teammate who became eligible again was not restored as a spectate target.");
+        }
+
+        if (membership.GetLivingTeammatePeerIds(999).Count != 0
+            || membership.GetLivingTeammatePeerIds(2).Count != 0)
+        {
+            throw new InvalidOperationException("Invalid or enemy-team participants received teammate spectate targets.");
+        }
+    }
+
+    private void AssertEliminatedSpectatorCamera()
+    {
+        PackedScene playerScene = GD.Load<PackedScene>("res://scenes/player/player.tscn")
+            ?? throw new InvalidOperationException("Could not load the Player scene for spectating tests.");
+
+        PlayerController player = playerScene.Instantiate<PlayerController>();
+        player.IsControllable = false;
+        AddChild(player);
+
+        Camera2D camera = player.GetNode<Camera2D>("PlayerCamera");
+        if (camera.Enabled)
+        {
+            throw new InvalidOperationException("An eliminated Player camera was enabled before selecting a spectate target.");
+        }
+
+        player.SetSpectatorCameraActive(true);
+        if (!camera.Enabled || player.IsControllable)
+        {
+            throw new InvalidOperationException(
+                "Activating the spectator camera enabled neither the camera nor preserved eliminated input restrictions.");
+        }
+
+        player.SetSpectatorCameraActive(false);
+        if (camera.Enabled || player.IsControllable)
+        {
+            throw new InvalidOperationException(
+                "Clearing the spectator camera left it enabled or changed the eliminated Player controllability.");
+        }
+
+        player.QueueFree();
     }
 
     private static void AssertPlayerReservations()
