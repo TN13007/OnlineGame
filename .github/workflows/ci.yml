@@ -71,3 +71,6 @@ jobs:
 
       - name: Test multiplayer host shutdown and port reuse
         run: timeout 60s godot --headless --path . res://scenes/tests/network_session_lifecycle_test.tscn
+
+      - name: Test host-client multiplayer across separate processes
+        run: timeout 60s python tools/run_multiplayer_e2e.py
