@@ -34,7 +34,11 @@ Run the multiplayer lifecycle integration test separately:
 
     godot --headless --path . res://scenes/tests/network_session_lifecycle_test.tscn
 
-The test scene exits itself after its assertions. Do not add a short `--quit-after` frame limit; it can terminate the process before the asynchronous lifecycle checks finish. CI wraps the command in a 60-second watchdog.
+Run the separate-process host/client integration test:
+
+    python tools/run_multiplayer_e2e.py
+
+The single-process test scene exits itself after its assertions. Do not add a short `--quit-after` frame limit; it can terminate the process before the asynchronous lifecycle checks finish. The separate-process runner starts two Godot processes, coordinates them through a temporary readiness file, captures both logs and terminates remaining processes on failure. CI wraps each integration command in a 60-second watchdog.
 
 These establish resource import, C# compilation, Godot solution generation and basic main-scene startup.
 
