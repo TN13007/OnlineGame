@@ -513,9 +513,19 @@ public partial class Main : Node2D
 
     private void OnRoundPhaseChanged(GameState.RoundPhase phase)
     {
-        if (!_networkConnection.IsServer
-            || phase != GameState.RoundPhase.Prepare
-            || !_roomLobby.IsMatchActive)
+        if (!_networkConnection.IsServer || !_roomLobby.IsMatchActive)
+        {
+            return;
+        }
+
+        if (phase == GameState.RoundPhase.Combat)
+        {
+            // A Team may have no Player slots occupied when Combat begins.
+            ResolveRoundFromMembership(timedOut: false);
+            return;
+        }
+
+        if (phase != GameState.RoundPhase.Prepare)
         {
             return;
         }

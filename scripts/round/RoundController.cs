@@ -220,8 +220,6 @@ public partial class RoundController : Node
         string peerRole = !_matchActive ? "Local" : _isServer ? "Host" : "Client";
         GD.Print($"[Round][{peerRole}] Phase changed: {previousPhase} -> {currentPhase}.");
 
-        PhaseChanged?.Invoke(currentPhase);
-
         _roundTimer?.Stop();
         if (currentPhase == GameState.RoundPhase.Prepare)
         {
@@ -238,6 +236,7 @@ public partial class RoundController : Node
 
         if (!HasServerAuthority())
         {
+            PhaseChanged?.Invoke(currentPhase);
             return;
         }
 
@@ -249,17 +248,20 @@ public partial class RoundController : Node
             _ => 0.0
         };
 
-        if (duration <= 0.0)
-        {
-            return;
-        }
+        bool timerStarted = duration > 0.0
+            && _roundTimer!.Start(duration, _gameState!.PhaseElapsedSeconds);
 
-        if (!_roundTimer!.Start(duration, _gameState!.PhaseElapsedSeconds))
+        // Notify after local phase effects and timer setup. A listener may immediately
+        // resolve Combat and transition to Result; nothing from this phase may run afterward.
+        PhaseChanged?.Invoke(currentPhase);
+
+        if (timerStarted)
+        {
+            GD.Print($"[Round][Host] {currentPhase} countdown started: {_roundTimer!.RemainingSeconds:0.0}s.");
+        }
+        else if (duration > 0.0 && CurrentPhase == currentPhase)
         {
             OnRoundTimerTimeout();
-            return;
         }
-
-        GD.Print($"[Round][Host] {currentPhase} countdown started: {_roundTimer.RemainingSeconds:0.0}s.");
     }
 }

@@ -1,4 +1,4 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://scripts/arena/ArenaGrid.cs" id="1_grid"]
 
@@ -40,6 +40,9 @@ size = Vector2(24, 120)
 
 [sub_resource type="RectangleShape2D" id="wall_v_100"]
 size = Vector2(24, 100)
+
+[sub_resource type="RectangleShape2D" id="barrier_v_140"]
+size = Vector2(24, 140)
 
 [sub_resource type="RectangleShape2D" id="wall_v_40"]
 size = Vector2(24, 40)
@@ -483,10 +486,10 @@ color = Color(0.32, 0.38, 0.44, 1)
 position = Vector2(540, 0)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="TeamBBarrier"]
-shape = SubResource("wall_v_100")
+shape = SubResource("barrier_v_140")
 
 [node name="Visual" type="Polygon2D" parent="TeamBBarrier"]
-polygon = PackedVector2Array(-12, -50, 12, -50, 12, 50, -12, 50)
+polygon = PackedVector2Array(-12, -70, 12, -70, 12, 70, -12, 70)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="CoverMid" type="StaticBody2D" parent="."]
