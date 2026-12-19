@@ -10,7 +10,8 @@ public partial class GameState : Node
     {
         Inactive,
         Prepare,
-        Combat
+        Combat,
+        Result
     }
 
     public RoundPhase CurrentPhase { get; private set; } = RoundPhase.Inactive;

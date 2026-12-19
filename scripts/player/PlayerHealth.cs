@@ -42,6 +42,11 @@ public partial class PlayerHealth : Node
 
     public int MaximumHealth => StartingHealth;
 
+    public void Restore()
+    {
+        CurrentHealth = MaximumHealth;
+    }
+
     public void TakeDamage(DamageInfo damageInfo)
     {
         if (!Multiplayer.IsServer()
