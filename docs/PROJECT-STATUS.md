@@ -1,14 +1,14 @@
 # Project Status and Handoff
 
 **Project:** OnlineGame — 2D tactical shooter prototype  
-**Status:** Host-authoritative multiplayer, server-authoritative combat, RoomLobby ownership refactor, RoundController phase/timer split and Player reconnect reservation are Implemented; eliminated-Player spectating is in progress under PR #30; round reset and bomb-mode resolution remain open  
+**Status:** Host-authoritative multiplayer, server-authoritative combat, RoomLobby ownership refactor, RoundController phase/timer split and Player reconnect reservation are Implemented; eliminated-Player spectating is implemented in PR #30; the elimination-based Match/Round vertical slice is in progress under Draft PR #33  
 **Last reviewed:** 2026-12-19  
 **Default branch:** main  
-**Active feature implementation:** eliminated-Player spectating under [PR #30](https://github.com/TN13007/OnlineGame/pull/30)
+**Active feature implementation:** elimination-based Match/Round vertical slice under [Draft PR #33](https://github.com/TN13007/OnlineGame/pull/33)
 
 ## Implemented baseline
 
-Verified from the current default-branch tree at `ac3e1569c3b65eb162ca24bb45c41e6fad176faf`:
+Verified from the current default-branch tree at `eb070769e27c8c07f90749f30a7a9d7cca5b5466`:
 
 - Godot 4.7.2 .NET project using C# and .NET 10.
 - Editor-authored top-down test arena and reusable circular Player scene.
@@ -20,7 +20,7 @@ Verified from the current default-branch tree at `ac3e1569c3b65eb162ca24bb45c41e
 - Client retry after failed Join or host loss, with per-attempt timeout, exponential backoff, jitter and Cancel.
 - GitHub Actions validation, validator regression tests, Godot import, C# build, solution generation, main-scene smoke, single-process multiplayer lifecycle integration and separate-process host/client integration tests.
 
-PR #8, #9, #11, #13, #15, #23, #25, #26 and #27 are merged into `main`. Issues #7, #10, #12, #14, #17, #18 and #24 are closed as implemented. Issue #16 remains the parent tracker for unfinished round/bomb work in #19–#22.
+PR #8, #9, #11, #13, #15, #23, #25, #26, #27, #30 and #32 are merged into `main`. Issues #7, #10, #12, #14, #17, #18 and #24 are closed as implemented. Issue #16 remains the parent tracker for unfinished round/bomb work in #19–#22.
 
 ## Product direction
 
@@ -86,6 +86,17 @@ OnlineGame is a tactical top-down 2D multiplayer shooter prototype. The first in
 - **Remaining manual edge checks:** exact 5s/29s reconnect windows, reconnect after reservation expiry with and without Spectator capacity, pending-claim race, repeated reconnect cycles and duplicate/stale ownership checks have not all been manually exercised. Do not mark NET-05 fully Verified yet.
 - **Security boundary:** the token is an unguessable session bearer credential, not account identity. ENet transport is not encrypted; this remains a private friend-playtest prototype, not public-client authentication.
 
+## Match/Round vertical slice — Draft PR #33
+
+- **Branch:** `feat/16-match-round-vertical-slice`, based on main `eb070769e27c8c07f90749f30a7a9d7cca5b5466`.
+- **Architecture:** Main composes RoomLobby, MatchController and RoundController. MatchController coordinates MatchScore, SideRotation and MatchResult. RoundController coordinates the existing RoundPhase/RoundTimer and the focused RoundOutcome, RoundReset and ArenaState systems. RoomLobby remains independent of Player nodes.
+- **Playable loop:** Prepare (20s) → Combat (configured round timer) → Result (2s) → next Prepare. Combat resolves on team elimination or timer expiry. A draw gives no point but counts as a played round. First team to 7 points wins; physical spawn sides rotate after every 3 played rounds.
+- **Reset:** connected Players are restored at their Team/Slot spawn markers with health and movement state reset. Team identity and current loadout are retained. Disconnected reservations and their existing characters keep their state and position; eliminated disconnected Players are not respawned until they reconnect and a later Prepare occurs.
+- **Arena:** two waiting-room barriers close during Prepare/Result and open during Combat.
+- **Deferred:** bomb plant/defuse, shop/economy, skill purchases and a full match/result UI. Timeout with both teams alive currently resolves as a draw in this prototype slice; the full bomb-mode Defender timeout rule still needs an explicit Attack/Defend side mapping.
+- **Verification:** CI passed on initial PR head `42b8c7e9894365cb332ecdbd0a25a5eba9e4293f` (push run #463 and PR run #464). The branch received a follow-up correction to preserve disconnected Player state at Prepare. CI for the latest head is tracked in PR #33.
+- **Manual acceptance outstanding:** two-instance full round cycle, elimination and respawn, side rotation after round 3, first-to-7 Match end, barrier collision/visibility and reconnect across Prepare.
+
 ## Verification
 
 Main branch CI passed for PR #27's exact implementation head `ef19cc1a2ffa7201a86b5a934b1253e2bba9dbc2` (push and PR workflows). The merge commit is `9d832cd9f42cdeca854c6288f1f80d8efae27236`. CI evidence is not a substitute for the outstanding manual edge checks listed above.
@@ -103,8 +114,7 @@ Passed checks on main include repository validation, validator regression tests,
 
 ## Next handoff
 
-1. Complete and verify eliminated-Player spectating in Issue #19 / PR #30.
-2. Implement Prepare reset and Player restoration in Issue #20.
-3. In parallel, develop the isolated Bomb Objective core for Issue #21 only after agreeing its integration contract with #20/#22; avoid shared Main/RoundController edits until integration.
-4. Integrate the objective and implement ordered round/Match result resolution in Issue #22.
-5. Keep reconnect edge cases, Radmin, late-join and full-capacity acceptance outstanding until manually exercised.
+1. Review and manually accept the elimination-based Match/Round vertical slice in Draft PR #33.
+2. After that foundation is accepted, implement the Bomb Objective as a separate increment using the existing RoundOutcome contract.
+3. Resolve the Attack/Defend side mapping and timeout rule before integrating bomb-mode round outcomes.
+4. Keep reconnect edge cases, Radmin, late-join and full-capacity acceptance outstanding until manually exercised.
