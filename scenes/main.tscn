@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/Main.cs" id="2_main"]
@@ -8,6 +8,8 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/room_lobby.tscn" id="4_room_lobby"]
 [ext_resource type="Script" path="res://scripts/round/RoundController.cs" id="5_round_controller"]
 [ext_resource type="Script" path="res://scripts/round/GameState.cs" id="6_game_state"]
+[ext_resource type="Script" path="res://scripts/match/MatchController.cs" id="9_match_controller"]
+[ext_resource type="Script" path="res://scripts/round/ArenaState.cs" id="10_arena_state"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("2_main")
@@ -33,6 +35,12 @@ script = ExtResource("6_game_state")
 [node name="RoundController" type="Node" parent="."]
 script = ExtResource("5_round_controller")
 PrepareDurationSeconds = 20.0
+
+[node name="ArenaState" type="Node" parent="RoundController"]
+script = ExtResource("10_arena_state")
+
+[node name="MatchController" type="Node" parent="."]
+script = ExtResource("9_match_controller")
 
 [node name="RoomLobby" parent="." instance=ExtResource("4_room_lobby")]
 

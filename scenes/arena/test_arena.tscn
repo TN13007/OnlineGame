@@ -469,6 +469,26 @@ shape = SubResource("wall_v_100")
 polygon = PackedVector2Array(-12, -50, 12, -50, 12, 50, -12, 50)
 color = Color(0.32, 0.38, 0.44, 1)
 
+[node name="TeamABarrier" type="StaticBody2D" parent="."]
+position = Vector2(-500, 0)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TeamABarrier"]
+shape = SubResource("wall_v_160")
+
+[node name="Visual" type="Polygon2D" parent="TeamABarrier"]
+polygon = PackedVector2Array(-12, -80, 12, -80, 12, 80, -12, 80)
+color = Color(0.32, 0.38, 0.44, 1)
+
+[node name="TeamBBarrier" type="StaticBody2D" parent="."]
+position = Vector2(540, 0)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TeamBBarrier"]
+shape = SubResource("wall_v_100")
+
+[node name="Visual" type="Polygon2D" parent="TeamBBarrier"]
+polygon = PackedVector2Array(-12, -50, 12, -50, 12, 50, -12, 50)
+color = Color(0.32, 0.38, 0.44, 1)
+
 [node name="CoverMid" type="StaticBody2D" parent="."]
 position = Vector2(-150, 20)
 
