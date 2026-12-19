@@ -94,7 +94,7 @@ OnlineGame is a tactical top-down 2D multiplayer shooter prototype. The first in
 - **Reset:** connected Players are restored at their Team/Slot spawn markers with health and movement state reset. Team identity and current loadout are retained. Disconnected reservations and their existing characters keep their state and position; eliminated disconnected Players are not respawned until they reconnect and a later Prepare occurs.
 - **Arena:** two waiting-room barriers close during Prepare/Result and open during Combat.
 - **Deferred:** bomb plant/defuse, shop/economy, skill purchases and a full match/result UI. Timeout with both teams alive currently resolves as a draw in this prototype slice; the full bomb-mode Defender timeout rule still needs an explicit Attack/Defend side mapping.
-- **Verification:** CI passed on initial PR head `42b8c7e9894365cb332ecdbd0a25a5eba9e4293f` (push run #463 and PR run #464). The branch received a follow-up correction to preserve disconnected Player state at Prepare. CI for the latest head is tracked in PR #33.
+- **Verification:** Initial PR head `f7aeba951b317098ee904ecb4227c737551a34d2` passed CI run #462. The disconnected-state correction on `42b8c7e9894365cb332ecdbd0a25a5eba9e4293f` passed push run #463 and PR run #464. The documentation follow-up is on `f488699021cf61c11e6d833d1511fde26e343543`; its exact-head CI is checked before handoff.
 - **Manual acceptance outstanding:** two-instance full round cycle, elimination and respawn, side rotation after round 3, first-to-7 Match end, barrier collision/visibility and reconnect across Prepare.
 
 ## Verification
