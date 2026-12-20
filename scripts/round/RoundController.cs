@@ -3,7 +3,7 @@ using Godot;
 using Timer = Godot.Timer;
 
 /// <summary>
-/// Coordinates round phase, timer and network authority.
+/// Coordinates round phase, timers and its low-level outcome, reset and arena systems.
 /// GameState remains the shared read-only snapshot consumed by other systems.
 /// </summary>
 public partial class RoundController : Node
@@ -11,14 +11,25 @@ public partial class RoundController : Node
     [Export(PropertyHint.Range, "0.1,60,0.1")]
     public double PrepareDurationSeconds { get; set; } = 20.0;
 
+    [Export(PropertyHint.Range, "1,600,1")]
+    public double CombatDurationSeconds { get; set; } = 120.0;
+
+    [Export(PropertyHint.Range, "0.1,10,0.1")]
+    public double ResultDurationSeconds { get; set; } = 2.0;
+
     public GameState.RoundPhase CurrentPhase =>
         _roundPhase?.CurrentPhase ?? GameState.RoundPhase.Inactive;
 
     public event Action<GameState.RoundPhase>? PhaseChanged;
+    public event Action? CombatTimerExpired;
+    public event Action<int>? RoundResolved;
 
     private GameState? _gameState;
     private RoundPhase? _roundPhase;
     private RoundTimer? _roundTimer;
+    private ArenaState? _arenaState;
+    private readonly RoundOutcome _roundOutcome = new();
+    private readonly RoundReset _roundReset = new();
     private bool _matchActive;
     private bool _isServer;
 
@@ -31,7 +42,8 @@ public partial class RoundController : Node
         AddChild(timer);
 
         _roundTimer = new RoundTimer(timer);
-        _roundTimer.TimedOut += OnPrepareTimerTimeout;
+        _roundTimer.TimedOut += OnRoundTimerTimeout;
+        _arenaState = GetNode<ArenaState>("ArenaState");
     }
 
     public override void _ExitTree()
@@ -45,13 +57,16 @@ public partial class RoundController : Node
 
         if (_roundTimer is not null)
         {
-            _roundTimer.TimedOut -= OnPrepareTimerTimeout;
+            _roundTimer.TimedOut -= OnRoundTimerTimeout;
             _roundTimer.Dispose();
             _roundTimer = null;
         }
     }
 
-    public void Initialize(GameState gameState)
+    public void Initialize(
+        GameState gameState,
+        StaticBody2D teamABarrier,
+        StaticBody2D teamBBarrier)
     {
         if (_roundPhase is not null)
         {
@@ -60,6 +75,7 @@ public partial class RoundController : Node
         }
 
         _gameState = gameState ?? throw new ArgumentNullException(nameof(gameState));
+        _arenaState?.Initialize(teamABarrier, teamBBarrier);
         _roundPhase = new RoundPhase(_gameState);
         _roundPhase.Changed += OnGameStatePhaseChanged;
     }
@@ -90,17 +106,34 @@ public partial class RoundController : Node
         _matchActive = false;
         _isServer = false;
         _roundTimer?.Stop();
+        _arenaState?.SetPrepare();
         ApplyPhase(GameState.RoundPhase.Inactive);
     }
 
+    public void ResetPlayerForRound(
+        PlayerController player,
+        int teamId,
+        Vector2 spawnPosition,
+        bool controllable)
+    {
+        _roundReset.ResetPlayer(player, teamId, spawnPosition, controllable);
+    }
+
     public bool CompleteRound()
+    {
+        return ResolveRound(1, 1);
+    }
+
+    public bool ResolveRound(int teamAAlive, int teamBAlive)
     {
         if (!HasServerAuthority() || CurrentPhase != GameState.RoundPhase.Combat)
         {
             return false;
         }
 
-        PublishPhase(GameState.RoundPhase.Prepare);
+        int winnerTeam = _roundOutcome.Resolve(teamAAlive, teamBAlive);
+        PublishPhase(GameState.RoundPhase.Result);
+        RoundResolved?.Invoke(winnerTeam);
         return true;
     }
 
@@ -129,14 +162,25 @@ public partial class RoundController : Node
         PublishPhase(GameState.RoundPhase.Prepare);
     }
 
-    private void OnPrepareTimerTimeout()
+    private void OnRoundTimerTimeout()
     {
-        if (!HasServerAuthority() || CurrentPhase != GameState.RoundPhase.Prepare)
+        if (!HasServerAuthority())
         {
             return;
         }
 
-        PublishPhase(GameState.RoundPhase.Combat);
+        if (CurrentPhase == GameState.RoundPhase.Prepare)
+        {
+            PublishPhase(GameState.RoundPhase.Combat);
+        }
+        else if (CurrentPhase == GameState.RoundPhase.Combat)
+        {
+            CombatTimerExpired?.Invoke();
+        }
+        else if (CurrentPhase == GameState.RoundPhase.Result)
+        {
+            PublishPhase(GameState.RoundPhase.Prepare);
+        }
     }
 
     private void PublishPhase(GameState.RoundPhase phase)
@@ -176,21 +220,48 @@ public partial class RoundController : Node
         string peerRole = !_matchActive ? "Local" : _isServer ? "Host" : "Client";
         GD.Print($"[Round][{peerRole}] Phase changed: {previousPhase} -> {currentPhase}.");
 
+        _roundTimer?.Stop();
+        if (currentPhase == GameState.RoundPhase.Prepare)
+        {
+            _arenaState?.SetPrepare();
+        }
+        else if (currentPhase == GameState.RoundPhase.Combat)
+        {
+            _arenaState?.SetCombat();
+        }
+        else
+        {
+            _arenaState?.SetPrepare();
+        }
+
+        if (!HasServerAuthority())
+        {
+            PhaseChanged?.Invoke(currentPhase);
+            return;
+        }
+
+        double duration = currentPhase switch
+        {
+            GameState.RoundPhase.Prepare => PrepareDurationSeconds,
+            GameState.RoundPhase.Combat => CombatDurationSeconds,
+            GameState.RoundPhase.Result => ResultDurationSeconds,
+            _ => 0.0
+        };
+
+        bool timerStarted = duration > 0.0
+            && _roundTimer!.Start(duration, _gameState!.PhaseElapsedSeconds);
+
+        // Notify after local phase effects and timer setup. A listener may immediately
+        // resolve Combat and transition to Result; nothing from this phase may run afterward.
         PhaseChanged?.Invoke(currentPhase);
 
-        _roundTimer?.Stop();
-        if (!HasServerAuthority() || currentPhase != GameState.RoundPhase.Prepare)
+        if (timerStarted)
         {
-            return;
+            GD.Print($"[Round][Host] {currentPhase} countdown started: {_roundTimer!.RemainingSeconds:0.0}s.");
         }
-
-        double duration = Math.Max(0.1, PrepareDurationSeconds);
-        if (!_roundTimer!.Start(duration, _gameState!.PhaseElapsedSeconds))
+        else if (duration > 0.0 && CurrentPhase == currentPhase)
         {
-            PublishPhase(GameState.RoundPhase.Combat);
-            return;
+            OnRoundTimerTimeout();
         }
-
-        GD.Print($"[Round][Host] Prepare countdown started: {_roundTimer.RemainingSeconds:0.0}s.");
     }
 }

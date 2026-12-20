@@ -18,6 +18,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertEliminatedSpectatingEligibility();
             AssertEliminatedSpectatorCamera();
             AssertPlayerReservations();
+            AssertMatchRoundSystems();
 
             PackedScene mainScene = GD.Load<PackedScene>("res://scenes/main.tscn")
                 ?? throw new InvalidOperationException("Could not load the main scene.");
@@ -47,6 +48,7 @@ public partial class NetworkSessionLifecycleTest : Node
             RoundController roundController = main.GetNode<RoundController>("RoundController");
             RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
             roundController.PrepareDurationSeconds = 0.1;
+            roundController.ResultDurationSeconds = 0.1;
 
             addressInput.Text = "127.0.0.1";
             joinButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -154,23 +156,75 @@ public partial class NetworkSessionLifecycleTest : Node
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 }
 
-                if (roundController.CurrentPhase != GameState.RoundPhase.Combat)
+                if (roundController.CurrentPhase != GameState.RoundPhase.Result)
                 {
                     throw new InvalidOperationException(
-                        $"Prepare timer did not transition to Combat, got {roundController.CurrentPhase}.");
+                        "Combat did not resolve immediately when Team B had no Players.");
                 }
 
-                ulong firstPrepareStartedAt = gameState.PhaseStartedAtTicks;
-                if (!roundController.CompleteRound())
+                MatchController matchController = main.GetNode<MatchController>("MatchController");
+                if (matchController.TeamAScore != 1)
                 {
-                    throw new InvalidOperationException("Host could not complete the active round.");
+                    throw new InvalidOperationException(
+                        $"An empty Team B did not award the first round to Team A: {matchController.TeamAScore}.");
+                }
+
+                StaticBody2D teamABarrier = main.GetNode<StaticBody2D>("TestArena/TeamABarrier");
+                CollisionShape2D teamABarrierCollision = teamABarrier.GetNode<CollisionShape2D>("CollisionShape2D");
+                Polygon2D teamABarrierVisual = teamABarrier.GetNode<Polygon2D>("Visual");
+                StaticBody2D teamBBarrier = main.GetNode<StaticBody2D>("TestArena/TeamBBarrier");
+                CollisionShape2D teamBBarrierCollision = teamBBarrier.GetNode<CollisionShape2D>("CollisionShape2D");
+                Polygon2D teamBBarrierVisual = teamBBarrier.GetNode<Polygon2D>("Visual");
+                RectangleShape2D teamBBarrierShape = (RectangleShape2D)teamBBarrierCollision.Shape!;
+                if (teamBBarrierShape.Size.Y < 120.0f)
+                {
+                    throw new InvalidOperationException(
+                        "Team B barrier does not fully cover the 120-unit entrance gap.");
+                }
+
+                ArenaState arenaState = main.GetNode<ArenaState>("RoundController/ArenaState");
+                arenaState.SetCombat();
+                if (!teamABarrierCollision.Disabled || teamABarrierVisual.Visible
+                    || !teamBBarrierCollision.Disabled || teamBBarrierVisual.Visible)
+                {
+                    throw new InvalidOperationException("Combat did not open both waiting-room barriers.");
+                }
+
+                arenaState.SetPrepare();
+                if (teamABarrierCollision.Disabled || !teamABarrierVisual.Visible
+                    || teamBBarrierCollision.Disabled || !teamBBarrierVisual.Visible)
+                {
+                    throw new InvalidOperationException("Prepare did not close both waiting-room barriers.");
+                }
+
+                PlayerController playerBeforeReset = GetOnlyPlayer(spawnedPlayers);
+                playerBeforeReset.GetNode<PlayerHealth>("Health").CurrentHealth = 1;
+                playerBeforeReset.Position = new Vector2(123.0f, 456.0f);
+                ulong firstPrepareStartedAt = gameState.PhaseStartedAtTicks;
+
+                for (int frame = 0; frame < 60 && roundController.CurrentPhase == GameState.RoundPhase.Result; frame++)
+                {
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 }
 
                 if (roundController.CurrentPhase != GameState.RoundPhase.Prepare
                     || gameState.PhaseStartedAtTicks <= firstPrepareStartedAt)
                 {
                     throw new InvalidOperationException(
-                        "Completing a round did not publish a new Prepare phase timestamp.");
+                        "Result did not transition into a new Prepare phase.");
+                }
+
+                PlayerController resetPlayer = GetOnlyPlayer(spawnedPlayers);
+                if (resetPlayer.GetNode<PlayerHealth>("Health").CurrentHealth != 3
+                    || resetPlayer.Position != main.GetNode<Marker2D>("TestArena/SpawnPoints/TeamA/Spawn1").Position)
+                {
+                    throw new InvalidOperationException(
+                        "Prepare did not restore Player health and starting position.");
+                }
+
+                if (teamABarrierCollision.Disabled || !teamABarrierVisual.Visible)
+                {
+                    throw new InvalidOperationException("Prepare did not close the Team A barrier.");
                 }
 
                 for (int frame = 0;
@@ -180,10 +234,10 @@ public partial class NetworkSessionLifecycleTest : Node
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 }
 
-                if (roundController.CurrentPhase != GameState.RoundPhase.Combat)
+                if (roundController.CurrentPhase != GameState.RoundPhase.Result)
                 {
                     throw new InvalidOperationException(
-                        "The next Prepare countdown did not transition back to Combat.");
+                        "The next Combat did not immediately resolve with an empty Team B.");
                 }
 
                 PlayerController hostedPlayer = GetOnlyPlayer(spawnedPlayers);
@@ -351,6 +405,49 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             GD.PushError($"Network session lifecycle test failed: {exception}");
             GetTree().Quit(1);
+        }
+    }
+
+    private static void AssertMatchRoundSystems()
+    {
+        RoundOutcome outcome = new();
+        if (outcome.Resolve(0, 2) != 1
+            || outcome.Resolve(2, 0) != 0
+            || outcome.Resolve(1, 0) != 0
+            || outcome.Resolve(0, 1) != 1
+            || outcome.Resolve(0, 0) != RoundOutcome.Draw
+            || outcome.Resolve(2, 2) != RoundOutcome.Draw)
+        {
+            throw new InvalidOperationException(
+                "RoundOutcome did not resolve one-sided rosters, elimination or timeout draw cases.");
+        }
+
+        MatchScore score = new();
+        SideRotation rotation = new();
+        MatchResult result = new();
+        score.RecordRound(0);
+        rotation.RecordPlayedRound();
+        score.RecordRound(RoundOutcome.Draw);
+        rotation.RecordPlayedRound();
+        score.RecordRound(1);
+        if (!rotation.RecordPlayedRound()
+            || rotation.GetSpawnSide(0) != 1
+            || rotation.GetSpawnSide(1) != 0)
+        {
+            throw new InvalidOperationException("SideRotation did not swap physical sides after three played rounds.");
+        }
+
+        for (int round = 0; round < 6; round++)
+        {
+            score.RecordRound(0);
+            rotation.RecordPlayedRound();
+        }
+
+        if (!result.IsComplete(score.TeamAScore, score.TeamBScore)
+            || score.TeamAScore != 7
+            || score.TeamBScore != 1)
+        {
+            throw new InvalidOperationException("MatchResult did not end the match at seven points or score draws incorrectly.");
         }
     }
 
@@ -575,6 +672,15 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("A disconnected reservation did not preserve connection and elimination state.");
         }
 
+        if (membership.ResetRoundEliminations()
+            || !membership.TryGetParticipant(2, out RoomParticipant? stillDisconnected)
+            || stillDisconnected is null
+            || !stillDisconnected.IsEliminated)
+        {
+            throw new InvalidOperationException(
+                "Prepare cleared an eliminated reservation while its Player was disconnected.");
+        }
+
         RoomReplication replication = new();
         string reservationSnapshot = replication.SerializeSnapshot(new RoomSnapshot
         {
@@ -604,6 +710,15 @@ public partial class NetworkSessionLifecycleTest : Node
             || !resumed.IsEliminated)
         {
             throw new InvalidOperationException("A Player could not resume after 5 seconds with the same identity, Team, Slot and eliminated state.");
+        }
+
+        if (!membership.ResetRoundEliminations()
+            || !membership.TryGetParticipant(20, out RoomParticipant? resetResumed)
+            || resetResumed is null
+            || resetResumed.IsEliminated)
+        {
+            throw new InvalidOperationException(
+                "Prepare did not restore an eliminated Player after they reconnected.");
         }
 
         if (membership.TryResumePlayer(

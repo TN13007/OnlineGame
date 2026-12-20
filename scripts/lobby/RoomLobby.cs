@@ -65,6 +65,7 @@ public partial class RoomLobby : CanvasLayer
 
     public bool IsMatchActive => _lifecycle.IsMatchActive;
     public bool IsSessionActive => _lifecycle.IsSessionActive;
+    public int RoundTimeSeconds => _configuration.Current.RoundTimeSeconds;
 
     public override void _Process(double delta)
     {
@@ -310,6 +311,34 @@ public partial class RoomLobby : CanvasLayer
         return participant is not null
             && participant.Role == RoomRoles.Player
             && participant.IsEliminated;
+    }
+
+    public List<RoomParticipant> GetPlayerSnapshot()
+    {
+        return _membership.GetPlayerSnapshot();
+    }
+
+    public void ResetRoundEliminations()
+    {
+        if (!_lifecycle.IsMatchActive
+            || !Multiplayer.HasMultiplayerPeer()
+            || !Multiplayer.IsServer())
+        {
+            return;
+        }
+
+        if (_membership.ResetRoundEliminations())
+        {
+            BroadcastSnapshot();
+        }
+    }
+
+    public void RequestMatchEnd()
+    {
+        if (_lifecycle.IsMatchActive && Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer())
+        {
+            HandleEndMatch(Multiplayer.GetUniqueId());
+        }
     }
 
     public List<int> GetPlayerPeerIds()

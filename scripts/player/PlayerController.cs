@@ -326,6 +326,26 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         }
     }
 
+    public void ResetForRound(int teamId, Vector2 spawnPosition, bool controllable)
+    {
+        if (_sessionStopping)
+        {
+            return;
+        }
+
+        TeamId = teamId;
+        Position = spawnPosition;
+        Rotation = 0.0f;
+        Velocity = Vector2.Zero;
+        _pendingMovementDirection = Vector2.Zero;
+        _pendingRotation = 0.0f;
+        _requestedRotation = 0.0f;
+        _lastInputReceivedAt = Time.GetTicksMsec();
+        _movement?.Stop();
+        _health?.Restore();
+        IsControllable = controllable;
+    }
+
     public bool IsAlive => _health is not null && _health.CurrentHealth > 0;
 
     public ShotResult ResolveAuthoritativeShot(float aimRotation)
