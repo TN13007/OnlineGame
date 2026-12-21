@@ -7,12 +7,12 @@ Follow the task-level process in docs/WORKFLOW.md. Inspect the actual branch and
 
 ## Branches
 Use one focused branch per independently reviewable task, based on the latest default branch unless a documented dependency requires another base:
-- feat/<issue>-<kebab-case-description>
-- fix/<issue>-<kebab-case-description>
-- test/<issue>-<kebab-case-description>
-- refactor/<issue>-<kebab-case-description>
-- chore/<issue>-<kebab-case-description>
-- docs/<kebab-case-description> for documentation changes; an Issue prefix is optional: docs/<issue>-<kebab-case-description>
+- `feat/<issue>-<kebab-case-description>`
+- `fix/<issue>-<kebab-case-description>`
+- `test/<issue>-<kebab-case-description>`
+- `refactor/<issue>-<kebab-case-description>`
+- `chore/<issue>-<kebab-case-description>`
+- `docs/<kebab-case-description>` for documentation changes; an Issue prefix is optional: `docs/<issue>-<kebab-case-description>`
 
 All non-docs branch types require an Issue number. CI enforces these formats.
 

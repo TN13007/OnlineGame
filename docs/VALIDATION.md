@@ -11,7 +11,7 @@ The compatibility entry point delegates to focused checks under tools/validators
 - InputMap: lowercase snake_case action names.
 - Scenes: explicit res:// references and PascalCase node names.
 - Markdown: balanced code fences and resolvable relative links.
-- GitHub metadata: Issue-based branch names on push and PR, plus Conventional Commit PR titles.
+- GitHub metadata: `docs/<kebab-case-description>` and `docs/<issue>-<kebab-case-description>` are valid documentation branch names. `feat/`, `fix/`, `test/`, `refactor/` and `chore/` branches require `<issue>-<kebab-case-description>`. These checks run on push and PR; PR titles must follow Conventional Commits.
 
 ## Validator regression tests
 
