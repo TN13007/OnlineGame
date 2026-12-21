@@ -3,18 +3,20 @@
 Canonical development process: docs/WORKFLOW.md. Product intent: docs/PROJECT-VISION.md. Feature inventory and lifecycle: docs/FEATURE-CATALOG.md. Verified handoff: docs/PROJECT-STATUS.md.
 
 ## Before starting
-Follow the Context Check in docs/WORKFLOW.md. Inspect the actual branch and worktree. Never work directly on the default branch.
+Follow the task-level process in docs/WORKFLOW.md. Inspect the actual branch and worktree. Never work directly on the default branch.
 
 ## Branches
 Use one focused branch per independently reviewable task, based on the latest default branch unless a documented dependency requires another base:
 - feat/<issue>-<kebab-case-description>
 - fix/<issue>-<kebab-case-description>
-- docs/<issue>-<kebab-case-description>
 - test/<issue>-<kebab-case-description>
 - refactor/<issue>-<kebab-case-description>
 - chore/<issue>-<kebab-case-description>
+- docs/<kebab-case-description> for documentation changes; an Issue prefix is optional: docs/<issue>-<kebab-case-description>
 
-Example: feat/5-test-arena-player-camera.
+All non-docs branch types require an Issue number. CI enforces these formats.
+
+Example: feat/5-test-arena-player-camera or docs/phase-1-documentation-foundation.
 
 ## Commits and PR titles
 Use Conventional Commits: type(scope): description or type: description. Common types: feat, fix, docs, test, refactor, chore, build and ci.
