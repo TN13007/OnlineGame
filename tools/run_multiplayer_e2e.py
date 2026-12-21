@@ -117,11 +117,19 @@ def main() -> int:
                         f"Client process failed with exit code {client_process.returncode}."
                     )
                 if host_process.poll() == 0 and client_process.poll() == 0:
+                    host_output = read_log(host_log)
+                    client_output = read_log(client_log)
+                    invalid_camera_error = 'Condition "!enabled || !is_inside_tree()" is true.'
+                    for role, output in (("host", host_output), ("client", client_output)):
+                        if invalid_camera_error in output:
+                            raise RuntimeError(
+                                f"{role} reported Camera2D.MakeCurrent during node teardown."
+                            )
                     print("PASS: host and client completed the separate-process scenario.")
                     print("--- Host log ---")
-                    print(read_log(host_log))
+                    print(host_output)
                     print("--- Client log ---")
-                    print(read_log(client_log))
+                    print(client_output)
                     return 0
                 time.sleep(0.1)
 

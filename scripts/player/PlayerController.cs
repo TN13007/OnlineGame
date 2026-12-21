@@ -267,6 +267,15 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             return;
         }
 
+        // MultiplayerSpawner can notify despawn while the scene node is already
+        // leaving the tree. A stale local-ownership flag must not make an
+        // out-of-tree Camera2D current during Match-end cleanup.
+        if (!IsInsideTree() || !_camera.IsInsideTree())
+        {
+            _camera.Enabled = false;
+            return;
+        }
+
         _camera.Enabled = _isLocalPlayer || _spectatorCameraActive;
         if (_camera.Enabled)
         {

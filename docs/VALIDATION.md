@@ -38,6 +38,16 @@ Run the separate-process host/client integration test:
 
     python tools/run_multiplayer_e2e.py
 
+Run the rendered UI smoke screenshot test on Linux with Xvfb and Mesa software OpenGL:
+
+    mkdir -p /tmp/visual-smoke
+    ONLINEGAME_SCREENSHOT_DIR=/tmp/visual-smoke LIBGL_ALWAYS_SOFTWARE=1 \
+      xvfb-run -a -s "-screen 0 1280x720x24" \
+      godot --path . --rendering-method gl_compatibility --audio-driver Dummy \
+        --resolution 1280x720 res://scenes/tests/visual_smoke_test.tscn
+
+The test captures the disconnected main screen and hosted Lobby into the output directory, then verifies Host/Disconnect lifecycle cleanup. CI installs Xvfb/Mesa and uploads the PNGs as a workflow artifact.
+
 The single-process test scene exits itself after its assertions. Do not add a short `--quit-after` frame limit; it can terminate the process before the asynchronous lifecycle checks finish. The separate-process runner starts two Godot processes, coordinates them through a temporary readiness file, captures both logs and terminates remaining processes on failure. CI wraps each integration command in a 60-second watchdog.
 
 These establish resource import, C# compilation, Godot solution generation and basic main-scene startup.

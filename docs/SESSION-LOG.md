@@ -38,19 +38,50 @@ This file is the short index of unresolved findings and owner decisions. Read it
 - **Implementation added:** Each attempt has a 10-second application timeout. Retry delay starts near 1 second, doubles to a 15-second cap with ±20% jitter, and has no attempt limit. The Cancel button is available while connecting and while waiting for the next attempt.
 - **Remaining verification:** If this control path is needed before the next playtest, press Cancel during backoff and during an in-progress retry. Confirm no stale timer/callback starts another attempt afterward.
 
-### MATCH-ROUND-01 — Manual acceptance of integrated Match/Round remains outstanding
+### MATCH-ROUND-01 — Owner manual acceptance of the elimination-based 1v1 Match/Round loop
 
-- **Integrated code:** PR #33 merged into `main` at `a73f4723baf5613d30cb0c0d7a4ca7df1bcc35b2`.
-- **Automated evidence:** deterministic tests cover round outcome, score, side rotation, first-to-7 completion and connected-versus-disconnected reset. The single-process lifecycle test exercises Prepare → Combat → Result → Prepare, Player reset and barrier state.
-- **Not established:** a complete two-instance Match/Round playtest, elimination/respawn between live peers, side swap after round 3, first-to-7 Match end, reconnect across Prepare and physical-network acceptance. The separate-process test only covers join, Match start/Prepare replication and host-loss detection.
-- **Next check:** owner plays the integrated loop in two game instances and records the exact build, steps and outcome. Do not mark CORE-01/ROUND-01 Verified before that evidence exists.
-
+- **Accepted:** 2026-12-22, for a one-Host / one-Client 1v1 session.
+- **Evidence:** owner-supplied Host/Client runtime log. Exact build/commit SHA and physical network topology were not included; do not infer a Radmin or separate-machine test.
+- **Observed phase flow:** Host and Client logged Inactive → Prepare → Combat → Result and repeated the next-round cycle. Host countdowns in the supplied log were Prepare 20.0s, Combat 120.0s and Result 2.0s.
+- **Observed scoring:** Team score advanced through 0–1, 1–1, 2–1, 2–2, 3–2, 4–2, 5–2, 6–2 and final 7–2. The Match ended when Team A reached seven points; the log then showed Result → Inactive locally.
+- **Additional owner confirmation:** real shooting and physical side switching were exercised and considered acceptable for this 1v1 test.
+- **Acceptance boundary:** this is manual acceptance of the elimination-based 1v1 Match/Round loop. It does not verify four-player/2v2 play, Radmin/separate-machine networking, full room capacity, packet-loss behavior, reconnect edge/race cases, Bomb Objective rules or the Team A/B to Attacker/Defender mapping.
+- **Feature tracking:** CORE-01 and ROUND-01 are marked Verified at this 1v1 acceptance scope. Networking capacity and Bomb-mode features remain separate and unverified.
+ 
 ### MATCH-RULE-01 — Bomb timeout and Team-to-side mapping need owner confirmation
 
 - **Current integrated behavior:** the elimination-based slice resolves a Combat timeout with both teams alive as a draw.
 - **Existing product decision:** Issue #22 records that a live Bomb-mode timeout awards Defenders.
 - **Unresolved dependency:** Team A/B identity and physical spawn-side rotation do not establish which team is Attack or Defend. Do not infer that mapping or silently replace the current draw rule.
 - **Next check:** owner confirms the Attack/Defend mapping and timeout policy before Bomb Objective integration.
+
+
+### MATCH-ROUND-02 — Two-process Match/Round CI acceptance
+
+- **Recorded:** 2026-12-22
+- **Branch / tested head:** `test/16-match-round-two-peer-e2e` / `62c633f77446e4ab43585b99f7935c6abf564d16`
+- **CI evidence:** [Push run #50880158646](https://github.com/TN13007/OnlineGame/actions/runs/50880158646) — Passed on the exact head SHA.
+- **Automated scenario:** two independent Godot 4.7.2 .NET processes connect over loopback ENet. The test verifies host Team A / client Team B assignment; replicated Prepare, Combat and Result phases; barrier collision/visibility; server-side scripted elimination through PlayerHealth; score updates; Player reset/respawn; physical side rotation after rounds 3 and 6; disconnect/reconnect during first Result; preservation of the same server-side Player node, Team and Slot with updated PeerId; first-to-7 Match completion; Player cleanup and client host-loss detection.
+- **Important limitation:** elimination is injected by the host test harness through the production Player-health/membership/round-resolution path. It does not exercise weapon input, aiming, hit detection from a real shot, movement feel, rendered camera readability, sound or human game feel. Both processes run on one CI machine; this is not Radmin/two-machine or packet-loss acceptance.
+- **Test-harness failures and corrections:**
+  - Run #50878946047 timed out because the client wrote a readiness marker under a different filename than the runner expected. Fixed by writing the shared readiness file in commit `5c5c791f0a399034e51983ffa230331a4977b1dd`.
+  - Run #50879240679 failed an overly strict exact spawn-marker coordinate assertion; the Player was on the correct side but its position had moved about 2.7 units. Changed to wait for replication and assert the expected physical side region (within a bounded distance and closer than the opposite side) in commit `1f1c24e8132dea5a43074122f89cb817e4bb6823`.
+  - Run #50879581073 observed all seven wins and the final score `0-7`, but the host test waited for a transient Result phase after reaching the winning score. The real flow immediately ended the Match and reset the phase to Inactive. The test now waits for the committed Match-end state and cleanup instead.
+  - The same run logged Godot `Camera2D.MakeCurrent` error `Condition "!enabled || !is_inside_tree()" is true` during replicated Player despawn. `PlayerController.SetSpectatorCameraActive` now disables/returns when its node or Camera2D is already outside the SceneTree; the E2E runner explicitly fails if that error reappears. Final run #50880158646 passed without that Camera2D error.
+- **Remaining CI warnings:** the known `assets/audio/pistol_shot.wav` import size/seek warning (5146 bytes versus expected 7541), MultiplayerAPI detach `NullReferenceException` cleanup warning, deliberately injected cleanup callback failure in the existing lifecycle test, and Node.js `punycode` deprecation. They do not fail the run; the network detach warning still needs separate investigation rather than being called fixed.
+- **Still outstanding for owner acceptance:** real two-instance combat/elimination through player input; rendered camera, visual/UI readability, controls, timing, sound and game feel; Radmin/two-machine play; four independent Players; full 12 Player + 6 Spectator capacity and overflow; reconnect 5s/29s/30s boundaries and pending-claim races. Keep MATCH-ROUND-01 and the related Feature Catalog items Implemented, not Verified, until human acceptance is recorded.
+
+
+### VISUAL-SMOKE-01 — Rendered UI smoke screenshots in CI
+
+- **Recorded:** 2026-12-22
+- **Branch / PR:** `test/16-match-round-two-peer-e2e` / PR #36; based on `14c3aea253da95fe9f55b602ca34ca3174cc5c21` before this addition.
+- **Purpose:** provide rendered evidence from GitHub Actions so routine code changes can be reviewed without manually opening the project for every basic startup/UI regression.
+- **Scenario:** run the real main scene in an Xvfb virtual display with Mesa software OpenGL; capture the disconnected entry screen; emit the existing Host button signal; assert the hosted Lobby becomes visible; capture the Lobby; disconnect and assert the network connection returns to Disconnected.
+- **Artifacts:** `01-main-disconnected.png` and `02-host-room-lobby.png`, uploaded by the CI workflow with 14-day retention.
+- **Boundary:** these are inspection snapshots, not golden-image diffs. They do not validate game feel, controls, real combat, animation/audio quality, visual acceptance across target GPUs/resolutions or physical-machine multiplayer. Do not mark visual/manual acceptance complete from these artifacts alone.
+- **Initial CI failure:** push run #50882890016 reached C# build and failed because `Environment` was ambiguous between `Godot.Environment` and `System.Environment` in the new harness. The environment lookup is now explicitly qualified as `System.Environment`; the initial run did not reach screenshot capture and uploaded no artifact.
+- **Verification on exact harness commit:** `9ad58f1652aca58173cf70d8fc64274f04cedcca` — push CI [#50883085919](https://github.com/TN13007/OnlineGame/actions/runs/50883085919) and PR CI [#50883095648](https://github.com/TN13007/OnlineGame/actions/runs/50883095648) both **Passed**. Both runs captured `01-main-disconnected.png` and `02-host-room-lobby.png` at 1280×720, logged `VISUAL_SMOKE_PASS`, and uploaded the artifact successfully. Push artifact [#17472408384](https://github.com/TN13007/OnlineGame/actions/runs/50883085919) expires 2027-01-04. The ZIP was downloaded and both PNG files were verified as valid 1280×720 images. Initial compile failure on intermediate commit `6ce6c99` (run #50882890016) was corrected by qualifying `System.Environment`; the corrected commit is the one tested above.
 
 
 ## Historical records
