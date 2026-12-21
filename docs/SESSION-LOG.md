@@ -77,7 +77,8 @@ This file is the short index of unresolved findings and owner decisions. Read it
 - **Scenario:** run the real main scene in an Xvfb virtual display with Mesa software OpenGL; capture the disconnected entry screen; emit the existing Host button signal; assert the hosted Lobby becomes visible; capture the Lobby; disconnect and assert the network connection returns to Disconnected.
 - **Artifacts:** `01-main-disconnected.png` and `02-host-room-lobby.png`, uploaded by the CI workflow with 14-day retention.
 - **Boundary:** these are inspection snapshots, not golden-image diffs. They do not validate game feel, controls, real combat, animation/audio quality, visual acceptance across target GPUs/resolutions or physical-machine multiplayer. Do not mark visual/manual acceptance complete from these artifacts alone.
-- **Verification:** pending on the exact updated PR head; record the CI run and any runner/rendering issues after Actions completes.
+- **Initial CI failure:** push run #50882890016 reached C# build and failed because `Environment` was ambiguous between `Godot.Environment` and `System.Environment` in the new harness. The environment lookup is now explicitly qualified as `System.Environment`; the initial run did not reach screenshot capture and uploaded no artifact.
+- **Verification:** rerun pending on the corrected exact PR head; record the CI run and any runner/rendering issues after Actions completes.
 
 
 ## Historical records

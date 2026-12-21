@@ -78,7 +78,7 @@ public partial class VisualSmokeTest : Node
 
     private void CaptureScreenshot(string name)
     {
-        string outputDirectory = Environment.GetEnvironmentVariable(
+        string outputDirectory = System.Environment.GetEnvironmentVariable(
             "ONLINEGAME_SCREENSHOT_DIR") ?? string.Empty;
         if (string.IsNullOrWhiteSpace(outputDirectory))
         {
