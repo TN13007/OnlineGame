@@ -220,7 +220,7 @@ RoomLobby passes the relevant values or participant snapshots to child systems r
 
 ### Verification
 
-The Issue #24 integration test adds direct assertions for membership allocation/capacity/role changes, duplicate slot rejection, configuration validation, transition gating and snapshot round-trip. The existing headless lifecycle test continues to exercise Host → lineup lock → Match start → Prepare/Combat → Match end and session teardown. CI evidence must be checked against the exact latest PR head SHA. Separate-peer Spectator camera and Radmin acceptance remain manual.
+The Issue #24 integration test adds direct assertions for membership allocation/capacity/role changes, duplicate slot rejection, configuration validation, transition gating and snapshot round-trip. The existing headless lifecycle test continues to exercise Host → lineup lock → Match start → Prepare/Combat/Result/Prepare → Match end and session teardown. CI evidence must be checked against the exact latest PR head SHA. Separate-peer Spectator camera and Radmin acceptance remain manual.
 
 
 ## Player reconnect reservation — Issue #18
@@ -267,9 +267,9 @@ Automated lifecycle assertions cover 5-second and 29-second resume, Team/Slot pr
 Manual acceptance still required with separate host/client instances: reconnect at 5 and 29 seconds, kill while disconnected, verify the surviving character is stationary and vulnerable, reconnect after expiry with both available/full Spectator capacity, and repeat reconnect cycles while checking for duplicate Player nodes and stale PeerId input. ENet is not encrypted; the bearer token is suitable only for the current private playtest scope.
 
 
-## Match and round systems — Draft PR #33
+## Match and round systems — PR #33 (merged)
 
-This section describes the proposed Match/Round vertical slice. It becomes the integrated contract only after PR #33 is merged.
+This section documents the Match/Round contract integrated on `main`. PR #33 merged on 2026-12-20 as commit `a73f4723baf5613d30cb0c0d7a4ca7df1bcc35b2`; this is implementation documentation, not a draft proposal.
 
 ### Dependency tree
 
