@@ -53,6 +53,22 @@ This file is the short index of unresolved findings and owner decisions. Read it
 - **Next check:** owner confirms the Attack/Defend mapping and timeout policy before Bomb Objective integration.
 
 
+### MATCH-ROUND-02 — Two-process Match/Round CI acceptance
+
+- **Recorded:** 2026-12-22
+- **Branch / tested head:** `test/16-match-round-two-peer-e2e` / `62c633f77446e4ab43585b99f7935c6abf564d16`
+- **CI evidence:** [Push run #50880158646](https://github.com/TN13007/OnlineGame/actions/runs/50880158646) — Passed on the exact head SHA.
+- **Automated scenario:** two independent Godot 4.7.2 .NET processes connect over loopback ENet. The test verifies host Team A / client Team B assignment; replicated Prepare, Combat and Result phases; barrier collision/visibility; server-side scripted elimination through PlayerHealth; score updates; Player reset/respawn; physical side rotation after rounds 3 and 6; disconnect/reconnect during first Result; preservation of the same server-side Player node, Team and Slot with updated PeerId; first-to-7 Match completion; Player cleanup and client host-loss detection.
+- **Important limitation:** elimination is injected by the host test harness through the production Player-health/membership/round-resolution path. It does not exercise weapon input, aiming, hit detection from a real shot, movement feel, rendered camera readability, sound or human game feel. Both processes run on one CI machine; this is not Radmin/two-machine or packet-loss acceptance.
+- **Test-harness failures and corrections:**
+  - Run #50878946047 timed out because the client wrote a readiness marker under a different filename than the runner expected. Fixed by writing the shared readiness file in commit `5c5c791f0a399034e51983ffa230331a4977b1dd`.
+  - Run #50879240679 failed an overly strict exact spawn-marker coordinate assertion; the Player was on the correct side but its position had moved about 2.7 units. Changed to wait for replication and assert the expected physical side region (within a bounded distance and closer than the opposite side) in commit `1f1c24e8132dea5a43074122f89cb817e4bb6823`.
+  - Run #50879581073 observed all seven wins and the final score `0-7`, but the host test waited for a transient Result phase after reaching the winning score. The real flow immediately ended the Match and reset the phase to Inactive. The test now waits for the committed Match-end state and cleanup instead.
+  - The same run logged Godot `Camera2D.MakeCurrent` error `Condition "!enabled || !is_inside_tree()" is true` during replicated Player despawn. `PlayerController.SetSpectatorCameraActive` now disables/returns when its node or Camera2D is already outside the SceneTree; the E2E runner explicitly fails if that error reappears. Final run #50880158646 passed without that Camera2D error.
+- **Remaining CI warnings:** the known `assets/audio/pistol_shot.wav` import size/seek warning (5146 bytes versus expected 7541), MultiplayerAPI detach `NullReferenceException` cleanup warning, deliberately injected cleanup callback failure in the existing lifecycle test, and Node.js `punycode` deprecation. They do not fail the run; the network detach warning still needs separate investigation rather than being called fixed.
+- **Still outstanding for owner acceptance:** real two-instance combat/elimination through player input; rendered camera, visual/UI readability, controls, timing, sound and game feel; Radmin/two-machine play; four independent Players; full 12 Player + 6 Spectator capacity and overflow; reconnect 5s/29s/30s boundaries and pending-claim races. Keep MATCH-ROUND-01 and the related Feature Catalog items Implemented, not Verified, until human acceptance is recorded.
+
+
 ## Historical records
 
 - [December 2026 session entries and preserved evidence](history/2026-12.md)
