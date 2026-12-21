@@ -32,6 +32,6 @@ Bộ tài liệu trong `docs/ai/` là **chuẩn dùng chung và hướng dẫn t
 
 - Nếu chuẩn chung khác branch naming, command, version, ownership hay acceptance rule của OnlineGame, dùng tài liệu canonical của OnlineGame.
 - Không copy cùng một checklist hoặc định nghĩa sang nhiều file. Sửa ở đúng nguồn sở hữu, các file khác chỉ liên kết.
-- Đọc `docs/SESSION-LOG.md` trong Context Check; cập nhật nó trong cùng phiên khi có lỗi, thất bại, kết quả playtest, quyết định hoặc việc chưa giải quyết mới.
+- Đọc các finding hiện hành trong `docs/SESSION-LOG.md` khi task chạm subsystem liên quan; chỉ tra `docs/history/` theo Issue, lỗi, commit hoặc subsystem khi cần. Cập nhật log trong cùng phiên khi có lỗi, thất bại, kết quả playtest, quyết định hoặc việc chưa giải quyết mới.
 - Tài liệu `docs/ai/` không tự chứng minh CI, ruleset, validator hay test đang tồn tại/chạy.
 - Khi thêm tài liệu hoặc quy tắc mới, cập nhật bảng này nếu nó làm thay đổi nơi tra cứu.
