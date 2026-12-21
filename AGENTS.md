@@ -4,7 +4,7 @@
 
 ## Nguồn sự thật
 - Chủ repo quyết định gameplay, kiến trúc, acceptance và merge. AI thực hiện scope đã duyệt, kiểm chứng và báo cáo trung thực.
-- Code/scene/resource trên \`main\` là implementation tích hợp. Issue là yêu cầu; PR/branch chưa merge là đề xuất; Vision là ý định; test/log chỉ chứng minh phần đã chạy.
+- Code/scene/resource trên `main` là implementation tích hợp. Issue là yêu cầu; PR/branch chưa merge là đề xuất; Vision là ý định; test/log chỉ chứng minh phần đã chạy.
 - Docs lệch code: xác minh code/test. Không tự sửa ADR hoặc suy diễn quyết định owner.
 
 ## Task level
@@ -24,9 +24,9 @@
 - Godot/C#, testing, commands: [GODOT-DEVELOPMENT](docs/GODOT-DEVELOPMENT.md), [GODOT-TESTING](docs/GODOT-TESTING.md), [VALIDATION](docs/VALIDATION.md).
 
 ## Ranh giới bắt buộc
-- Kiểm tra branch, worktree, remote và HEAD thực tế; không ghi đè work chưa xác nhận. Tạo branch từ latest \`main\`.
-- Thay đổi tài liệu có thể dùng branch \`docs/<kebab-case-description>\` không cần Issue; các loại branch khác phải theo định dạng có Issue ID trong CONTRIBUTING.
-- Không sửa/push \`main\`, rewrite history, force-push hoặc tự merge.
+- Kiểm tra branch, worktree, remote và HEAD thực tế; không ghi đè work chưa xác nhận. Tạo branch từ latest `main`.
+- Thay đổi tài liệu có thể dùng branch `docs/<kebab-case-description>` không cần Issue; các loại branch khác phải theo định dạng có Issue ID trong CONTRIBUTING.
+- Không sửa/push `main`, rewrite history, force-push hoặc tự merge.
 - Xin owner duyệt trước khi đổi gameplay, ownership/architecture, public contract, persisted data, network protocol, dependency hoặc scope đáng kể. Theo Approval Matrix trong WORKFLOW.
 - Không thêm abstraction/framework hoặc cleanup ngoài scope. Lỗi còn sau hai lần sửa có mục tiêu: dừng và nêu bằng chứng thiếu.
 - Không đánh dấu **Verified** nếu thiếu acceptance evidence. CI/build không thay manual playtest.

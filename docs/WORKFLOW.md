@@ -14,9 +14,9 @@ Do not read README, PROJECT-STATUS, FEATURE-CATALOG or the full SESSION-LOG for 
 
 ## 2. Context and evidence
 
-- Before changing files, inspect repository, branch, worktree, remote, related Issue/PR and actual latest \`main\` HEAD. Recheck \`main\` immediately before creating a branch; never rely only on a user-supplied SHA.
+- Before changing files, inspect repository, branch, worktree, remote, related Issue/PR and actual latest `main` HEAD. Recheck `main` immediately before creating a branch; never rely only on a user-supplied SHA.
 - Preserve existing/uncommitted work. If no local checkout is available, state that limitation; do not claim the working tree is clean.
-- Code, scenes and resources on \`main\` prove integrated implementation. Issues define requested scope; unmerged branches/PRs are proposals; Vision/GDD records intent; test/log/playtest evidence proves only what was actually exercised.
+- Code, scenes and resources on `main` prove integrated implementation. Issues define requested scope; unmerged branches/PRs are proposals; Vision/GDD records intent; test/log/playtest evidence proves only what was actually exercised.
 - Read **Current unresolved findings** in SESSION-LOG only when the task touches the relevant subsystem. Search history by Issue, error, commit or subsystem when earlier evidence is needed; do not read the full archive by default.
 - Trace the affected flow: input/event → owner → state change → feedback/presentation. When docs disagree with code, verify against source/tests/runtime. Do not silently rewrite an ADR or infer an unrecorded design decision.
 
@@ -48,8 +48,8 @@ When approval is needed, state proposal, reason, meaningful alternative, risks, 
 
 ## 5. Branch and implementation
 
-- Use one focused branch per independently reviewable outcome, based on latest verified \`main\`. Never work directly on the default branch.
-- Follow [CONTRIBUTING.md](../CONTRIBUTING.md) for branch names, Conventional Commits and PR conventions. Documentation-only changes may use \`docs/<kebab-case-description>\` without an Issue number; other branch types require an Issue number. Never force-push or rewrite history.
+- Use one focused branch per independently reviewable outcome, based on latest verified `main`. Never work directly on the default branch.
+- Follow [CONTRIBUTING.md](../CONTRIBUTING.md) for branch names, Conventional Commits and PR conventions. Documentation-only changes may use `docs/<kebab-case-description>` without an Issue number; other branch types require an Issue number. Never force-push or rewrite history.
 - Use [PROJECT-MANAGEMENT.md](PROJECT-MANAGEMENT.md) for Issue/Epic/backlog tracking when useful; do not create an Issue for every trivial edit.
 - Make the smallest coherent change. Do not bundle generated churn, cleanup, dependency changes or unrelated refactors. Do not add multiplayer infrastructure or abstractions solely for hypothetical future needs.
 - Preserve resource UIDs, serialized identifiers, scene paths and public contracts unless an approved migration requires a change.
