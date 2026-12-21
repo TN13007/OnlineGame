@@ -1,9 +1,11 @@
 # Project Status
 
 **Reviewed:** 2026-12-22  
-**Integrated baseline:** `main` at `a73f4723baf5613d30cb0c0d7a4ca7df1bcc35b2`  
-**Latest integration:** [PR #33](https://github.com/TN13007/OnlineGame/pull/33), merged 2026-12-20  
-**CI evidence:** [run #50640218704](https://github.com/TN13007/OnlineGame/actions/runs/50640218704) passed on the exact baseline SHA.
+**Current `main` HEAD:** `94bdb321d58fc06b5383348e22a79a52496acc65`  
+**Integrated gameplay baseline:** `a73f4723baf5613d30cb0c0d7a4ca7df1bcc35b2`  
+**Latest gameplay integration:** [PR #33](https://github.com/TN13007/OnlineGame/pull/33), merged 2026-12-20  
+**Latest documentation integration:** [PR #34](https://github.com/TN13007/OnlineGame/pull/34), merged 2026-12-21  
+**Main CI evidence:** [run #50874312490](https://github.com/TN13007/OnlineGame/actions/runs/50874312490) passed on the exact current `main` HEAD.
 
 ## Integrated baseline
 
@@ -12,13 +14,14 @@
 - Application room limit: **18 participants total** — up to **12 Players** (6 per team) and **6 Spectators**. The host is included in the 18; transport accepts up to 17 remote clients.
 - Client reconnect retries with a 10-second attempt timeout, exponential delay from about 1 to 15 seconds and jitter. An in-Match Player reservation lasts 30 seconds and can restore the existing character.
 - PR #33 integrates the elimination-based Match/Round loop: Prepare → Combat → Result → Prepare; team elimination or timeout resolves a round; first to 7 points wins; physical spawn sides rotate every 3 played rounds; connected Players reset and waiting-room barriers follow the phase.
+- PR #34 integrates the Phase 1 documentation foundation on `main`: a concise AI entry point, risk-based document routing, canonical document ownership, current findings separated from historical records, and consistent documentation branch policy.
 - Automated coverage includes repository validators, Python regression tests, Godot import/build/smoke, single-process multiplayer lifecycle integration and a separate-process host/client integration scenario.
 
-Canonical ownership: [FEATURE-CATALOG.md](FEATURE-CATALOG.md) tracks feature IDs/status; [NETWORKING.md](NETWORKING.md) owns network behavior and multiplayer procedures; [SYSTEM-LIFECYCLE.md](SYSTEM-LIFECYCLE.md) owns system lifecycle contracts.
+Canonical ownership: [FEATURE-CATALOG.md](FEATURE-CATALOG.md) tracks feature IDs/status; [NETWORKING.md](NETWORKING.md) owns network behavior and multiplayer procedures; [SYSTEM-LIFECYCLE.md](SYSTEM-LIFECYCLE.md) owns system lifecycle contracts; [WORKFLOW.md](WORKFLOW.md) owns the end-to-end development process.
 
 ## Active work
 
-No gameplay implementation PR was open when this baseline was reviewed. The documentation foundation is being prepared separately on `docs/phase-1-documentation-foundation`.
+No pull request was open when this status was reviewed on 2026-12-22. PR #34's documentation foundation is merged into `main`; no gameplay implementation PR is currently open.
 
 ## Outstanding acceptance
 
