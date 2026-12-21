@@ -1,7 +1,7 @@
 # Feature Catalog — OnlineGame
 
 - **Status:** Active catalog — confirmed product direction with draft, ready and implemented features
-- **Last updated:** 2026-12-19
+- **Last updated:** 2026-12-22
 - **Product source:** docs/PROJECT-VISION.md
 - **Implementation truth:** current default-branch code, scenes, resources and recorded verification
 
@@ -23,11 +23,11 @@ This is the canonical inventory of product capabilities. GitHub Issues track wor
 
 ## Candidate feature catalog
 
-Priority is provisional and must not be interpreted as a committed delivery roadmap. PR #6, #8, #9, #11, #13, #15, #23, #25, #26 and #27 are merged. NET-03 server-authoritative combat and NET-04 configurable room lobby are implemented on `main`; separate-peer acceptance remains a manual test. NET-05 reconnect reservation is now Implemented; the primary two-instance reconnect path passed owner retest, while edge-case manual verification remains outstanding.
+Priority is provisional and must not be interpreted as a committed delivery roadmap. PR #6, #8, #9, #11, #13, #15, #23, #25, #26, #27, #30 and #33 are merged. Feature status below reflects implementation integrated on `main`; manual acceptance remains separate and is not implied by a merge.
 
 | ID | Area | Candidate feature | Intended player value | Priority | Status | Dependencies / open questions |
 |---|---|---|---|---|---|---|
-| CORE-01 | Core loop | Complete match and round flow | Gives competitive play a clear beginning, stakes and conclusion | Must candidate | In Progress | Draft PR #33 adds an elimination-based Prepare → Combat → Result loop, score to 7, side rotation every 3 played rounds, connected-Player reset and waiting-room barriers. Bomb objective and manual two-instance acceptance remain outstanding |
+| CORE-01 | Core loop | Complete match and round flow | Gives competitive play a clear beginning, stakes and conclusion | Must candidate | Implemented | PR #33 is merged at `a73f4723`: host-authoritative Prepare → Combat → Result → Prepare, team-elimination/timeout resolution, score to 7, side rotation every 3 played rounds, connected-Player reset and waiting-room barriers. Bomb objective and manual two-instance acceptance remain outstanding |
 | PLAYER-01 | Player | Top-down 2D movement | Allows deliberate positioning and dodging in the arena | Must candidate | Implemented | PR #6 is merged; local WASD movement relative to facing is implemented. Online server-authoritative movement is tracked separately in NET-02. |
 | PLAYER-02 | Player | Aim direction and facing | Makes threat direction and firing intent readable | Must candidate | Implemented | PR #6 is merged; horizontal mouse-driven facing is implemented. Vertical aiming and final controls remain open. |
 | PLAYER-03 | Player | Circular player representation | Keeps prototype visuals simple while making player position and identity readable | Must candidate | Implemented | PR #6 is merged; circular player bodies and temporary test colors are implemented. Team assignment is not implemented. |
@@ -42,8 +42,8 @@ Priority is provisional and must not be interpreted as a committed delivery road
 | COMBAT-06 | Combat | Aimed fire (ADS) | Improves accuracy at the cost of movement speed | Must candidate | Draft | ADS accuracy benefit, movement-speed penalty and control input open |
 | COMBAT-07 | Combat | Unaimed fire (hip-fire) | Allows mobile firing with reduced accuracy penalty | Must candidate | Draft | Wider spread than ADS; no ADS movement-speed penalty; exact spread open |
 | PLAYER-05 | Player | Left/right lean | Lets players peek and engage around cover by shifting the weapon toward the selected side, with a slight camera shift | Should candidate | Draft | Player remains represented as a circle; exact weapon offset, camera response, projectile origin, visibility and hit-detection behavior open |
-| PLAYER-06 | Player | Spectate living teammates after elimination | Lets an eliminated Player remain engaged with their Team until the next round | Must candidate | In Progress | PR #30 is merged: retains Player role, Team and Slot; target eligibility uses authoritative same-Team, connected and not-eliminated participant state; deterministic PeerId ordering. Two-instance camera/switching acceptance remains pending. |
-| WORLD-01 | Arena | Compact tactical arena | Creates cover, sightlines and positioning decisions | Must candidate | In Progress | Issue #14 replaces the original blockout with two waiting rooms, Mid, A/B sites and connecting corridors; owner visual/pathing acceptance remains pending |
+| PLAYER-06 | Player | Spectate living teammates after elimination | Lets an eliminated Player remain engaged with their Team until the next round | Must candidate | Implemented | PR #30 is merged: retains Player role, Team and Slot; target eligibility uses authoritative same-Team, connected and not-eliminated participant state; deterministic PeerId ordering. Two-instance camera/switching acceptance remains pending. |
+| WORLD-01 | Arena | Compact tactical arena | Creates cover, sightlines and positioning decisions | Must candidate | Implemented | Issue #14 / PR #15 integrated the five-zone map: two waiting rooms, Mid, A/B sites and connecting corridors. Owner visual/pathing acceptance remains pending |
 | WORLD-02 | Arena | Physical cover and projectile obstruction | Allows players to use space tactically and blocks shots where intended | Must candidate | Implemented | PR #6 is merged; existing solid arena geometry blocks the local hitscan ray. Keep projectile obstruction separate from vision occlusion. |
 | VISION-01 | Visibility | Forward field of view with obstacle-based occlusion | Limits information to the area in front of each player and hides targets behind obstacles | Must candidate | Draft | Bright maps use a 180-degree forward semicircle; dark maps reduce both the angle and vision radius (VISION-02); exact day/night values and unseen-area presentation open |
 | VISION-02 | Visibility | Day/night field-of-view profile | Makes dark maps more restrictive by narrowing each player's forward field of view | Should candidate | Draft | Bright/outdoor maps use a 180-degree forward semicircle; dark/night maps use both a narrower angle and shorter vision radius; exact day/night values are open; visual lighting is separate |
@@ -53,7 +53,7 @@ Priority is provisional and must not be interpreted as a committed delivery road
 | BOMB-02 | Objective | Defuse the bomb | Lets defenders prevent detonation and win the round | Must candidate | Draft | Defuse interaction, duration and whether progress can be interrupted |
 | BOMB-03 | Objective | Bomb countdown and detonation | Creates a timed objective attackers can defend | Must candidate | Draft | Countdown duration and exact round-end handling |
 | ITEM-01 | Interaction | Drop or throw carried items | Lets players relinquish or toss weapons and the bomb during a round | Should candidate | Draft | Eligible items, controls, throw behavior/range and pickup rules open |
-| ROUND-01 | Match flow | Prepare and combat phases | Gives each match a timed preparation period before combat | Must candidate | In Progress | Draft PR #33 adds host-authoritative Prepare → Combat → Result → Prepare, elimination/timeout resolution, score/side rotation and connected-Player round reset. Bomb-mode objective and manual two-instance acceptance remain pending |
+| ROUND-01 | Match flow | Prepare and combat phases | Gives each match a timed preparation period before combat | Must candidate | Implemented | PR #33 is merged: host-authoritative Prepare → Combat → Result → Prepare, elimination/timeout resolution, score/side rotation and connected-Player round reset. Bomb-mode objective and manual two-instance acceptance remain pending. |
 | NET-01 | Networking | Online session for four players | Enables four human players to join the same match | Must candidate | Implemented | PR #8 is merged: host-authoritative ENet listen server, direct IP/UDP joining and automatic client retry with Cancel. Host-loss recovery was manually retested successfully. Radmin two-machine testing and four-player/fifth-peer acceptance remain deferred. |
 | NET-02 | Networking | Player movement synchronization | Keeps remote player movement and facing consistent | Must candidate | Implemented | PR #8 is merged: MultiplayerSpawner and MultiplayerSynchronizer replicate server-owned Player spawn, movement and facing. Full four-peer acceptance and movement/facing verification after reconnect remain outstanding. |
 | NET-03 | Networking | Server-authoritative combat | Makes firing, hit detection, health and elimination consistent across peers | Must candidate | Implemented | Issue #10 / PR #11 is merged: client sends shot intent, server resolves cooldown/spread/raycast/damage, client predicts presentation, HP uses MultiplayerSynchronizer and server despawns depleted Players. Separate-peer and late-join manual acceptance remains pending. |
@@ -70,7 +70,7 @@ Priority is provisional and must not be interpreted as a committed delivery road
 
 ## Current prototype increment
 
-PR #6 provides the local movement/combat test: one hitscan pistol, a 3 HP target, 1 damage per hit, a temporary debug HP label and static-geometry shot obstruction. PR #8 adds the host-authoritative multiplayer session and Player replication layer. PR #11 adds server-authoritative combat; PR #13 adds the configurable room lobby, team slots and Spectator role. These features are Implemented, not automatically Verified. Issue #14 adds the five-zone map and initial Prepare-to-Combat phase. The HP label is not intended for live matches; the future direction is to hide exact HP during combat and show damage dealt after elimination.
+The integrated baseline includes local movement/combat (PR #6), host-authoritative multiplayer/lobby (PR #8/#13), server-authoritative combat (PR #11), reconnect reservation (PR #27), eliminated-Player teammate spectating (PR #30), and the elimination-based Match/Round loop (PR #33, merged at `a73f4723`). Match/Round code and deterministic/single-process lifecycle coverage are Implemented; complete two-instance manual acceptance remains outstanding. Exact HP display is a prototype/debug element, not the intended live-match HUD.
 
 ## Product detail
 

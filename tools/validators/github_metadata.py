@@ -6,7 +6,8 @@ from collections.abc import Mapping
 from pathlib import Path
 
 BRANCH_NAME = re.compile(
-    r"^(feat|fix|docs|test|refactor|chore)/[0-9]+-[a-z0-9]+(?:-[a-z0-9]+)*$"
+    r"^(?:(?:feat|fix|test|refactor|chore)/[0-9]+-[a-z0-9]+(?:-[a-z0-9]+)*"
+    r"|docs/(?:[0-9]+-)?[a-z0-9]+(?:-[a-z0-9]+)*)$"
 )
 PR_TITLE = re.compile(
     r"^(feat|fix|docs|test|refactor|chore|build|ci)(\([a-z0-9._/-]+\))?: .+$"
@@ -24,7 +25,8 @@ def validate_github_metadata(root: Path, environment: Mapping[str, str]) -> list
     errors: list[str] = []
     if branch and branch != "main" and not BRANCH_NAME.fullmatch(branch):
         errors.append(
-            "Branch must follow <type>/<issue>-<kebab-case-description>: "
+            "Branch must follow docs/<kebab-case-description> "
+            "(optional issue prefix) or <type>/<issue>-<kebab-case-description>: "
             f"{branch}"
         )
     if event_name != "pull_request":
