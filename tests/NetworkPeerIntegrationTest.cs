@@ -127,11 +127,27 @@ public partial class NetworkPeerIntegrationTest : Node
                 teamAPlayer.GlobalPosition,
                 Vector2.Zero));
 
-            await WaitUntil(
-                () => roundController.CurrentPhase == GameState.RoundPhase.Result
-                    && matchController.TeamBScore == round,
-                $"round {round} Result and Team B score {round}");
-            AssertBarrierState(main, combatOpen: false, $"host round {round} Result");
+            if (round < WinningScore)
+            {
+                await WaitUntil(
+                    () => roundController.CurrentPhase == GameState.RoundPhase.Result
+                        && matchController.TeamBScore == round,
+                    $"round {round} Result and Team B score {round}");
+                AssertBarrierState(main, combatOpen: false, $"host round {round} Result");
+            }
+            else
+            {
+                // Winning the seventh point ends the Match synchronously from the
+                // RoundResolved event. Result may be transient and is not a stable
+                // state to wait for; assert the committed Match end instead.
+                await WaitUntil(
+                    () => !roomLobby.IsMatchActive
+                        && roundController.CurrentPhase == GameState.RoundPhase.Inactive
+                        && spawnedPlayers.GetChildCount() == 0
+                        && matchController.TeamBScore == WinningScore,
+                    "first-to-7 Match completion and Player cleanup");
+                AssertBarrierState(main, combatOpen: false, "host after Match completion");
+            }
 
             if (round == 1)
             {
