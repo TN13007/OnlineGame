@@ -272,7 +272,7 @@ public partial class NetworkPeerIntegrationTest : Node
             () => IsTwoPlayerMatchReady(roomLobby, roundController, spawnedPlayers),
             "room snapshot, replicated Players and Prepare phase");
         AssertClientIsTeamB(main, roomLobby, spawnedPlayers);
-        WriteMarker(readyFile, "client-ready");
+        File.WriteAllText(readyFile, "client-ready");
         GD.Print("E2E_CLIENT_MATCH_READY team=1.");
 
         for (int round = 1; round <= WinningScore; round++)
