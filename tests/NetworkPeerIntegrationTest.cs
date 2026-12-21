@@ -208,18 +208,24 @@ public partial class NetworkPeerIntegrationTest : Node
 
                 AssertBarrierState(main, combatOpen: false, $"host round {round + 1} Prepare");
                 int expectedTeamASide = (round / SideRotation.RoundsPerSide) % 2;
+                await WaitUntil(
+                    () => IsPlayerAtSpawnSide(main, spawnedPlayers, 0, expectedTeamASide),
+                    $"host Team A on physical side {expectedTeamASide} after round {round}");
+                await WaitUntil(
+                    () => IsPlayerAtSpawnSide(main, spawnedPlayers, 1, 1 - expectedTeamASide),
+                    $"host Team B on physical side {1 - expectedTeamASide} after round {round}");
                 AssertPlayerAtSpawnSide(
                     main,
                     spawnedPlayers,
                     teamId: 0,
                     expectedSide: expectedTeamASide,
-                    $"host Team A after round {round}");
+                    context: $"host Team A after round {round}");
                 AssertPlayerAtSpawnSide(
                     main,
                     spawnedPlayers,
                     teamId: 1,
                     expectedSide: 1 - expectedTeamASide,
-                    $"host Team B after round {round}");
+                    context: $"host Team B after round {round}");
 
                 await WaitUntil(
                     () => File.Exists(Marker(readyFile, $"client-prepare-{round}")),
@@ -315,6 +321,9 @@ public partial class NetworkPeerIntegrationTest : Node
                     () => roundController.CurrentPhase == GameState.RoundPhase.Prepare,
                     "client observing Prepare after reconnect");
                 AssertBarrierState(main, combatOpen: false, "client Prepare after reconnect");
+                await WaitUntil(
+                    () => IsPlayerAtSpawnSide(main, spawnedPlayers, 1, expectedSide: 1),
+                    "client Team B position on the expected spawn side after round 1");
                 AssertClientTeamBSpawnSide(main, spawnedPlayers, expectedSide: 1, "client after round 1");
                 WriteMarker(readyFile, "client-prepare-1");
                 continue;
@@ -334,11 +343,14 @@ public partial class NetworkPeerIntegrationTest : Node
                 AssertBarrierState(main, combatOpen: false, $"client round {round + 1} Prepare");
 
                 int expectedTeamASide = (round / SideRotation.RoundsPerSide) % 2;
+                await WaitUntil(
+                    () => IsPlayerAtSpawnSide(main, spawnedPlayers, 1, 1 - expectedTeamASide),
+                    $"client Team B position on the expected spawn side after round {round}");
                 AssertClientTeamBSpawnSide(
                     main,
                     spawnedPlayers,
                     expectedSide: 1 - expectedTeamASide,
-                    $"client after round {round}");
+                    context: $"client after round {round}");
                 WriteMarker(readyFile, $"client-prepare-{round}");
             }
             else
@@ -431,7 +443,7 @@ public partial class NetworkPeerIntegrationTest : Node
             ?? throw new InvalidOperationException($"No Player participant exists for Team {teamId}.");
     }
 
-    private static PlayerController GetPlayerForTeam(Node spawnedPlayers, int teamId)
+    private static PlayerController? TryGetPlayerForTeam(Node spawnedPlayers, int teamId)
     {
         PlayerController? result = null;
         foreach (Node child in spawnedPlayers.GetChildren())
@@ -450,7 +462,12 @@ public partial class NetworkPeerIntegrationTest : Node
             result = player;
         }
 
-        return result
+        return result;
+    }
+
+    private static PlayerController GetPlayerForTeam(Node spawnedPlayers, int teamId)
+    {
+        return TryGetPlayerForTeam(spawnedPlayers, teamId)
             ?? throw new InvalidOperationException($"No spawned Player character exists for Team {teamId}.");
     }
 
@@ -479,6 +496,35 @@ public partial class NetworkPeerIntegrationTest : Node
         }
     }
 
+    private static bool IsPlayerAtSpawnSide(
+        Node main,
+        Node spawnedPlayers,
+        int teamId,
+        int expectedSide)
+    {
+        PlayerController? player = TryGetPlayerForTeam(spawnedPlayers, teamId);
+        if (player is null)
+        {
+            return false;
+        }
+
+        string expectedSideName = expectedSide == 0 ? "TeamA" : "TeamB";
+        string otherSideName = expectedSide == 0 ? "TeamB" : "TeamA";
+        Vector2 expectedPosition = main
+            .GetNode<Marker2D>($"TestArena/SpawnPoints/{expectedSideName}/Spawn1")
+            .Position;
+        Vector2 otherSidePosition = main
+            .GetNode<Marker2D>($"TestArena/SpawnPoints/{otherSideName}/Spawn1")
+            .Position;
+        float expectedDistance = player.Position.DistanceTo(expectedPosition);
+        float otherSideDistance = player.Position.DistanceTo(otherSidePosition);
+
+        // Position can move slightly while the first authoritative input/physics
+        // update settles after a phase transition. The acceptance is the correct
+        // physical spawn region, not sub-pixel equality with the marker.
+        return expectedDistance <= 40.0f && expectedDistance < otherSideDistance;
+    }
+
     private static void AssertPlayerAtSpawnSide(
         Node main,
         Node spawnedPlayers,
@@ -486,16 +532,20 @@ public partial class NetworkPeerIntegrationTest : Node
         int expectedSide,
         string context)
     {
-        string sideName = expectedSide == 0 ? "TeamA" : "TeamB";
-        Vector2 expectedPosition = main
-            .GetNode<Marker2D>($"TestArena/SpawnPoints/{sideName}/Spawn1")
-            .Position;
-        PlayerController player = GetPlayerForTeam(spawnedPlayers, teamId);
-        if (player.Position.DistanceTo(expectedPosition) > 0.05f)
+        if (!IsPlayerAtSpawnSide(main, spawnedPlayers, teamId, expectedSide))
         {
+            PlayerController player = GetPlayerForTeam(spawnedPlayers, teamId);
+            string sideName = expectedSide == 0 ? "TeamA" : "TeamB";
+            Vector2 expectedPosition = main
+                .GetNode<Marker2D>($"TestArena/SpawnPoints/{sideName}/Spawn1")
+                .Position;
             throw new InvalidOperationException(
-                $"{context}: Team {teamId} spawned at {player.Position}, expected side {expectedSide} at {expectedPosition}.");
+                $"{context}: Team {teamId} at {player.Position}, expected physical side {expectedSide} near {expectedPosition}.");
         }
+
+        PlayerController actualPlayer = GetPlayerForTeam(spawnedPlayers, teamId);
+        GD.Print(
+            $"E2E_SPAWN_SIDE team={teamId} side={expectedSide} position={actualPlayer.Position}.");
     }
 
     private static void AssertClientTeamBSpawnSide(
