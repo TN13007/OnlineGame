@@ -52,8 +52,10 @@ python tools/run_multiplayer_e2e.py
 ```
 
 - `NetworkSessionLifecycleTest` is a single-process Godot integration test. It covers local session teardown and deterministic lobby, reconnect-reservation and Match/Round rules. It does not prove replication between independent peers.
-- `NetworkPeerIntegrationTest` launches host and client in separate Godot processes. It verifies client join as Player, both peers seeing two participants/Players, lineup lock, Match start and Prepare replication, then host disconnect and client reconnect-state detection. It does **not** play a complete round or test physical-network behavior.
-- CI also runs repository validation, Python validator tests, Godot import, .NET build, solution generation and main-scene smoke. CI evidence is not manual acceptance.
+- `NetworkPeerIntegrationTest` launches host and client in separate Godot processes. It verifies Team A/Team B assignment, Match start, Prepare/Combat/Result replication, barrier state, scripted server-side elimination, respawn/reset, every-three-round physical side rotation, same-Player reconnect during Result, first-to-7 Match completion and host-loss detection.
+- The scripted elimination drives the production Player-health/membership/round-resolution path, but does not test weapon input or game feel.
+- Both processes run on one CI machine over loopback ENet. This does **not** establish Radmin/two-machine networking, packet-loss behavior, four-player play or full room capacity.
+- CI also runs repository validation, Python validator tests, Godot import, .NET build, solution generation and main-scene smoke. CI evidence is not full manual acceptance.
 
 ## Manual multiplayer procedure
 
@@ -65,7 +67,7 @@ Record the exact commit/build, machine count, network, steps, observed result an
 4. **Full room capacity:** test all 12 Player slots and 6 Spectator slots, then verify excess Player/Spectator requests are rejected without corrupting the room.
 5. **Reconnect:** test host loss/restart, Cancel during backoff and active retry, 5s/29s Player resume, exact 30s expiry, pending resume race, repeated reconnect and absence of duplicate/stale Player ownership.
 6. **Physical network:** repeat on separate machines over Radmin VPN; verify firewall/UDP 7000 and record connection stability.
-7. **Round loop:** with two peers, play Prepare → Combat → Result → next Prepare; test elimination/reset, side rotation after round 3, first-to-7 Match end, barriers and reconnect across Prepare.
+7. **Round loop:** review the automated two-process acceptance first, then manually assess real elimination by combat, movement/collision, camera, UI, timing, sound and game feel.
 
 ## Combat acceptance checklist
 
