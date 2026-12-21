@@ -69,6 +69,17 @@ This file is the short index of unresolved findings and owner decisions. Read it
 - **Still outstanding for owner acceptance:** real two-instance combat/elimination through player input; rendered camera, visual/UI readability, controls, timing, sound and game feel; Radmin/two-machine play; four independent Players; full 12 Player + 6 Spectator capacity and overflow; reconnect 5s/29s/30s boundaries and pending-claim races. Keep MATCH-ROUND-01 and the related Feature Catalog items Implemented, not Verified, until human acceptance is recorded.
 
 
+### VISUAL-SMOKE-01 — Rendered UI smoke screenshots in CI
+
+- **Recorded:** 2026-12-22
+- **Branch / PR:** `test/16-match-round-two-peer-e2e` / PR #36; based on `14c3aea253da95fe9f55b602ca34ca3174cc5c21` before this addition.
+- **Purpose:** provide rendered evidence from GitHub Actions so routine code changes can be reviewed without manually opening the project for every basic startup/UI regression.
+- **Scenario:** run the real main scene in an Xvfb virtual display with Mesa software OpenGL; capture the disconnected entry screen; emit the existing Host button signal; assert the hosted Lobby becomes visible; capture the Lobby; disconnect and assert the network connection returns to Disconnected.
+- **Artifacts:** `01-main-disconnected.png` and `02-host-room-lobby.png`, uploaded by the CI workflow with 14-day retention.
+- **Boundary:** these are inspection snapshots, not golden-image diffs. They do not validate game feel, controls, real combat, animation/audio quality, visual acceptance across target GPUs/resolutions or physical-machine multiplayer. Do not mark visual/manual acceptance complete from these artifacts alone.
+- **Verification:** pending on the exact updated PR head; record the CI run and any runner/rendering issues after Actions completes.
+
+
 ## Historical records
 
 - [December 2026 session entries and preserved evidence](history/2026-12.md)

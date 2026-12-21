@@ -74,3 +74,30 @@ jobs:
 
       - name: Test host-client multiplayer across separate processes
         run: timeout 60s python tools/run_multiplayer_e2e.py
+
+      - name: Install virtual display and software OpenGL
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes xvfb libgl1-mesa-dri
+
+      - name: Capture rendered UI smoke screenshots
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          ONLINEGAME_SCREENSHOT_DIR: ${{ runner.temp }}/visual-smoke
+        run: |
+          mkdir -p "$ONLINEGAME_SCREENSHOT_DIR"
+          timeout 60s xvfb-run -a -s "-screen 0 1280x720x24" \
+            godot --path . \
+              --rendering-method gl_compatibility \
+              --audio-driver Dummy \
+              --resolution 1280x720 \
+              res://scenes/tests/visual_smoke_test.tscn
+
+      - name: Upload rendered UI smoke screenshots
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-visual-smoke-${{ github.sha }}
+          path: ${{ runner.temp }}/visual-smoke/
+          if-no-files-found: warn
+          retention-days: 14

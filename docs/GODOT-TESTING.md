@@ -6,6 +6,7 @@ Choose checks based on the changed boundary. Exact baseline commands and CI orde
 
 - `scenes/tests/network_session_lifecycle_test.tscn` runs `tests/NetworkSessionLifecycleTest.cs` as a Godot scene. CI executes it with `godot --headless`; it exercises real Godot nodes, scenes, signals and local session lifecycle.
 - `scenes/tests/network_peer_integration_test.tscn` runs `tests/NetworkPeerIntegrationTest.cs` in two independent Godot processes. The Python standard-library runner `tools/run_multiplayer_e2e.py` starts the host and client, coordinates readiness, enforces timeouts, captures logs and cleans up both processes.
+- `scenes/tests/visual_smoke_test.tscn` runs `tests/VisualSmokeTest.cs` in a virtual X11 display with Mesa software OpenGL. It captures the actual main scene before hosting and after the Host button opens the Lobby; GitHub Actions uploads both PNGs as a 14-day artifact.
 - The C# test scenes also check deterministic `RoomMembership`, `RoundOutcome`, `MatchScore`, `SideRotation` and `MatchResult` rules directly. Python tests under `tests/validators/` continue to cover repository validation tools only; they are not gameplay tests.
 
 Keep extending these focused harnesses before introducing another test framework. A separate .NET test project is justified only if a meaningful engine-independent code boundary appears and the maintenance cost is lower than testing through the existing Godot project.
@@ -25,6 +26,13 @@ The automated loopback scenario uses two actual Godot processes and verifies tha
 9. The host disconnects and the client enters its connection-recovery state.
 
 The scripted elimination is test input, not a simulation of weapon input or real combat. This is a real two-process ENet test on one CI machine, not a simulation inside one MultiplayerAPI. It does not prove behavior across physical machines, NAT/Radmin VPN, packet loss, four-player/full-capacity load, rendered camera output, visual/UI readability, controls, audio or game feel. Those still need targeted human acceptance.
+
+
+## Rendered UI smoke screenshots
+
+The visual smoke scene mounts the real `scenes/main.tscn`, waits for rendered frames, captures the disconnected entry screen, emits the same Host button signal used by the UI, waits for the actual hosted Lobby, captures it, then disconnects and asserts the connection returns to Disconnected. The test writes PNGs to `ONLINEGAME_SCREENSHOT_DIR`; the CI workflow runs it under Xvfb with Mesa software OpenGL and uploads the screenshots.
+
+These are rendered snapshots for inspection, not golden-image comparisons. They catch startup/render-surface failures and exercise one real UI-to-host-to-Lobby-to-disconnect path. They do not prove visual quality, responsive layout across resolutions, input feel, actual combat, animations/audio, platform GPU behavior or multiplayer across physical machines. The screenshots must not be used to mark manual acceptance complete.
 
 ## Unit tests
 
