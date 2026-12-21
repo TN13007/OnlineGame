@@ -38,13 +38,16 @@ This file is the short index of unresolved findings and owner decisions. Read it
 - **Implementation added:** Each attempt has a 10-second application timeout. Retry delay starts near 1 second, doubles to a 15-second cap with ±20% jitter, and has no attempt limit. The Cancel button is available while connecting and while waiting for the next attempt.
 - **Remaining verification:** If this control path is needed before the next playtest, press Cancel during backoff and during an in-progress retry. Confirm no stale timer/callback starts another attempt afterward.
 
-### MATCH-ROUND-01 — Manual acceptance of integrated Match/Round remains outstanding
+### MATCH-ROUND-01 — Owner manual acceptance of the elimination-based 1v1 Match/Round loop
 
-- **Integrated code:** PR #33 merged into `main` at `a73f4723baf5613d30cb0c0d7a4ca7df1bcc35b2`.
-- **Automated evidence:** deterministic tests cover round outcome, score, side rotation, first-to-7 completion and connected-versus-disconnected reset. The single-process lifecycle test exercises Prepare → Combat → Result → Prepare, Player reset and barrier state.
-- **Not established:** a complete two-instance Match/Round playtest, elimination/respawn between live peers, side swap after round 3, first-to-7 Match end, reconnect across Prepare and physical-network acceptance. The separate-process test only covers join, Match start/Prepare replication and host-loss detection.
-- **Next check:** owner plays the integrated loop in two game instances and records the exact build, steps and outcome. Do not mark CORE-01/ROUND-01 Verified before that evidence exists.
-
+- **Accepted:** 2026-12-22, for a one-Host / one-Client 1v1 session.
+- **Evidence:** owner-supplied Host/Client runtime log. Exact build/commit SHA and physical network topology were not included; do not infer a Radmin or separate-machine test.
+- **Observed phase flow:** Host and Client logged Inactive → Prepare → Combat → Result and repeated the next-round cycle. Host countdowns in the supplied log were Prepare 20.0s, Combat 120.0s and Result 2.0s.
+- **Observed scoring:** Team score advanced through 0–1, 1–1, 2–1, 2–2, 3–2, 4–2, 5–2, 6–2 and final 7–2. The Match ended when Team A reached seven points; the log then showed Result → Inactive locally.
+- **Additional owner confirmation:** real shooting and physical side switching were exercised and considered acceptable for this 1v1 test.
+- **Acceptance boundary:** this is manual acceptance of the elimination-based 1v1 Match/Round loop. It does not verify four-player/2v2 play, Radmin/separate-machine networking, full room capacity, packet-loss behavior, reconnect edge/race cases, Bomb Objective rules or the Team A/B to Attacker/Defender mapping.
+- **Feature tracking:** CORE-01 and ROUND-01 are marked Verified at this 1v1 acceptance scope. Networking capacity and Bomb-mode features remain separate and unverified.
+ 
 ### MATCH-RULE-01 — Bomb timeout and Team-to-side mapping need owner confirmation
 
 - **Current integrated behavior:** the elimination-based slice resolves a Combat timeout with both teams alive as a draw.

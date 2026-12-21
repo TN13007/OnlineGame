@@ -30,7 +30,7 @@ The integrated room accepts at most **18 participants total**, including the hos
 - **6 Spectator slots.**
 - ENet accepts up to 17 remote clients; room rules enforce the Player/Spectator limits.
 
-These are application limits visible in integrated code, not verified real-world capacity. The recorded owner playtest and automated separate-process scenario use **one host + one client**. There is no recorded acceptance proving four simultaneous Players or the full 12 Player + 6 Spectator limit. Do not describe configured capacity as tested capacity.
+These are application limits visible in integrated code, not verified real-world capacity. The owner manually accepted a **1v1 Host/Client** Match/Round session on 2026-12-22: the supplied log shows phase replication and a 7–2 Match result; the owner also confirmed real shooting and physical side switching. The exact build SHA and network topology were not included in that log. The automated PR #36 scenario also uses one host + one client. There is still no recorded acceptance proving four simultaneous Players, Radmin/separate-machine behavior or the full 12 Player + 6 Spectator limit. Do not describe configured capacity as tested capacity.
 
 ## Current network behavior
 
@@ -67,7 +67,7 @@ Record the exact commit/build, machine count, network, steps, observed result an
 4. **Full room capacity:** test all 12 Player slots and 6 Spectator slots, then verify excess Player/Spectator requests are rejected without corrupting the room.
 5. **Reconnect:** test host loss/restart, Cancel during backoff and active retry, 5s/29s Player resume, exact 30s expiry, pending resume race, repeated reconnect and absence of duplicate/stale Player ownership.
 6. **Physical network:** repeat on separate machines over Radmin VPN; verify firewall/UDP 7000 and record connection stability.
-7. **Round loop:** review the automated two-process acceptance first, then manually assess real elimination by combat, movement/collision, camera, UI, timing, sound and game feel.
+7. **Round loop:** the owner-accepted 1v1 Host/Client path is recorded in SESSION-LOG. Repeat with four independent Players and physical-network conditions; separately assess movement/collision, camera, UI, timing, sound and game feel.
 
 ## Combat acceptance checklist
 
