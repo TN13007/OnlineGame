@@ -1248,12 +1248,22 @@ public partial class NetworkSessionLifecycleTest : Node
             rejectedInvalidConfiguration = true;
         }
 
-        if (!rejectedInvalidConfiguration)
+        bool rejectedInvalidMoveSpeed = false;
+        try
         {
-            throw new InvalidOperationException("PlayerConfiguration accepted a non-positive maximum health.");
+            _ = new PlayerConfiguration(3, float.NaN);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            rejectedInvalidMoveSpeed = true;
         }
 
-        PlayerState state = new(new PlayerConfiguration(3));
+        if (!rejectedInvalidConfiguration || !rejectedInvalidMoveSpeed)
+        {
+            throw new InvalidOperationException("PlayerConfiguration accepted invalid health or movement configuration.");
+        }
+
+        PlayerState state = new(new PlayerConfiguration(3, 180.0f));
         if (state.CurrentHealth != 3 || state.MaximumHealth != 3 || !state.IsAlive)
         {
             throw new InvalidOperationException("PlayerState did not initialize from its configuration.");
@@ -1322,7 +1332,8 @@ public partial class NetworkSessionLifecycleTest : Node
         runtime.Tick(0.016f);
         if (MathF.Abs(motor.DirectionX - 1.0f) > 0.001f
             || MathF.Abs(motor.DirectionY) > 0.001f
-            || MathF.Abs(motor.TargetRotation - MathF.PI / 2.0f) > 0.001f)
+            || MathF.Abs(motor.TargetRotation - MathF.PI / 2.0f) > 0.001f
+            || MathF.Abs(motor.MoveSpeed - 180.0f) > 0.001f)
         {
             throw new InvalidOperationException("PlayerRuntime did not normalize and forward movement intent.");
         }
@@ -1371,13 +1382,15 @@ public partial class NetworkSessionLifecycleTest : Node
         public float DirectionX { get; private set; }
         public float DirectionY { get; private set; }
         public float TargetRotation { get; private set; }
+        public float MoveSpeed { get; private set; }
         public int StopCount { get; private set; }
 
-        public void Move(float directionX, float directionY, float targetRotation)
+        public void Move(float directionX, float directionY, float targetRotation, float moveSpeed)
         {
             DirectionX = directionX;
             DirectionY = directionY;
             TargetRotation = targetRotation;
+            MoveSpeed = moveSpeed;
         }
 
         public void Stop()
