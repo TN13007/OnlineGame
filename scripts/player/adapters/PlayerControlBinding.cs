@@ -28,7 +28,7 @@ public partial class PlayerControlBinding : Node
     }
 
     [Export]
-    public bool IsCommandBindingActive
+    public bool IsOwnerConnected
     {
         get => _isCommandBindingActive;
         set
@@ -45,7 +45,7 @@ public partial class PlayerControlBinding : Node
 
     public bool IsLocalOwner =>
         IsInsideTree()
-        && IsCommandBindingActive
+        && IsOwnerConnected
         && OwnerPeerId > 0
         && Multiplayer.HasMultiplayerPeer()
         && OwnerPeerId == Multiplayer.GetUniqueId();
