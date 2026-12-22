@@ -27,8 +27,8 @@ A Match may use a Round-based format or a continuous format. Round is a reusable
 | Mutator / Loadout rule | Match | A constraint layered over a mode | Sniper-only weapons |
 | Map | Match | Geometry, spawn markers, sites and world affordances | test_arena |
 | Match format | Match | Whether play is round-based, score-to-target, timed, etc. | First-to-7 round wins |
-| Life rules | Match, applied per Player/Round | Lives, respawn and revive eligibility | No return during current Round |
-| Ability rules | Match | Which abilities are available and during which lifecycle windows | Revive skill unavailable in Combat |
+| Life rules | Match, applied per Player/Round | Lives, respawn and revive eligibility | Configured life budget and return policy |
+| Ability rules | Match | Which abilities are available and during which lifecycle windows | Revive available in a configured Round window |
 | Timing rules | Match, consumed by relevant runtimes | Prepare, Round, Result, interaction and objective durations | Round clock, plant, defuse, fuse |
 | Outcome rules | Round or Match | Which facts produce a win, loss or draw | Bomb defused → Defenders win |
 | Scoring rules | Match | How a committed result changes score and ends the Match | One point per Round win |
@@ -295,7 +295,7 @@ Verified at the baseline commit:
 - [Main.cs](../scripts/Main.cs) currently routes Player elimination directly to RoundController.TryMarkEliminated and records score in OnRoundResolved. It also builds MatchRoster and passes RoomLobby.RoundTimeSeconds to RoundController at Match start.
 - [RoomParticipant.cs](../scripts/lobby/RoomParticipant.cs) contains RoomConfigurationData. Its RoundTimeSeconds default is 120 and RoundCount default is 13. RoomConfiguration validates the editable Room settings; the complete immutable MatchRuleset does not exist yet.
 - [SideRotation.cs](../scripts/match/SideRotation.cs) rotates physical spawn sides after three played Rounds. It does not assign Attacker/Defender roles.
-- docs/PROJECT-STATUS.md records that Bomb objective work is not integrated and Team A/B to Attacker/Defender mapping remains an owner decision.
+- docs/PROJECT-STATUS.md records that Bomb objective work is not integrated; Section 10 below is the settled role/outcome baseline that the implementation must follow. The current code does not yet implement CombatRole.
 
 Important migration risks and implementation constraints:
 
