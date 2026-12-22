@@ -13,6 +13,7 @@ public partial class MatchAvatarManager : Node
     private Node2D? _spawnedPlayers;
     private int _maximumPlayersPerTeam;
     private bool _initialized;
+    private bool _isExitingTree;
 
     private readonly HashSet<PlayerController> _avatars = new();
     private readonly Dictionary<int, PlayerController> _avatarsByPeerId = new();
@@ -256,6 +257,7 @@ public partial class MatchAvatarManager : Node
 
     public override void _ExitTree()
     {
+        _isExitingTree = true;
         if (_playerSpawner is not null)
         {
             _playerSpawner.Spawned -= OnPlayerSpawned;
@@ -361,7 +363,10 @@ public partial class MatchAvatarManager : Node
             player.InputUpdated -= OnPlayerInputUpdated;
             player.ShotRequested -= OnPlayerShotRequested;
             player.Eliminated -= OnPlayerDepleted;
-            AvatarChanged?.Invoke();
+            if (!_isExitingTree)
+            {
+                AvatarChanged?.Invoke();
+            }
         }
     }
 
@@ -395,7 +400,7 @@ public partial class MatchAvatarManager : Node
 
     private void OnPlayerSpawned(Node node)
     {
-        if (node is PlayerController player)
+        if (!_isExitingTree && node is PlayerController player)
         {
             RegisterAvatar(player);
         }

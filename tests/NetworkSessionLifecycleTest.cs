@@ -375,7 +375,11 @@ public partial class NetworkSessionLifecycleTest : Node
                             "Health depletion did not leave the same inactive Avatar owned by MatchAvatarManager.");
                     }
 
-                    for (int frame = 0; frame < 60 && roundController.CurrentPhase == GameState.RoundPhase.Result; frame++)
+                    for (int frame = 0; frame < 60
+                        && (roundController.CurrentPhase == GameState.RoundPhase.Result
+                            || hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
+                            || !hostedPlayer.GetNode<Node2D>("Vfx").Visible);
+                        frame++)
                     {
                         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     }

@@ -147,8 +147,14 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Result
                 && matchController.TeamAScore == 1
-                && roundController.IsEliminated(teamBMatchPlayerId),
-            "Round resolving after the disconnected Player is eliminated");
+                && roundController.IsEliminated(teamBMatchPlayerId)
+                && !offlinePlayer.IsAlive
+                && !offlinePlayer.IsControllable
+                && !offlinePlayer.GetNode<Node2D>("Vfx").Visible
+                && offlinePlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
+                && avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? settledOfflineAvatar)
+                && settledOfflineAvatar == offlinePlayer,
+            "Round resolving and offline Avatar becoming fully inactive");
         if (!GodotObject.IsInstanceValid(offlinePlayer)
             || offlinePlayer.GetInstanceId() != offlineAvatarInstanceId
             || offlinePlayer.IsAlive
@@ -165,8 +171,10 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Prepare
                 && offlinePlayer.IsAlive
-                && !roundController.IsEliminated(teamBMatchPlayerId),
-            "Prepare restoring the same offline Player Avatar");
+                && !roundController.IsEliminated(teamBMatchPlayerId)
+                && offlinePlayer.GetNode<Node2D>("Vfx").Visible
+                && !offlinePlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled,
+            "Prepare restoring the same offline Player Avatar and collision");
         if (!GodotObject.IsInstanceValid(offlinePlayer)
             || offlinePlayer.GetInstanceId() != offlineAvatarInstanceId
             || offlinePlayer.OwnerPeerId != offlinePreviousPeerId
@@ -229,8 +237,14 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Result
                 && matchController.TeamAScore == 2
-                && roundController.IsEliminated(teamBMatchPlayerId),
-            "connected Player elimination and Result");
+                && roundController.IsEliminated(teamBMatchPlayerId)
+                && !connectedDeadAvatar.IsAlive
+                && !connectedDeadAvatar.IsControllable
+                && !connectedDeadAvatar.GetNode<Node2D>("Vfx").Visible
+                && connectedDeadAvatar.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
+                && avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? settledConnectedAvatar)
+                && settledConnectedAvatar == connectedDeadAvatar,
+            "connected Player elimination and fully inactive Result Avatar");
         if (!GodotObject.IsInstanceValid(connectedDeadAvatar)
             || connectedDeadAvatar.GetInstanceId() != p1AvatarInstanceId
             || connectedDeadAvatar.IsAlive
@@ -256,8 +270,10 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Prepare
                 && connectedDeadAvatar.IsAlive
-                && !roundController.IsEliminated(teamBMatchPlayerId),
-            "Prepare resetting the reserved Avatar while offline");
+                && !roundController.IsEliminated(teamBMatchPlayerId)
+                && connectedDeadAvatar.GetNode<Node2D>("Vfx").Visible
+                && !connectedDeadAvatar.GetNode<CollisionShape2D>("CollisionShape2D").Disabled,
+            "Prepare resetting the reserved Avatar and collision while offline");
         if (!GodotObject.IsInstanceValid(connectedDeadAvatar)
             || connectedDeadAvatar.GetInstanceId() != p1AvatarInstanceId
             || connectedDeadAvatar.OwnerPeerId != p1OldPeerId
