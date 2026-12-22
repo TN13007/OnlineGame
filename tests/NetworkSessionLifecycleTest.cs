@@ -25,6 +25,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertMatchRulesetAndRuntime();
             AssertBombRoundOutcomeEvaluator();
             AssertBombObjectiveRuntime();
+            AssertRoundRuntimeOrdering();
             AssertRoundParticipantState();
             AssertMatchRosterIdentity();
 
@@ -891,6 +892,122 @@ public partial class NetworkSessionLifecycleTest : Node
             isOverDroppedBomb,
             isHoldingInteract,
             isSwitchingWeapon);
+    }
+
+
+    private static void AssertRoundRuntimeOrdering()
+    {
+        RoleAssignmentRules roles = new(startingAttackerTeamId: 0, roundsPerSwitch: 3);
+        BombObjectiveRules boundaryRules = new(
+            plantDurationSeconds: 1,
+            defuseDurationSeconds: 5,
+            fuseDurationSeconds: 40);
+        BombActorSnapshot attacker = CreateBombActor(1, CombatRole.Attacker);
+        BombActorSnapshot defender = CreateBombActor(2, CombatRole.Defender);
+
+        BombObjectiveRuntime plantAtDeadlineBomb = new(boundaryRules, new Random(1));
+        if (!plantAtDeadlineBomb.TryStartRound(new[] { attacker, defender }))
+        {
+            throw new InvalidOperationException("Could not start Bomb objective for plant/timeout ordering test.");
+        }
+
+        RoundRuntime plantAtDeadlineRound = new(
+            roundIndex: 1,
+            playedRoundsBeforeRound: 0,
+            roleAssignment: roles,
+            bombObjective: plantAtDeadlineBomb,
+            roundDurationSeconds: 1);
+        if (plantAtDeadlineRound.TickBombRound(
+                1,
+                attacker,
+                teamACanContinue: true,
+                teamBCanContinue: true) is not null
+            || plantAtDeadlineBomb.State.Phase != BombObjectivePhase.Planted
+            || Math.Abs(plantAtDeadlineRound.RemainingRoundSeconds - 1.0) > 0.001)
+        {
+            throw new InvalidOperationException(
+                "Plant completion at the Round-clock boundary did not switch to BombPlanted before timeout advancement.");
+        }
+
+        BombObjectiveRuntime eliminationAtPlantBomb = new(boundaryRules, new Random(1));
+        if (!eliminationAtPlantBomb.TryStartRound(new[] { attacker, defender }))
+        {
+            throw new InvalidOperationException("Could not start Bomb objective for elimination/plant ordering test.");
+        }
+
+        RoundRuntime eliminationAtPlantRound = new(
+            roundIndex: 1,
+            playedRoundsBeforeRound: 0,
+            roleAssignment: roles,
+            bombObjective: eliminationAtPlantBomb,
+            roundDurationSeconds: 1);
+        RoundResult? eliminationResult = eliminationAtPlantRound.TickBombRound(
+            1,
+            attacker,
+            teamACanContinue: false,
+            teamBCanContinue: true);
+        if (eliminationResult?.WinningTeamId != 1
+            || eliminationResult.Reason != RoundOutcomeReason.TeamCannotContinue
+            || eliminationAtPlantBomb.State.Phase != BombObjectivePhase.Carried
+            || eliminationAtPlantBomb.State.PlantProgressSeconds != 0.0)
+        {
+            throw new InvalidOperationException(
+                "Pre-plant team viability did not resolve before same-step plant progress.");
+        }
+
+        BombObjectiveRuntime plantedEliminationBomb = new(boundaryRules, new Random(1));
+        if (!plantedEliminationBomb.TryStartRound(new[] { attacker, defender }))
+        {
+            throw new InvalidOperationException("Could not start Bomb objective for post-plant elimination test.");
+        }
+
+        RoundRuntime plantedEliminationRound = new(
+            roundIndex: 1,
+            playedRoundsBeforeRound: 0,
+            roleAssignment: roles,
+            bombObjective: plantedEliminationBomb,
+            roundDurationSeconds: 1);
+        plantedEliminationRound.TickBombRound(
+            1,
+            attacker,
+            teamACanContinue: true,
+            teamBCanContinue: true);
+        RoundResult? afterPlantElimination = plantedEliminationRound.TickBombRound(
+            1,
+            null,
+            teamACanContinue: false,
+            teamBCanContinue: false);
+        if (afterPlantElimination is not null
+            || plantedEliminationBomb.State.Phase != BombObjectivePhase.Planted
+            || Math.Abs(plantedEliminationBomb.State.FuseRemainingSeconds - 39.0) > 0.001
+            || Math.Abs(plantedEliminationRound.RemainingRoundSeconds - 1.0) > 0.001)
+        {
+            throw new InvalidOperationException(
+                "Elimination after plant incorrectly ended the Round or advanced the stopped Round clock.");
+        }
+
+        BombObjectiveRuntime timeoutBomb = new(boundaryRules, new Random(1));
+        if (!timeoutBomb.TryStartRound(new[] { attacker, defender }))
+        {
+            throw new InvalidOperationException("Could not start Bomb objective for timeout test.");
+        }
+
+        RoundRuntime timeoutRound = new(
+            roundIndex: 1,
+            playedRoundsBeforeRound: 0,
+            roleAssignment: roles,
+            bombObjective: timeoutBomb,
+            roundDurationSeconds: 1);
+        RoundResult? timeout = timeoutRound.TickBombRound(
+            1,
+            null,
+            teamACanContinue: true,
+            teamBCanContinue: true);
+        if (timeout?.WinningTeamId != 1
+            || timeout.Reason != RoundOutcomeReason.RoundClockExpired)
+        {
+            throw new InvalidOperationException("Unplanted Round timeout did not award the Defender.");
+        }
     }
 
     private static void AssertRoundParticipantState()
