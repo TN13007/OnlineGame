@@ -126,7 +126,7 @@ public sealed class PlayerRuntime
             _directionY = 0.0f;
         }
 
-        _motor.Move(_directionX, _directionY, _targetRotation);
+        _motor.Move(_directionX, _directionY, _targetRotation, State.Configuration.MoveSpeed);
     }
 
     private static float WrapAngle(float angle)
