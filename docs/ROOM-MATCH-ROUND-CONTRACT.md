@@ -8,14 +8,16 @@
 
 The current implementation has a working elimination-based Match/Round loop, but participant state is split across the wrong lifetime boundary:
 
-- RoomMembership owns Role, Team, Slot, connection/reservation state **and** IsEliminated.
+- RoomMembership owns Role, Team, Slot, connection/reservation state and IsEliminated.
 - Main reads Room snapshots, counts living Players, coordinates spawn/reset and asks RoundController to resolve.
 - RoundController owns phase/timer/authority, but not the participant state needed to answer who remains in the current round.
-- IsEliminated is also used by RoomLobby and Main for eliminated-player spectating, so removing it from RoomParticipant without a replacement read model would break an existing feature.
+- IsEliminated is also used by RoomLobby and Main for eliminated-player spectating, so removing it without preserving a client-facing presentation projection would break an existing feature.
 
-**Recommended target:** Room owns membership and editable Lobby lineup; MatchController owns an immutable MatchSettings snapshot and a frozen MatchRoster; RoundController owns per-round participant state and phase lifecycle. Main remains the composition root and Player-node coordinator, not the owner of Match/Round rules.
+**Recommended target:** Room owns membership, connection and editable Lobby lineup; Match owns MatchPlayerId, a frozen MatchRoster, score/side rotation and permanent Match participation/forfeit; Round owns per-Round elimination state, phase, timer and outcome. Reconnect is authenticated by Room but rebinds the stable MatchPlayerId in Match. Round never keys its state by PeerId.
 
-Keep the existing MatchController, RoundController, RoomLobby and plain C# helper pattern. Add only the minimum domain data types and one read-only Round/Match snapshot needed by existing spectator consumers. Do not create a generic gameplay framework.
+Use **three focused implementation PRs** after the owner approves the contract: (1) MatchPlayerId identity and PeerId mapping; (2) move elimination and Prepare reset to MatchRoster/Round; (3) reservation expiry as forfeit + immediate Round reevaluation. Preserve the current gameplay rules. Do not add a new RoundSnapshot/countdown protocol in this migration.
+
+Keep existing MatchController, RoundController, RoomLobby and plain C# helper pattern. Add only the minimum domain data types needed by those boundaries; do not create a generic gameplay framework.
 
 ## 2. Verified current baseline
 
@@ -69,8 +71,8 @@ Main (composition root)
 ├── MatchController / MatchRuntime
 │   ├── MatchSettings (immutable for this Match)
 │   ├── MatchRoster
-│   │   └── MatchParticipant
-│   │       ├── MatchParticipantId
+│   │   └── MatchPlayer
+│   │       ├── MatchPlayerId
 │   │       ├── Team / Slot (frozen)
 │   │       └── Active / Forfeited
 │   ├── MatchScore
@@ -107,18 +109,21 @@ Room does **not** own:
 
 Team and Slot may remain on RoomParticipant as the current Lobby-lineup representation. At successful Match start, copy them into MatchRoster and treat the copy as immutable. A future RoomLineup type is optional, not a prerequisite.
 
-### 3.2 Match owns a frozen roster and immutable settings
+### 3.2 Match owns identity, a frozen roster and immutable settings
 
 MatchController owns:
 
 - MatchSettings captured from the accepted Room setup.
 - A frozen MatchRoster of Player participants only; Spectators are not roster members.
-- Match score, physical side rotation and match-completion rule.
-- Match-wide participation status, including permanent forfeiture after a reservation expires.
+- A stable MatchPlayerId allocated once for each Player when Match starts successfully.
+- A current mapping between MatchPlayerId and PeerId. PeerId is the current transport binding and can change on reconnect.
+- Match score, physical side rotation, match-completion rule and permanent forfeit status.
 
-MatchParticipant contains its stable MatchParticipantId, frozen Team/Slot and Match participation status. It does not own a Player node, ResumeToken or current transport connection.
+MatchPlayer contains its stable MatchPlayerId, frozen Team/Slot and Match participation status. It does not own a Player node, ResumeToken or transport object.
 
-A MatchRoster maintains a separate current PeerId-to-MatchParticipantId index. PeerId is only a mutable lookup key. On successful reconnect, rebind the old PeerId to the new PeerId without creating a new MatchParticipant or RoundParticipantState.
+Room continues to own the reconnect credential and reservation validation. On a valid resume, Room validates the ResumeToken and resolves the reserved room member; it then notifies Match to rebind that same MatchPlayerId to the new PeerId. **ResumeToken is not the MatchPlayerId and is not itself an identity.** It is a bearer credential that authorizes reclaiming a reservation.
+
+Do not create another generic ParticipantId alongside MatchPlayerId. MatchPlayerId is the only stable player key needed for the lifetime of this Match. It is match-scoped and discarded when the Match ends.
 
 ### 3.3 Round owns state that resets at the Round boundary
 
@@ -126,14 +131,13 @@ RoundController owns:
 
 - RoundIndex, starting at 1 for each Match.
 - RoundPhase and phase transition rules.
-- RoundParticipantState keyed by MatchParticipantId.
+- RoundParticipantState keyed only by MatchPlayerId.
 - The authoritative elimination state for the current Round.
 - Round timer, outcome and reset coordination.
-- Round-phase and participant-state replication to clients.
 
-RoundParticipantState is deliberately separate from RoomParticipant and MatchParticipant. IsEliminated resets between rounds according to the reconnect policy; it must not change Role, membership or the frozen Match roster.
+Round never reads RoomMembership or looks up participants by PeerId. It receives MatchPlayerId values and asks Match for the immutable Team/Slot and current connection binding only when Main needs to act on a Player node.
 
-Main continues to resolve a Player node from its current PeerId, and coordinates the actual spawn/despawn and PlayerController calls. Main must not calculate team-alive counts or own elimination truth.
+Prepare reset is initiated from the frozen MatchRoster, not from the set of currently connected Room participants. All non-forfeited MatchPlayers are reset, including disconnected reserved Players. Their server-side Avatar is reset to the normal spawn position and health, but remains non-controllable until reconnect. Main still performs the actual PlayerController operations; it does not decide who is eligible for reset or calculate alive counts.
 
 ## 4. Identity contract
 
@@ -143,15 +147,15 @@ Do not conflate these concepts:
 |---|---|---|
 | PeerId | Current ENet connection identifier used for RPC routing and Player ownership. | Transient; may change on reconnect. |
 | ResumeToken | Secret bearer credential authorizing a valid reservation claim. | Secret and session-scoped; never a participant identifier. |
-| MatchParticipantId | Internal stable key for one participant in one active Match. | Created when MatchRoster is committed; survives PeerId rebind; discarded when Match ends. |
-| PlayerController | Avatar/character node in the scene tree. | Server may retain the same living node through a valid reconnect; elimination can destroy it while the MatchParticipant remains. |
+| MatchPlayerId | Stable key for one Player in one active Match. | Created when MatchRoster is committed; survives PeerId rebind; discarded when Match ends. |
+| PlayerController | Avatar/character node in the scene tree. | Server may retain the same node through a valid reconnect; elimination can destroy it while the MatchPlayer remains. |
 | RoomParticipant | Server-owned record of room membership. | Exists while membership/reservation exists; currently stored by PeerId. |
 
-**Recommendation:** introduce MatchParticipantId only when MatchRoster is extracted. Use a match-local server-generated identifier (an integer allocated once per committed roster is sufficient for this prototype). Keep it internal to the host's Match/Round runtime in the first migration.
+**Recommendation:** create exactly one MatchPlayerId per Player when the Match begins. Use a server-generated match-local integer for this prototype. Keep the identity internal to host Match/Round runtime; do not add an account ID, global participant ID or new RoomSnapshot identity field.
 
-Do not add an account ID, persistent/global participant ID or a new RoomSnapshot field. Do not transmit MatchParticipantId unless a concrete client-side feature later requires stable cross-process references. The client-facing snapshot can project MatchParticipantId to the participant's current PeerId.
+On reconnect, Room validates ResumeToken, then Match changes only the mapping MatchPlayerId → PeerId. RoundParticipantState remains keyed by the same MatchPlayerId and is not reset merely because the connection changed.
 
-This is consistent with PR #40's narrower decision: no Room-wide ParticipantId is needed to fix the current Player registry rebind defect. The new MatchParticipantId solves a different problem created by separating Match/Round state from RoomParticipant.
+ResumeToken does not replace MatchPlayerId: it proves possession of the session-scoped credential required to reclaim a reservation; it is resolved server-side to the reserved member and then to the existing MatchPlayerId.
 
 ## 5. Match and Round state semantics
 
@@ -185,24 +189,27 @@ RoundIndex increments once for every committed Round result before the next Prep
 
 ### 5.3 Elimination, disconnect and forfeit are different states
 
-- **Eliminated:** Round-scoped. A Player can be eliminated once in a Round. It stays eliminated until the applicable Prepare reset.
-- **Disconnected but reserved:** Room connection state only. The MatchParticipant remains Active during the 30-second reservation. Under current behavior, the disconnected character remains stationary and vulnerable; it can still be eliminated while disconnected.
-- **Forfeited:** Match-scoped. When the Room reservation expires and membership is removed, mark the corresponding MatchParticipant Forfeited. It remains in the frozen roster for the rest of the Match's record, but it is excluded from current and future Round alive counts. It cannot reclaim the Player role in this Match.
+- **Eliminated:** Round-scoped. A Player can be eliminated once in a Round. It stays eliminated until the next Prepare reset.
+- **Disconnected but reserved:** Room connection state only. The MatchPlayer remains in MatchRoster during the 30-second reservation. Its Avatar stays stationary and vulnerable; it can still be eliminated while disconnected.
+- **Forfeited:** Match-scoped terminal state. When reservation expires, mark the MatchPlayer Forfeited so it cannot be reset or reintroduced in a later Round. Also mark its RoundParticipantState eliminated for the current Round and immediately reevaluate the Round if the current phase is Combat.
 
-Forfeit is not the same as elimination: elimination resets between rounds; forfeit does not. If reservation expiry happens during Combat, reevaluate the Round immediately. If it happens during Prepare or Result, the updated MatchRoster is used by the next Combat resolution.
+Forfeited and Eliminated must not be conflated. Eliminated resets each Prepare; Forfeited does not. This two-level state is necessary because the frozen MatchRoster survives after Room membership/reservation is removed. Without the Match-scoped terminal state, a later Prepare that iterates the roster could accidentally revive a participant whose reservation expired.
 
-The current Player avatar is made non-controllable and OwnerPeerId is set to 0 at reservation expiry; the node currently remains until normal Match-end cleanup. The first migration should preserve that cleanup behavior unless the owner separately approves an avatar-despawn behavior change.
+If reservation expires during Prepare or Result, mark the MatchPlayer Forfeited immediately; the next Combat uses the updated eligible roster. If it expires during Combat and removes the final eligible Player from a Team, reevaluate and resolve immediately rather than waiting for another elimination or the Combat timer.
+
+The current expiry path removes Room membership, sets the retained Avatar OwnerPeerId to 0 and leaves the node until normal Match-end cleanup. Preserve that scene cleanup behavior in this migration unless a separate gameplay decision changes it.
 
 ### 5.4 Prepare reset and reconnect
 
-Current documented behavior is:
+Prepare reset iterates the frozen MatchRoster, not only connected RoomMembership entries:
 
-- At Prepare, reset elimination state and reset/respawn connected Players.
-- Skip disconnected reserved Players. Their existing character and elimination state remain unchanged.
-- If a disconnected Player was eliminated, do not silently create a replacement while they remain disconnected.
-- A resumed participant is rebound to the same MatchParticipantId. Under the current policy, a participant who reconnects after the Prepare reset has already passed is not retroactively reset; the next Prepare is the next reset boundary.
+- Reset every non-forfeited MatchPlayer's elimination state, health and spawn position, including Players currently disconnected but still within the reservation grace period.
+- A disconnected Player's retained server-side Avatar is reset to its normal spawn/health but remains non-controllable. The Player does not receive input while offline.
+- Reconnect in Prepare or Combat rebinds MatchPlayerId to the new PeerId. It does not mutate RoundParticipantState or cause an extra reset.
+- If reconnect occurs after Prepare reset has already run, the Player has already been reset with the rest of MatchRoster and can resume the current Round from the reset state. There is no stale previous-Round health/position to carry forward.
+- If reservation has expired, the MatchPlayer is Forfeited and cannot reconnect into the active Match.
 
-This behavior is documented in SYSTEM-LIFECYCLE.md and must either be preserved by the refactor or explicitly changed by an owner decision. Add tests for reconnect during Prepare and after Prepare; the existing two-process test reconnects during Result before the next Prepare and does not cover these boundaries.
+This is a deliberate change from current behavior, which skips disconnected reservations during Prepare. Add tests for reconnect during Prepare, after the Prepare reset, and during Combat.
 
 ### 5.5 Round outcome and Match scoring
 
@@ -215,43 +222,27 @@ Preserve the existing elimination slice:
 - SideRotation swaps physical sides after every three played rounds.
 - MatchResult ends the Match when a team reaches seven points.
 
-“Eligible participant” means a non-forfeited MatchParticipant whose RoundParticipantState is not eliminated. A disconnected participant with a valid reservation still counts; a forfeited participant does not.
+“Eligible participant” means a non-forfeited MatchPlayer whose RoundParticipantState is not eliminated. A disconnected participant with a valid reservation still counts; a forfeited participant does not.
 
 Bomb plant/defuse, Defender timeout wins and Team A/B-to-Attacker/Defender mapping are outside this migration. The current UI label “Bomb objective (draft)” is not proof that Bomb rules are implemented.
 
 ## 6. Replication and presentation contract
 
-Moving IsEliminated out of RoomParticipant must not regress eliminated-player spectating.
+Do **not** add a new RoundSnapshot, synchronized countdown timestamp or full Round replication protocol as part of this refactor. There is no concrete HUD/countdown consumer yet, and the current reliable phase RPC plus BroadcastCurrentPhase() on Room changes is enough for the existing phase presentation.
 
-### RoomSnapshot
+However, eliminated-player spectating is an existing client feature. Moving authoritative IsEliminated out of RoomMembership must not silently break it.
 
-Continue to represent Room-owned facts only:
+For this migration:
 
-- PeerId, Role, Team/Slot lineup, connection/reservation presentation and Room configuration/lifecycle.
-- Never include ResumeToken.
-- Do not store or authoritatively derive IsEliminated here.
+- RoundRuntime is the sole authoritative owner of elimination state, keyed by MatchPlayerId.
+- Preserve the existing client-facing elimination presentation through the current RoomSnapshot delivery path as a **compatibility projection** generated from Match/Round state. It is a presentation copy only, not a RoomMembership field or source of truth.
+- Client-side RoomLobby/UI may consume a read-only participant-presentation view to decide whether the local Player is eliminated and which teammates are alive. It must not write elimination state back to Room or Round.
+- A late-joining Spectator must receive the current elimination presentation as part of the existing full RoomSnapshot projection, in addition to the current phase broadcast.
+- Do not add MatchPlayerId or ResumeToken to RoomSnapshot. PeerId remains the current connection projection.
 
-### RoundSnapshot (new read-only client projection)
+This keeps the existing spectator behavior and avoids a new network contract during the ownership migration. A dedicated RoundSnapshot may be reconsidered later when a concrete HUD, scoreboard, round history or late-join consumer needs data beyond the existing phase and participant presentation. If the compatibility projection cannot preserve the feature without coupling Room back to Round ownership, pause the migration and redesign the presentation hand-off rather than dropping spectating silently.
 
-Add one small, reliable, host-authoritative full-state snapshot for the active Match/Round. The suggested minimum fields are:
-
-- Current Match active flag, RoundIndex and RoundPhase.
-- Participant presentation rows containing current PeerId, frozen Team and IsEliminated.
-- Only current non-forfeited Match participants are projected; current PeerId is a transport-facing projection, not the internal MatchParticipantId.
-
-Do not include ResumeToken or other credentials. Do not add synchronized countdown timestamps, Match score replication or a general-purpose replication framework until a real consumer requires them.
-
-The host publishes the full snapshot after Match start, every elimination/reset, PeerId rebind, reservation expiry/forfeit, phase change and Match end. A newly accepted late-joining Spectator receives the current full snapshot, not only future deltas. Reliable delivery and idempotent application are required.
-
-Main composes the presentation data from Room membership and Match/Round state. RoomLobby receives a read-only presentation model for its local eliminated status and controls; it must not query or mutate RoundParticipantState. Main remains responsible for resolving actual Player nodes and selecting the camera target.
-
-This snapshot is a network-contract change and therefore requires explicit owner approval before implementation. It replaces the accidental use of RoomSnapshot as a carrier for Round-owned elimination state.
-
-### Timer and clock
-
-The host remains the sole timer authority. GameState.PhaseStartedAtTicks is a local process timestamp, not a shared host clock. Do not present it as synchronized time. A client countdown is a separate feature that must use an explicitly designed host-authoritative remaining-time or clock-offset contract.
-
-## 7. Configuration ownership and unresolved RoundCount
+## 7. Configuration ownership and RoundCount
 
 Split the current RoomConfigurationData conceptually:
 
@@ -260,19 +251,13 @@ Split the current RoomConfigurationData conceptually:
 | MapId | MatchSettings | Currently effectively fixed to TestArena; dynamic map loading is not part of this design. |
 | GameModeId | MatchSettings | “bomb” is a draft label; current integrated behavior is elimination-based. |
 | RoundTimeSeconds | MatchSettings | Currently consumed as CombatDurationSeconds. |
-| RoundCount | Owner decision required | It is accepted and replicated by Room configuration but unused by runtime. Do not silently map it to first-to-7. |
+| RoundCount | Presentation/configuration metadata only | Does not decide when Match ends. First-to-7 remains authoritative. |
 | SlotsPerTeam | RoomPolicy / Lobby lineup | Capacity/admission policy. |
 | SpectatorSlots | RoomPolicy | Capacity/admission policy. |
 
-The UI currently defaults RoundCount to 13 while MatchResult independently ends at first-to-7. Do not assume that RoundCount means best-of-13, a hard maximum number of rounds, or a target score. Draws make those meanings observably different.
+RoundCount is currently accepted and replicated by Room configuration but unused by runtime. For this migration, preserve it only as presentation/configuration metadata; do not map it to best-of-N, a hard round limit or target score. MatchResult continues to end the Match when a team reaches seven points. A Draw does not award a point but counts as a played Round for SideRotation.
 
-Before implementation, the owner must decide one of:
-
-1. Remove/defer RoundCount from the current UI/config until a rule exists.
-2. Define it as a hard maximum played-round limit, including a precise tie/draw policy.
-3. Define it as another explicit competition rule and rename the field to match that meaning.
-
-Recommendation: option 1 for the first ownership migration. Preserve first-to-7 and avoid presenting an inert setting as functional.
+If the UI later presents RoundCount as a functional competition rule, define that rule separately and rename the field to match its actual semantics. Do not combine that gameplay change with this refactor.
 
 ## 8. Alternatives considered
 
@@ -285,75 +270,60 @@ Recommendation: option 1 for the first ownership migration. Preserve first-to-7 
 
 ## 9. Migration plan
 
-No implementation is authorized by this proposal. After owner approval, use focused PRs in dependency order:
+No code migration is authorized until the owner approves the target contract. After approval, use three focused PRs in dependency order.
 
-### Phase 0 — Owner decisions and approved contract
+### PR 1 — MatchPlayerId identity and PeerId mapping
 
-- Confirm MatchParticipantId is match-scoped/internal.
-- Confirm reservation expiry means permanent Match forfeit.
-- Confirm the current reconnect-after-Prepare policy.
-- Decide how to remove or redefine RoundCount.
-- Approve the RoundSnapshot network contract and spectator presentation hand-off.
-- Keep Bomb rules and Team-to-side mapping explicitly out of scope.
+- Create one MatchPlayerId for each Player when Match start is committed.
+- Build the frozen MatchRoster from the validated Room lineup, assigning stable MatchPlayerId, Team and Slot.
+- Maintain MatchPlayerId-to-PeerId mapping at Match level.
+- Room continues to validate ResumeToken and reservation ownership; a successful resume triggers Match to rebind the same MatchPlayerId to the new PeerId.
+- Do not change Round elimination ownership in this PR.
+- Preserve transactional spawn rollback.
+- Tests: unique ID allocation, initial mapping, positive-to-positive PeerId rebind, repeated reconnect, invalid/duplicate claims and Match-start rollback.
 
-### Phase 1 — Separate Room policy from Match settings
+### PR 2 — Move elimination ownership to Round and reset from MatchRoster
 
-- Introduce distinct RoomPolicy and immutable MatchSettings data models.
-- Move SlotsPerTeam and SpectatorSlots to Room policy.
-- Copy MapId, GameModeId and CombatDurationSeconds into MatchSettings when Match begins.
-- Do not wire RoundCount until its meaning is approved.
-- Preserve the current Room start transaction and RoomSnapshot behavior where possible.
+- Add RoundParticipantState keyed by MatchPlayerId.
+- Route authoritative Player elimination from Main to Round using MatchPlayerId.
+- Move alive-player/team counting and RoundOutcome input out of Main; Round derives eligible alive counts from its own state plus frozen Match team assignments.
+- Move IsEliminated out of RoomMembership and remove its mutation/reset APIs after all consumers are migrated.
+- Prepare reset iterates all non-forfeited MatchRoster entries, including disconnected reserved Players; reset their server-side Avatar health/position while keeping them non-controllable.
+- Preserve eliminated-player spectating through the existing RoomSnapshot compatibility projection, generated from Round state. Do not introduce a separate RoundSnapshot/countdown protocol.
+- Tests: normal elimination, elimination idempotency, disconnected Player reset, reconnect during Prepare, reconnect after Prepare reset, reconnect during Combat, current and late-joining Spectator presentation.
 
-### Phase 2 — Extract MatchRoster and stable Match identity
+### PR 3 — Reservation expiry becomes forfeit + Round reevaluation
 
-- Create MatchParticipant and MatchParticipantId at committed Match start.
-- Freeze Team/Slot from the validated Room lineup.
-- Maintain a current PeerId-to-MatchParticipantId index.
-- Rebind that index on valid resume; do not create a new Match participant or Round state.
-- Discard the roster on Match end or local session reset.
-- Add tests for unique IDs, duplicate/unknown PeerIds, rebind, repeated rebind and failed Match-start rollback.
+- When Room reservation expires, map the removed membership to its MatchPlayerId.
+- Mark the MatchPlayer Forfeited (terminal for this Match) and mark it eliminated in the current Round.
+- If Combat is active, reevaluate Round immediately; if a Team has no eligible Player left, resolve without waiting for another event or timer expiry.
+- If expiry occurs during Prepare or Result, exclude the Forfeited MatchPlayer from future reset and Round alive counts.
+- Preserve the current retained-Avatar cleanup policy unless separately approved.
+- Tests: expiry with another teammate alive, expiry of the last eligible Player on a Team during Combat, expiry in Prepare and Result, no resurrection at next Prepare, repeated expiry callback and Match end cleanup.
 
-### Phase 3 — Move elimination into RoundRuntime
-
-- Add RoundParticipantState keyed by MatchParticipantId.
-- Route authoritative Player elimination from Main to RoundController using the mapped MatchParticipantId.
-- Move alive-count calculation and RoundOutcome input out of Main.
-- Remove IsEliminated and its mutation/reset APIs from RoomMembership only after all consumers are migrated.
-- Add RoundSnapshot and update RoomLobby's eliminated-player presentation/spectating inputs.
-- Preserve the current Player node lifecycle and connected/disconnected Prepare behavior.
-
-### Phase 4 — Round index, forfeit and edge-case lifecycle
-
-- Add RoundIndex and enforce the phase transition table.
-- Mark MatchParticipant Forfeited on reservation expiry; reevaluate Combat immediately.
-- Add tests for timeout, both-empty draw, expiry of the last participant on one Team, expiry in each phase, reconnect in Prepare/Combat/Result and late Spectator snapshot.
-- Verify duplicate elimination/timeout callbacks cannot commit two results.
-
-### Phase 5 — Remove compatibility paths and close documentation gaps
-
-- Remove old Room elimination APIs and unused compatibility fields.
-- Verify no RoomSnapshot, UI or test still assumes Room owns elimination.
-- Update SYSTEM-LIFECYCLE.md, NETWORKING.md and tests to describe the implemented design, not this proposal.
-- Keep manual multiplayer acceptance separate from CI evidence.
+Do not combine Bomb objective rules, attacker/defender mapping, new Match-end scoring rules or UI/countdown work with these PRs.
 
 ## 10. Acceptance criteria for the completed migration
 
-### Ownership and invariants
+### Ownership and identity
 
-- RoomMembership contains no Round-scoped IsEliminated state.
-- MatchRoster freezes Team/Slot at successful Match start and remains stable across PeerId changes.
-- RoundParticipantState is keyed by MatchParticipantId and resets only at the approved Round boundary.
-- ResumeToken remains an authorization credential and is never used as a primary key.
-- Forfeited participants remain represented in Match history but are excluded from alive counts and future rounds.
+- RoomMembership contains no authoritative Round-scoped IsEliminated state.
+- MatchRoster freezes Team/Slot at successful Match start and assigns exactly one stable MatchPlayerId per Player.
+- Match maintains the current MatchPlayerId-to-PeerId binding; reconnect changes only that binding.
+- ResumeToken remains a secret authorization credential and is never used as a primary key or exposed in snapshots.
+- RoundParticipantState is keyed by MatchPlayerId and cannot be rekeyed by PeerId changes.
+- Forfeited participants are terminal for the Match and cannot be reset or counted in future Rounds.
 - Main no longer calculates alive counts or owns Match/Round outcomes.
 - Spawn failure rolls back without leaving Room/Match/Round partially active.
 
 ### Player-visible and network behavior
 
 - Existing Prepare → Combat → Result flow, elimination, first-to-7 score and three-round side rotation remain unchanged.
-- Valid reconnect preserves the same Match participant and applies the approved per-phase reset policy.
+- Prepare resets every non-forfeited MatchPlayer, including disconnected reserved Players; offline Avatars remain non-controllable.
+- Valid reconnect in Prepare/Combat/Result preserves MatchPlayerId and resumes with the correct current-Round state.
+- Reservation expiry marks the MatchPlayer Forfeited, eliminates them from the current Round and reevaluates Combat immediately when relevant.
 - Eliminated-player spectating and ordinary Spectator target selection continue to work.
-- A late-joining Spectator receives the current phase and elimination presentation state.
+- Late-joining Spectators receive current phase and elimination presentation through existing replication; no new RoundSnapshot/countdown is required for this migration.
 - Clients cannot mutate authoritative Match/Round state.
 - Match end despawns all Player nodes, clears Match/Round runtime and returns Room to Lobby.
 
@@ -361,7 +331,7 @@ No implementation is authorized by this proposal. After owner approval, use focu
 
 - Unit tests: MatchRoster identity/rebind, RoundParticipantState reset, RoundOutcome, MatchScore, SideRotation, MatchResult and forfeit semantics.
 - Single-process lifecycle: start rollback, full phase loop, duplicate/stale callbacks, all-phase cleanup and reconnect policies.
-- Separate-process Host/Client E2E: phase/state snapshot, elimination, reset, side rotation, reconnect in each phase, reservation expiry and late Spectator.
+- Separate-process Host/Client E2E: phase and elimination presentation, disconnected reset, reconnect in Prepare/Combat/Result, reservation expiry, late Spectator and Match completion.
 - CI must pass on the exact PR head SHA. CI does not replace separate-machine/manual acceptance.
 
 ## 11. Non-goals
