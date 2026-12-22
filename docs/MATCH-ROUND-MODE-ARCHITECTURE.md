@@ -1,6 +1,6 @@
 # Match, Round and Game Mode Architecture
 
-**Status:** Proposed — owner design review required before implementation.  
+**Status:** Owner-reviewed architecture proposal. Gameplay rules for the first Bomb slice are settled; this document records the approved boundaries and implementation contract.  
 **Baseline:** `main` at `85fe16991ad22bc4493c8be3c90cfb02f5c9daab` (2026-12-22).  
 **Scope:** Architecture for reusable Match/Round orchestration and the first Bomb objective implementation. This document proposes contracts; it does not change gameplay behavior or authorize code implementation.
 
@@ -41,7 +41,7 @@ The following identifiers are deliberately distinct:
 - **CombatRole** is the Round-scoped role used by objectives (for example, Attacker / Defender).
 - **SpawnSide** is the physical side of the map used to choose spawn markers.
 
-A rule that rotates SpawnSide must not silently rotate CombatRole. Team-to-role assignment is an explicit RoleAssignmentRules decision and remains unresolved for Bomb.
+TeamId, CombatRole and SpawnSide remain distinct values, but the first Bomb ruleset assigns Team A as Attacker and Team B as Defender in Round 1. After every three played Rounds, the teams exchange both CombatRole and physical SpawnSide as one side switch. Drawn Rounds count toward that schedule; TeamId never changes. The mapping is stored in RoleAssignmentRules and frozen for the Match rather than inferred from a transient PeerId or hard-coded inside BombObjectiveRuntime.
 
 ## 3. Dependency architecture
 
@@ -117,7 +117,7 @@ Use validated, immutable value objects and copied collections. A runtime must no
 
 RoomConfigurationData remains a Room/Lobby DTO and validation input. It is not itself the runtime rules engine. Current RoomConfigurationData contains MapId, GameModeId, RoundTimeSeconds, RoundCount, SlotsPerTeam and SpectatorSlots. Main currently copies RoundTimeSeconds into RoundController at Match start; there is not yet a complete frozen MatchRuleset. RoundCount must not be reinterpreted as a hard Match round cap without an explicit decision: current MatchResult is first-to-7, and Issue #22 explicitly proposes continuing until a Team reaches 7.
 
-Mode-specific durations are still configuration. For Bomb, plant/defuse/fuse durations belong to typed Bomb settings supplied by the ruleset; they must not be constants embedded in BombObjectiveRuntime. General Prepare/Round/Result durations belong to TimingRules. The current Room default RoundTimeSeconds is 120; Issue #21 proposes 100 seconds as a starting Bomb value. Neither value should be silently treated as an immutable Bomb rule.
+Mode-specific durations are still configuration. For Bomb, the initial preset is plant 3 seconds, defuse 5 seconds, fuse 40 seconds and Round clock 100 seconds. These are configurable defaults, not constants embedded in BombObjectiveRuntime. General Prepare/Round/Result durations belong to TimingRules (the current Prepare and Result defaults are 20 and 2 seconds). RoomConfigurationData.RoundTimeSeconds is a Room-level override and currently defaults to 120 seconds; the resolved Room value is copied into the frozen MatchRuleset at Match start. Therefore a newly created Room currently runs with its 120-second setting unless the Host changes it to the Bomb preset's 100 seconds. Runtime logic consumes only the frozen resolved value.
 
 ### MatchRuntime
 
@@ -213,7 +213,7 @@ Do not make the evaluator execute arbitrary strings, serialized lambdas or user-
 
 ## 5. Bomb example under this architecture
 
-The following table illustrates how the Bomb objective, Life policy and Outcome rules cooperate. It does not silently approve the unresolved Team/role mapping or timeout decision.
+The following table records the settled first-Bomb outcome contract. Bomb owns objective transitions; Life/Ability rules provide team-continuation facts; OutcomeEvaluator maps those facts to the round's winning CombatRole.
 
 | Fact / condition | Applicability | Outcome target |
 |---|---|---|
@@ -221,13 +221,13 @@ The following table illustrates how the Bomb objective, Life policy and Outcome 
 | BombDetonated | Fuse expires before a valid defuse | Attackers |
 | TeamCannotContinue | Before plant; only one side cannot continue | Opposing CombatRole |
 | BothTeamsCannotContinue | Before plant | Draw |
-| RoundClockExpired | Bomb is not planted | Defenders is proposed by Issue #22; confirm before implementation |
+| RoundClockExpired | Bomb is not planted | Defenders |
 
 After BombPlanted, the Bomb outcome remains decisive and the team-viability elimination gate is skipped, matching the behavior proposed in Issue #22. A dead or disconnected carrier before planting drops the Bomb; another eligible Attacker may pick it up. Disconnect itself is not a kill or a terminal Life event.
 
 Plant success is not a Round win: it changes the objective state and switches which clock is active. Defuse/detonation are terminal objective facts. The OutcomeEvaluator maps their CombatRole targets through RoundContext; BombObjectiveRuntime never writes Team A or Team B score.
 
-Issue #21 proposes configurable starting values of 3 seconds to plant, 5 seconds to defuse and 40 seconds for the fuse. They are settings, not constants. Issue #21 also proposes random carrier selection among eligible Attackers. These values and selection policy remain data supplied to the runtime.
+The Bomb preset uses configurable starting values of 3 seconds to plant, 5 seconds to defuse, 40 seconds for the fuse and 100 seconds for the Round clock. The carrier is randomly selected from eligible Attackers at Round start. The Room timing configuration may override the Round clock; the resolved values are frozen into MatchRuleset and passed to the runtimes.
 
 ## 6. Authoritative simulation order
 
@@ -278,7 +278,7 @@ Implement incrementally. Preserve the existing elimination Match while moving ow
 3. **Round Application extraction.** Move phase, Round clock, participant state and result commit behind RoundRuntime. Replace immediate result decisions with a queued Host-step transaction. Tests cover duplicate/stale events, mutual elimination in one step, timeout and idempotent Prepare/reset.
 4. **Life continuation boundary.** Preserve current behavior by mapping Player depletion to terminal Round participation under the existing one-life policy. Do not add revive/respawn mechanics in this step. Add the typed continuation query so a future Life/Ability implementation can replace the current adapter without rewriting Bomb or OutcomeEvaluator.
 5. **Bomb Domain/Application.** Add pure C# BombObjectiveState/BombObjectiveRuntime with injected settings and typed events. Test carrier selection, drop/pickup, invalid plant/defuse, cancellation, one plant, plant/defuse/fuse boundaries and reset.
-6. **Outcome policies and role assignment.** Add typed outcome mapping and explicit TeamId ↔ CombatRole assignment. Do not proceed until the owner confirms the role mapping, timeout winner and same-step precedence.
+6. **Outcome policies and role assignment.** Implement the settled Team A/B ↔ CombatRole mapping, three-Round role/SpawnSide swap, pre-/post-plant outcome rules and Defender timeout outcome as typed policies. The current Life/Ability policy is applied before team-continuation evaluation; if a future ability introduces revive/respawn races, its own policy and boundary tests must define the same-step resolution before that ability ships.
 7. **Godot integration.** Add Interact and Arena site adapters, Host-side validation, objective presentation/replication including late Spectators, and two-process E2E. Keep Network/Room/Player public contracts unchanged unless separately approved.
 
 Reuse the existing tests/NetworkSessionLifecycleTest.cs harness for deterministic pure C# assertions and tests/NetworkPeerIntegrationTest.cs for separate-process Host/Client behavior. Do not introduce another test framework by default. Build/CI does not replace manual playtest for actual planting, defusing, controls, visual feedback and network behavior.
@@ -297,26 +297,27 @@ Verified at the baseline commit:
 - [SideRotation.cs](../scripts/match/SideRotation.cs) rotates physical spawn sides after three played Rounds. It does not assign Attacker/Defender roles.
 - docs/PROJECT-STATUS.md records that Bomb objective work is not integrated and Team A/B to Attacker/Defender mapping remains an owner decision.
 
-Important migration risks:
+Important migration risks and implementation constraints:
 
-- Immediate elimination resolution from a single callback can prevent a same-step mutual elimination from becoming a Draw. The ordered transaction and batch boundary need deterministic tests before Bomb outcomes rely on them.
-- Current Round timeout with both teams alive resolves through RoundOutcome as Draw; Issue #22 proposes Bomb unplanted timeout → Defenders. Do not change this silently.
-- Issue #21 proposes a 100-second Bomb Round clock, while the current Room DTO defaults to 120 and Main passes the Room value to RoundController. Keep duration configurable and settle the default separately.
-- RoomConfigurationData.RoundCount is not the current first-to-7 Match completion policy. Do not use it as a maximum Round count by assumption.
-- The current Player life model has no Downed, WaitingRespawn or Revive state. The future Life/Ability boundary is an extension point, not an implemented capability.
+- Immediate elimination resolution from a single callback can prevent a same-step mutual elimination from becoming a Draw. The Host-step transaction must apply the complete combat batch before checking whether both teams can continue.
+- The existing elimination-only mode keeps its current timeout-as-Draw behavior. Bomb has its own outcome policy: an unplanted Round clock expiry awards Defenders; a planted Bomb is resolved only by defuse or detonation.
+- The Bomb preset Round clock is 100 seconds, but the current RoomConfigurationData default is 120 seconds. Room-level configuration overrides the preset and the resolved duration is frozen at Match start; neither value is hard-coded into Bomb or Round outcome logic.
+- RoomConfigurationData.RoundCount is metadata only, not a Match cap. Match completion remains first-to-7, with no overtime and no maximum Round count.
+- The current Player life model has only HP and IsAlive. The first ruleset's one-life behavior maps depletion to Round elimination, while the architecture keeps LifeRules/AbilityRules independent so future revive/respawn abilities can participate without changing Bomb. The Bomb Mode itself must not prohibit those abilities.
 - Bomb's late-Spectator objective replication is a new feature requirement. Existing Player replication intentionally does not expose MatchPlayerId or ResumeToken.
 
-## 10. Decisions required before implementation
+## 10. Settled gameplay rules and implementation contract
 
-The architecture can be accepted independently from unresolved gameplay values, but implementation of Bomb outcomes is blocked until these are answered:
+The following decisions are the baseline for the first Bomb implementation. They are not blockers awaiting another owner confirmation:
 
-1. Which Team/role mapping applies at Round 1: Team A as Attacker or Defender, and does CombatRole rotate independently from physical SpawnSide?
-2. Does an unplanted Round clock expiry award Defenders as proposed by Issue #22, or is another outcome required?
-3. What is the tie-break precedence for a future revive/respawn ability and lethal combat in the same Host step? The v1 no-revive policy is unambiguous; future LifeRules must state this before that feature is added.
-4. Are Issue #21's 3s plant / 5s defuse / 40s fuse and 100s Round clock only starting defaults, or should different defaults be used? Current Room RoundTimeSeconds default is 120.
-5. Should Room RoundCount remain presentation metadata, or should a future MatchFormat explicitly use a fixed-round format alongside first-to-score?
+1. **Team roles and side changes:** Team A starts as Attacker and Team B as Defender. After every three played Rounds, both CombatRole and physical SpawnSide switch between the two Teams. A Draw counts as a played Round. TeamId and MatchPlayerId remain stable.
+2. **Bomb outcomes:** before planting, a Team that cannot continue loses to the opposing CombatRole; if neither Team can continue, the Round is a Draw. Once planted, elimination cannot finish the Round. Defuse completion awards Defenders; fuse expiry awards Attackers. If the Round clock expires while the Bomb is unplanted, Defenders win.
+3. **Bomb interactions:** one eligible Attacker is randomly selected as carrier. Death or disconnect drops the Bomb at the carrier's stationary position; another eligible Attacker can pick it up. Only the carrier can plant in a valid site while stationary and holding Interact. Invalid movement/site/eligibility cancels and resets plant progress. A Defender defuses near the planted Bomb while holding Interact; only one active defuser is allowed. Death, disconnect or invalid conditions cancel interaction progress. At most one plant succeeds per Round.
+4. **Independent Life/Ability rules:** the first ruleset preserves the current one-life-per-Round behavior, but LifeRules and AbilityRules are independent from Game Mode. The selected policies decide whether a depleted Player is terminal, can be revived, or can respawn; a Team cannot be declared unable to continue while a Player still has an eligible return path under those policies. Bomb must not impose a blanket no-revive/no-respawn restriction. The Life/Ability stage is resolved before the TeamCannotContinue outcome gate. A future ability that creates a new same-step race must add an explicit policy and boundary tests as part of that ability feature; this is not a blocker for the first Bomb slice.
+5. **Timing:** Bomb defaults are plant 3s, defuse 5s, fuse 40s and Round clock 100s. All are configurable. The current Room RoundTimeSeconds default of 120s is a Room-level value and overrides the Bomb Round-clock preset unless changed by the Host. Prepare/Result remain independent phase settings (current defaults 20s/2s).
+6. **Match format and scoring:** first Team to 7 Round-win points wins immediately; a win awards 1 point and a Draw awards 0. There is no overtime and no maximum Round count. Both physical SpawnSide and CombatRole switch every 3 played Rounds. Room RoundCount remains presentation/configuration metadata only and does not stop the Match.
 
-Until these decisions are confirmed, keep the corresponding settings typed but do not invent values. In particular, do not infer role mapping from the every-three-round SpawnSide rotation.
+The exact Host-step boundary rules are listed in Section 6 and align with Issue #22: process combat as a batch; resolve Life/Ability before team-continuation; check pre-plant elimination before interaction completion; plant before Round-clock advancement; defuse before fuse advancement; after a result is committed, reject later events.
 
 ## 11. Alternatives considered
 
@@ -335,7 +336,7 @@ Rejected as the target architecture. It is convenient for the current vertical s
 ## 12. Non-goals
 
 - No implementation of Bomb, Deathmatch, Capture Points, Payload, respawn or revive in this documentation change.
-- No Team A/Team B to Attacker/Defender assignment decision.
+- No change to the settled Team/CombatRole assignment or the three-Round role/SpawnSide rotation.
 - No change to ResumeToken, MatchPlayerId generation, PeerId rebinding, MatchRoster identity or MatchAvatarManager Avatar ownership.
 - No new network protocol, RoomSnapshot schema, persistence/save system, host migration, matchmaking or dedicated server.
 - No general-purpose plugin framework, expression language, generic event bus or new test framework.
