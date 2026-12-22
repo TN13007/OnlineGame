@@ -65,12 +65,15 @@ This file is the short index of unresolved findings and owner decisions. Read it
 - **Acceptance boundary:** this is manual acceptance of the elimination-based 1v1 Match/Round loop. It does not verify four-player/2v2 play, Radmin/separate-machine networking, full room capacity, packet-loss behavior, reconnect edge/race cases, Bomb Objective rules or the Team A/B to Attacker/Defender mapping.
 - **Feature tracking:** CORE-01 and ROUND-01 are marked Verified at this 1v1 acceptance scope. Networking capacity and Bomb-mode features remain separate and unverified.
  
-### MATCH-RULE-01 — Bomb timeout and Team-to-side mapping need owner confirmation
+### MATCH-RULE-01 — Resolved: Bomb gameplay contract; implementation pending
 
-- **Current integrated behavior:** the elimination-based slice resolves a Combat timeout with both teams alive as a draw.
-- **Existing product decision:** Issue #22 records that a live Bomb-mode timeout awards Defenders.
-- **Unresolved dependency:** Team A/B identity and physical spawn-side rotation do not establish which team is Attack or Defend. Do not infer that mapping or silently replace the current draw rule.
-- **Next check:** owner confirms the Attack/Defend mapping and timeout policy before Bomb Objective integration.
+- **Current integrated behavior:** the existing elimination-only slice resolves a Combat timeout with both teams alive as a Draw. This rule remains unchanged for that mode.
+- **Bomb outcome contract:** before plant, a Team that cannot continue loses to the opposing CombatRole; if both Teams cannot continue, the Round is a Draw. After plant, elimination alone cannot resolve the Round. Defuse completion awards Defenders; fuse expiry awards Attackers; an unplanted Round clock expiry awards Defenders.
+- **Role/side policy:** the opening TeamId → CombatRole assignment is supplied by the frozen RoleAssignmentRules. Teams exchange CombatRole and physical SpawnSide after every three played Rounds; Draws count. TeamId remains stable.
+- **Independent policies:** Bomb owns only its objective. Life/Ability and Timing are separate Match rules. The current one-life behavior is a ruleset setting, not a Bomb restriction; a future revive/respawn policy contributes to whether a Team can continue.
+- **Timing preset:** plant 3s, defuse 5s, fuse 40s and Round clock 100s are configurable. Room RoundTimeSeconds is the Room-level override and currently defaults to 120s. Prepare/Result remain separate phase timers.
+- **Match format:** first-to-7, +1 for a win, +0 for a Draw, no overtime or fixed maximum Round count. Room RoundCount is metadata only.
+- **Status:** no owner gameplay decision blocks the first Bomb implementation. Issues #21/#22 remain open for implementation, deterministic boundary tests, replication and manual acceptance. Canonical contract: [MATCH-ROUND-MODE-ARCHITECTURE.md](MATCH-ROUND-MODE-ARCHITECTURE.md) and [PROJECT-STATUS.md](PROJECT-STATUS.md).
 
 
 ### MATCH-ROUND-02 — Two-process Match/Round CI acceptance
