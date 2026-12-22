@@ -1365,11 +1365,13 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("PlayerRuntime accepted movement after Player depletion.");
         }
 
-        int stoppedBeforeDeathTick = motor.StopCount;
+        int movementCountBeforeDeathTick = motor.MoveCount;
         runtime.Tick(0.016f);
-        if (motor.StopCount <= stoppedBeforeDeathTick)
+        if (motor.MoveCount != movementCountBeforeDeathTick
+            || MathF.Abs(motor.DirectionX) > 0.001f
+            || MathF.Abs(motor.DirectionY) > 0.001f)
         {
-            throw new InvalidOperationException("PlayerRuntime did not stop the motor while depleted.");
+            throw new InvalidOperationException("PlayerRuntime continued simulating movement while depleted.");
         }
 
         runtime.ReceiveMovement(new PlayerMovementCommand(0.0f, 1.0f, MathF.PI / 2.0f));
@@ -1394,6 +1396,7 @@ public partial class NetworkSessionLifecycleTest : Node
         public float TargetRotation { get; private set; }
         public float CurrentRotation => TargetRotation;
         public float MoveSpeed { get; private set; }
+        public int MoveCount { get; private set; }
         public int StopCount { get; private set; }
 
         public void Move(float directionX, float directionY, float targetRotation, float moveSpeed)
@@ -1402,6 +1405,7 @@ public partial class NetworkSessionLifecycleTest : Node
             DirectionY = directionY;
             TargetRotation = targetRotation;
             MoveSpeed = moveSpeed;
+            MoveCount++;
         }
 
         public void SetCurrentRotationForTest(float rotation)
