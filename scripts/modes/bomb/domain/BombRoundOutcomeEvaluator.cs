@@ -16,7 +16,7 @@ public enum BombRoundTerminalEvent
 public sealed class BombRoundOutcomeEvaluator
 {
     /// <param name="playedRoundsBeforeRound">Completed Round count before this Round starts.</param>
-    public RoundResult? ResolveBomb(
+    public RoundResult? Resolve(
         int roundIndex,
         int playedRoundsBeforeRound,
         RoleAssignmentRules roleAssignment,
