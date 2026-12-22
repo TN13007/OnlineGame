@@ -122,7 +122,7 @@ This section records the integrated ownership boundaries. Main composes feature 
 ### MatchAvatarManager contract
 
 - The authoritative Host owns exactly one Avatar for every non-Forfeited MatchPlayer during that Player's valid Match participation.
-- Host lookup is `MatchPlayerId → PlayerController`. Each process also has a derived `PeerId → PlayerController` index for routing input, combat and spectator camera targets. Clients do not receive or serialize MatchPlayerId; they reindex replicas when replicated `OwnerPeerId` changes.
+- Host lookup is `MatchPlayerId → PlayerController`. Each process also has a derived `PeerId → PlayerController` index for routing input, combat and spectator camera targets. Clients do not receive or serialize MatchPlayerId; they reindex replicas when `PlayerControlBinding.OwnerPeerId` changes.
 - `MultiplayerSpawner` remains the replication mechanism. MatchAvatarManager owns its Spawned/Despawned subscriptions and the registries around it.
 - Match start creates all candidate Avatars transactionally. If creation fails, the manager releases only the Avatars created for that attempt; MatchController does not commit the candidate roster.
 - Disconnect sets `PlayerControlBinding.IsOwnerConnected=false` and clears pending movement. It does not mutate `PlayerState`, health, collision or Avatar lifetime; a living disconnected Avatar remains stationary and vulnerable.
@@ -257,7 +257,7 @@ The Issue #24 integration test adds direct assertions for membership allocation/
 | Match start | MatchRoster commits one MatchPlayerId per Player | MatchAvatarManager creates exactly one Avatar per MatchPlayer transactionally |
 | Remote disconnect | Room reserves the existing RoomParticipant and token for 30 seconds; MatchPlayerId mapping remains | Same Avatar stays at its current position, uncontrollable and stationary, but remains vulnerable |
 | Elimination | Round marks the MatchPlayerId eliminated once | Avatar becomes hidden, non-collidable and uncontrollable; its node remains allocated |
-| Prepare | Round clears elimination for every non-Forfeited MatchPlayer before notifying Main | Manager resets the same Avatar instance to frozen Team/Slot spawn and restores health/presentation; offline reservation remains non-controllable |
+| Prepare | Round clears elimination for every non-Forfeited MatchPlayer before notifying Main | Manager resets the same Avatar instance to frozen Team/Slot spawn and restores health/presentation; offline reservation remains owner-disconnected (`IsOwnerConnected=false`) and cannot receive gameplay commands |
 | Valid resume before expiry | Room claims the token; MatchRoster rebinds old PeerId to new PeerId | Manager rebinds the existing Avatar; MatchPlayerId and Avatar instance remain unchanged. If still eliminated, control remains disabled until Prepare |
 | Reservation expiry | Room removes member/token and emits expiry; Match marks terminal Forfeit; Round marks current elimination | Manager immediately releases that Avatar exactly once; no later Prepare/count includes the identity |
 | Match end / local session reset | Match/Round/session state is cleared | Manager releases every remaining Avatar and empties its indexes |
@@ -311,7 +311,9 @@ Main
 | MatchController / MatchRoster | Match score, side rotation, first-to-7 result, frozen MatchPlayer identity/Team/Slot, current PeerId bindings and Forfeit | PlayerController, Room token or Round timer |
 | RoundController | Phase/timer, MatchPlayerId-keyed elimination, Prepare state reset, alive counts and outcome | PeerId, RoomMembership internals, PlayerController or Avatar registry |
 | MatchAvatarManager | Avatar instantiate/register, stable Host lookup, PeerId derived index, suspend, reset and release | ResumeToken validation, Forfeit policy or Round scoring/outcomes |
-| PlayerController | Actor health, movement, control gating, visual/collision state and camera | Room membership, Match identity allocation or its own node lifetime |
+| PlayerState / PlayerRuntime | Player health/life rules and source-neutral movement processing | Godot nodes, PeerId, Match identity or local devices |
+| PlayerController | Player scene composition, actor facade and event forwarding | Raw input, local peer detection, RPC, or own node lifetime |
+| Player adapters | Godot Input, motor, health replication, collision, presentation, local camera and ControlBinding projection | Own Domain rules, MatchPlayer identity or Avatar lifetime |
 | RoomLobby | Participant membership, reservation, configuration, snapshot projection and RPC endpoint | PlayerController or gameplay state ownership |
 
 RoundParticipantState contains domain state only. It does not retain an Avatar reference and does not call actor reset methods. On Prepare, RoundController clears non-Forfeited elimination state before raising PhaseChanged; Main uses that event and the Room snapshot to instruct MatchAvatarManager to reset each existing Avatar.
