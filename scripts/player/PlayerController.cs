@@ -31,9 +31,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         set
         {
             _teamId = value;
-            BodyColor = _teamId == 0
-                ? new Color(0.2f, 0.72f, 0.92f, 1.0f)
-                : new Color(0.92f, 0.32f, 0.28f, 1.0f);
+            BodyColor = PlayerPresentation.ResolveTeamColor(_teamId);
         }
     }
 
