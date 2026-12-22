@@ -58,11 +58,11 @@ MatchAvatarManager (owns Avatar lifetime and indexes)
 
 The Domain and Application objects are ordinary C# objects, not Godot Nodes:
 
-- `PlayerConfiguration`: immutable maximum-health configuration (current default: 3).
+- `PlayerConfiguration`: immutable maximum-health and movement-speed configuration (current defaults: 3 HP and 240 px/s).
 - `PlayerState`: current/max health and alive/dead rules.
 - `PlayerDamageResult`: the result of applying damage.
 - `PlayerMovementCommand`: source-neutral X/Y direction and target rotation.
-- `IPlayerMotor`: Application output port for movement/stop.
+- `IPlayerMotor`: Application output port for movement/stop; receives speed as configuration rather than reading a Godot export.
 - `PlayerRuntime`: application coordinator for health use cases, movement intent, timeout and simulation tick.
 
 ## 3. Ownership and responsibilities
