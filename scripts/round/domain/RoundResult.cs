@@ -63,7 +63,8 @@ public enum RoundOutcomeReason
     BothTeamsCannotContinue = 1,
     RoundClockExpired = 2,
     BombDefused = 3,
-    BombDetonated = 4
+    BombDetonated = 4,
+    DefendersCannotContinueAfterPlant = 5
 }
 
 public enum RoundTerminalEvent
