@@ -411,6 +411,16 @@ public partial class Main : Node2D
 
     private void OnPlayerResumed(int previousPeerId, int newPeerId)
     {
+        // RoomLobby emits this only after validating the resume token and reservation.
+        // Rebind Match identity even when an eliminated Player no longer has an Avatar node.
+        if (_roomLobby.IsMatchActive
+            && !_matchController.TryRebindPeerId(previousPeerId, newPeerId))
+        {
+            GD.PushError(
+                $"[Match][Host] Could not rebind MatchPlayerId from PeerId {previousPeerId} to {newPeerId}.");
+            return;
+        }
+
         if (!_playersByPeer.TryGetValue(previousPeerId, out PlayerController? player))
         {
             return;
@@ -491,11 +501,48 @@ public partial class Main : Node2D
 
     private void OnMatchStartRequested(IReadOnlyList<RoomParticipant> participants)
     {
-        _matchController.StartMatch();
+        List<MatchPlayerSeed> rosterSeeds = new();
+        foreach (RoomParticipant participant in participants)
+        {
+            if (participant.Role == RoomRoles.Player)
+            {
+                rosterSeeds.Add(new MatchPlayerSeed(
+                    participant.PeerId,
+                    participant.Team,
+                    participant.Slot));
+            }
+        }
+
+        MatchRoster candidateRoster;
+        try
+        {
+            candidateRoster = MatchRoster.CreateCandidate(rosterSeeds);
+        }
+        catch (ArgumentException exception)
+        {
+            GD.PushError($"[Match][Host] Could not build the candidate MatchRoster: {exception.Message}");
+            _matchController.ResetSession();
+            _roomLobby.CompleteMatchStart(false);
+            return;
+        }
+
+        // Reset side rotation before spawning, but do not publish the roster as active yet.
+        if (!_matchController.PrepareMatchStart())
+        {
+            GD.PushError("[Match][Host] A MatchRoster is already active during Match start.");
+            _roomLobby.CompleteMatchStart(false);
+            return;
+        }
+
         _roundController.CombatDurationSeconds = Math.Max(1, _roomLobby.RoundTimeSeconds);
         List<int> spawnedPeerIds = new();
         foreach (RoomParticipant participant in participants)
         {
+            if (participant.Role != RoomRoles.Player)
+            {
+                continue;
+            }
+
             if (!SpawnPlayer(participant))
             {
                 foreach (int peerId in spawnedPeerIds)
@@ -511,6 +558,19 @@ public partial class Main : Node2D
             spawnedPeerIds.Add(participant.PeerId);
         }
 
+        // Commit identity only after every Player Avatar has spawned successfully.
+        if (!_matchController.CommitMatchStart(candidateRoster))
+        {
+            foreach (int peerId in spawnedPeerIds)
+            {
+                RemovePlayer(peerId);
+            }
+
+            _matchController.ResetSession();
+            _roomLobby.CompleteMatchStart(false);
+            return;
+        }
+
         _roomLobby.CompleteMatchStart(true);
     }
 
@@ -524,6 +584,7 @@ public partial class Main : Node2D
             }
         }
 
+        _matchController.EndMatch();
         _roomLobby.CompleteMatchEnd(true);
     }
 

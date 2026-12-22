@@ -314,7 +314,7 @@ Main
 | System | Owns / coordinates | Must not know |
 |---|---|---|
 | Main | Scene composition, Player registry/spawn/despawn, cross-system Match/Round coordination | Private state of MatchController or RoundController child systems |
-| MatchController | MatchScore, SideRotation and MatchResult; records each played round | Player nodes, RoomLobby internals or round-phase timer details |
+| MatchController | MatchRoster / MatchPlayerId lookup and current PeerId bindings, MatchScore, SideRotation and MatchResult | Player nodes, RoomLobby internals, ResumeToken or round-phase timer details |
 | MatchScore | Persistent Team A/B points; draws award no point | Physical spawn-side mapping |
 | SideRotation | Persistent Team-to-physical-side mapping; swaps after every 3 played rounds | Player spawn nodes |
 | MatchResult | First-to-7 completion rule | Round phases and Player state |
@@ -337,7 +337,12 @@ The low-level score, rotation, result, outcome and reset helpers are plain C# ob
 
 ### Lifecycle and authority
 
-- MatchController resets at Match start and local session cleanup. The host records round results and determines whether the first-to-7 condition ends the Match.
+- Main builds an uncommitted MatchRoster candidate from the Player-only Room snapshot. MatchPlayerIds are positive match-local integers allocated in deterministic Team/Slot order; each MatchPlayer stores immutable Team/Slot copies. MatchController resets score/side rotation before spawn so the first spawn uses the correct physical side, but the candidate is not committed yet.
+- Main spawns every Player. On any spawn failure it removes the Players created by that attempt and calls MatchController.ResetSession; no MatchRoster is active and RoomLifecycle remains in Lobby. Only after every spawn succeeds does Main call MatchController.CommitMatchStart, followed by RoomLobby.CompleteMatchStart(true), which commits Lobby → Match and activates RoundController.
+- MatchController owns the committed roster and both directions of the current MatchPlayerId ↔ PeerId lookup. A MatchPlayerId is stable for this Match; PeerId is a mutable ENet binding. MatchPlayer Team/Slot are frozen and are not copied back from later Room snapshots.
+- RoomLobby continues to validate ResumeToken and reservation expiry. It emits PlayerResumed only after a valid claim has updated RoomMembership. Main then rebinds MatchController's existing MatchPlayerId before looking up the Avatar, so an eliminated Player without a live Avatar still retains the same Match identity. MatchController never stores or inspects ResumeToken.
+- Main's _playersByPeer remains a separate per-process Avatar lookup, updated by the PR #40 OwnerPeerIdChanged fix. It is derived registry state and is not the Match identity store.
+- MatchController.EndMatch clears the MatchRoster after Player cleanup; ResetSession also clears score and side rotation during local session teardown. No MatchPlayerId is written to RoomSnapshot.
 - RoundController caches host/client role when Match becomes active. Only the host starts phase timers, commits round results and publishes phase RPCs. Clients apply the reliable phase updates.
 - RoundController owns and disposes RoundPhase/RoundTimer subscriptions. Main owns its subscriptions to RoundController events and removes them in `_ExitTree`.
 - A committed result transitions Combat → Result once. If Match is not complete, Result timer transitions to Prepare. If a Team reaches 7 points, Main asks RoomLobby to end the Match instead of starting another round.

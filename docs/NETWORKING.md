@@ -40,6 +40,7 @@ These are application limits visible in integrated code, not verified real-world
 - Clients submit shot intent. The server resolves cooldown, raycast, hit and damage. Local presentation can be predicted; accepted shot results and HP remain authoritative.
 - A client that loses the host clears its local replicated session and retries the same address. Each attempt times out after 10 seconds; retry delay starts near 1 second, doubles to a 15-second cap and receives ±20% jitter. Retries continue until success or **Cancel**.
 - A Player disconnecting during Match reserves Team/Slot for 30 seconds. A valid session resume token can restore the same living character; the character remains stationary and vulnerable while disconnected. This is not host migration or persistence across a host/session restart.
+- The host MatchController keeps one internal, match-scoped MatchPlayerId per Player in a frozen MatchRoster. Team/Slot are copied at Match start; reconnect changes only the current PeerId binding after Room validates the reservation. MatchPlayerId and ResumeToken are not part of RoomSnapshot.
 - A new Player cannot join after Match starts. A late joiner may join as Spectator if capacity permits. A valid unexpired Player reservation can reclaim its original Player role.
 
 ## Automated test coverage
@@ -52,7 +53,7 @@ python tools/run_multiplayer_e2e.py
 ```
 
 - `NetworkSessionLifecycleTest` is a single-process Godot integration test. It covers local session teardown and deterministic lobby, reconnect-reservation and Match/Round rules. It does not prove replication between independent peers.
-- `NetworkPeerIntegrationTest` launches host and client in separate Godot processes. It verifies Team A/Team B assignment, Match start, Prepare/Combat/Result replication, barrier state, scripted server-side elimination, respawn/reset, every-three-round physical side rotation, same-Player reconnect during Result, first-to-7 Match completion and host-loss detection.
+- `NetworkPeerIntegrationTest` launches host and client in separate Godot processes. It verifies Team A/Team B assignment, Match start and the host's two-entry MatchRoster, Prepare/Combat/Result replication, barrier state, scripted server-side elimination, respawn/reset, every-three-round physical side rotation, same-Player reconnect during Result with a stable MatchPlayerId and updated PeerId mapping, first-to-7 Match completion, roster cleanup and host-loss detection.
 - The scripted elimination drives the production Player-health/membership/round-resolution path, but does not test weapon input or game feel.
 - Both processes run on one CI machine over loopback ENet. This does **not** establish Radmin/two-machine networking, packet-loss behavior, four-player play or full room capacity.
 - CI also runs repository validation, Python validator tests, Godot import, .NET build, solution generation and main-scene smoke. CI evidence is not full manual acceptance.

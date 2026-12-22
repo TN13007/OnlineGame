@@ -8,19 +8,66 @@ public partial class MatchController : Node
     private readonly MatchScore _score = new();
     private readonly SideRotation _sideRotation = new();
     private readonly MatchResult _result = new();
+    private MatchRoster? _roster;
 
     public int TeamAScore => _score.TeamAScore;
     public int TeamBScore => _score.TeamBScore;
+    public bool HasRoster => _roster is not null;
+    public int MatchPlayerCount => _roster?.Count ?? 0;
 
-    public void StartMatch()
+    public bool PrepareMatchStart()
     {
+        if (_roster is not null)
+        {
+            return false;
+        }
+
         _score.Reset();
         _sideRotation.Reset();
+        return true;
+    }
+
+    public bool CommitMatchStart(MatchRoster candidateRoster)
+    {
+        if (candidateRoster is null || _roster is not null)
+        {
+            return false;
+        }
+
+        _roster = candidateRoster;
+        return true;
+    }
+
+    public void EndMatch()
+    {
+        _roster = null;
     }
 
     public void ResetSession()
     {
-        StartMatch();
+        EndMatch();
+        _score.Reset();
+        _sideRotation.Reset();
+    }
+
+    public bool TryGetMatchPlayerId(int peerId, out int matchPlayerId)
+    {
+        matchPlayerId = 0;
+        return _roster is not null
+            && _roster.TryGetMatchPlayerId(peerId, out matchPlayerId);
+    }
+
+    public bool TryGetPeerId(int matchPlayerId, out int peerId)
+    {
+        peerId = 0;
+        return _roster is not null
+            && _roster.TryGetPeerId(matchPlayerId, out peerId);
+    }
+
+    public bool TryRebindPeerId(int previousPeerId, int newPeerId)
+    {
+        return _roster is not null
+            && _roster.TryRebindPeerId(previousPeerId, newPeerId);
     }
 
     public bool RecordRoundResult(int winnerTeam)
