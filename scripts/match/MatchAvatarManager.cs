@@ -218,7 +218,7 @@ public partial class MatchAvatarManager : Node
             return false;
         }
 
-        player.ControlBinding.IsOwnerConnected = controllable;
+        player.ControlBinding.IsOwnerConnected = ownerConnected;
         player.ResetForRound(teamId, spawnPosition);
         return true;
     }
