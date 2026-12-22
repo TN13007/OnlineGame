@@ -152,7 +152,7 @@ public sealed class BombObjectiveRuntime
             && actor.HasValidIdentity && actor.HasFinitePosition
             && actor.Role == CombatRole.Attacker && actor.IsAlive && actor.IsConnected
             && actor.IsStationary && actor.IsInsideBombSite
-            && actor.IsHoldingInteract && actor.IsBombSlotSelected;
+            && actor.IsHoldingInteract;
 
         if (!canPlant)
         {

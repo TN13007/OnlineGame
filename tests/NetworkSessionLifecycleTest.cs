@@ -836,12 +836,18 @@ public partial class NetworkSessionLifecycleTest : Node
         BombActorSnapshot attackerB = CreateBombActor(2, CombatRole.Attacker, position: spawnPosition);
         BombActorSnapshot defender = CreateBombActor(3, CombatRole.Defender, position: spawnPosition);
         if (runtime.TryPickup(defender)
-            || !runtime.TryPickup(attackerA)
+            || runtime.State.Phase != BombObjectivePhase.Dropped
+            || runtime.State.CarrierMatchPlayerId is not null)
+        {
+            throw new InvalidOperationException("A Defender pickup attempt must leave the Bomb unclaimed and Dropped.");
+        }
+
+        if (!runtime.TryPickup(attackerA)
             || runtime.State.CarrierMatchPlayerId != 1
             || runtime.State.Phase != BombObjectivePhase.Carried
             || runtime.TryPickup(attackerB))
         {
-            throw new InvalidOperationException("Pickup did not accept exactly one eligible Attacker or rejected a duplicate claim.");
+            throw new InvalidOperationException("Only one eligible Attacker may claim the Dropped Bomb.");
         }
 
         System.Numerics.Vector2 droppedPosition = new(45.0f, 60.0f);
@@ -860,18 +866,25 @@ public partial class NetworkSessionLifecycleTest : Node
         if (runtime.Tick(plantingCarrier, 2.0) != BombObjectiveEvent.PlantProgressed
             || Math.Abs(runtime.State.PlantProgressSeconds - 2.0) > 0.001)
         {
-            throw new InvalidOperationException("Valid Bomb-slot planting did not accumulate progress.");
+            throw new InvalidOperationException("A current Attacker carrier holding Interact did not accumulate plant progress.");
         }
 
-        BombObjectiveRuntime switchingRuntime = new(rules);
-        if (!switchingRuntime.SpawnAt(System.Numerics.Vector2.Zero)
-            || !switchingRuntime.TryPickup(plantingCarrier)
-            || switchingRuntime.Tick(plantingCarrier, 1.0) != BombObjectiveEvent.PlantProgressed
-            || switchingRuntime.Tick(CreateBombActor(2, CombatRole.Attacker, isSwitchingWeapon: true), 0.1)
-                != BombObjectiveEvent.PlantCancelled
-            || switchingRuntime.State.PlantProgressSeconds != 0.0)
+        PlayerEquipment slotSelection = new();
+        slotSelection.SetBombAvailable(true);
+        BombObjectiveRuntime slotIndependentRuntime = new(rules);
+        if (!slotIndependentRuntime.SpawnAt(System.Numerics.Vector2.Zero)
+            || !slotIndependentRuntime.TryPickup(plantingCarrier)
+            || slotSelection.SelectedSlot != PlayerEquipment.PrimarySlot
+            || slotIndependentRuntime.Tick(plantingCarrier, 1.0) != BombObjectiveEvent.PlantProgressed
+            || !slotSelection.TrySelectSlot(PlayerEquipment.BombSlot)
+            || slotIndependentRuntime.Tick(plantingCarrier, 1.0) != BombObjectiveEvent.PlantProgressed
+            || !slotSelection.TrySelectSlot(PlayerEquipment.PrimarySlot)
+            || slotIndependentRuntime.Tick(plantingCarrier, 1.0) != BombObjectiveEvent.BombPlanted
+            || slotIndependentRuntime.State.Phase != BombObjectivePhase.Planted
+            || slotIndependentRuntime.State.SuccessfulPlantCount != 1)
         {
-            throw new InvalidOperationException("Switching away from the Bomb slot did not cancel planting.");
+            throw new InvalidOperationException(
+                "Planting while holding Interact must progress across Primary/Bomb slot changes and complete.");
         }
 
         BombActorSnapshot movingCarrier = CreateBombActor(2, CombatRole.Attacker, isStationary: false);
@@ -961,7 +974,6 @@ public partial class NetworkSessionLifecycleTest : Node
         bool isInsideBombSite = true,
         bool isNearBomb = true,
         bool isHoldingInteract = true,
-        bool isSwitchingWeapon = false,
         System.Numerics.Vector2? position = null)
     {
         return new BombActorSnapshot(
@@ -973,8 +985,7 @@ public partial class NetworkSessionLifecycleTest : Node
             isStationary,
             isInsideBombSite,
             isNearBomb,
-            isHoldingInteract,
-            !isSwitchingWeapon);
+            isHoldingInteract);
     }
 
     private static bool SpawnAndPickUp(BombObjectiveRuntime runtime, BombActorSnapshot carrier)

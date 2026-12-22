@@ -57,7 +57,7 @@ The first mode uses two teams of two:
 - **Defenders** try to eliminate the attackers before the bomb is planted, or successfully defuse a planted bomb.
 - At the start of each Combat Round, the Bomb appears at the map-authored BombSpawnPoint. No Player is preselected as carrier.
 - Any living, connected Attacker can automatically pick up the Bomb by entering its pickup area. Defenders cannot carry it.
-- A carrier selects equipment slot 2 to hold/use the Bomb and presses the drop-item control to drop it at their current position. Throw physics and weapon dropping remain outside the first Bomb slice.
+- Slot 2 may be selected to display/use the carried Bomb, and G drops it only while slot 2 is selected. Planting needs no slot switch: the current Attacker carrier holds E inside a valid Bomb Site while either slot is selected. Throw physics and weapon dropping remain outside the first Bomb slice.
 - Players buy weapons before the round begins using money earned across the match.
 - The initial weapon groups are pistol, dagger, light rifle, heavy rifle, and sniper. Their detailed handling and balance are intentionally deferred. The economy follows a CS:GO-style reward model: round-result rewards, a loss-streak bonus, individual kill rewards that may vary by weapon, and objective rewards for planting/defusing.
 - Losing a round does not directly remove a player's existing money; the losing side receives a smaller round payout, with the loss bonus increasing across consecutive losses.

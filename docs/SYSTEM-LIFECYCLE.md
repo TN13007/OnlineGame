@@ -352,7 +352,7 @@ The Bomb has one canonical gameplay state owner and a separate Godot world adapt
 | Initial position | Map `BombSpawnPoint` Marker2D | Exactly one marker is required; missing marker blocks Match start |
 | Pickup/defuse overlap geometry | `BombWorldObject` | Host-only Area2D monitoring; clients do not infer overlap or claim pickup |
 | Objective coordination/outcomes | `BombModeController` / `BombRoundRuntime` | Validates Host actor facts, consumes domain events and feeds generic Round result |
-| Input and equipment slot | Player Input Adapter / `PlayerEquipment` | Input emits intent; Host sets replicated SelectedSlot after validation |
+| Input and equipment slot | Player Input Adapter / `PlayerEquipment` | Host validates replicated SelectedSlot; it controls Bomb presentation and G drop, while held-E planting is slot-independent |
 | Transport and presentation replication | `BombNetwork` | Requests carry Match epoch and Round index; snapshots expose PeerIds, never MatchPlayerIds |
 
 ### Event and authority contract

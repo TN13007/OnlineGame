@@ -442,8 +442,7 @@ public partial class BombModeController : Node
                 stationary,
                 insideSite,
                 nearBomb,
-                IsInteractionHeld(matchPlayerId),
-                player.Equipment.HasBomb && player.Equipment.SelectedSlot == PlayerEquipment.BombSlot));
+                IsInteractionHeld(matchPlayerId)));
         }
 
         return actors;

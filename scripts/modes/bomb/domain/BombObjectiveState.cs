@@ -50,12 +50,11 @@ public readonly struct BombActorSnapshot
     public bool IsInsideBombSite { get; }
     public bool IsNearBomb { get; }
     public bool IsHoldingInteract { get; }
-    public bool IsBombSlotSelected { get; }
 
     public BombActorSnapshot(
         int matchPlayerId, CombatRole role, bool isAlive, bool isConnected,
         Vector2 position, bool isStationary, bool isInsideBombSite,
-        bool isNearBomb, bool isHoldingInteract, bool isBombSlotSelected)
+        bool isNearBomb, bool isHoldingInteract)
     {
         MatchPlayerId = matchPlayerId;
         Role = role;
@@ -66,7 +65,6 @@ public readonly struct BombActorSnapshot
         IsInsideBombSite = isInsideBombSite;
         IsNearBomb = isNearBomb;
         IsHoldingInteract = isHoldingInteract;
-        IsBombSlotSelected = isBombSlotSelected;
     }
 
     public bool HasValidIdentity => MatchPlayerId > 0;
