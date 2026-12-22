@@ -195,7 +195,7 @@ public partial class MatchAvatarManager : Node
         return true;
     }
 
-    public bool TryRebind(int matchPlayerId, int newPeerId, bool controllable)
+    public bool TryRebind(int matchPlayerId, int newPeerId, bool ownerConnected)
     {
         if (newPeerId <= 0
             || !TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
