@@ -93,6 +93,7 @@ public sealed class PlayerRuntime
     {
         _directionX = 0.0f;
         _directionY = 0.0f;
+        _targetRotation = WrapAngle(_motor.CurrentRotation);
         _secondsSinceInput = InputTimeoutSeconds;
         _motor.Stop();
     }
