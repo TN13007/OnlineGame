@@ -7,7 +7,7 @@
 **Documentation foundation:** [PR #34](https://github.com/TN13007/OnlineGame/pull/34), merged 2026-12-21  
 **Match/Round test and visual-smoke extension:** [PR #36](https://github.com/TN13007/OnlineGame/pull/36)  
 **Latest integrated-baseline CI evidence:** [PR run #50883561086](https://github.com/TN13007/OnlineGame/actions/runs/50883561086) and [push run #50883548133](https://github.com/TN13007/OnlineGame/actions/runs/50883548133), both passed on `e54eb0a`.  
-**Candidate Bomb stack (not merged):** PR #50 `c99c0b3` (CI passed), PR #51 `236df9f` (CI passed), PR #52 `5321920` (CI passed), PR #53 `c042b31` (CI running when last checked). PR #49 holds this architecture/status documentation. Main remains `85fe169`; none of these candidate changes are integrated.
+**Candidate Bomb stack (not merged):** PR #50 `c99c0b3`, PR #51 `236df9f`, PR #52 `5321920` and PR #53 `c042b31` all passed CI on their listed exact heads. PR #49 holds this architecture/status documentation. Main remains `85fe169`; none of these candidate changes are integrated.
 
 ## Integrated baseline
 
@@ -32,7 +32,7 @@ The elimination-based Match/Round loop is accepted for the tested 1v1 Host/Clien
 - **Networking/lobby:** configured capacity is 12 Players plus 6 Spectators, but full-capacity and overflow rejection still need playtest. Four-player movement/combat and late-join behavior remain unverified.
 - **Spectating/reconnect:** teammate camera/switching acceptance and reconnect edge cases (5s/29s boundary, expiry fallback, pending-claim race, Cancel during backoff/retry and repeated reconnect) remain outstanding.
 - **Arena:** five-zone visual/pathing acceptance remains outstanding.
-- **Bomb mode:** candidate implementation is present on PRs #50–#53 (not in main). PR #50/#51/#52 CI passed on their exact listed heads; PR #53 CI was still running on `c042b31` at last check. Deterministic tests cover pre-plant elimination/draw, timeout, plant/defuse/fuse ordering, post-plant Defender elimination, Attacker-only elimination, mutual post-plant unavailability and role rotation. The remaining acceptance is actual two-instance gameplay of carrier selection, drop/pickup, plant/cancel, defuse, detonation, and current-state replication to Players/Spectators. Keep Issues #21/#22 open until this manual evidence is recorded; open Issues do not represent unresolved gameplay decisions.
+- **Bomb mode:** candidate implementation is present on PRs #50–#53 (not in main). PR #50/#51/#52/#53 CI passed on their exact listed heads (PR #53 run [#51155664404](https://github.com/TN13007/OnlineGame/actions/runs/51155664404)). Deterministic tests cover pre-plant elimination/draw, timeout, plant/defuse/fuse ordering, post-plant Defender elimination, Attacker-only elimination, mutual post-plant unavailability and role rotation. The remaining acceptance is actual two-instance gameplay of carrier selection, drop/pickup, plant/cancel, defuse, detonation, and current-state replication to Players/Spectators. Keep Issues #21/#22 open until this manual evidence is recorded; open Issues do not represent unresolved gameplay decisions.
 - **Known CI warnings:** `assets/audio/pistol_shot.wav` import integrity/seek warning (5146 bytes versus expected 7541) and a MultiplayerAPI detach `NullReferenceException` cleanup warning. Neither is recorded as fixed.
 
 ## Settled gameplay rules baseline
@@ -55,4 +55,4 @@ The elimination-based Match/Round loop is accepted for the tested 1v1 Host/Clien
 
 The elimination-only mode's current Combat timeout with both Teams alive remains a Draw. Bomb uses its own settled timeout rule (unplanted clock expiry → Defenders); do not conflate the two mode policies.
 
-**Next smallest step:** finish CI on PR #53, review the architecture/documentation diff, then perform the outstanding two-instance Bomb gameplay acceptance. After acceptance, integrate in dependency order: documentation PR #49, then code PRs #50 → #51 → #52 → #53 (subject to final owner review and explicit merge authorization). Keep #21/#22 open until manual evidence is attached.
+**Next smallest step:** review the architecture/documentation diff, then perform the outstanding two-instance Bomb gameplay acceptance. After acceptance, integrate in dependency order: documentation PR #49, then code PRs #50 → #51 → #52 → #53 (subject to final owner review and explicit merge authorization). Keep #21/#22 open until manual evidence is attached.
