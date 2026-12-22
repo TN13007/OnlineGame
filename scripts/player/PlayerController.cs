@@ -148,6 +148,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         Rotation = 0.0f;
         Velocity = Vector2.Zero;
         _inputAdapter?.ResetAim(0.0f);
+        _runtime?.ResetMovement(0.0f);
         _runtime?.Restore();
     }
 
