@@ -72,21 +72,18 @@ public sealed class RoundRuntime
         }
 
         bool wasPlantedAtStepStart = IsBombPlanted;
-        if (!wasPlantedAtStepStart)
-        {
-            RoundResult? eliminationResult = _outcomeEvaluator.ResolveBomb(
-                _roundIndex,
-                _playedRoundsBeforeRound,
-                _roleAssignment,
-                bombIsPlanted: false,
-                teamACanContinue,
-                teamBCanContinue,
-                RoundTerminalEvent.None);
+        RoundResult? eliminationResult = _outcomeEvaluator.ResolveBomb(
+            _roundIndex,
+            _playedRoundsBeforeRound,
+            _roleAssignment,
+            bombIsPlanted: wasPlantedAtStepStart,
+            teamACanContinue,
+            teamBCanContinue,
+            RoundTerminalEvent.None);
 
-            if (eliminationResult is not null)
-            {
-                return Commit(eliminationResult);
-            }
+        if (eliminationResult is not null)
+        {
+            return Commit(eliminationResult);
         }
 
         BombObjectiveEvent objectiveEvent = _bombObjective.Tick(interactingActor, deltaSeconds);
