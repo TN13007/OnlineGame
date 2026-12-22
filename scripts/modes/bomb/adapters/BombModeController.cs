@@ -40,6 +40,7 @@ public partial class BombModeController : Node
     private RoundRuntime? _roundRuntime;
     private readonly Dictionary<int, InteractionState> _interactionStates = new();
     private bool _matchActive;
+    private bool _roundEnded;
     private double _snapshotElapsedSeconds;
 
     public event Action<BombModeSnapshot>? SnapshotReady;
@@ -121,6 +122,7 @@ public partial class BombModeController : Node
         if (phase == GameState.RoundPhase.Prepare)
         {
             ResetRoundObjective();
+            _roundEnded = false;
             PublishSnapshot();
         }
         else if (phase == GameState.RoundPhase.Combat)
@@ -131,6 +133,7 @@ public partial class BombModeController : Node
         {
             SetPhysicsProcess(false);
             ClearInteractionStates();
+            _roundEnded = true;
             PublishSnapshot();
         }
         else if (phase == GameState.RoundPhase.Inactive)
@@ -200,6 +203,11 @@ public partial class BombModeController : Node
             ? _roundRuntime.Result?.RoundIndex ?? _matchController?.PlayedRounds + 1 ?? 0
             : _matchController?.PlayedRounds + 1 ?? 0;
 
+        if (_roundEnded)
+        {
+            return BombModeSnapshot.Inactive(roundIndex);
+        }
+
         if (state is null)
         {
             return BombModeSnapshot.Inactive(roundIndex);
@@ -234,6 +242,7 @@ public partial class BombModeController : Node
     public void ResetSession()
     {
         _matchActive = false;
+        _roundEnded = false;
         SetPhysicsProcess(false);
         _objective?.ResetForRound();
         _objective = null;
@@ -343,8 +352,14 @@ public partial class BombModeController : Node
     private List<BombActorSnapshot> BuildActorSnapshots()
     {
         List<BombActorSnapshot> actors = new();
-        MatchRoster? roster = _matchController?.Roster;
-        if (roster is null || _avatarManager is null || _matchController?.Runtime is null)
+        MatchController? matchController = _matchController;
+        MatchAvatarManager? avatarManager = _avatarManager;
+        MatchRoster? roster = matchController?.Roster;
+        MatchRuntime? matchRuntime = matchController?.Runtime;
+        if (matchController is null
+            || avatarManager is null
+            || roster is null
+            || matchRuntime is null)
         {
             return actors;
         }
@@ -354,7 +369,7 @@ public partial class BombModeController : Node
         {
             int matchPlayerId = matchPlayer.MatchPlayerId;
             if (roster.IsForfeited(matchPlayerId)
-                || !_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
+                || !avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
                 || player is null)
             {
                 continue;
@@ -374,7 +389,7 @@ public partial class BombModeController : Node
 
             actors.Add(new BombActorSnapshot(
                 matchPlayerId,
-                _matchController.GetCombatRole(matchPlayer.Team),
+                matchController.GetCombatRole(matchPlayer.Team),
                 player.IsAlive,
                 player.ControlBinding.IsOwnerConnected,
                 new NumericsVector2(worldPosition.X, worldPosition.Y),
