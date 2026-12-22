@@ -91,6 +91,8 @@ public partial class Main : Node2D
         _avatarManager.PlayerInputUpdated += OnPlayerInputUpdated;
         _avatarManager.PlayerShotRequested += OnPlayerShotRequested;
         _avatarManager.PlayerInteractUpdated += OnPlayerInteractUpdated;
+        _avatarManager.PlayerEquipmentSlotRequested += OnPlayerEquipmentSlotRequested;
+        _avatarManager.PlayerDropItemRequested += OnPlayerDropItemRequested;
         _avatarManager.PlayerEliminated += OnPlayerEliminated;
         _combatNetwork.Initialize(_avatarManager.ResolvePlayer);
         _movementNetwork.Initialize(_avatarManager.ResolvePlayer);
@@ -109,10 +111,11 @@ public partial class Main : Node2D
             _roundController,
             _avatarManager,
             bombSites,
-            GetNode<BombObjectivePresentation>("TestArena/BombObjectivePresentation"));
+            GetNodeOrNull<Marker2D>("TestArena/BombSpawnPoint"),
+            GetNode<BombWorldObject>("TestArena/BombWorldObject"));
         if (!bombMapValid)
         {
-            GD.PushError("[Bomb] TestArena has no valid Bomb Sites; Match start will be rejected.");
+            GD.PushError("[Bomb] TestArena has invalid Bomb Sites or is missing BombSpawnPoint; Match start will be rejected.");
         }
 
         _bombNetwork.Initialize(_avatarManager, _matchController, _bombModeController);
@@ -160,6 +163,8 @@ public partial class Main : Node2D
             _avatarManager.PlayerInputUpdated -= OnPlayerInputUpdated;
             _avatarManager.PlayerShotRequested -= OnPlayerShotRequested;
             _avatarManager.PlayerInteractUpdated -= OnPlayerInteractUpdated;
+            _avatarManager.PlayerEquipmentSlotRequested -= OnPlayerEquipmentSlotRequested;
+            _avatarManager.PlayerDropItemRequested -= OnPlayerDropItemRequested;
             _avatarManager.PlayerEliminated -= OnPlayerEliminated;
         }
 
@@ -411,6 +416,22 @@ public partial class Main : Node2D
         }
 
         _bombNetwork.SubmitInteractState(player, isHoldingInteract);
+    }
+
+    private void OnPlayerEquipmentSlotRequested(PlayerController player, int slot)
+    {
+        if (!_networkConnection.IsConnectionEstablished
+            || !_roomLobby.IsMatchActive
+            || !player.ControlBinding.IsLocalOwner) return;
+        _bombNetwork.SubmitEquipmentSlot(player, slot);
+    }
+
+    private void OnPlayerDropItemRequested(PlayerController player)
+    {
+        if (!_networkConnection.IsConnectionEstablished
+            || !_roomLobby.IsMatchActive
+            || !player.ControlBinding.IsLocalOwner) return;
+        _bombNetwork.SubmitDropBomb(player);
     }
 
     private void OnMatchStartRequested(IReadOnlyList<RoomParticipant> participants)
