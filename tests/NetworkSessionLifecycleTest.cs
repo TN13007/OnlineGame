@@ -988,8 +988,8 @@ public partial class NetworkSessionLifecycleTest : Node
             ?? throw new InvalidOperationException("Could not load the Player scene for spectating tests.");
 
         PlayerController player = playerScene.Instantiate<PlayerController>();
-        player.ControlBinding.IsOwnerConnected = false;
         AddChild(player);
+        player.TakeDamage(new DamageInfo(3, player, player.GlobalPosition, Vector2.Zero));
 
         Camera2D camera = player.GetNode<Camera2D>("LocalView/PlayerCamera");
         if (camera.Enabled)
@@ -998,14 +998,14 @@ public partial class NetworkSessionLifecycleTest : Node
         }
 
         player.SetSpectatorCameraActive(true);
-        if (!camera.Enabled || player.ControlBinding.IsOwnerConnected)
+        if (!camera.Enabled || !player.ControlBinding.IsOwnerConnected || player.IsAlive)
         {
             throw new InvalidOperationException(
                 "Activating the spectator camera enabled neither the camera nor preserved eliminated input restrictions.");
         }
 
         player.SetSpectatorCameraActive(false);
-        if (camera.Enabled || player.ControlBinding.IsOwnerConnected)
+        if (camera.Enabled || !player.ControlBinding.IsOwnerConnected || player.IsAlive)
         {
             throw new InvalidOperationException(
                 "Clearing the spectator camera left it enabled or changed the eliminated Player controllability.");
@@ -1288,9 +1288,10 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("PlayerState Restore was not idempotent.");
         }
 
+        state.ApplyDamage(1);
         if (!state.SynchronizeHealth(99)
             || state.CurrentHealth != state.MaximumHealth
-            || state.SynchronizeHealth(-5)
+            || !state.SynchronizeHealth(-5)
             || state.CurrentHealth != 0)
         {
             throw new InvalidOperationException("PlayerState did not clamp replicated health snapshots.");
