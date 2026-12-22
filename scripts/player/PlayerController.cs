@@ -21,7 +21,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private PlayerInputAdapter? _inputAdapter;
     private PlayerLocalViewAdapter? _localView;
     private PlayerSimulationAdapter? _simulation;
-    private CollisionShape2D? _collisionShape;
+    private PlayerPhysicsAdapter? _physics;
     private PlayerControlBinding? _controlBinding;
 
     [Export]
@@ -70,7 +70,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _inputAdapter = GetNode<PlayerInputAdapter>("PlayerInput");
         _localView = GetNode<PlayerLocalViewAdapter>("LocalView");
         _simulation = GetNode<PlayerSimulationAdapter>("Simulation");
-        _collisionShape = GetNode<CollisionShape2D>("CollisionShape2D");
+        _physics = GetNode<PlayerPhysicsAdapter>("Physics");
 
         _movement.Initialize(this);
         _runtime = new PlayerRuntime(
@@ -235,7 +235,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _inputAdapter?.SetPlayerAlive(alive);
         _localView?.SetPlayerAlive(alive);
 
-        _collisionShape?.SetDeferred(CollisionShape2D.PropertyName.Disabled, !alive);
+        _physics?.SetAlive(alive);
     }
 
     private void OnLocalMovementUpdated(Vector2 direction, float rotation)
