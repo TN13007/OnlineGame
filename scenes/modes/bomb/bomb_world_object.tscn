@@ -1,0 +1,51 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombWorldObject.cs" id="1_bomb"]
+[ext_resource type="Shader" path="res://scenes/modes/bomb/bomb_flash.gdshader" id="2_flash_shader"]
+
+[sub_resource type="CircleShape2D" id="PickupShape"]
+resource_local_to_scene = true
+radius = 28.0
+
+[sub_resource type="CircleShape2D" id="DefuseShape"]
+resource_local_to_scene = true
+radius = 80.0
+
+[sub_resource type="ShaderMaterial" id="BombFlashMaterial"]
+resource_local_to_scene = true
+shader = ExtResource("2_flash_shader")
+shader_parameter/flash_color = Color(1, 0.15, 0.1, 1)
+shader_parameter/flash = 0.0
+
+[node name="BombWorldObject" type="Node2D"]
+z_index = 10
+script = ExtResource("1_bomb")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+material = SubResource("BombFlashMaterial")
+
+[node name="Status" type="Label" parent="."]
+offset_left = -92.0
+offset_top = -42.0
+offset_right = 92.0
+offset_bottom = -20.0
+horizontal_alignment = 1
+text = "BOMB"
+theme_override_colors/font_color = Color(1, 0.93, 0.72, 1)
+theme_override_font_sizes/font_size = 14
+
+[node name="PickupArea" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 1
+monitoring = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="PickupArea"]
+shape = SubResource("PickupShape")
+
+[node name="DefuseArea" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 1
+monitoring = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DefuseArea"]
+shape = SubResource("DefuseShape")
