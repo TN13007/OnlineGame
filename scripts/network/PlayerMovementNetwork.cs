@@ -21,7 +21,7 @@ public partial class PlayerMovementNetwork : Node
         if (_resolvePlayer is null
             || !Multiplayer.HasMultiplayerPeer()
             || !player.ControlBinding.IsLocalOwner
-            || !player.ControlBinding.IsCommandBindingActive
+            || !player.ControlBinding.IsOwnerConnected
             || !player.IsAlive)
         {
             return;
@@ -52,7 +52,7 @@ public partial class PlayerMovementNetwork : Node
         int senderPeerId = Multiplayer.GetRemoteSenderId();
         if (_resolvePlayer(senderPeerId) is not PlayerController player
             || player.ControlBinding.OwnerPeerId != senderPeerId
-            || !player.ControlBinding.IsCommandBindingActive
+            || !player.ControlBinding.IsOwnerConnected
             || !player.IsAlive)
         {
             return;
