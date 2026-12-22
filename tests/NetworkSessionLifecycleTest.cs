@@ -708,6 +708,13 @@ public partial class NetworkSessionLifecycleTest : Node
                     "An eliminated Player with a resolved teammate target did not show the spectating state and activate the target camera.");
             }
 
+            ReceiveRoomMessageForTest(roomLobby, "Reconnected to the existing Player.");
+            if (status.Text != "Eliminated. Spectating a living teammate. Use Previous/Next to change target.")
+            {
+                throw new InvalidOperationException(
+                    "A reconnect notification overwrote an eliminated Player's active spectating status.");
+            }
+
             ApplySpectatorTestSnapshot(
                 roomLobby,
                 eliminatedPlayer,
@@ -720,6 +727,13 @@ public partial class NetworkSessionLifecycleTest : Node
             {
                 throw new InvalidOperationException(
                     "The camera or status remained on a target that had no resolved Player node.");
+            }
+
+            ReceiveRoomMessageForTest(roomLobby, "Reconnected to the existing Player.");
+            if (status.Text != "Eliminated. Waiting for a living teammate.")
+            {
+                throw new InvalidOperationException(
+                    "A reconnect notification overwrote an eliminated Player's waiting status.");
             }
 
             roomLobby.RefreshPresentation();
@@ -814,6 +828,15 @@ public partial class NetworkSessionLifecycleTest : Node
                     slot: 0));
             roomLobby.RefreshPresentation();
         }
+    }
+
+    private static void ReceiveRoomMessageForTest(RoomLobby roomLobby, string message)
+    {
+        MethodInfo receiveRoomMessage = typeof(RoomLobby).GetMethod(
+            "ReceiveRoomMessage",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Could not access RoomLobby room-message handling for the presentation test.");
+        receiveRoomMessage.Invoke(roomLobby, new object[] { message });
     }
 
     private static void ApplySpectatorTestSnapshot(
