@@ -794,12 +794,12 @@ public partial class NetworkSessionLifecycleTest : Node
             || plantedDetonation?.WinningTeamId != 0
             || plantedAttackerElimination is not null
             || plantedDefenderElimination?.WinningTeamId != 0
-            || plantedDefenderElimination.Reason != RoundOutcomeReason.DefendersCannotContinueAfterPlant
+            || plantedDefenderElimination?.Reason != RoundOutcomeReason.DefendersCannotContinueAfterPlant
             || plantedMutualElimination?.WinningTeamId != 0
-            || plantedMutualElimination.Reason != RoundOutcomeReason.DefendersCannotContinueAfterPlant
+            || plantedMutualElimination?.Reason != RoundOutcomeReason.DefendersCannotContinueAfterPlant
             || plantedRoundTimeout is not null
             || rotatedDefenderElimination?.WinningTeamId != 1
-            || rotatedDefenderElimination.Reason != RoundOutcomeReason.DefendersCannotContinueAfterPlant)
+            || rotatedDefenderElimination?.Reason != RoundOutcomeReason.DefendersCannotContinueAfterPlant)
         {
             throw new InvalidOperationException(
                 "Post-plant outcome must end immediately for Attackers only when no Defender can continue; attacker elimination alone must not end the Round.");
@@ -1140,7 +1140,7 @@ public partial class NetworkSessionLifecycleTest : Node
             teamACanContinue: true,
             teamBCanContinue: false);
         if (afterDefenderElimination?.WinningTeamId != 0
-            || afterDefenderElimination.Reason != RoundOutcomeReason.DefendersCannotContinueAfterPlant
+            || afterDefenderElimination?.Reason != RoundOutcomeReason.DefendersCannotContinueAfterPlant
             || plantedDefenderEliminationBomb.State.Phase != BombObjectivePhase.Planted
             || Math.Abs(plantedDefenderEliminationBomb.State.FuseRemainingSeconds - 40.0) > 0.001
             || Math.Abs(plantedDefenderEliminationRound.RemainingRoundSeconds - 1.0) > 0.001)
