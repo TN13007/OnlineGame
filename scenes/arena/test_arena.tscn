@@ -1,6 +1,8 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://scripts/arena/ArenaGrid.cs" id="1_grid"]
+[ext_resource type="PackedScene" path="res://scenes/modes/bomb/bomb_site.tscn" id="2_bomb_site"]
+[ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombObjectivePresentation.cs" id="3_bomb_presentation"]
 
 [sub_resource type="RectangleShape2D" id="boundary_horizontal"]
 size = Vector2(1640, 40)
@@ -573,5 +575,34 @@ position = Vector2(650, 100)
 
 [node name="Spawn6" type="Marker2D" parent="SpawnPoints/TeamB"]
 position = Vector2(735, 100)
+
+[node name="BombSites" type="Node2D" parent="."]
+
+[node name="SiteA" parent="BombSites" instance=ExtResource("2_bomb_site")]
+position = Vector2(370, -300)
+SiteId = "A"
+
+[node name="SiteB" parent="BombSites" instance=ExtResource("2_bomb_site")]
+position = Vector2(370, 300)
+SiteId = "B"
+
+[node name="BombObjectivePresentation" type="Node2D" parent="."]
+z_index = 10
+script = ExtResource("3_bomb_presentation")
+
+[node name="Marker" type="Polygon2D" parent="BombObjectivePresentation"]
+polygon = PackedVector2Array(0, -12, 10, -5, 10, 5, 0, 12, -10, 5, -10, -5)
+color = Color(0.95, 0.8, 0.25, 1)
+
+[node name="Status" type="Label" parent="BombObjectivePresentation"]
+offset_left = -72.0
+offset_top = -38.0
+offset_right = 72.0
+offset_bottom = -18.0
+horizontal_alignment = 1
+text = "BOMB"
+theme_override_colors/font_color = Color(1, 0.93, 0.72, 1)
+theme_override_font_sizes/font_size = 14
+
 
 [node name="SpawnedPlayers" type="Node2D" parent="."]

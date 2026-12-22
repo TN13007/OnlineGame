@@ -1,26 +1,26 @@
 using System;
 
 /// <summary>
-/// Engine-independent Round application runtime for the Bomb ruleset. Life/Ability supplies
+/// Engine-independent Bomb Mode application runtime for one Round. Life/Ability supplies
 /// team-continuation facts after its own resolution; this runtime owns outcome ordering and
-/// the single active Round clock. One instance represents exactly one Round.
+/// the active Round clock. One instance represents exactly one Bomb Round.
 /// </summary>
-public sealed class RoundRuntime
+public sealed class BombRoundRuntime
 {
     private readonly int _roundIndex;
     private readonly int _playedRoundsBeforeRound;
     private readonly RoleAssignmentRules _roleAssignment;
     private readonly BombObjectiveRuntime _bombObjective;
-    private readonly RoundOutcomeEvaluator _outcomeEvaluator;
+    private readonly BombRoundOutcomeEvaluator _outcomeEvaluator;
     private double _roundRemainingSeconds;
 
-    public RoundRuntime(
+    public BombRoundRuntime(
         int roundIndex,
         int playedRoundsBeforeRound,
         RoleAssignmentRules roleAssignment,
         BombObjectiveRuntime bombObjective,
         double roundDurationSeconds,
-        RoundOutcomeEvaluator? outcomeEvaluator = null)
+        BombRoundOutcomeEvaluator? outcomeEvaluator = null)
     {
         if (roundIndex < 1)
         {
@@ -41,7 +41,7 @@ public sealed class RoundRuntime
         _playedRoundsBeforeRound = playedRoundsBeforeRound;
         _roleAssignment = roleAssignment ?? throw new ArgumentNullException(nameof(roleAssignment));
         _bombObjective = bombObjective ?? throw new ArgumentNullException(nameof(bombObjective));
-        _outcomeEvaluator = outcomeEvaluator ?? new RoundOutcomeEvaluator();
+        _outcomeEvaluator = outcomeEvaluator ?? new BombRoundOutcomeEvaluator();
         _roundRemainingSeconds = roundDurationSeconds;
     }
 
@@ -51,7 +51,8 @@ public sealed class RoundRuntime
 
     /// <summary>
     /// Runs one ordered Host simulation step:
-    /// 1) pre-plant team viability using the objective state at step start;
+    /// 1) team viability using the objective state at step start (pre-plant outcomes, or the
+    ///    immediate Attacker win when no Defender can continue after planting);
     /// 2) objective interaction (plant/defuse) and Bomb fuse;
     /// 3) generic Round clock only if the Bomb is still unplanted.
     /// </summary>
@@ -72,46 +73,43 @@ public sealed class RoundRuntime
         }
 
         bool wasPlantedAtStepStart = IsBombPlanted;
-        if (!wasPlantedAtStepStart)
-        {
-            RoundResult? eliminationResult = _outcomeEvaluator.ResolveBomb(
-                _roundIndex,
-                _playedRoundsBeforeRound,
-                _roleAssignment,
-                bombIsPlanted: false,
-                teamACanContinue,
-                teamBCanContinue,
-                RoundTerminalEvent.None);
+        RoundResult? eliminationResult = _outcomeEvaluator.Resolve(
+            _roundIndex,
+            _playedRoundsBeforeRound,
+            _roleAssignment,
+            bombIsPlanted: wasPlantedAtStepStart,
+            teamACanContinue,
+            teamBCanContinue,
+            BombRoundTerminalEvent.None);
 
-            if (eliminationResult is not null)
-            {
-                return Commit(eliminationResult);
-            }
+        if (eliminationResult is not null)
+        {
+            return Commit(eliminationResult);
         }
 
         BombObjectiveEvent objectiveEvent = _bombObjective.Tick(interactingActor, deltaSeconds);
         if (objectiveEvent == BombObjectiveEvent.BombDefused)
         {
-            return Commit(_outcomeEvaluator.ResolveBomb(
+            return Commit(_outcomeEvaluator.Resolve(
                 _roundIndex,
                 _playedRoundsBeforeRound,
                 _roleAssignment,
                 bombIsPlanted: true,
                 teamACanContinue,
                 teamBCanContinue,
-                RoundTerminalEvent.BombDefused)!);
+                BombRoundTerminalEvent.BombDefused)!);
         }
 
         if (objectiveEvent == BombObjectiveEvent.BombDetonated)
         {
-            return Commit(_outcomeEvaluator.ResolveBomb(
+            return Commit(_outcomeEvaluator.Resolve(
                 _roundIndex,
                 _playedRoundsBeforeRound,
                 _roleAssignment,
                 bombIsPlanted: true,
                 teamACanContinue,
                 teamBCanContinue,
-                RoundTerminalEvent.BombDetonated)!);
+                BombRoundTerminalEvent.BombDetonated)!);
         }
 
         // A plant completing on this step switches the active clock before Round timeout.
@@ -120,14 +118,14 @@ public sealed class RoundRuntime
             _roundRemainingSeconds = Math.Max(0.0, _roundRemainingSeconds - deltaSeconds);
             if (_roundRemainingSeconds <= 0.0)
             {
-                RoundResult? timeoutResult = _outcomeEvaluator.ResolveBomb(
+                RoundResult? timeoutResult = _outcomeEvaluator.Resolve(
                     _roundIndex,
                     _playedRoundsBeforeRound,
                     _roleAssignment,
                     bombIsPlanted: false,
                     teamACanContinue,
                     teamBCanContinue,
-                    RoundTerminalEvent.RoundClockExpired);
+                    BombRoundTerminalEvent.RoundClockExpired);
 
                 if (timeoutResult is not null)
                 {

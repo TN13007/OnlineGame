@@ -23,6 +23,7 @@ public partial class MatchAvatarManager : Node
     public event Action? AvatarChanged;
     public event Action<PlayerController, Vector2, float>? PlayerInputUpdated;
     public event Action<PlayerController, long, float>? PlayerShotRequested;
+    public event Action<PlayerController, bool>? PlayerInteractUpdated;
     public event Action<int, PlayerController>? PlayerEliminated;
 
     public int AvatarCount => _avatars.Count;
@@ -313,6 +314,7 @@ public partial class MatchAvatarManager : Node
             player.ControlBinding.OwnerPeerIdChanged += OnOwnerPeerIdChanged;
             player.InputUpdated += OnPlayerInputUpdated;
             player.ShotRequested += OnPlayerShotRequested;
+            player.InteractUpdated += OnPlayerInteractUpdated;
             player.Eliminated += OnPlayerDepleted;
         }
 
@@ -364,6 +366,7 @@ public partial class MatchAvatarManager : Node
             player.ControlBinding.OwnerPeerIdChanged -= OnOwnerPeerIdChanged;
             player.InputUpdated -= OnPlayerInputUpdated;
             player.ShotRequested -= OnPlayerShotRequested;
+            player.InteractUpdated -= OnPlayerInteractUpdated;
             player.Eliminated -= OnPlayerDepleted;
             if (!_isExitingTree)
             {
@@ -458,6 +461,11 @@ public partial class MatchAvatarManager : Node
     private void OnPlayerShotRequested(PlayerController player, long shotId, float aimRotation)
     {
         PlayerShotRequested?.Invoke(player, shotId, aimRotation);
+    }
+
+    private void OnPlayerInteractUpdated(PlayerController player, bool isHoldingInteract)
+    {
+        PlayerInteractUpdated?.Invoke(player, isHoldingInteract);
     }
 
     private void OnPlayerDepleted(PlayerController player)

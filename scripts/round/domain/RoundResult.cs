@@ -62,14 +62,8 @@ public enum RoundOutcomeReason
     TeamCannotContinue = 0,
     BothTeamsCannotContinue = 1,
     RoundClockExpired = 2,
-    BombDefused = 3,
-    BombDetonated = 4
+    ObjectiveSecured = 3,
+    ObjectiveFailed = 4,
+    ObjectiveUncontested = 5
 }
 
-public enum RoundTerminalEvent
-{
-    None = 0,
-    RoundClockExpired = 1,
-    BombDefused = 2,
-    BombDetonated = 3
-}

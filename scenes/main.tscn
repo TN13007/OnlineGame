@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/Main.cs" id="2_main"]
@@ -11,6 +11,8 @@
 [ext_resource type="Script" path="res://scripts/match/MatchController.cs" id="9_match_controller"]
 [ext_resource type="Script" path="res://scripts/round/ArenaState.cs" id="10_arena_state"]
 [ext_resource type="Script" path="res://scripts/match/MatchAvatarManager.cs" id="11_match_avatar_manager"]
+[ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombNetwork.cs" id="12_bomb_network"]
+[ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombModeController.cs" id="13_bomb_mode"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("2_main")
@@ -45,6 +47,12 @@ script = ExtResource("10_arena_state")
 
 [node name="MatchController" type="Node" parent="."]
 script = ExtResource("9_match_controller")
+
+[node name="BombNetwork" type="Node" parent="."]
+script = ExtResource("12_bomb_network")
+
+[node name="BombModeController" type="Node" parent="."]
+script = ExtResource("13_bomb_mode")
 
 [node name="RoomLobby" parent="." instance=ExtResource("4_room_lobby")]
 

@@ -23,6 +23,7 @@ public partial class RoundController : Node
 
     public event Action<GameState.RoundPhase>? PhaseChanged;
     public event Action<int>? RoundResolved;
+    public event Action<RoundResult>? RoundResultCommitted;
 
     private GameState? _gameState;
     private RoundPhase? _roundPhase;
@@ -33,6 +34,10 @@ public partial class RoundController : Node
     private MatchRoster? _matchRoster;
     private bool _matchActive;
     private bool _isServer;
+    private bool _combatResolutionOwnedExternally;
+    private int _completedRounds;
+
+    public int CompletedRounds => _completedRounds;
 
     public override void _Ready()
     {
@@ -95,6 +100,7 @@ public partial class RoundController : Node
         }
 
         _isServer = Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer();
+        _completedRounds = 0;
         _participantStates.Clear();
         _matchRoster = null;
         if (_isServer)
@@ -122,10 +128,50 @@ public partial class RoundController : Node
         }
     }
 
+    /// <summary>
+    /// Applies the frozen Match timing snapshot before the Match becomes active.
+    /// Main composes Match settings and passes scalar values to avoid a Round -> Match dependency.
+    /// </summary>
+    public void ConfigureMatchTiming(
+        double prepareDurationSeconds,
+        double combatDurationSeconds,
+        double resultDurationSeconds)
+    {
+        if (_matchActive)
+        {
+            throw new InvalidOperationException("Match timing cannot change after the Match becomes active.");
+        }
+
+        PrepareDurationSeconds = RequirePositiveDuration(prepareDurationSeconds, nameof(prepareDurationSeconds));
+        CombatDurationSeconds = RequirePositiveDuration(combatDurationSeconds, nameof(combatDurationSeconds));
+        ResultDurationSeconds = RequirePositiveDuration(resultDurationSeconds, nameof(resultDurationSeconds));
+    }
+
+    private static double RequirePositiveDuration(double value, string parameterName)
+    {
+        if (!double.IsFinite(value) || value <= 0.0)
+        {
+            throw new ArgumentOutOfRangeException(parameterName, "Duration must be finite and greater than zero.");
+        }
+
+        return value;
+    }
+
+    public void SetCombatResolutionOwnedExternally(bool enabled)
+    {
+        _combatResolutionOwnedExternally = enabled;
+        if (enabled && CurrentPhase == GameState.RoundPhase.Combat)
+        {
+            _roundTimer?.Stop();
+        }
+    }
+
     public void ResetSession()
     {
         _matchActive = false;
         _isServer = false;
+        _combatResolutionOwnedExternally = false;
+        _completedRounds = 0;
         _matchRoster = null;
         _participantStates.Clear();
         _roundTimer?.Stop();
@@ -151,7 +197,8 @@ public partial class RoundController : Node
 
         // Preserve elimination throughout every active Match phase. Only Combat may
         // immediately resolve an outcome; Prepare/Result deaths are still Round state.
-        if (CurrentPhase == GameState.RoundPhase.Combat
+        if (!_combatResolutionOwnedExternally
+            && CurrentPhase == GameState.RoundPhase.Combat
             && HasTeamWithoutLivingPlayers())
         {
             ResolveCurrentRound();
@@ -162,7 +209,8 @@ public partial class RoundController : Node
 
     public bool ResolveCurrentRound()
     {
-        if (!HasServerAuthority()
+        if (_combatResolutionOwnedExternally
+            || !HasServerAuthority()
             || CurrentPhase != GameState.RoundPhase.Combat
             || _matchRoster is null)
         {
@@ -171,9 +219,60 @@ public partial class RoundController : Node
 
         GetLivingPlayerCounts(out int teamAAlive, out int teamBAlive);
         int winnerTeam = _roundOutcome.Resolve(teamAAlive, teamBAlive);
+        RoundResult result = winnerTeam is 0 or 1
+            ? RoundResult.TeamWin(
+                _completedRounds + 1,
+                winnerTeam,
+                RoundOutcomeReason.TeamCannotContinue)
+            : RoundResult.Draw(
+                _completedRounds + 1,
+                RoundOutcomeReason.BothTeamsCannotContinue);
+        return TryCommitRoundResult(result);
+    }
+
+    public bool TryCommitRoundResult(RoundResult result)
+    {
+        if (!HasServerAuthority()
+            || CurrentPhase != GameState.RoundPhase.Combat
+            || _matchRoster is null
+            || result is null
+            || result.RoundIndex != _completedRounds + 1)
+        {
+            return false;
+        }
+
+        _completedRounds++;
+        _roundTimer?.Stop();
+        int winnerTeam = result.WinningTeamId ?? -1;
         PublishPhase(GameState.RoundPhase.Result);
         RoundResolved?.Invoke(winnerTeam);
+        RoundResultCommitted?.Invoke(result);
         return true;
+    }
+
+    /// <summary>
+    /// Returns the Match/Life boundary's current continue decision for a persistent Team.
+    /// It is deliberately not inferred from connection state or a client's reported HP.
+    /// </summary>
+    public bool CanTeamContinue(int teamId)
+    {
+        if (teamId is not 0 and not 1 || _matchRoster is null)
+        {
+            return false;
+        }
+
+        foreach (MatchPlayer matchPlayer in _matchRoster.Players)
+        {
+            if (matchPlayer.Team == teamId
+                && !_matchRoster.IsForfeited(matchPlayer.MatchPlayerId)
+                && _participantStates.TryGetValue(matchPlayer.MatchPlayerId, out RoundParticipantState? state)
+                && !state.IsEliminated)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool HasTeamWithoutLivingPlayers()
@@ -266,7 +365,10 @@ public partial class RoundController : Node
         }
         else if (CurrentPhase == GameState.RoundPhase.Combat)
         {
-            ResolveCurrentRound();
+            if (!_combatResolutionOwnedExternally)
+            {
+                ResolveCurrentRound();
+            }
         }
         else if (CurrentPhase == GameState.RoundPhase.Result)
         {
@@ -339,7 +441,7 @@ public partial class RoundController : Node
         double duration = currentPhase switch
         {
             GameState.RoundPhase.Prepare => PrepareDurationSeconds,
-            GameState.RoundPhase.Combat => CombatDurationSeconds,
+            GameState.RoundPhase.Combat => _combatResolutionOwnedExternally ? 0.0 : CombatDurationSeconds,
             GameState.RoundPhase.Result => ResultDurationSeconds,
             _ => 0.0
         };
@@ -350,7 +452,8 @@ public partial class RoundController : Node
         // Notify after local phase effects and timer setup. A listener may immediately
         // resolve Combat and transition to Result; nothing from this phase may run afterward.
         PhaseChanged?.Invoke(currentPhase);
-        if (currentPhase == GameState.RoundPhase.Combat
+        if (!_combatResolutionOwnedExternally
+            && currentPhase == GameState.RoundPhase.Combat
             && CurrentPhase == GameState.RoundPhase.Combat
             && HasTeamWithoutLivingPlayers())
         {

@@ -1,18 +1,29 @@
 /// <summary>
-/// Resolves Bomb Round outcomes from typed facts. Team viability is supplied by the independent
+/// Terminal facts emitted by the Bomb objective. These remain inside the Bomb Mode boundary.
+/// </summary>
+public enum BombRoundTerminalEvent
+{
+    None = 0,
+    RoundClockExpired = 1,
+    BombDefused = 2,
+    BombDetonated = 3
+}
+
+/// <summary>
+/// Resolves Bomb Mode Round outcomes from typed facts. Team viability is supplied by the independent
 /// Life/Ability boundary; this evaluator never equates HP == 0 with permanent elimination.
 /// </summary>
-public sealed class RoundOutcomeEvaluator
+public sealed class BombRoundOutcomeEvaluator
 {
     /// <param name="playedRoundsBeforeRound">Completed Round count before this Round starts.</param>
-    public RoundResult? ResolveBomb(
+    public RoundResult? Resolve(
         int roundIndex,
         int playedRoundsBeforeRound,
         RoleAssignmentRules roleAssignment,
         bool bombIsPlanted,
         bool teamACanContinue,
         bool teamBCanContinue,
-        RoundTerminalEvent terminalEvent)
+        BombRoundTerminalEvent terminalEvent)
     {
         if (roundIndex < 1)
         {
@@ -32,21 +43,37 @@ public sealed class RoundOutcomeEvaluator
 
         if (bombIsPlanted)
         {
-            // Once planted, elimination and the normal Round clock cannot end the Round.
-            if (terminalEvent == RoundTerminalEvent.BombDefused)
-            {
-                int defenderTeamId = roleAssignment.GetTeamId(
-                    CombatRole.Defender,
-                    playedRoundsBeforeRound);
-                return RoundResult.TeamWin(roundIndex, defenderTeamId, RoundOutcomeReason.BombDefused);
-            }
+            int defenderTeamId = roleAssignment.GetTeamId(
+                CombatRole.Defender,
+                playedRoundsBeforeRound);
+            bool defendersCanContinue = defenderTeamId == 0
+                ? teamACanContinue
+                : teamBCanContinue;
 
-            if (terminalEvent == RoundTerminalEvent.BombDetonated)
+            // Once planted, the attacker team no longer needs to survive. However, if no
+            // Defender can continue, the objective is impossible to defuse and Attackers win now.
+            if (!defendersCanContinue)
             {
                 int attackerTeamId = roleAssignment.GetTeamId(
                     CombatRole.Attacker,
                     playedRoundsBeforeRound);
-                return RoundResult.TeamWin(roundIndex, attackerTeamId, RoundOutcomeReason.BombDetonated);
+                return RoundResult.TeamWin(
+                    roundIndex,
+                    attackerTeamId,
+                    RoundOutcomeReason.ObjectiveUncontested);
+            }
+
+            if (terminalEvent == BombRoundTerminalEvent.BombDefused)
+            {
+                return RoundResult.TeamWin(roundIndex, defenderTeamId, RoundOutcomeReason.ObjectiveSecured);
+            }
+
+            if (terminalEvent == BombRoundTerminalEvent.BombDetonated)
+            {
+                int attackerTeamId = roleAssignment.GetTeamId(
+                    CombatRole.Attacker,
+                    playedRoundsBeforeRound);
+                return RoundResult.TeamWin(roundIndex, attackerTeamId, RoundOutcomeReason.ObjectiveFailed);
             }
 
             return null;
@@ -68,7 +95,7 @@ public sealed class RoundOutcomeEvaluator
             return RoundResult.TeamWin(roundIndex, 0, RoundOutcomeReason.TeamCannotContinue);
         }
 
-        if (terminalEvent == RoundTerminalEvent.RoundClockExpired)
+        if (terminalEvent == BombRoundTerminalEvent.RoundClockExpired)
         {
             int defenderTeamId = roleAssignment.GetTeamId(
                 CombatRole.Defender,
