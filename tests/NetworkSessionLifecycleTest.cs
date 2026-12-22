@@ -39,6 +39,14 @@ public partial class NetworkSessionLifecycleTest : Node
 
             NetworkConnection networkConnection = main.GetNode<NetworkConnection>("NetworkConnection");
             main.GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
+            main.GetNode<BombNetwork>("BombNetwork");
+            BombModeController bombModeController = main.GetNode<BombModeController>("BombModeController");
+            if (!InputMap.HasAction("interact") || !bombModeController.ValidateMapSites(out string bombMapError))
+            {
+                throw new InvalidOperationException(
+                    $"Bomb input or map authoring composition is invalid: {bombMapError}");
+            }
+
             if (networkConnection.State != NetworkConnection.ConnectionState.Disconnected)
             {
                 throw new InvalidOperationException("NetworkConnection did not start disconnected.");
@@ -200,10 +208,10 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 for (int frame = 0;
-                     frame < 60 && roundController.CurrentPhase == GameState.RoundPhase.Prepare;
+                     frame < 120 && roundController.CurrentPhase != GameState.RoundPhase.Result;
                      frame++)
                 {
-                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
                 }
 
                 if (roundController.CurrentPhase != GameState.RoundPhase.Result)
