@@ -1228,7 +1228,7 @@ public partial class NetworkSessionLifecycleTest : Node
     {
         PlayerInputAdapter input = player.GetNode<PlayerInputAdapter>("PlayerInput");
         PlayerSimulationAdapter simulation = player.GetNode<PlayerSimulationAdapter>("Simulation");
-        if (input.IsProcessingPhysics() || input.IsProcessingUnhandledInput()
+        if (input.IsPhysicsProcessing() || input.IsProcessingUnhandledInput()
             || simulation.IsPhysicsProcessing())
         {
             throw new InvalidOperationException(
