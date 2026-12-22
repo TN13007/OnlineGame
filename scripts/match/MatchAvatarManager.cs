@@ -51,7 +51,7 @@ public partial class MatchAvatarManager : Node
         _spawnedPlayers = spawnedPlayers;
         _maximumPlayersPerTeam = maximumPlayersPerTeam;
         _playerSpawner.AddSpawnableScene(_playerScene.ResourcePath);
-        _playerSpawner.SpawnLimit = _maximumPlayersPerTeam * 2;
+        _playerSpawner.SpawnLimit = (uint)(_maximumPlayersPerTeam * 2);
         _playerSpawner.Spawned += OnPlayerSpawned;
         _playerSpawner.Despawned += OnPlayerDespawned;
         _initialized = true;
