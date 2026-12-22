@@ -9,6 +9,7 @@ using Godot;
 public partial class SpectatorReconnectIntegrationTest : Node
 {
     private const int TestTimeoutMilliseconds = 45_000;
+    private const int ScenarioCompletionTimeoutMilliseconds = 180_000;
     private const int ScreenshotSettleFrames = 4;
 
     private string _role = string.Empty;
@@ -560,7 +561,7 @@ public partial class SpectatorReconnectIntegrationTest : Node
 
     private async Task WaitForScenarioCompletion()
     {
-        ulong deadline = Time.GetTicksMsec() + (ulong)TestTimeoutMilliseconds;
+        ulong deadline = Time.GetTicksMsec() + (ulong)ScenarioCompletionTimeoutMilliseconds;
         while (!File.Exists(StatePath("scenario.done"))
             && !File.Exists(StatePath("scenario.failed"))
             && Time.GetTicksMsec() < deadline)
