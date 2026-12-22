@@ -560,7 +560,7 @@ public partial class Main : Node2D
             ? _roomLobby.GetLivingTeammatePeerIds(Multiplayer.GetUniqueId())
             : _roomLobby.GetPlayerPeerIds();
 
-        return candidatePeerIds.FindAll(peerId => ResolvePlayer(peerId) is not null);
+        return candidatePeerIds.FindAll(peerId => _avatarManager.ResolvePlayer(peerId) is not null);
     }
 
     private void DisableSpectatorCameras()
