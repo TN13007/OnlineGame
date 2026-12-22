@@ -32,10 +32,14 @@ public sealed class PlayerRuntime
         if (!State.IsAlive)
         {
             ClearMovement();
-            Eliminated?.Invoke();
         }
 
         StateChanged?.Invoke(State);
+        if (result.WasDepleted)
+        {
+            Eliminated?.Invoke();
+        }
+
         return result;
     }
 
