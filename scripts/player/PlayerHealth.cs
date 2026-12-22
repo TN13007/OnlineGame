@@ -17,6 +17,7 @@ public partial class PlayerHealth : Node
     public delegate void DepletedEventHandler();
 
     public event Action<int, int>? HealthChanged;
+    public event Action<DamageInfo>? DamageReceived;
 
     [Export]
     public int CurrentHealth
@@ -60,6 +61,11 @@ public partial class PlayerHealth : Node
     public void TakeDamage(DamageInfo damageInfo)
     {
         _owner?.TakeDamage(damageInfo);
+    }
+
+    public void ReportDamageReceived(DamageInfo damageInfo)
+    {
+        DamageReceived?.Invoke(damageInfo);
     }
 
     private void SetReplicatedHealth(int currentHealth)
