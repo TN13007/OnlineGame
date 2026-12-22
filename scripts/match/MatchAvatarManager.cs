@@ -144,7 +144,7 @@ public partial class MatchAvatarManager : Node
         player = null;
         if (!_avatarsByPeerId.TryGetValue(peerId, out PlayerController? candidate)
             || !GodotObject.IsInstanceValid(candidate)
-            || candidate.OwnerPeerId != peerId)
+            || candidate.ControlBinding.OwnerPeerId != peerId)
         {
             _avatarsByPeerId.Remove(peerId);
             return false;
@@ -324,7 +324,7 @@ public partial class MatchAvatarManager : Node
 
         if (player.ControlBinding.OwnerPeerId > 0)
         {
-            _avatarsByPeerId[binding.OwnerPeerId] = player;
+            _avatarsByPeerId[player.ControlBinding.OwnerPeerId] = player;
         }
 
         if (added)
@@ -381,6 +381,7 @@ public partial class MatchAvatarManager : Node
         }
 
         player.StopSessionProcessing();
+        player.ControlBinding.IsCommandBindingActive = false;
         player.ControlBinding.OwnerPeerId = 0;
         if (player.IsInsideTree())
         {
@@ -446,7 +447,7 @@ public partial class MatchAvatarManager : Node
             return;
         }
 
-        _avatarsByPeerId[player.ControlBinding.OwnerPeerId] = player;
+        _avatarsByPeerId[binding.OwnerPeerId] = player;
     }
 
     private void OnPlayerInputUpdated(PlayerController player, Vector2 direction, float rotation)
