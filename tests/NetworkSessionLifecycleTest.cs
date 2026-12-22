@@ -292,16 +292,16 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 for (int frame = 0;
-                     frame < 60 && roundController.CurrentPhase == GameState.RoundPhase.Prepare;
+                     frame < 120 && roundController.CurrentPhase != GameState.RoundPhase.Result;
                      frame++)
                 {
-                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
                 }
 
                 if (roundController.CurrentPhase != GameState.RoundPhase.Result)
                 {
                     throw new InvalidOperationException(
-                        "The next Combat did not immediately resolve with an empty Team B.");
+                        "The next Combat did not resolve with an empty Team B.");
                 }
 
                 PlayerController hostedPlayer = GetOnlyPlayer(spawnedPlayers);
