@@ -1,0 +1,548 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using NumericsVector2 = System.Numerics.Vector2;
+
+/// <summary>
+/// Host-side Godot adapter that feeds trusted Player and Arena facts into the engine-independent
+/// Bomb/Round runtimes. It owns no Avatar or network identity; stable MatchPlayerIds stay internal.
+/// </summary>
+public partial class BombModeController : Node
+{
+    [Export(PropertyHint.Range, "1,128,1")]
+    public float PickupRadiusPixels { get; set; } = 28.0f;
+
+    [Export(PropertyHint.Range, "1,256,1")]
+    public float DefuseRadiusPixels { get; set; } = 80.0f;
+
+    [Export(PropertyHint.Range, "0,32,0.5")]
+    public float StationarySpeedThreshold { get; set; } = 4.0f;
+
+    [Export(PropertyHint.Range, "0.1,2,0.05")]
+    public double InteractionTimeoutSeconds { get; set; } = 0.35;
+
+    [Export(PropertyHint.Range, "0.05,1,0.05")]
+    public double SnapshotIntervalSeconds { get; set; } = 0.1;
+
+    private sealed class InteractionState
+    {
+        public bool IsHeld { get; set; }
+        public ulong LastUpdatedTicks { get; set; }
+    }
+
+    private MatchController? _matchController;
+    private RoundController? _roundController;
+    private MatchAvatarManager? _avatarManager;
+    private BombSiteArea[] _bombSites = Array.Empty<BombSiteArea>();
+    private BombObjectivePresentation? _presentation;
+    private BombObjectiveRuntime? _objective;
+    private RoundRuntime? _roundRuntime;
+    private readonly Dictionary<int, InteractionState> _interactionStates = new();
+    private bool _matchActive;
+    private double _snapshotElapsedSeconds;
+
+    public event Action<BombModeSnapshot>? SnapshotReady;
+
+    public bool Initialize(
+        MatchController matchController,
+        RoundController roundController,
+        MatchAvatarManager avatarManager,
+        IEnumerable<BombSiteArea> bombSites,
+        BombObjectivePresentation presentation)
+    {
+        if (_matchController is not null)
+        {
+            throw new InvalidOperationException("BombModeController is already initialized.");
+        }
+
+        _matchController = matchController ?? throw new ArgumentNullException(nameof(matchController));
+        _roundController = roundController ?? throw new ArgumentNullException(nameof(roundController));
+        _avatarManager = avatarManager ?? throw new ArgumentNullException(nameof(avatarManager));
+        _presentation = presentation ?? throw new ArgumentNullException(nameof(presentation));
+        _bombSites = (bombSites ?? throw new ArgumentNullException(nameof(bombSites)))
+            .Where(site => site is not null && GodotObject.IsInstanceValid(site))
+            .OrderBy(site => site.SiteId, StringComparer.Ordinal)
+            .ToArray();
+
+        return ValidateMapSites(out _);
+    }
+
+    public bool ValidateMapSites(out string error)
+    {
+        if (_bombSites.Length == 0)
+        {
+            error = "The active map must contain at least one BombSiteArea under its BombSites container.";
+            return false;
+        }
+
+        HashSet<string> siteIds = new(StringComparer.Ordinal);
+        foreach (BombSiteArea site in _bombSites)
+        {
+            if (string.IsNullOrWhiteSpace(site.SiteId))
+            {
+                error = $"Bomb Site '{site.Name}' has an empty SiteId.";
+                return false;
+            }
+
+            if (!siteIds.Add(site.SiteId))
+            {
+                error = $"Bomb Site SiteId '{site.SiteId}' is duplicated in this map.";
+                return false;
+            }
+
+            if (site.SiteShape is null)
+            {
+                error = $"Bomb Site '{site.Name}' has no SiteShape resource.";
+                return false;
+            }
+        }
+
+        error = string.Empty;
+        return true;
+    }
+
+    public void SetMatchActive(bool active)
+    {
+        _matchActive = active;
+        if (!active)
+        {
+            ResetSession();
+        }
+    }
+
+    public void OnRoundPhaseChanged(GameState.RoundPhase phase)
+    {
+        if (!_matchActive || !IsServer())
+        {
+            return;
+        }
+
+        if (phase == GameState.RoundPhase.Prepare)
+        {
+            ResetRoundObjective();
+            PublishSnapshot();
+        }
+        else if (phase == GameState.RoundPhase.Combat)
+        {
+            StartRoundObjective();
+        }
+        else if (phase == GameState.RoundPhase.Result)
+        {
+            SetPhysicsProcess(false);
+            ClearInteractionStates();
+            PublishSnapshot();
+        }
+        else if (phase == GameState.RoundPhase.Inactive)
+        {
+            ResetSession();
+        }
+    }
+
+    public void SetInteractionHeld(int matchPlayerId, bool isHeld)
+    {
+        if (matchPlayerId <= 0)
+        {
+            return;
+        }
+
+        if (!isHeld)
+        {
+            _interactionStates.Remove(matchPlayerId);
+            return;
+        }
+
+        if (!_matchActive
+            || !IsServer()
+            || _roundController?.CurrentPhase != GameState.RoundPhase.Combat
+            || _matchController is null
+            || _matchController.IsForfeited(matchPlayerId)
+            || !_matchController.TryGetPeerId(matchPlayerId, out _))
+        {
+            return;
+        }
+
+        if (!_interactionStates.TryGetValue(matchPlayerId, out InteractionState? state))
+        {
+            state = new InteractionState();
+            _interactionStates.Add(matchPlayerId, state);
+        }
+
+        state.IsHeld = true;
+        state.LastUpdatedTicks = Time.GetTicksMsec();
+    }
+
+    /// <summary>
+    /// Clears an actor's input and immediately cancels their active objective interaction.
+    /// Call before releasing a forfeited Avatar; normal disconnects keep the Avatar alive.
+    /// </summary>
+    public void NotifyParticipantUnavailable(int matchPlayerId, Vector2 lastAuthoritativePosition)
+    {
+        _interactionStates.Remove(matchPlayerId);
+        if (_objective is null)
+        {
+            return;
+        }
+
+        NumericsVector2 position = new(lastAuthoritativePosition.X, lastAuthoritativePosition.Y);
+        BombObjectiveEvent objectiveEvent =
+            _objective.NotifyParticipantUnavailable(matchPlayerId, position);
+        if (objectiveEvent != BombObjectiveEvent.None)
+        {
+            PublishSnapshot();
+        }
+    }
+
+    public BombModeSnapshot CreateSnapshot()
+    {
+        BombObjectiveState? state = _objective?.State;
+        int roundIndex = _roundRuntime is not null
+            ? _roundRuntime.Result?.RoundIndex ?? _matchController?.PlayedRounds + 1 ?? 0
+            : _matchController?.PlayedRounds + 1 ?? 0;
+
+        if (state is null)
+        {
+            return BombModeSnapshot.Inactive(roundIndex);
+        }
+
+        Vector2 position = new(state.BombPosition.X, state.BombPosition.Y);
+        int carrierPeerId = ResolvePeerId(state.CarrierMatchPlayerId);
+        int interactorPeerId = ResolvePeerId(state.ActiveInteractorMatchPlayerId);
+        float roundRemaining = (float)(_roundRuntime?.RemainingRoundSeconds ?? 0.0);
+
+        return new BombModeSnapshot(
+            roundIndex,
+            state.Phase,
+            position,
+            carrierPeerId,
+            interactorPeerId,
+            (float)state.PlantProgressSeconds,
+            (float)state.DefuseProgressSeconds,
+            (float)state.FuseRemainingSeconds,
+            roundRemaining);
+    }
+
+    /// <summary>
+    /// Applies a Host-created snapshot to presentation only. Client replicas never mutate the
+    /// BombObjectiveRuntime or derive their own zone/range/role facts.
+    /// </summary>
+    public void ApplyReplicatedSnapshot(BombModeSnapshot snapshot)
+    {
+        _presentation?.ApplySnapshot(snapshot);
+    }
+
+    public void ResetSession()
+    {
+        _matchActive = false;
+        SetPhysicsProcess(false);
+        _objective?.ResetForRound();
+        _objective = null;
+        _roundRuntime = null;
+        _interactionStates.Clear();
+        _snapshotElapsedSeconds = 0.0;
+        _presentation?.ResetPresentation();
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (!_matchActive
+            || !IsServer()
+            || _roundController?.CurrentPhase != GameState.RoundPhase.Combat
+            || _objective is null
+            || _roundRuntime is null
+            || !double.IsFinite(delta)
+            || delta < 0.0)
+        {
+            return;
+        }
+
+        ExpireStaleInteractionInputs();
+
+        List<BombActorSnapshot> actors = BuildActorSnapshots();
+        Dictionary<int, BombActorSnapshot> actorsById =
+            actors.ToDictionary(actor => actor.MatchPlayerId);
+
+        CancelUnavailableParticipants(actorsById);
+        TryPickupDroppedBomb(actors);
+
+        BombActorSnapshot? interactingActor = SelectInteractingActor(actorsById);
+        RoundResult? result = _roundRuntime.TickBombRound(
+            delta,
+            interactingActor,
+            _roundController!.CanTeamContinue(0),
+            _roundController.CanTeamContinue(1));
+
+        if (result is not null)
+        {
+            if (!_roundController.TryCommitRoundResult(result))
+            {
+                GD.PushError(
+                    $"[Bomb][Host] Round {result.RoundIndex} resolved by Bomb runtime but RoundController rejected its result.");
+            }
+        }
+
+        _snapshotElapsedSeconds += delta;
+        if (_snapshotElapsedSeconds >= SnapshotIntervalSeconds)
+        {
+            _snapshotElapsedSeconds = 0.0;
+            PublishSnapshot();
+        }
+    }
+
+    private void StartRoundObjective()
+    {
+        if (_matchController?.Runtime is null
+            || _matchController.Ruleset?.Bomb is not BombObjectiveRules bombRules)
+        {
+            GD.PushError("[Bomb][Host] Cannot start Bomb Round without a committed Bomb MatchRuleset.");
+            SetPhysicsProcess(false);
+            return;
+        }
+
+        if (!ValidateMapSites(out string validationError))
+        {
+            GD.PushError($"[Bomb][Host] Invalid map Bomb Sites: {validationError}");
+            SetPhysicsProcess(false);
+            return;
+        }
+
+        ResetRoundObjective();
+
+        MatchRuntime matchRuntime = _matchController.Runtime;
+        _objective = new BombObjectiveRuntime(bombRules);
+        List<BombActorSnapshot> participants = BuildActorSnapshots();
+        if (!_objective.TryStartRound(participants))
+        {
+            GD.PushWarning(
+                "[Bomb][Host] No connected living Attacker could carry the Bomb at Round start; " +
+                "the unplanted Round clock remains active for the Defender timeout outcome.");
+        }
+
+        _roundRuntime = new RoundRuntime(
+            roundIndex: matchRuntime.PlayedRounds + 1,
+            playedRoundsBeforeRound: matchRuntime.PlayedRounds,
+            roleAssignment: matchRuntime.Ruleset.RoleAssignment,
+            bombObjective: _objective,
+            roundDurationSeconds: matchRuntime.Ruleset.Timing.RoundDurationSeconds);
+
+        _snapshotElapsedSeconds = 0.0;
+        SetPhysicsProcess(true);
+        PublishSnapshot();
+    }
+
+    private void ResetRoundObjective()
+    {
+        SetPhysicsProcess(false);
+        _objective?.ResetForRound();
+        _objective = null;
+        _roundRuntime = null;
+        ClearInteractionStates();
+        _snapshotElapsedSeconds = 0.0;
+    }
+
+    private List<BombActorSnapshot> BuildActorSnapshots()
+    {
+        List<BombActorSnapshot> actors = new();
+        MatchRoster? roster = _matchController?.Roster;
+        if (roster is null || _avatarManager is null || _matchController?.Runtime is null)
+        {
+            return actors;
+        }
+
+        BombObjectiveState? state = _objective?.State;
+        foreach (MatchPlayer matchPlayer in roster.Players.OrderBy(player => player.MatchPlayerId))
+        {
+            int matchPlayerId = matchPlayer.MatchPlayerId;
+            if (roster.IsForfeited(matchPlayerId)
+                || !_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
+                || player is null)
+            {
+                continue;
+            }
+
+            Vector2 worldPosition = player.GlobalPosition;
+            Vector2 bombPosition = state is null
+                ? Vector2.Zero
+                : new Vector2(state.BombPosition.X, state.BombPosition.Y);
+            bool nearBomb = state is not null
+                && (worldPosition - bombPosition).LengthSquared() <= DefuseRadiusPixels * DefuseRadiusPixels;
+            bool overDroppedBomb = state?.Phase == BombObjectivePhase.Dropped
+                && (worldPosition - bombPosition).LengthSquared() <= PickupRadiusPixels * PickupRadiusPixels;
+            bool insideSite = _bombSites.Any(site => site.ContainsPlayer(player));
+            bool stationary = player.Velocity.LengthSquared()
+                <= StationarySpeedThreshold * StationarySpeedThreshold;
+
+            actors.Add(new BombActorSnapshot(
+                matchPlayerId,
+                _matchController.GetCombatRole(matchPlayer.Team),
+                player.IsAlive,
+                player.ControlBinding.IsOwnerConnected,
+                new NumericsVector2(worldPosition.X, worldPosition.Y),
+                stationary,
+                insideSite,
+                nearBomb,
+                overDroppedBomb,
+                IsInteractionHeld(matchPlayerId),
+                isSwitchingWeapon: false));
+        }
+
+        return actors;
+    }
+
+    private void CancelUnavailableParticipants(
+        IReadOnlyDictionary<int, BombActorSnapshot> actorsById)
+    {
+        if (_objective is null)
+        {
+            return;
+        }
+
+        int? carrierId = _objective.State.CarrierMatchPlayerId;
+        if (carrierId is int carrier
+            && (!actorsById.TryGetValue(carrier, out BombActorSnapshot carrierActor)
+                || !carrierActor.IsAlive
+                || !carrierActor.IsConnected))
+        {
+            NotifyParticipantUnavailable(carrier, ToGodotPosition(carrierActor.Position, actorsById, carrier));
+        }
+
+        int? interactorId = _objective.State.ActiveInteractorMatchPlayerId;
+        if (interactorId is int interactor
+            && (!actorsById.TryGetValue(interactor, out BombActorSnapshot interactorActor)
+                || !interactorActor.IsAlive
+                || !interactorActor.IsConnected))
+        {
+            Vector2 lastPosition = actorsById.TryGetValue(interactor, out interactorActor)
+                ? new Vector2(interactorActor.Position.X, interactorActor.Position.Y)
+                : _objective.State.BombPosition is NumericsVector2 position
+                    ? new Vector2(position.X, position.Y)
+                    : Vector2.Zero;
+            NotifyParticipantUnavailable(interactor, lastPosition);
+        }
+    }
+
+    private Vector2 ToGodotPosition(
+        NumericsVector2 fallbackPosition,
+        IReadOnlyDictionary<int, BombActorSnapshot> actorsById,
+        int matchPlayerId)
+    {
+        return actorsById.TryGetValue(matchPlayerId, out BombActorSnapshot actor)
+            ? new Vector2(actor.Position.X, actor.Position.Y)
+            : new Vector2(fallbackPosition.X, fallbackPosition.Y);
+    }
+
+    private void TryPickupDroppedBomb(IEnumerable<BombActorSnapshot> actors)
+    {
+        if (_objective?.State.Phase != BombObjectivePhase.Dropped)
+        {
+            return;
+        }
+
+        foreach (BombActorSnapshot actor in actors.OrderBy(item => item.MatchPlayerId))
+        {
+            if (_objective.TryPickup(actor))
+            {
+                break;
+            }
+        }
+    }
+
+    private BombActorSnapshot? SelectInteractingActor(
+        IReadOnlyDictionary<int, BombActorSnapshot> actorsById)
+    {
+        if (_objective is null)
+        {
+            return null;
+        }
+
+        BombObjectiveState state = _objective.State;
+        if (state.Phase is BombObjectivePhase.Carried or BombObjectivePhase.Planting)
+        {
+            return state.CarrierMatchPlayerId is int carrierId
+                && actorsById.TryGetValue(carrierId, out BombActorSnapshot carrier)
+                    ? carrier
+                    : null;
+        }
+
+        if (state.Phase is BombObjectivePhase.Planted or BombObjectivePhase.Defusing)
+        {
+            if (state.ActiveInteractorMatchPlayerId is int activeDefuserId
+                && actorsById.TryGetValue(activeDefuserId, out BombActorSnapshot activeDefuser)
+                && activeDefuser.IsHoldingInteract)
+            {
+                return activeDefuser;
+            }
+
+            foreach (BombActorSnapshot actor in actorsById.Values.OrderBy(item => item.MatchPlayerId))
+            {
+                if (actor.Role == CombatRole.Defender
+                    && actor.IsAlive
+                    && actor.IsConnected
+                    && actor.IsNearBomb
+                    && actor.IsHoldingInteract)
+                {
+                    return actor;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private void ExpireStaleInteractionInputs()
+    {
+        ulong now = Time.GetTicksMsec();
+        ulong timeoutMilliseconds = (ulong)Math.Max(1.0, InteractionTimeoutSeconds * 1000.0);
+
+        List<int> stalePlayers = new();
+        foreach (KeyValuePair<int, InteractionState> entry in _interactionStates)
+        {
+            if (entry.Value.IsHeld
+                && now >= entry.Value.LastUpdatedTicks
+                && now - entry.Value.LastUpdatedTicks > timeoutMilliseconds)
+            {
+                stalePlayers.Add(entry.Key);
+            }
+        }
+
+        foreach (int matchPlayerId in stalePlayers)
+        {
+            _interactionStates.Remove(matchPlayerId);
+        }
+    }
+
+    private bool IsInteractionHeld(int matchPlayerId)
+    {
+        return _interactionStates.TryGetValue(matchPlayerId, out InteractionState? state)
+            && state.IsHeld
+            && Time.GetTicksMsec() >= state.LastUpdatedTicks
+            && Time.GetTicksMsec() - state.LastUpdatedTicks
+                <= (ulong)Math.Max(1.0, InteractionTimeoutSeconds * 1000.0);
+    }
+
+    private int ResolvePeerId(int? matchPlayerId)
+    {
+        return matchPlayerId is int id
+            && _matchController is not null
+            && _matchController.TryGetPeerId(id, out int peerId)
+                ? peerId
+                : 0;
+    }
+
+    private void ClearInteractionStates()
+    {
+        _interactionStates.Clear();
+    }
+
+    private void PublishSnapshot()
+    {
+        BombModeSnapshot snapshot = CreateSnapshot();
+        _presentation?.ApplySnapshot(snapshot);
+        SnapshotReady?.Invoke(snapshot);
+    }
+
+    private bool IsServer()
+    {
+        return Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer();
+    }
+}
