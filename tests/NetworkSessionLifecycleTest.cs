@@ -338,6 +338,9 @@ public partial class NetworkSessionLifecycleTest : Node
                         throw new InvalidOperationException("A duplicate expiry callback mutated an already-forfeited MatchPlayer.");
                     }
 
+                    int finalTeamAScore = match.TeamAScore;
+                    int finalTeamBScore = match.TeamBScore;
+                    int finalPlayedRounds = match.PlayedRounds;
                     Button endMatchButton = main.GetNode<Button>(
                         "RoomLobby/LobbyPanel/Layout/Actions/EndMatchButton");
                     endMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -345,10 +348,15 @@ public partial class NetworkSessionLifecycleTest : Node
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
                     if (roundController.CurrentPhase != GameState.RoundPhase.Inactive
-                        || spawnedPlayers.GetChildCount() != 0)
+                        || spawnedPlayers.GetChildCount() != 0
+                        || match.HasRoster
+                        || match.Runtime is not null
+                        || match.TeamAScore != finalTeamAScore
+                        || match.TeamBScore != finalTeamBScore
+                        || match.PlayedRounds != finalPlayedRounds)
                     {
                         throw new InvalidOperationException(
-                            "Ending Match did not clean up after an already-released forfeited Avatar.");
+                            "Ending Match did not release active runtime/Avatar state while preserving the final scoreboard.");
                     }
                 }
 
@@ -2063,6 +2071,17 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             throw new InvalidOperationException(
                 $"Expected an empty Avatar registry after teardown, found {avatarManager.AvatarCount}.");
+        }
+
+        MatchController matchController = main.GetNode<MatchController>("MatchController");
+        if (matchController.Runtime is not null
+            || matchController.TeamAScore != 0
+            || matchController.TeamBScore != 0
+            || matchController.PlayedRounds != 0
+            || matchController.WinningTeamId is not null)
+        {
+            throw new InvalidOperationException(
+                "Session reset did not clear the previously preserved final Match scoreboard.");
         }
     }
 }
