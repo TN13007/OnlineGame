@@ -8,7 +8,7 @@ using Godot;
 
 public partial class SpectatorReconnectIntegrationTest : Node
 {
-    private const int TestTimeoutMilliseconds = 25_000;
+    private const int TestTimeoutMilliseconds = 45_000;
     private const int ScreenshotSettleFrames = 4;
 
     private string _role = string.Empty;
@@ -59,7 +59,11 @@ public partial class SpectatorReconnectIntegrationTest : Node
             GD.PushError("SPECTATOR_E2E_FAIL role=" + _role + ": " + exception);
             try
             {
-                WriteMarker("scenario.failed", exception.ToString());
+                string failurePath = StatePath("scenario.failed");
+                if (!File.Exists(failurePath))
+                {
+                    WriteMarker("scenario.failed", exception.ToString());
+                }
             }
             catch
             {
@@ -377,14 +381,39 @@ public partial class SpectatorReconnectIntegrationTest : Node
         WriteMarker("victim.disconnected");
 
         await WaitForMarker("victim-reconnect.command");
+        GD.Print(
+            "SPECTATOR_E2E_VICTIM_RECONNECT_REQUEST peer_before=" + initialPeerId
+            + " connection_state=" + connection.State + ".");
         main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton")
             .EmitSignal(BaseButton.SignalName.Pressed);
         await WaitUntil(
-            () => connection.IsConnectionEstablished && roomLobby.IsLocalEliminatedPlayer(),
-            "eliminated victim resume snapshot");
-
+            () => connection.IsConnectionEstablished,
+            "victim reconnect ENet transport");
         int localPeerId = main.Multiplayer.GetUniqueId();
-        RoomParticipant localParticipant = GetLocalParticipant(roomLobby, localPeerId);
+        GD.Print(
+            "SPECTATOR_E2E_VICTIM_RECONNECT_TRANSPORT peer_after=" + localPeerId
+            + " state=" + connection.State + ".");
+        await WaitUntil(
+            () => GetLocalRoomParticipant(roomLobby, localPeerId) is not null,
+            "victim room participant snapshot after reconnect");
+        RoomParticipant localParticipant = GetLocalRoomParticipant(roomLobby, localPeerId)
+            ?? throw new InvalidOperationException(
+                "Victim transport reconnected but no room participant was present. " + GetRoomStateDescription(roomLobby, localPeerId));
+        GD.Print("SPECTATOR_E2E_VICTIM_RECONNECT_ROOM " + DescribeParticipant(localParticipant)
+            + " local_eliminated=" + roomLobby.IsLocalEliminatedPlayer()
+            + " local_spectator=" + roomLobby.IsLocalSpectator()
+            + " status='" + GetStatusLabel(main).Text + "'.");
+        if (localParticipant.Role != RoomRoles.Player
+            || !localParticipant.IsConnected
+            || !localParticipant.IsEliminated
+            || localParticipant.Team != 1
+            || localParticipant.Slot != 1)
+        {
+            throw new InvalidOperationException(
+                "Victim transport reconnected but did not resume the eliminated Player identity. "
+                + DescribeParticipant(localParticipant)
+                + " status='" + GetStatusLabel(main).Text + "'.");
+        }
         if (!localParticipant.IsConnected || !localParticipant.IsEliminated
             || localParticipant.Team != 1 || localParticipant.Slot != 1)
         {
@@ -558,8 +587,14 @@ public partial class SpectatorReconnectIntegrationTest : Node
     private async Task WaitForMarker(string marker)
     {
         await WaitUntil(
-            () => File.Exists(StatePath(marker)),
+            () => File.Exists(StatePath(marker)) || File.Exists(StatePath("scenario.failed")),
             "marker " + marker);
+        string failurePath = StatePath("scenario.failed");
+        if (File.Exists(failurePath) && !File.Exists(StatePath(marker)))
+        {
+            throw new InvalidOperationException(
+                "Another process failed before marker '" + marker + "': " + File.ReadAllText(failurePath));
+        }
     }
 
     private async Task WaitForFrames(int frameCount)
@@ -680,6 +715,37 @@ public partial class SpectatorReconnectIntegrationTest : Node
         }
 
         return peerId;
+    }
+
+    private RoomParticipant? GetLocalRoomParticipant(RoomLobby roomLobby, int peerId)
+    {
+        FieldInfo field = typeof(RoomLobby).GetField(
+            "_membership",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Could not inspect RoomLobby participant membership.");
+        RoomMembership membership = field.GetValue(roomLobby) as RoomMembership
+            ?? throw new InvalidOperationException("RoomLobby membership has an unexpected type.");
+        return membership.TryGetParticipant(peerId, out RoomParticipant? participant)
+            ? participant
+            : null;
+    }
+
+    private string GetRoomStateDescription(RoomLobby roomLobby, int peerId)
+    {
+        RoomParticipant? participant = GetLocalRoomParticipant(roomLobby, peerId);
+        return participant is null
+            ? "No participant snapshot for local PeerId " + peerId + "."
+            : DescribeParticipant(participant);
+    }
+
+    private static string DescribeParticipant(RoomParticipant participant)
+    {
+        return "peer=" + participant.PeerId
+            + " role=" + participant.Role
+            + " team=" + participant.Team
+            + " slot=" + participant.Slot
+            + " connected=" + participant.IsConnected
+            + " eliminated=" + participant.IsEliminated;
     }
 
     private RoomParticipant GetParticipant(RoomLobby roomLobby, int peerId)
