@@ -367,7 +367,19 @@ public partial class SpectatorReconnectIntegrationTest : Node
         }
         else if (_role is "target-disconnect" or "target-death")
         {
-            await RunDisconnectTarget(main, connection, roomLobby, spawnedPlayers, joined);
+            int firstTargetPeerId = Math.Min(
+                ReadJoinedPeerId("target-disconnect"),
+                ReadJoinedPeerId("target-death"));
+            if (initialPeerId == firstTargetPeerId)
+            {
+                // Only the deterministic first target is disconnected and restored.
+                // The second target remains in Combat until the Host eliminates it.
+                await RunDisconnectTarget(main, connection, roomLobby, spawnedPlayers, joined);
+            }
+            else
+            {
+                await WaitForScenarioCompletion();
+            }
         }
         else
         {
