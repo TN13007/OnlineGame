@@ -186,6 +186,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     {
         if (!_sessionStopping)
         {
+            _health?.ReportDamageReceived(damageInfo);
             _runtime?.ApplyDamage(damageInfo.Amount);
         }
     }
