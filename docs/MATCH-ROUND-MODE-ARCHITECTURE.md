@@ -10,7 +10,7 @@ Adopt a small, typed composition of independent gameplay policies and a mode-spe
 
 The proposed boundaries are:
 
-1. **Game Mode** owns its objective state and legal objective transitions. Bomb owns carrier/drop/pickup/plant/defuse/detonation. It does not own Player life policy, general round clocks, Match score, or Match completion.
+1. **Game Mode** owns its objective state, legal objective transitions and mode-specific simulation policy. Bomb owns carrier/drop/pickup/plant/defuse/detonation and decides when its fuse versus the configured Round clock advances. The Round-clock duration itself remains in generic Match TimingRules; Mode cannot redefine the Match's timing snapshot. Mode does not own Player life policy, Prepare/Result phase timers, Match score or Match completion.
 2. **Life and Ability policies** decide whether a Player can act now, can return later in the current Round, or has permanently left the Round. A team is unable to continue only when this subsystem says no eligible Player can act or legally return under the frozen rules.
 3. **Round** owns one Round's lifecycle, participant participation state, clock progression, and one immutable RoundResult. It coordinates objective/life facts but does not implement a Bomb objective or infer team viability from a raw count of Players with positive HP.
 4. **Match** owns the frozen roster, Match-scoped identity/team assignment, score, side assignment, Match completion, and the immutable ruleset snapshot used by all Rounds.
@@ -120,7 +120,7 @@ Use validated, immutable value objects and copied collections. A runtime must no
 
 RoomConfigurationData remains a Room/Lobby DTO and validation input, not the runtime rules engine. It contains MapId, GameModeId, RoundTimeSeconds, RoundCount, SlotsPerTeam and SpectatorSlots. At Match start, Main composes BombModeRuleset from the validated Room values and phase-duration configuration. It passes only BombModeRuleset.MatchRules to MatchController, the complete mode settings to BombModeController, and the frozen timing values to RoundController. RoundCount is presentation/configuration metadata only; it does not cap the Match. MatchRuntime remains first-to-7 and continues until a Team reaches 7.
 
-Timing is split by ownership. Prepare/Round/Result durations are frozen in MatchRuleset.Timing; Main applies those values to the Round phase owner before Match activation. The Bomb plant, defuse and fuse durations are owned by BombModeRuleset.ObjectiveRules. The Bomb Round clock is the resolved MatchRuleset.Timing.RoundDurationSeconds. The Room's RoundTimeSeconds overrides the 100-second Bomb clock preset and currently defaults to 120 seconds; runtime logic consumes only the frozen resolved value.
+Timing values and timer progression are separate concerns. Prepare/Result phase durations and the generic Round-clock duration are frozen in MatchRuleset.Timing; Main applies Prepare/Result to RoundController before Match activation. The Bomb plant, defuse and fuse durations are owned by BombModeRuleset.ObjectiveRules. BombRoundRuntime is responsible for progression policy: it advances the generic Round clock only while unplanted, then stops it and advances only the Bomb fuse after plant. The duration value remains the MatchRuleset.Timing.RoundDurationSeconds; Mode cannot change the frozen value. The Room's RoundTimeSeconds overrides the 100-second Bomb clock preset and currently defaults to 120 seconds.
 
 ### MatchRuntime
 
