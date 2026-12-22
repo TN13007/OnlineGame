@@ -35,7 +35,7 @@ properties/4/replication_mode = 2
 properties/5/path = NodePath(".:TeamId")
 properties/5/spawn = true
 properties/5/replication_mode = 2
-properties/6/path = NodePath("ControlBinding:IsCommandBindingActive")
+properties/6/path = NodePath("ControlBinding:IsOwnerConnected")
 properties/6/spawn = true
 properties/6/replication_mode = 2
 
