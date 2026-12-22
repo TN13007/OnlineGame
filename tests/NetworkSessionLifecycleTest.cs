@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Godot;
 
 public partial class NetworkSessionLifecycleTest : Node
@@ -167,6 +168,11 @@ public partial class NetworkSessionLifecycleTest : Node
                 {
                     throw new InvalidOperationException(
                         $"An empty Team B did not award the first round to Team A: {matchController.TeamAScore}.");
+                }
+
+                if (attempt == 1)
+                {
+                    AssertEliminatedSpectatorPresentation(main, roomLobby);
                 }
 
                 StaticBody2D teamABarrier = main.GetNode<StaticBody2D>("TestArena/TeamABarrier");
@@ -618,6 +624,249 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             throw new InvalidOperationException("Invalid or enemy-team participants received teammate spectate targets.");
         }
+    }
+
+
+    private void AssertEliminatedSpectatorPresentation(Node mainNode, RoomLobby roomLobby)
+    {
+        if (mainNode is not Main main)
+        {
+            throw new InvalidOperationException("The spectating presentation test requires the Main scene.");
+        }
+
+        const int firstTargetPeerId = 201;
+        const int secondTargetPeerId = 202;
+        const int missingNodePeerId = 203;
+
+        FieldInfo membershipField = typeof(RoomLobby).GetField(
+            "_membership",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Could not access RoomMembership for the snapshot presentation test.");
+        FieldInfo playersField = typeof(Main).GetField(
+            "_playersByPeer",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Could not access Main Player registry for the camera presentation test.");
+        FieldInfo targetPeerField = typeof(Main).GetField(
+            "_spectatorTargetPeerId",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Could not access Main spectator target for the camera presentation test.");
+
+        RoomMembership membership = (RoomMembership)membershipField.GetValue(roomLobby)!;
+        Dictionary<int, PlayerController> players =
+            (Dictionary<int, PlayerController>)playersField.GetValue(main)!;
+        Label status = main.GetNode<Label>("RoomLobby/LobbyPanel/Layout/Status");
+        int localPeerId = main.Multiplayer.GetUniqueId();
+
+        if (!players.TryGetValue(localPeerId, out PlayerController? localPlayer)
+            || !GodotObject.IsInstanceValid(localPlayer))
+        {
+            throw new InvalidOperationException("The hosted Player was not registered before the spectating test.");
+        }
+
+        PlayerController firstTarget = CreateSpectatorTestPlayer(firstTargetPeerId);
+        PlayerController secondTarget = CreateSpectatorTestPlayer(secondTargetPeerId);
+        players[firstTargetPeerId] = firstTarget;
+        players[secondTargetPeerId] = secondTarget;
+
+        RoomParticipant eliminatedPlayer = CreateSpectatorTestParticipant(
+            localPeerId,
+            RoomRoles.Player,
+            team: 0,
+            slot: 0,
+            isEliminated: true);
+        RoomParticipant firstTeammate = CreateSpectatorTestParticipant(
+            firstTargetPeerId,
+            RoomRoles.Player,
+            team: 0,
+            slot: 1);
+        RoomParticipant secondTeammate = CreateSpectatorTestParticipant(
+            secondTargetPeerId,
+            RoomRoles.Player,
+            team: 0,
+            slot: 2);
+        RoomParticipant eligibleWithoutNode = CreateSpectatorTestParticipant(
+            missingNodePeerId,
+            RoomRoles.Player,
+            team: 0,
+            slot: 3);
+
+        try
+        {
+            localPlayer.IsControllable = false;
+            ApplySpectatorTestSnapshot(
+                roomLobby,
+                eliminatedPlayer,
+                firstTeammate,
+                secondTeammate);
+
+            if ((int)targetPeerField.GetValue(main)! != firstTargetPeerId
+                || !firstTarget.GetNode<Camera2D>("PlayerCamera").Enabled
+                || secondTarget.GetNode<Camera2D>("PlayerCamera").Enabled
+                || status.Text != "Eliminated. Spectating a living teammate. Use Previous/Next to change target.")
+            {
+                throw new InvalidOperationException(
+                    "An eliminated Player with a resolved teammate target did not show the spectating state and activate the target camera.");
+            }
+
+            ApplySpectatorTestSnapshot(
+                roomLobby,
+                eliminatedPlayer,
+                eligibleWithoutNode);
+
+            if ((int)targetPeerField.GetValue(main)! != 0
+                || firstTarget.GetNode<Camera2D>("PlayerCamera").Enabled
+                || secondTarget.GetNode<Camera2D>("PlayerCamera").Enabled
+                || status.Text != "Eliminated. Waiting for a living teammate.")
+            {
+                throw new InvalidOperationException(
+                    "The camera or status remained on a target that had no resolved Player node.");
+            }
+
+            roomLobby.RefreshPresentation();
+            if (status.Text != "Eliminated. Waiting for a living teammate.")
+            {
+                throw new InvalidOperationException(
+                    "RefreshPresentation overwrote the eliminated Player waiting status.");
+            }
+
+            ApplySpectatorTestSnapshot(
+                roomLobby,
+                eliminatedPlayer,
+                firstTeammate,
+                secondTeammate);
+
+            if ((int)targetPeerField.GetValue(main)! != firstTargetPeerId
+                || !firstTarget.GetNode<Camera2D>("PlayerCamera").Enabled
+                || status.Text != "Eliminated. Spectating a living teammate. Use Previous/Next to change target.")
+            {
+                throw new InvalidOperationException(
+                    "A teammate becoming eligible again did not restore the target camera and spectating status.");
+            }
+
+            RoomParticipant roomSpectator = CreateSpectatorTestParticipant(
+                localPeerId,
+                RoomRoles.Spectator,
+                team: -1,
+                slot: -1);
+            ApplySpectatorTestSnapshot(
+                roomLobby,
+                roomSpectator,
+                firstTeammate,
+                secondTeammate);
+            roomLobby.RefreshPresentation();
+
+            HBoxContainer spectatorControls = main.GetNode<HBoxContainer>(
+                "RoomLobby/LobbyPanel/Layout/SpectatorControls");
+            Button previousButton = main.GetNode<Button>(
+                "RoomLobby/LobbyPanel/Layout/SpectatorControls/PreviousButton");
+            Button nextButton = main.GetNode<Button>(
+                "RoomLobby/LobbyPanel/Layout/SpectatorControls/NextButton");
+
+            if (!spectatorControls.Visible
+                || status.Text != "Spectating an active Player. Use Previous/Next to change target."
+                || !membership.TryGetParticipant(localPeerId, out RoomParticipant? currentSpectator)
+                || currentSpectator is null
+                || currentSpectator.Role != RoomRoles.Spectator)
+            {
+                throw new InvalidOperationException(
+                    "The Room Spectator status, controls or role changed after the eliminated-Player target update.");
+            }
+
+            previousButton.EmitSignal(BaseButton.SignalName.Pressed);
+            if ((int)targetPeerField.GetValue(main)! != secondTargetPeerId
+                || !secondTarget.GetNode<Camera2D>("PlayerCamera").Enabled
+                || firstTarget.GetNode<Camera2D>("PlayerCamera").Enabled
+                || status.Text != $"Spectating Peer {secondTargetPeerId}.")
+            {
+                throw new InvalidOperationException(
+                    "Room Spectator Previous did not switch to the previous eligible Player.");
+            }
+
+            nextButton.EmitSignal(BaseButton.SignalName.Pressed);
+            if ((int)targetPeerField.GetValue(main)! != firstTargetPeerId
+                || !firstTarget.GetNode<Camera2D>("PlayerCamera").Enabled
+                || secondTarget.GetNode<Camera2D>("PlayerCamera").Enabled
+                || status.Text != $"Spectating Peer {firstTargetPeerId}."
+                || !membership.TryGetParticipant(localPeerId, out currentSpectator)
+                || currentSpectator is null
+                || currentSpectator.Role != RoomRoles.Spectator)
+            {
+                throw new InvalidOperationException(
+                    "Room Spectator Next regressed target switching or changed the Room Spectator role.");
+            }
+        }
+        finally
+        {
+            firstTarget.SetSpectatorCameraActive(false);
+            secondTarget.SetSpectatorCameraActive(false);
+            players.Remove(firstTargetPeerId);
+            players.Remove(secondTargetPeerId);
+            firstTarget.QueueFree();
+            secondTarget.QueueFree();
+
+            localPlayer.IsControllable = true;
+            ApplySpectatorTestSnapshot(
+                roomLobby,
+                CreateSpectatorTestParticipant(
+                    localPeerId,
+                    RoomRoles.Player,
+                    team: 0,
+                    slot: 0));
+            roomLobby.RefreshPresentation();
+        }
+    }
+
+    private static void ApplySpectatorTestSnapshot(
+        RoomLobby roomLobby,
+        params RoomParticipant[] participants)
+    {
+        RoomSnapshot snapshot = new()
+        {
+            Phase = RoomLifecycle.MatchPhase,
+            Configuration = new RoomConfigurationData(),
+            LineupLocked = true,
+            RoomConfigLocked = true,
+            Participants = participants.ToList()
+        };
+        RoomReplication replication = new();
+        string payload = replication.SerializeSnapshot(snapshot);
+        MethodInfo receiveSnapshot = typeof(RoomLobby).GetMethod(
+            "ReceiveRoomSnapshot",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Could not access RoomLobby snapshot application for the presentation test.");
+
+        receiveSnapshot.Invoke(roomLobby, new object[] { payload });
+    }
+
+    private PlayerController CreateSpectatorTestPlayer(int peerId)
+    {
+        PackedScene playerScene = GD.Load<PackedScene>("res://scenes/player/player.tscn")
+            ?? throw new InvalidOperationException("Could not load the Player scene for the spectating presentation test.");
+
+        PlayerController player = playerScene.Instantiate<PlayerController>();
+        player.OwnerPeerId = peerId;
+        player.TeamId = 0;
+        player.IsControllable = false;
+        AddChild(player);
+        return player;
+    }
+
+    private static RoomParticipant CreateSpectatorTestParticipant(
+        int peerId,
+        string role,
+        int team,
+        int slot,
+        bool isEliminated = false)
+    {
+        return new RoomParticipant
+        {
+            PeerId = peerId,
+            Role = role,
+            Team = team,
+            Slot = slot,
+            IsConnected = true,
+            IsEliminated = isEliminated
+        };
     }
 
     private void AssertEliminatedSpectatorCamera()

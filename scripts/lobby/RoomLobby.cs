@@ -26,6 +26,7 @@ public partial class RoomLobby : CanvasLayer
     private int _teamASpawnCount;
     private int _teamBSpawnCount;
     private string _resumeToken = string.Empty;
+    private bool _localEliminatedPlayerHasSpectatorTarget;
 
     private PanelContainer _panel = null!;
     private Control _configurationContainer = null!;
@@ -222,6 +223,7 @@ public partial class RoomLobby : CanvasLayer
         string resumeToken = preserveResumeToken ? _resumeToken : string.Empty;
         _lifecycle.ResetSession();
         _membership.Reset();
+        _localEliminatedPlayerHasSpectatorTarget = false;
         _pendingResumeRequests.Clear();
         _configuration.Reset();
         _resumeToken = resumeToken;
@@ -349,6 +351,26 @@ public partial class RoomLobby : CanvasLayer
     public List<int> GetLivingTeammatePeerIds(int peerId)
     {
         return _membership.GetLivingTeammatePeerIds(peerId);
+    }
+
+    public void SetEliminatedPlayerSpectatorTarget(PlayerController? target)
+    {
+        bool isLocalEliminatedPlayer = IsLocalEliminatedPlayer();
+        bool hasTarget = isLocalEliminatedPlayer
+            && target is not null
+            && GodotObject.IsInstanceValid(target)
+            && target.IsInsideTree();
+
+        if (_localEliminatedPlayerHasSpectatorTarget == hasTarget)
+        {
+            return;
+        }
+
+        _localEliminatedPlayerHasSpectatorTarget = hasTarget;
+        if (isLocalEliminatedPlayer)
+        {
+            RefreshUi();
+        }
     }
 
     public void ShowSpectatorTarget(int peerId)
@@ -1330,11 +1352,13 @@ public partial class RoomLobby : CanvasLayer
             _roleOption.Select(localParticipant.Role == RoomRoles.Spectator ? 1 : 0);
             if (inMatch)
             {
-                _statusLabel.Text = canSpectate
-                    ? localIsEliminatedPlayer
+                _statusLabel.Text = localIsEliminatedPlayer
+                    ? _localEliminatedPlayerHasSpectatorTarget
                         ? "Eliminated. Spectating a living teammate. Use Previous/Next to change target."
-                        : "Spectating an active Player. Use Previous/Next to change target."
-                    : "Match in progress. The host can end the match.";
+                        : "Eliminated. Waiting for a living teammate."
+                    : localIsSpectator
+                        ? "Spectating an active Player. Use Previous/Next to change target."
+                        : "Match in progress. The host can end the match.";
             }
             else
             {
