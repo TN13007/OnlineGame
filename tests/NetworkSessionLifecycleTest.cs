@@ -559,16 +559,75 @@ public partial class NetworkSessionLifecycleTest : Node
                 "Repeated PeerId rebind did not preserve MatchPlayerId and remove stale bindings.");
         }
 
-        if (matchController.TryRebindPeerId(601, 202)
+        const string resumeToken = "match-roster-resume-token";
+        if (!membership.TrySetResumeToken(202, resumeToken)
+            || !membership.TryReserveDisconnectedPlayer(202, 1_000, 30_000)
+            || !membership.TryResumePlayer(
+                404,
+                resumeToken,
+                6_000,
+                out int firstPreviousPeerId,
+                out _)
+            || firstPreviousPeerId != 202
+            || !matchController.TryRebindPeerId(firstPreviousPeerId, 404)
+            || !matchController.TryGetMatchPlayerId(404, out int firstResumedId)
+            || firstResumedId != teammateMatchPlayerId)
+        {
+            throw new InvalidOperationException(
+                "A Room-validated reservation claim did not preserve the existing MatchPlayerId.");
+        }
+
+        if (membership.TryResumePlayer(405, resumeToken, 7_000, out _, out _)
+            || !matchController.TryGetPeerId(teammateMatchPlayerId, out int peerAfterDuplicateClaim)
+            || peerAfterDuplicateClaim != 404)
+        {
+            throw new InvalidOperationException(
+                "A duplicate claim while the Room participant was connected changed its Match binding.");
+        }
+
+        if (!membership.TryReserveDisconnectedPlayer(404, 7_000, 30_000)
+            || membership.TryResumePlayer(405, "invalid-resume-token", 8_000, out _, out _)
+            || !matchController.TryGetPeerId(teammateMatchPlayerId, out int peerAfterInvalidToken)
+            || peerAfterInvalidToken != 404)
+        {
+            throw new InvalidOperationException(
+                "An invalid ResumeToken changed the MatchPlayerId-to-PeerId mapping.");
+        }
+
+        if (!membership.TryResumePlayer(
+                505,
+                resumeToken,
+                9_000,
+                out int secondPreviousPeerId,
+                out _)
+            || secondPreviousPeerId != 404
+            || !matchController.TryRebindPeerId(secondPreviousPeerId, 505)
+            || !matchController.TryGetMatchPlayerId(505, out int secondResumedId)
+            || secondResumedId != teammateMatchPlayerId)
+        {
+            throw new InvalidOperationException(
+                "A second Room-validated reconnect did not retain the same MatchPlayerId.");
+        }
+
+        if (!membership.TryReserveDisconnectedPlayer(505, 10_000, 30_000)
+            || membership.TryResumePlayer(606, resumeToken, 40_000, out _, out _)
+            || !matchController.TryGetPeerId(teammateMatchPlayerId, out int peerAfterExpiry)
+            || peerAfterExpiry != 505)
+        {
+            throw new InvalidOperationException(
+                "An expired reservation reclaimed a Player or changed its Match identity binding.");
+        }
+
+        if (matchController.TryRebindPeerId(601, 505)
             || matchController.TryRebindPeerId(999, 700)
             || matchController.TryRebindPeerId(601, 0)
             || !matchController.TryGetPeerId(hostMatchPlayerId, out currentPeerId)
             || currentPeerId != 601
-            || !matchController.TryGetMatchPlayerId(202, out int unchangedTeammateId)
+            || !matchController.TryGetMatchPlayerId(505, out int unchangedTeammateId)
             || unchangedTeammateId != teammateMatchPlayerId)
         {
             throw new InvalidOperationException(
-                "An invalid or duplicate PeerId claim changed an existing MatchRoster binding.");
+                "An invalid or duplicate PeerId binding changed an existing MatchRoster entry.");
         }
 
         bool duplicatePeerRejected = false;
