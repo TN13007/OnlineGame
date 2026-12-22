@@ -71,8 +71,20 @@ public sealed class MatchRoster
     /// </summary>
     public bool TryMarkForfeited(int matchPlayerId)
     {
-        return _playersById.ContainsKey(matchPlayerId)
-            && _forfeitedMatchPlayerIds.Add(matchPlayerId);
+        if (!_playersById.ContainsKey(matchPlayerId)
+            || !_forfeitedMatchPlayerIds.Add(matchPlayerId))
+        {
+            return false;
+        }
+
+        // The Room reservation has expired; keep the Match identity and Forfeit record,
+        // but release the PeerId that no longer represents a connected/reserved participant.
+        if (_peerIdsByMatchPlayerId.Remove(matchPlayerId, out int peerId))
+        {
+            _matchPlayerIdsByPeerId.Remove(peerId);
+        }
+
+        return true;
     }
 
     /// <summary>

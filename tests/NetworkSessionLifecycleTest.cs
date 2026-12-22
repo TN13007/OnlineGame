@@ -651,20 +651,30 @@ public partial class NetworkSessionLifecycleTest : Node
                 "An expired reservation reclaimed a Player or changed its Match identity binding.");
         }
 
+        if (matchController.TryRebindPeerId(601, 505)
+            || !matchController.TryGetPeerId(hostMatchPlayerId, out currentPeerId)
+            || currentPeerId != 601
+            || !matchController.TryGetPeerId(teammateMatchPlayerId, out int unchangedTeammatePeerId)
+            || unchangedTeammatePeerId != 505)
+        {
+            throw new InvalidOperationException(
+                "A PeerId collision stole a current MatchRoster binding.");
+        }
+
         if (!matchController.TryMarkForfeited(teammateMatchPlayerId)
             || !matchController.IsForfeited(teammateMatchPlayerId)
             || matchController.TryMarkForfeited(teammateMatchPlayerId)
             || matchController.TryMarkForfeited(999)
-            || matchController.TryRebindPeerId(601, 505)
+            || matchController.TryGetPeerId(teammateMatchPlayerId, out _)
+            || matchController.TryGetMatchPlayerId(505, out _)
             || matchController.TryRebindPeerId(999, 700)
             || matchController.TryRebindPeerId(601, 0)
             || !matchController.TryGetPeerId(hostMatchPlayerId, out currentPeerId)
             || currentPeerId != 601
-            || !matchController.TryGetMatchPlayerId(505, out int unchangedTeammateId)
-            || unchangedTeammateId != teammateMatchPlayerId)
+            || matchController.IsForfeited(hostMatchPlayerId))
         {
             throw new InvalidOperationException(
-                "An invalid or duplicate PeerId binding changed an existing MatchRoster entry.");
+                "Forfeit did not preserve the Match identity while releasing its expired PeerId binding.");
         }
 
         bool duplicatePeerRejected = false;
