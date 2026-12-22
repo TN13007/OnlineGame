@@ -10,6 +10,13 @@ public partial class PlayerPresentation : Node2D
     private Label? _healthLabel;
     private Color _baseColor = new(0.2f, 0.72f, 0.92f, 1.0f);
 
+    public static Color ResolveTeamColor(int teamId)
+    {
+        return teamId == 0
+            ? new Color(0.2f, 0.72f, 0.92f, 1.0f)
+            : new Color(0.92f, 0.32f, 0.28f, 1.0f);
+    }
+
     public override void _Ready()
     {
         _vfx = GetNode<PlayerVfx>("Vfx");
