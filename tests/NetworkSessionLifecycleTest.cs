@@ -1320,7 +1320,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
     private static void AssertPlayerRuntime()
     {
-        PlayerState state = new(new PlayerConfiguration(3));
+        PlayerState state = new(new PlayerConfiguration(3, 180.0f));
         FakePlayerMotor motor = new();
         PlayerRuntime runtime = new(state, motor);
 
