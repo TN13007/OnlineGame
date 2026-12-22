@@ -116,7 +116,8 @@ Main is the composition root, not the transport owner. NetworkConnection owns Mu
 - `NetworkConnection.StartHost` and `StartClient` create a candidate ENet peer and attach it to MultiplayerAPI only after successful peer creation. The cached Host wrapper is captured while the peer is active.
 - `NetworkConnection.Disconnect` and its `_ExitTree` path stop timers, clear owned peer references, detach MultiplayerAPI and close the peer. Cleanup is safe to repeat after the peer has already been cleared.
 - `NetworkConnection` owns the connection attempt timeout and retry/backoff timers. Cancel stops the active timer and moves the connection state to Disconnected; late connection callbacks are ignored unless the state permits them.
-- Player registration pairs `OwnerPeerIdChanged`, `InputUpdated` and `ShotRequested` subscriptions with `UnregisterPlayer`. Normal despawn, peer removal and local gameplay-session reset all use the same unregistration helper.
+- `Main` maintains a per-process derived index from positive `OwnerPeerId` to the corresponding Player replica. `OwnerPeerIdChanged` stays subscribed for the registered Player lifetime; every change removes stale keys for that exact instance, then indexes the current positive PeerId. PeerId 0 has no registry entry. Input, shot and elimination handlers are attached only while the Player has a positive PeerId.
+- `UnregisterPlayer` removes Player event subscriptions and forgets its current combat lookup. Normal despawn, peer removal and local gameplay-session reset all use this teardown path.
 - `Main.ResetLocalSession` resets only this process's RoomLobby, RoundController, CombatNetwork and Player state. It does not detach or close the network peer.
 - `PlayerMovementNetwork` owns the unreliable-ordered movement RPC and validates the remote sender against the resolved Player. It has no retained session state, so it does not need a ResetSession method.
 
@@ -235,6 +236,24 @@ The Issue #24 integration test adds direct assertions for membership allocation/
 | PlayerController | Enforce its server-controlled IsControllable flag, stop movement when disabled, and emit authoritative elimination before despawn | Own room membership or reconnect identity |
 
 RoomMembership stores the token in memory only. The server creates a 256-bit cryptographically random token for a Player and sends it only to that peer. The client keeps it in RoomLobby across a local transport-loss reset; explicit Disconnect/session teardown clears it. Join requests carry the token, but room snapshots never do. The token is a session-scoped bearer credential, not an account identity.
+
+### Identity model — current implementation
+
+These concepts have different jobs and must not be substituted for one another:
+
+| Concept | Meaning | Lifetime / authority |
+|---|---|---|
+| `PeerId` | Current ENet connection address used to route RPCs and input. | Transient; assigned by the active Multiplayer peer and may change on reconnect. |
+| `RoomParticipant` | Server-owned room membership state: role, Team, Slot, connected and eliminated flags. | Lives in `RoomMembership` for the room session. The membership dictionary is currently keyed by PeerId. |
+| `ResumeToken` | Random bearer credential proving that a reconnecting connection may reclaim a reserved Player. | Secret, in-memory and session-scoped. It is not a participant ID and is never sent in RoomSnapshot. |
+| `PlayerController` | Gameplay Avatar / character node, distinct from room membership and the network connection. | The server keeps the same living node during a valid reservation; each process has its own replicated node. |
+| `OwnerPeerId` | The current PeerId bound to an Avatar for ownership/input validation. | Mutable binding; not a durable Player identity. |
+
+On successful resume, `RoomMembership.TryResumePlayer` removes the old PeerId dictionary entry, updates the existing server-side `RoomParticipant.PeerId`, and inserts that same object under the new PeerId. Snapshot/query APIs return copies, so clients currently identify snapshot rows by PeerId rather than holding that server object.
+
+`Main._playersByPeer` is a separate, per-process lookup index from current PeerId to the local Avatar replica. It is derived state, not the authoritative RoomParticipant store. Because a replica can receive a changed `OwnerPeerId` through replication without receiving the host's local `PlayerResumed` event, Main must keep its owner-change subscription alive and reindex the same replica when the property changes.
+
+There is no explicit `ParticipantId` in the current protocol. It is deliberately deferred: this reconnect path can retain the same server-side RoomParticipant object and rebind its transient PeerId without adding a new identifier. Introduce a ParticipantId only when a concrete consumer needs stable references across snapshots or systems (for example, persistent player statistics, roster references that outlive a connection, or delayed events that must resolve after PeerId changes). Such a change would require a separate design/migration of RoomMembership indexes and snapshot consumers. It would **not** replace ResumeToken; the token would still authorize the reconnect claim.
 
 ### Lifecycle
 

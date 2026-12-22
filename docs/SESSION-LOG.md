@@ -12,6 +12,23 @@ This file is the short index of unresolved findings and owner decisions. Read it
 
 ## Current unresolved findings
 
+### PLAYER-REGISTRY-01 — Replicated Player may remain indexed by its previous PeerId
+
+- **Recorded:** 2026-12-22
+- **Tracking:** [Issue #39](https://github.com/TN13007/OnlineGame/issues/39).
+- **Status:** Focused fix is on `fix/39-player-registry-peer-rebind`; CI and the separate-process reconnect assertion must be checked on the exact resulting commit. This finding is not manually verified.
+- **Confirmed source facts:**
+  - `PlayerController.OwnerPeerId` emits `OwnerPeerIdChanged` whenever the property changes.
+  - Before this fix, `Main.RegisterPlayer` subscribed to that event for PeerId 0, but removed the subscription after registering a positive PeerId.
+  - The host handles `RoomLobby.PlayerResumed(previousPeerId, newPeerId)` and manually reindexes its server Player. A remote client does not receive that host-local event.
+  - PR #38's failing helper `GetPlayer(newPeerId)` reads `Main._playersByPeer`; it does not independently enumerate `SpawnedPlayers` or the SceneTree. Therefore its timeout proves a registry lookup failure, not by itself that the replica node is absent.
+- **Observed external failure:** PR #38 head `b56d0025bf4b7990c7cce6e3a11672c52d478e6b`, CI run [#51053206841](https://github.com/TN13007/OnlineGame/actions/runs/51053206841), failed the six-process eliminated-Player spectating step while waiting to resolve the reconnected teammate through the Player lookup.
+- **Hypothesis, not yet independently proven by that run:** the new client receives the retained Avatar and later applies its changed OwnerPeerId, but its registry remains under the old PeerId because the owner-change handler was detached. A direct SceneTree-node assertion alongside the registry assertion is required to distinguish this from a genuinely missing replica.
+- **Implementation direction:** keep OwnerPeerIdChanged subscribed until UnregisterPlayer; on each change remove all registry keys that point to that exact Player instance, forget old combat lookup state and index the current positive PeerId. PeerId 0 must have no peer lookup entry.
+- **Identity decision:** RoomMembership currently reuses the same server-side RoomParticipant object during valid resume while moving its PeerId key. ParticipantId is not required for this defect and is not added here. ResumeToken remains the reconnect authorization credential, not an identifier.
+- **Acceptance still required:** the Godot lifecycle regression test and PR #38 multi-process E2E must pass on exact heads; the E2E must assert SceneTree replica existence separately from registry resolution. Manual two-machine reconnect remains outside CI evidence.
+
+
 ### NET-LIFE-01 — Client pauses briefly when host closes the room
 
 - **First reported:** 2026-12-18
