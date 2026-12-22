@@ -1,36 +1,44 @@
 using Godot;
 
 /// <summary>
-/// Coordinates match score, side rotation and the match-winning condition.
+/// Match-scoped composition of roster identity and the engine-independent MatchRuntime.
+/// MatchRuntime is the single source of truth for scoring, played-round count, role and side rotation.
 /// </summary>
 public partial class MatchController : Node
 {
-    private readonly MatchScore _score = new();
-    private readonly SideRotation _sideRotation = new();
-    private readonly MatchResult _result = new();
     private MatchRoster? _roster;
+    private MatchRuntime? _runtime;
 
-    public int TeamAScore => _score.TeamAScore;
-    public int TeamBScore => _score.TeamBScore;
+    [Export(PropertyHint.Enum, "Team A,Team B")]
+    public int StartingAttackerTeamId { get; set; } = 0;
+
+    public int TeamAScore => _runtime?.TeamAScore ?? 0;
+    public int TeamBScore => _runtime?.TeamBScore ?? 0;
+    public int PlayedRounds => _runtime?.PlayedRounds ?? 0;
+    public int? WinningTeamId => _runtime?.WinningTeamId;
+    public bool IsComplete => _runtime?.IsComplete ?? false;
     public bool HasRoster => _roster is not null;
     public int MatchPlayerCount => _roster?.Count ?? 0;
     public MatchRoster? Roster => _roster;
+    public MatchRuntime? Runtime => _runtime;
+    public MatchRuleset? Ruleset => _runtime?.Ruleset;
 
-    public bool PrepareMatchStart()
+    public bool PrepareMatchStart(MatchRuleset? ruleset = null)
     {
-        if (_roster is not null)
+        if (_roster is not null || _runtime is not null)
         {
             return false;
         }
 
-        _score.Reset();
-        _sideRotation.Reset();
+        MatchRuleset resolvedRuleset = ruleset
+            ?? MatchRuleset.CreateBombPreset("test_arena", StartingAttackerTeamId);
+        _runtime = new MatchRuntime(resolvedRuleset);
         return true;
     }
 
     public bool CommitMatchStart(MatchRoster candidateRoster)
     {
-        if (candidateRoster is null || _roster is not null)
+        if (candidateRoster is null || _roster is not null || _runtime is null)
         {
             return false;
         }
@@ -42,13 +50,12 @@ public partial class MatchController : Node
     public void EndMatch()
     {
         _roster = null;
+        _runtime = null;
     }
 
     public void ResetSession()
     {
         EndMatch();
-        _score.Reset();
-        _sideRotation.Reset();
     }
 
     public bool TryMarkForfeited(int matchPlayerId)
@@ -81,15 +88,39 @@ public partial class MatchController : Node
             && _roster.TryRebindPeerId(previousPeerId, newPeerId);
     }
 
+    public bool RecordRoundResult(RoundResult result)
+    {
+        return _runtime is not null
+            && _runtime.TryCommitRoundResult(result)
+            && _runtime.IsComplete;
+    }
+
+    /// <summary>
+    /// Compatibility overload for simple elimination-only callers. Bomb gameplay uses the typed
+    /// RoundResult overload so result reason and sequence are preserved.
+    /// </summary>
     public bool RecordRoundResult(int winnerTeam)
     {
-        _score.RecordRound(winnerTeam);
-        _sideRotation.RecordPlayedRound();
-        return _result.IsComplete(_score.TeamAScore, _score.TeamBScore);
+        if (_runtime is null)
+        {
+            return false;
+        }
+
+        int roundIndex = _runtime.PlayedRounds + 1;
+        RoundResult result = winnerTeam is 0 or 1
+            ? RoundResult.TeamWin(roundIndex, winnerTeam, RoundOutcomeReason.TeamCannotContinue)
+            : RoundResult.Draw(roundIndex, RoundOutcomeReason.BothTeamsCannotContinue);
+        return RecordRoundResult(result);
     }
 
     public int GetSpawnSide(int teamId)
     {
-        return _sideRotation.GetSpawnSide(teamId);
+        return _runtime?.GetSpawnSide(teamId) ?? teamId;
+    }
+
+    public CombatRole GetCombatRole(int teamId)
+    {
+        return _runtime?.GetCombatRole(teamId)
+            ?? (teamId == StartingAttackerTeamId ? CombatRole.Attacker : CombatRole.Defender);
     }
 }
