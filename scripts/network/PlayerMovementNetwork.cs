@@ -20,15 +20,16 @@ public partial class PlayerMovementNetwork : Node
     {
         if (_resolvePlayer is null
             || !Multiplayer.HasMultiplayerPeer()
-            || !player.IsLocalPlayer
-            || !player.IsControllable)
+            || !player.ControlBinding.IsLocalOwner
+            || !player.ControlBinding.IsCommandBindingActive
+            || !player.IsAlive)
         {
             return;
         }
 
         if (Multiplayer.IsServer())
         {
-            player.QueueAuthoritativeInput(localDirection, targetRotation);
+            player.ReceiveMovementCommand(localDirection, targetRotation);
             return;
         }
 
@@ -50,8 +51,9 @@ public partial class PlayerMovementNetwork : Node
 
         int senderPeerId = Multiplayer.GetRemoteSenderId();
         if (_resolvePlayer(senderPeerId) is not PlayerController player
-            || player.OwnerPeerId != senderPeerId
-            || !player.IsControllable)
+            || player.ControlBinding.OwnerPeerId != senderPeerId
+            || !player.ControlBinding.IsCommandBindingActive
+            || !player.IsAlive)
         {
             return;
         }
