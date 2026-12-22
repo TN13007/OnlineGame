@@ -113,7 +113,7 @@ public partial class MatchAvatarManager : Node
             player.ControlBinding.OwnerPeerId = peerId;
             player.TeamId = matchPlayer.Team;
             player.Position = resolveSpawnPosition(matchPlayer.Team, matchPlayer.Slot);
-            player.ControlBinding.IsCommandBindingActive = participant.IsConnected;
+            player.ControlBinding.IsOwnerConnected = participant.IsConnected;
 
             if (!RegisterAvatar(player, matchPlayer.MatchPlayerId))
             {
@@ -177,7 +177,7 @@ public partial class MatchAvatarManager : Node
     {
         return TryGetByPeerId(peerId, out PlayerController? player)
             && player is not null
-            && player.ControlBinding.IsCommandBindingActive
+            && player.ControlBinding.IsOwnerConnected
             && player.IsAlive
                 ? player
                 : null;
@@ -190,7 +190,7 @@ public partial class MatchAvatarManager : Node
             return false;
         }
 
-        player.ControlBinding.IsCommandBindingActive = false;
+        player.ControlBinding.IsOwnerConnected = false;
         player.ClearMovementCommand();
         return true;
     }
@@ -207,7 +207,7 @@ public partial class MatchAvatarManager : Node
         }
 
         player.ControlBinding.OwnerPeerId = newPeerId;
-        player.ControlBinding.IsCommandBindingActive = controllable;
+        player.ControlBinding.IsOwnerConnected = controllable;
         return true;
     }
 
@@ -218,7 +218,7 @@ public partial class MatchAvatarManager : Node
             return false;
         }
 
-        player.ControlBinding.IsCommandBindingActive = controllable;
+        player.ControlBinding.IsOwnerConnected = controllable;
         player.ResetForRound(teamId, spawnPosition);
         return true;
     }
@@ -381,7 +381,7 @@ public partial class MatchAvatarManager : Node
         }
 
         player.StopSessionProcessing();
-        player.ControlBinding.IsCommandBindingActive = false;
+        player.ControlBinding.IsOwnerConnected = false;
         player.ControlBinding.OwnerPeerId = 0;
         if (player.IsInsideTree())
         {
