@@ -729,6 +729,20 @@ public partial class RoomLobby : CanvasLayer
         }
 
         RefreshUi();
+
+        // An eliminated Player's status is derived from the actual spectator target.
+        // A reconnect notification must not replace that authoritative Match state.
+        if (_lifecycle.Phase == RoomLifecycle.MatchPhase
+            && _membership.TryGetParticipant(
+                Multiplayer.GetUniqueId(),
+                out RoomParticipant? localParticipant)
+            && localParticipant is not null
+            && localParticipant.Role == RoomRoles.Player
+            && localParticipant.IsEliminated)
+        {
+            return;
+        }
+
         _statusLabel.Text = message;
     }
 
