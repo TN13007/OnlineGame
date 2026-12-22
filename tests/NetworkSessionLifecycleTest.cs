@@ -22,6 +22,9 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertEliminatedSpectatorCamera();
             AssertPlayerReservations();
             AssertMatchRoundSystems();
+            AssertMatchRulesetAndRuntime();
+            AssertBombRoundOutcomeEvaluator();
+            AssertBombObjectiveRuntime();
             AssertRoundParticipantState();
             AssertMatchRosterIdentity();
 
@@ -547,6 +550,347 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             throw new InvalidOperationException("MatchResult did not end the match at seven points or score draws incorrectly.");
         }
+    }
+
+
+    private static void AssertMatchRulesetAndRuntime()
+    {
+        PlayerLifeRules lifeRules = new(
+            livesPerRound: 2,
+            allowRespawn: true,
+            allowRevive: true);
+        AbilityRules abilityRules = new(new[] { "revive" });
+        MatchRuleset ruleset = MatchRuleset.CreateBombPreset(
+            mapId: "test_arena",
+            startingAttackerTeamId: 1,
+            roomRoundTimeSeconds: 120,
+            life: lifeRules,
+            abilities: abilityRules);
+
+        if (ruleset.GameModeId != MatchRuleset.BombGameModeId
+            || ruleset.Timing.PrepareDurationSeconds != 20
+            || ruleset.Timing.RoundDurationSeconds != 120
+            || ruleset.Timing.ResultDurationSeconds != 2
+            || ruleset.Bomb?.PlantDurationSeconds != 3
+            || ruleset.Bomb.DefuseDurationSeconds != 5
+            || ruleset.Bomb.FuseDurationSeconds != 40
+            || !ruleset.Life.AllowRespawn
+            || !ruleset.Life.AllowRevive
+            || !ruleset.Abilities.IsEnabled("revive")
+            || ruleset.Abilities.IsEnabled("not-enabled"))
+        {
+            throw new InvalidOperationException(
+                "MatchRuleset did not freeze the Room timing override, independent Life/Ability policies and Bomb defaults.");
+        }
+
+        MatchRuleset presetWithoutRoomOverride = MatchRuleset.CreateBombPreset(
+            mapId: "test_arena",
+            startingAttackerTeamId: 0);
+        if (presetWithoutRoomOverride.Timing.RoundDurationSeconds != 100)
+        {
+            throw new InvalidOperationException("Bomb preset did not use its 100-second Round clock when no Room override exists.");
+        }
+
+        MatchRuntime runtime = new(ruleset);
+        if (runtime.GetCombatRole(1) != CombatRole.Attacker
+            || runtime.GetCombatRole(0) != CombatRole.Defender
+            || runtime.GetSpawnSide(0) != 0
+            || runtime.GetSpawnSide(1) != 1)
+        {
+            throw new InvalidOperationException("MatchRuntime did not apply the configured opening role and physical side assignments.");
+        }
+
+        if (!runtime.TryCommitRoundResult(
+                RoundResult.TeamWin(1, 1, RoundOutcomeReason.TeamCannotContinue))
+            || !runtime.TryCommitRoundResult(
+                RoundResult.Draw(2, RoundOutcomeReason.BothTeamsCannotContinue))
+            || !runtime.TryCommitRoundResult(
+                RoundResult.TeamWin(3, 0, RoundOutcomeReason.BombDetonated)))
+        {
+            throw new InvalidOperationException("MatchRuntime rejected a sequential Round result.");
+        }
+
+        if (runtime.TeamAScore != 1
+            || runtime.TeamBScore != 1
+            || runtime.PlayedRounds != 3
+            || runtime.GetCombatRole(0) != CombatRole.Attacker
+            || runtime.GetCombatRole(1) != CombatRole.Defender
+            || runtime.GetSpawnSide(0) != 1
+            || runtime.GetSpawnSide(1) != 0)
+        {
+            throw new InvalidOperationException(
+                "MatchRuntime did not count Draw progression, score wins or rotate both role and physical side after three played Rounds.");
+        }
+
+        if (runtime.TryCommitRoundResult(
+                RoundResult.TeamWin(5, 0, RoundOutcomeReason.BombDetonated)))
+        {
+            throw new InvalidOperationException("MatchRuntime accepted an out-of-order Round result.");
+        }
+
+        for (int roundIndex = 4; roundIndex <= 9; roundIndex++)
+        {
+            if (!runtime.TryCommitRoundResult(
+                    RoundResult.TeamWin(roundIndex, 0, RoundOutcomeReason.BombDetonated)))
+            {
+                throw new InvalidOperationException($"MatchRuntime rejected sequential Round {roundIndex}.");
+            }
+        }
+
+        if (!runtime.IsComplete
+            || runtime.WinningTeamId != 0
+            || runtime.TeamAScore != 7
+            || runtime.TeamBScore != 1
+            || runtime.TryCommitRoundResult(
+                RoundResult.TeamWin(10, 1, RoundOutcomeReason.BombDefused)))
+        {
+            throw new InvalidOperationException("MatchRuntime did not end immediately at first-to-7 or accepted a late result.");
+        }
+
+        runtime.Reset();
+        if (runtime.IsComplete
+            || runtime.PlayedRounds != 0
+            || runtime.TeamAScore != 0
+            || runtime.TeamBScore != 0
+            || runtime.GetCombatRole(1) != CombatRole.Attacker)
+        {
+            throw new InvalidOperationException("MatchRuntime did not reset all Match-scoped progression.");
+        }
+    }
+
+    private static void AssertBombRoundOutcomeEvaluator()
+    {
+        RoundOutcomeEvaluator evaluator = new();
+        RoleAssignmentRules roleAssignment = new(startingAttackerTeamId: 0, roundsPerSwitch: 3);
+
+        if (evaluator.ResolveBomb(
+                1, 0, roleAssignment, bombIsPlanted: false,
+                teamACanContinue: true, teamBCanContinue: true,
+                RoundTerminalEvent.None) is not null)
+        {
+            throw new InvalidOperationException("Bomb outcome resolved before a terminal fact existed.");
+        }
+
+        RoundResult? teamAEliminated = evaluator.ResolveBomb(
+            1, 0, roleAssignment, bombIsPlanted: false,
+            teamACanContinue: false, teamBCanContinue: true,
+            RoundTerminalEvent.None);
+        RoundResult? teamBEliminated = evaluator.ResolveBomb(
+            1, 0, roleAssignment, bombIsPlanted: false,
+            teamACanContinue: true, teamBCanContinue: false,
+            RoundTerminalEvent.None);
+        RoundResult? mutualElimination = evaluator.ResolveBomb(
+            1, 0, roleAssignment, bombIsPlanted: false,
+            teamACanContinue: false, teamBCanContinue: false,
+            RoundTerminalEvent.None);
+        RoundResult? timeout = evaluator.ResolveBomb(
+            1, 0, roleAssignment, bombIsPlanted: false,
+            teamACanContinue: true, teamBCanContinue: true,
+            RoundTerminalEvent.RoundClockExpired);
+
+        if (teamAEliminated?.WinningTeamId != 1
+            || teamBEliminated?.WinningTeamId != 0
+            || mutualElimination is not { IsDraw: true }
+            || timeout?.WinningTeamId != 1
+            || timeout.Reason != RoundOutcomeReason.RoundClockExpired)
+        {
+            throw new InvalidOperationException(
+                "Bomb pre-plant elimination, mutual elimination or Defender timeout outcomes were incorrect.");
+        }
+
+        RoundResult? plantedDefuse = evaluator.ResolveBomb(
+            2, 0, roleAssignment, bombIsPlanted: true,
+            teamACanContinue: false, teamBCanContinue: false,
+            RoundTerminalEvent.BombDefused);
+        RoundResult? plantedDetonation = evaluator.ResolveBomb(
+            2, 0, roleAssignment, bombIsPlanted: true,
+            teamACanContinue: false, teamBCanContinue: false,
+            RoundTerminalEvent.BombDetonated);
+        RoundResult? plantedElimination = evaluator.ResolveBomb(
+            2, 0, roleAssignment, bombIsPlanted: true,
+            teamACanContinue: false, teamBCanContinue: false,
+            RoundTerminalEvent.None);
+        RoundResult? plantedRoundTimeout = evaluator.ResolveBomb(
+            2, 0, roleAssignment, bombIsPlanted: true,
+            teamACanContinue: true, teamBCanContinue: true,
+            RoundTerminalEvent.RoundClockExpired);
+
+        if (plantedDefuse?.WinningTeamId != 1
+            || plantedDetonation?.WinningTeamId != 0
+            || plantedElimination is not null
+            || plantedRoundTimeout is not null)
+        {
+            throw new InvalidOperationException(
+                "Bomb post-plant outcomes did not ignore elimination/round timeout and honor defuse/detonation.");
+        }
+
+        RoundResult? rotatedTimeout = evaluator.ResolveBomb(
+            4, 3, roleAssignment, bombIsPlanted: false,
+            teamACanContinue: true, teamBCanContinue: true,
+            RoundTerminalEvent.RoundClockExpired);
+        if (rotatedTimeout?.WinningTeamId != 0)
+        {
+            throw new InvalidOperationException("Bomb timeout did not follow the CombatRole rotation after three played Rounds.");
+        }
+    }
+
+    private static void AssertBombObjectiveRuntime()
+    {
+        BombObjectiveRules rules = new(
+            plantDurationSeconds: 3,
+            defuseDurationSeconds: 5,
+            fuseDurationSeconds: 40);
+        BombObjectiveRuntime runtime = new(rules, new Random(1234));
+
+        BombActorSnapshot attackerA = CreateBombActor(1, CombatRole.Attacker);
+        BombActorSnapshot attackerB = CreateBombActor(2, CombatRole.Attacker);
+        BombActorSnapshot defender = CreateBombActor(3, CombatRole.Defender);
+        if (!runtime.TryStartRound(new[] { attackerA, attackerB, defender })
+            || runtime.State.Phase != BombObjectivePhase.Carried
+            || runtime.State.CarrierMatchPlayerId is not (1 or 2))
+        {
+            throw new InvalidOperationException("Bomb did not choose one living, connected Attacker as carrier.");
+        }
+
+        int originalCarrierId = runtime.State.CarrierMatchPlayerId!.Value;
+        int teammateId = originalCarrierId == 1 ? 2 : 1;
+        System.Numerics.Vector2 droppedPosition = new(25.0f, 50.0f);
+        if (runtime.NotifyParticipantUnavailable(originalCarrierId, droppedPosition) != BombObjectiveEvent.BombDropped
+            || runtime.State.Phase != BombObjectivePhase.Dropped
+            || runtime.State.CarrierMatchPlayerId is not null
+            || runtime.State.BombPosition != droppedPosition)
+        {
+            throw new InvalidOperationException("A dead/disconnected carrier did not drop the Bomb at its authoritative position.");
+        }
+
+        BombActorSnapshot defenderOverBomb = CreateBombActor(
+            3, CombatRole.Defender, isOverDroppedBomb: true, position: droppedPosition);
+        BombActorSnapshot teammateOverBomb = CreateBombActor(
+            teammateId, CombatRole.Attacker, isOverDroppedBomb: true, position: droppedPosition);
+        if (runtime.TryPickup(defenderOverBomb)
+            || !runtime.TryPickup(teammateOverBomb)
+            || runtime.State.CarrierMatchPlayerId != teammateId
+            || runtime.State.Phase != BombObjectivePhase.Carried)
+        {
+            throw new InvalidOperationException("Dropped Bomb pickup did not require an eligible Attacker.");
+        }
+
+        BombActorSnapshot plantingCarrier = CreateBombActor(teammateId, CombatRole.Attacker);
+        if (runtime.Tick(plantingCarrier, 2.0) != BombObjectiveEvent.PlantProgressed
+            || Math.Abs(runtime.State.PlantProgressSeconds - 2.0) > 0.001)
+        {
+            throw new InvalidOperationException("Valid planting did not accumulate progress.");
+        }
+
+        BombActorSnapshot movingCarrier = CreateBombActor(
+            teammateId, CombatRole.Attacker, isStationary: false);
+        if (runtime.Tick(movingCarrier, 0.1) != BombObjectiveEvent.PlantCancelled
+            || runtime.State.Phase != BombObjectivePhase.Carried
+            || runtime.State.PlantProgressSeconds != 0.0)
+        {
+            throw new InvalidOperationException("Movement did not cancel and reset plant progress.");
+        }
+
+        if (runtime.Tick(plantingCarrier, 3.0) != BombObjectiveEvent.BombPlanted
+            || runtime.State.Phase != BombObjectivePhase.Planted
+            || runtime.State.SuccessfulPlantCount != 1
+            || Math.Abs(runtime.State.FuseRemainingSeconds - 40.0) > 0.001
+            || runtime.TryPickup(teammateOverBomb))
+        {
+            throw new InvalidOperationException("A valid plant did not transition once to BombPlanted and start the fuse.");
+        }
+
+        if (runtime.Tick(defender, 5.0) != BombObjectiveEvent.BombDefused
+            || runtime.State.Phase != BombObjectivePhase.Defused
+            || runtime.State.FuseRemainingSeconds != 0.0
+            || runtime.Tick(defender, 5.0) != BombObjectiveEvent.None)
+        {
+            throw new InvalidOperationException("A completed defuse did not win once and stop the fuse.");
+        }
+
+        BombObjectiveRules deadlineRules = new(
+            plantDurationSeconds: 1,
+            defuseDurationSeconds: 5,
+            fuseDurationSeconds: 5);
+        BombObjectiveRuntime deadlineRuntime = new(deadlineRules, new Random(1));
+        if (!deadlineRuntime.TryStartRound(new[] { attackerA, defender })
+            || deadlineRuntime.State.CarrierMatchPlayerId != 1
+            || deadlineRuntime.Tick(attackerA, 1.0) != BombObjectiveEvent.BombPlanted
+            || deadlineRuntime.Tick(defender, 5.0) != BombObjectiveEvent.BombDefused)
+        {
+            throw new InvalidOperationException("Defuse did not take priority over fuse expiry at the exact same deadline.");
+        }
+
+        BombObjectiveRuntime detonationRuntime = new(deadlineRules, new Random(1));
+        if (!detonationRuntime.TryStartRound(new[] { attackerA, defender })
+            || detonationRuntime.Tick(attackerA, 1.0) != BombObjectiveEvent.BombPlanted
+            || detonationRuntime.Tick(null, 5.0) != BombObjectiveEvent.BombDetonated
+            || detonationRuntime.State.Phase != BombObjectivePhase.Detonated
+            || detonationRuntime.Tick(null, 1.0) != BombObjectiveEvent.None)
+        {
+            throw new InvalidOperationException("Fuse expiry did not detonate once or reject later objective ticks.");
+        }
+
+        BombObjectiveRuntime cancelledDefuseRuntime = new(rules, new Random(1));
+        if (!cancelledDefuseRuntime.TryStartRound(new[] { attackerA, defender })
+            || cancelledDefuseRuntime.Tick(attackerA, 3.0) != BombObjectiveEvent.BombPlanted
+            || cancelledDefuseRuntime.Tick(defender, 2.0) != BombObjectiveEvent.DefuseProgressed
+            || cancelledDefuseRuntime.Tick(
+                CreateBombActor(3, CombatRole.Defender, isNearBomb: false),
+                1.0) != BombObjectiveEvent.DefuseCancelled
+            || cancelledDefuseRuntime.State.Phase != BombObjectivePhase.Planted
+            || cancelledDefuseRuntime.State.DefuseProgressSeconds != 0.0)
+        {
+            throw new InvalidOperationException("Invalid defuse conditions did not cancel and reset defuse progress.");
+        }
+
+        BombObjectiveRuntime disconnectedPlanterRuntime = new(rules, new Random(1));
+        if (!disconnectedPlanterRuntime.TryStartRound(new[] { attackerA, defender })
+            || disconnectedPlanterRuntime.State.CarrierMatchPlayerId != 1
+            || disconnectedPlanterRuntime.Tick(attackerA, 1.0) != BombObjectiveEvent.PlantProgressed
+            || disconnectedPlanterRuntime.NotifyParticipantUnavailable(
+                1,
+                new System.Numerics.Vector2(10.0f, 20.0f)) != BombObjectiveEvent.BombDropped
+            || disconnectedPlanterRuntime.State.PlantProgressSeconds != 0.0
+            || disconnectedPlanterRuntime.State.Phase != BombObjectivePhase.Dropped)
+        {
+            throw new InvalidOperationException("Carrier disconnection during plant did not drop the Bomb and reset progress.");
+        }
+
+        runtime.ResetForRound();
+        if (runtime.State.Phase != BombObjectivePhase.Inactive
+            || runtime.State.CarrierMatchPlayerId is not null
+            || runtime.State.SuccessfulPlantCount != 0)
+        {
+            throw new InvalidOperationException("Bomb objective state was not reset for the next Round.");
+        }
+    }
+
+    private static BombActorSnapshot CreateBombActor(
+        int matchPlayerId,
+        CombatRole role,
+        bool isAlive = true,
+        bool isConnected = true,
+        bool isStationary = true,
+        bool isInsideBombSite = true,
+        bool isNearBomb = true,
+        bool isOverDroppedBomb = false,
+        bool isHoldingInteract = true,
+        bool isSwitchingWeapon = false,
+        System.Numerics.Vector2? position = null)
+    {
+        return new BombActorSnapshot(
+            matchPlayerId,
+            role,
+            isAlive,
+            isConnected,
+            position ?? System.Numerics.Vector2.Zero,
+            isStationary,
+            isInsideBombSite,
+            isNearBomb,
+            isOverDroppedBomb,
+            isHoldingInteract,
+            isSwitchingWeapon);
     }
 
     private static void AssertRoundParticipantState()
