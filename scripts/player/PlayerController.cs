@@ -77,7 +77,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _runtime.StateChanged += OnRuntimeStateChanged;
         _runtime.Eliminated += OnPlayerDepleted;
 
-        _health.HealthChanged += OnHealthChanged;
+        _health.HealthValueChanged += OnHealthChanged;
         _health.Initialize(this);
         _equipment.Initialize(this);
 
@@ -205,7 +205,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     {
         if (_health is not null)
         {
-            _health.HealthChanged -= OnHealthChanged;
+            _health.HealthValueChanged -= OnHealthChanged;
         }
 
         if (_runtime is not null)
