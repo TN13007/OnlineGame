@@ -332,7 +332,7 @@ public partial class Main : Node2D
         Vector2 localDirection,
         float targetRotation)
     {
-        if (!_networkConnection.IsConnectionEstablished || !player.IsLocalPlayer)
+        if (!_networkConnection.IsConnectionEstablished || !player.ControlBinding.IsLocalOwner)
         {
             return;
         }
@@ -549,7 +549,7 @@ public partial class Main : Node2D
         {
             if (GodotObject.IsInstanceValid(player))
             {
-                player.SetSpectatorCameraActive(player.OwnerPeerId == _spectatorTargetPeerId);
+                player.SetSpectatorCameraActive(player.ControlBinding.OwnerPeerId == _spectatorTargetPeerId);
             }
         }
     }
