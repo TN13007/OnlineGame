@@ -670,11 +670,6 @@ public partial class Main : Node2D
         RefreshSpectatorCamera();
     }
 
-    private void OnRoundTimerExpired()
-    {
-        _roundController.ResolveCurrentRound();
-    }
-
     private void OnRoundResolved(int winnerTeam)
     {
         if (!_networkConnection.IsServer)

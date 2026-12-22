@@ -116,3 +116,15 @@ This file is the short index of unresolved findings and owner decisions. Read it
 ## Historical records
 
 - [December 2026 session entries and preserved evidence](history/2026-12.md)
+
+
+### ROUND-STATE-02 — MatchPlayerId-keyed Round elimination ownership
+
+- **Recorded:** 2026-12-22
+- **Tracking:** [Issue #43](https://github.com/TN13007/OnlineGame/issues/43); branch `refactor/43-round-elimination-match-player-id`.
+- **Dependency:** Issue #42 / PR #45 was integrated into `main` at `796851935af1f35957ba0022531afc0b7c5f5b75`.
+- **Ownership change:** MatchRoster owns terminal Forfeit state keyed by MatchPlayerId. RoundController owns RoundParticipantState keyed by MatchPlayerId, elimination/reset and team-alive counting. Main translates current PeerId bindings and resets Avatar nodes; it no longer calculates alive counts or decides when a Round resolves.
+- **Forfeit boundary:** reservation expiry marks the MatchPlayer Forfeited before Main unbinds the old Avatar PeerId. Forfeit persists through Prepare and excludes that identity from later reset/alive counts. Immediate Combat reevaluation on expiry remains Issue #44.
+- **Prepare behavior:** Round clears elimination for every non-Forfeited MatchPlayer, including disconnected-but-reserved Players. Main uses the MatchRoster's current PeerId mapping to reset the same retained server Avatar at its frozen spawn with controllability still disabled.
+- **RoomSnapshot compatibility:** RoomParticipant no longer stores IsEliminated. RoomSnapshot serializes a RoomParticipantSnapshot DTO with the same existing JSON fields; `isEliminated` is a read-only projection from MatchRoster + RoundController. No MatchPlayerId or ResumeToken is exposed.
+- **Verification boundary:** lifecycle test additions cover RoundParticipantState idempotence/reset, Match Forfeit idempotence, Room membership reservation behavior and spectator filtering from the presentation projection. The two-process E2E still covers reconnect during Result; it does not yet exercise killing a disconnected Player and resetting that same Avatar on Prepare. No Radmin/manual test is claimed. Add exact CI head/results after the branch checks complete.
