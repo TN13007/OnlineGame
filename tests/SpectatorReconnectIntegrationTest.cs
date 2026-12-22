@@ -544,9 +544,20 @@ public partial class SpectatorReconnectIntegrationTest : Node
             "living teammate reservation resume");
 
         int resumedPeerId = main.Multiplayer.GetUniqueId();
+        await WaitUntil(
+            () =>
+            {
+                PlayerController? replicatedPlayer = GetPlayer(main, resumedPeerId);
+                return replicatedPlayer is not null
+                    && GodotObject.IsInstanceValid(replicatedPlayer)
+                    && replicatedPlayer.IsInsideTree();
+            },
+            "reconnected teammate Player replication");
+
         RoomParticipant resumed = GetLocalParticipant(roomLobby, resumedPeerId);
         PlayerController player = GetPlayer(main, resumedPeerId)
-            ?? throw new InvalidOperationException("Reconnected teammate Player node was not replicated.");
+            ?? throw new InvalidOperationException(
+                "Reconnected teammate Player replica disappeared after the replication wait.");
         if (resumed.Team != initialParticipant.Team
             || resumed.Slot != initialParticipant.Slot
             || resumed.IsEliminated
