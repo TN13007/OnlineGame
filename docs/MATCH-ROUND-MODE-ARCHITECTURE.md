@@ -136,7 +136,7 @@ MatchRoster remains the identity source: MatchPlayerId is stable within a Match;
 
 Owns one Round lifecycle and the authoritative Round state:
 
-- Prepare / Active(or Combat) / Result / Inactive transitions.
+- Prepare / Active (Combat) / Result / Inactive transitions.
 - Round-scoped participant participation state keyed by MatchPlayerId.
 - Round clock and Round result.
 - The transaction that gathers facts, evaluates outcomes and commits exactly one RoundResult.
@@ -287,14 +287,14 @@ Reuse the existing tests/NetworkSessionLifecycleTest.cs harness for deterministi
 
 Verified at the baseline commit:
 
-- Player Domain/Application separation is documented in docs/PLAYER-ARCHITECTURE.md. PlayerState owns HP/IsAlive; PlayerRuntime owns Player use cases and a Tick(deltaSeconds) loop through IPlayerMotor.
-- scripts/round/RoundController.cs currently owns phase/timer wiring, RoundParticipantState, living-player counting, and calls RoundOutcome to choose winner.
-- scripts/round/RoundOutcome.cs resolves only from Team A/B living counts. It has no Bomb facts, CombatRole mapping, Life/Ability snapshot or timeout policy.
-- scripts/round/RoundParticipantState.cs tracks a Round-scoped IsEliminated flag keyed by MatchPlayerId.
-- scripts/match/MatchController.cs owns MatchRoster and delegates score/side/result to helper objects; RecordRoundResult currently accepts an integer winnerTeam.
-- scripts/Main.cs currently routes Player elimination directly to RoundController.TryMarkEliminated and records score in OnRoundResolved. It also builds MatchRoster and passes RoomLobby.RoundTimeSeconds to RoundController at Match start.
-- scripts/lobby/RoomParticipant.cs contains RoomConfigurationData. Its RoundTimeSeconds default is 120 and RoundCount default is 13. RoomConfiguration validates the editable Room settings; the complete immutable MatchRuleset does not exist yet.
-- scripts/match/SideRotation.cs rotates physical spawn sides after three played Rounds. It does not assign Attacker/Defender roles.
+- Player Domain/Application separation is documented in [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md). [PlayerState.cs](../scripts/player/domain/PlayerState.cs) owns HP/IsAlive; [PlayerRuntime.cs](../scripts/player/application/PlayerRuntime.cs) owns Player use cases and a Tick(deltaSeconds) loop through IPlayerMotor.
+- [RoundController.cs](../scripts/round/RoundController.cs) currently owns phase/timer wiring, RoundParticipantState, living-player counting, and calls RoundOutcome to choose winner.
+- [RoundOutcome.cs](../scripts/round/RoundOutcome.cs) resolves only from Team A/B living counts. It has no Bomb facts, CombatRole mapping, Life/Ability snapshot or timeout policy.
+- [RoundParticipantState.cs](../scripts/round/RoundParticipantState.cs) tracks a Round-scoped IsEliminated flag keyed by MatchPlayerId.
+- [MatchController.cs](../scripts/match/MatchController.cs) owns MatchRoster and delegates score/side/result to helper objects; RecordRoundResult currently accepts an integer winnerTeam.
+- [Main.cs](../scripts/Main.cs) currently routes Player elimination directly to RoundController.TryMarkEliminated and records score in OnRoundResolved. It also builds MatchRoster and passes RoomLobby.RoundTimeSeconds to RoundController at Match start.
+- [RoomParticipant.cs](../scripts/lobby/RoomParticipant.cs) contains RoomConfigurationData. Its RoundTimeSeconds default is 120 and RoundCount default is 13. RoomConfiguration validates the editable Room settings; the complete immutable MatchRuleset does not exist yet.
+- [SideRotation.cs](../scripts/match/SideRotation.cs) rotates physical spawn sides after three played Rounds. It does not assign Attacker/Defender roles.
 - docs/PROJECT-STATUS.md records that Bomb objective work is not integrated and Team A/B to Attacker/Defender mapping remains an owner decision.
 
 Important migration risks:
