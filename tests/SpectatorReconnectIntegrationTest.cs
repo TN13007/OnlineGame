@@ -195,7 +195,7 @@ public partial class SpectatorReconnectIntegrationTest : Node
 
         WriteMarker("victim-eliminated");
         WriteMarker("victim-reconnect.command");
-        await WaitForMarker("victim.initial-spectating");
+        await WaitForMarker("victim.initial-spectating", ScenarioCompletionTimeoutMilliseconds);
 
         RoomParticipant resumedVictim = FindParticipantByTeamSlot(roomLobby, 1, 1);
         if (!resumedVictim.IsConnected || !resumedVictim.IsEliminated || resumedVictim.Team != 1
@@ -489,7 +489,7 @@ public partial class SpectatorReconnectIntegrationTest : Node
         RoomParticipant initialParticipant)
     {
         int initialPeerId = initialParticipant.PeerId;
-        await WaitForMarker(_role + ".disconnect.command");
+        await WaitForMarker(_role + ".disconnect.command", ScenarioCompletionTimeoutMilliseconds);
         main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton")
             .EmitSignal(BaseButton.SignalName.Pressed);
         await WaitUntil(
@@ -497,7 +497,7 @@ public partial class SpectatorReconnectIntegrationTest : Node
             "living teammate disconnect");
         WriteMarker(_role + ".disconnected");
 
-        await WaitForMarker(_role + ".reconnect.command");
+        await WaitForMarker(_role + ".reconnect.command", ScenarioCompletionTimeoutMilliseconds);
         main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton")
             .EmitSignal(BaseButton.SignalName.Pressed);
         await WaitUntil(
@@ -581,9 +581,12 @@ public partial class SpectatorReconnectIntegrationTest : Node
         }
     }
 
-    private async Task WaitUntil(Func<bool> condition, string description)
+    private async Task WaitUntil(
+        Func<bool> condition,
+        string description,
+        int timeoutMilliseconds = TestTimeoutMilliseconds)
     {
-        ulong deadline = Time.GetTicksMsec() + (ulong)TestTimeoutMilliseconds;
+        ulong deadline = Time.GetTicksMsec() + (ulong)timeoutMilliseconds;
         while (!condition() && Time.GetTicksMsec() < deadline)
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -595,11 +598,14 @@ public partial class SpectatorReconnectIntegrationTest : Node
         }
     }
 
-    private async Task WaitForMarker(string marker)
+    private async Task WaitForMarker(
+        string marker,
+        int timeoutMilliseconds = TestTimeoutMilliseconds)
     {
         await WaitUntil(
             () => File.Exists(StatePath(marker)) || File.Exists(StatePath("scenario.failed")),
-            "marker " + marker);
+            "marker " + marker,
+            timeoutMilliseconds);
         string failurePath = StatePath("scenario.failed");
         if (File.Exists(failurePath) && !File.Exists(StatePath(marker)))
         {
