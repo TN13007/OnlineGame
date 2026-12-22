@@ -50,7 +50,7 @@ public partial class PlayerHealth : Node
 
         int previousHealth = _currentHealth;
         _currentHealth = nextHealth;
-        NotifyHealthChanged(previousHealth);
+        NotifyHealthValueChanged(previousHealth);
     }
 
     public void Restore()
