@@ -255,8 +255,8 @@ The Issue #24 integration test adds direct assertions for membership allocation/
 | Event | Room / Match / Round state | Avatar behavior |
 |---|---|---|
 | Match start | MatchRoster commits one MatchPlayerId per Player | MatchAvatarManager creates exactly one Avatar per MatchPlayer transactionally |
-| Remote disconnect | Room reserves the existing RoomParticipant and token for 30 seconds; MatchPlayerId mapping remains | Same Avatar stays at its current position, uncontrollable and stationary, but remains vulnerable |
-| Elimination | Round marks the MatchPlayerId eliminated once | Avatar becomes hidden, non-collidable and uncontrollable; its node remains allocated |
+| Remote disconnect | Room reserves the existing RoomParticipant and token for 30 seconds; MatchPlayerId mapping remains | `IsOwnerConnected=false`; same Avatar stays at its current position, stationary and vulnerable. Player Domain life state is unchanged |
+| Elimination | Round marks the MatchPlayerId eliminated once | Player Domain becomes dead; presentation is hidden and collision disabled. Peer connection projection remains independent; its node remains allocated |
 | Prepare | Round clears elimination for every non-Forfeited MatchPlayer before notifying Main | Manager resets the same Avatar instance to frozen Team/Slot spawn and restores health/presentation; offline reservation remains owner-disconnected (`IsOwnerConnected=false`) and cannot receive gameplay commands |
 | Valid resume before expiry | Room claims the token; MatchRoster rebinds old PeerId to new PeerId | Manager rebinds the existing Avatar; MatchPlayerId and Avatar instance remain unchanged. If still eliminated, `IsOwnerConnected=true` while Player Domain continues to reject gameplay actions until Prepare |
 | Reservation expiry | Room removes member/token and emits expiry; Match marks terminal Forfeit; Round marks current elimination | Manager immediately releases that Avatar exactly once; no later Prepare/count includes the identity |
