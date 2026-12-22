@@ -216,12 +216,7 @@ public partial class BombModeController : Node
         }
 
         NumericsVector2 position = new(lastAuthoritativePosition.X, lastAuthoritativePosition.Y);
-        BombObjectiveEvent objectiveEvent =
-            _objective.NotifyParticipantUnavailable(matchPlayerId, position);
-        if (objectiveEvent != BombObjectiveEvent.None)
-        {
-            PublishSnapshot();
-        }
+        _objective.NotifyParticipantUnavailable(matchPlayerId, position);
     }
 
     public BombModeSnapshot CreateSnapshot()
@@ -273,7 +268,12 @@ public partial class BombModeController : Node
         _roundEnded = false;
         _modeRuleset = null;
         SetPhysicsProcess(false);
-        _objective?.ResetForRound();
+        if (_objective is not null)
+        {
+            _objective.EventEmitted -= OnObjectiveEventEmitted;
+            _objective.ResetForRound();
+        }
+
         _objective = null;
         _roundRuntime = null;
         _interactionStates.Clear();
@@ -360,21 +360,24 @@ public partial class BombModeController : Node
         ResetRoundObjective();
 
         _objective = new BombObjectiveRuntime(bombRules);
-        Vector2 spawnPosition = _bombSpawnPoint!.GlobalPosition;
-        if (!_objective.SpawnAt(new NumericsVector2(spawnPosition.X, spawnPosition.Y)))
-        {
-            GD.PushError("[Bomb][Host] Could not spawn the Bomb at the map-authored BombSpawnPoint.");
-            _objective = null;
-            SetPhysicsProcess(false);
-            return;
-        }
-
+        _objective.EventEmitted += OnObjectiveEventEmitted;
         _roundRuntime = new BombRoundRuntime(
             roundIndex: matchRuntime.PlayedRounds + 1,
             playedRoundsBeforeRound: matchRuntime.PlayedRounds,
             roleAssignment: matchRuntime.Ruleset.RoleAssignment,
             bombObjective: _objective,
             roundDurationSeconds: matchRuntime.Ruleset.Timing.RoundDurationSeconds);
+
+        Vector2 spawnPosition = _bombSpawnPoint!.GlobalPosition;
+        if (!_objective.SpawnAt(new NumericsVector2(spawnPosition.X, spawnPosition.Y)))
+        {
+            GD.PushError("[Bomb][Host] Could not spawn the Bomb at the map-authored BombSpawnPoint.");
+            _objective.EventEmitted -= OnObjectiveEventEmitted;
+            _objective = null;
+            _roundRuntime = null;
+            SetPhysicsProcess(false);
+            return;
+        }
 
         _snapshotElapsedSeconds = 0.0;
         SetPhysicsProcess(true);
@@ -384,7 +387,12 @@ public partial class BombModeController : Node
     private void ResetRoundObjective()
     {
         SetPhysicsProcess(false);
-        _objective?.ResetForRound();
+        if (_objective is not null)
+        {
+            _objective.EventEmitted -= OnObjectiveEventEmitted;
+            _objective.ResetForRound();
+        }
+
         _objective = null;
         _roundRuntime = null;
         ClearInteractionStates();
@@ -504,7 +512,6 @@ public partial class BombModeController : Node
         {
             if (actor.MatchPlayerId == matchPlayerId && _objective.TryPickup(actor))
             {
-                PublishSnapshot();
                 return;
             }
         }
@@ -564,7 +571,6 @@ public partial class BombModeController : Node
 
         _worldObject?.SuppressPickupUntilExit(player);
         player.Equipment.SetBombAvailable(false);
-        PublishSnapshot();
         return true;
     }
 
@@ -688,6 +694,14 @@ public partial class BombModeController : Node
     private void ClearInteractionStates()
     {
         _interactionStates.Clear();
+    }
+
+    private void OnObjectiveEventEmitted(BombObjectiveEvent objectiveEvent)
+    {
+        if (_matchActive && IsServer() && objectiveEvent != BombObjectiveEvent.None)
+        {
+            PublishSnapshot();
+        }
     }
 
     private void PublishSnapshot()

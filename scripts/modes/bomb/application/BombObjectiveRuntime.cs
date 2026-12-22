@@ -5,6 +5,7 @@ using System.Numerics;
 public sealed class BombObjectiveRuntime
 {
     private readonly BombObjectiveRules _rules;
+    public event Action<BombObjectiveEvent>? EventEmitted;
     public BombObjectiveState State { get; } = new();
 
     public BombObjectiveRuntime(BombObjectiveRules rules)
@@ -28,6 +29,7 @@ public sealed class BombObjectiveRuntime
         State.DefuseProgressSeconds = 0.0;
         State.FuseRemainingSeconds = 0.0;
         State.SuccessfulPlantCount = 0;
+        EventEmitted?.Invoke(BombObjectiveEvent.BombSpawned);
         return true;
     }
 
@@ -46,6 +48,7 @@ public sealed class BombObjectiveRuntime
         State.PlantProgressSeconds = 0.0;
         State.ActiveInteractorMatchPlayerId = null;
         State.Phase = BombObjectivePhase.Carried;
+        EventEmitted?.Invoke(BombObjectiveEvent.BombPickedUp);
         return true;
     }
 
@@ -65,6 +68,7 @@ public sealed class BombObjectiveRuntime
         State.ActiveInteractorMatchPlayerId = null;
         State.PlantProgressSeconds = 0.0;
         State.Phase = BombObjectivePhase.Dropped;
+        EventEmitted?.Invoke(BombObjectiveEvent.BombDropped);
         return BombObjectiveEvent.BombDropped;
     }
 
@@ -83,6 +87,7 @@ public sealed class BombObjectiveRuntime
             State.ActiveInteractorMatchPlayerId = null;
             State.PlantProgressSeconds = 0.0;
             State.Phase = BombObjectivePhase.Dropped;
+            EventEmitted?.Invoke(BombObjectiveEvent.BombDropped);
             return BombObjectiveEvent.BombDropped;
         }
 
@@ -90,6 +95,7 @@ public sealed class BombObjectiveRuntime
             && State.Phase == BombObjectivePhase.Defusing)
         {
             CancelDefuse();
+            EventEmitted?.Invoke(BombObjectiveEvent.DefuseCancelled);
             return BombObjectiveEvent.DefuseCancelled;
         }
 
@@ -103,20 +109,29 @@ public sealed class BombObjectiveRuntime
             return BombObjectiveEvent.None;
         }
 
-        if (State.Phase is BombObjectivePhase.Carried or BombObjectivePhase.Planting)
+        BombObjectiveEvent objectiveEvent = State.Phase is BombObjectivePhase.Carried or BombObjectivePhase.Planting
+            ? AdvancePlant(interactingActor, deltaSeconds)
+            : State.Phase is BombObjectivePhase.Planted or BombObjectivePhase.Defusing
+                ? AdvanceDefuseAndFuse(interactingActor, deltaSeconds)
+                : BombObjectiveEvent.None;
+
+        if (objectiveEvent is BombObjectiveEvent.PlantCancelled
+            or BombObjectiveEvent.BombPlanted
+            or BombObjectiveEvent.DefuseCancelled
+            or BombObjectiveEvent.BombDefused
+            or BombObjectiveEvent.BombDetonated)
         {
-            return AdvancePlant(interactingActor, deltaSeconds);
+            EventEmitted?.Invoke(objectiveEvent);
         }
 
-        if (State.Phase is BombObjectivePhase.Planted or BombObjectivePhase.Defusing)
-        {
-            return AdvanceDefuseAndFuse(interactingActor, deltaSeconds);
-        }
-
-        return BombObjectiveEvent.None;
+        return objectiveEvent;
     }
 
-    public void ResetForRound() => State.Reset();
+    public void ResetForRound()
+    {
+        State.Reset();
+        EventEmitted?.Invoke(BombObjectiveEvent.BombReset);
+    }
 
     private BombObjectiveEvent AdvancePlant(BombActorSnapshot? interactingActor, double deltaSeconds)
     {
