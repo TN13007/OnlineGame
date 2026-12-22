@@ -45,6 +45,9 @@ public partial class BombModeController : Node
 
     public event Action<BombModeSnapshot>? SnapshotReady;
 
+    public int CurrentRoundIndex =>
+        _roundRuntime?.Result?.RoundIndex ?? _matchController?.PlayedRounds + 1 ?? 0;
+
     public bool Initialize(
         MatchController matchController,
         RoundController roundController,
