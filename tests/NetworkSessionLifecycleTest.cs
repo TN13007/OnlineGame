@@ -1375,6 +1375,8 @@ public partial class NetworkSessionLifecycleTest : Node
         }
 
         runtime.ReceiveMovement(new PlayerMovementCommand(0.0f, 1.0f, MathF.PI / 2.0f));
+        // PlayerController resets CharacterBody2D.Rotation before resetting PlayerRuntime.
+        motor.SetCurrentRotationForTest(0.0f);
         runtime.ResetMovement(0.0f);
         runtime.Restore();
         runtime.Tick(0.016f);
