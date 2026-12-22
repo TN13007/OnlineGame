@@ -26,7 +26,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertMatchRulesetAndRuntime();
             AssertBombRoundOutcomeEvaluator();
             AssertBombObjectiveRuntime();
-            AssertRoundRuntimeOrdering();
+            AssertBombRoundRuntimeOrdering();
             await AssertBombSiteScene();
             AssertRoundParticipantState();
             AssertMatchRosterIdentity();
@@ -610,7 +610,7 @@ public partial class NetworkSessionLifecycleTest : Node
             || ruleset.Abilities.IsEnabled("not-enabled"))
         {
             throw new InvalidOperationException(
-                "MatchRuleset did not freeze the Room timing override, independent Life/Ability policies and Bomb defaults.");
+                "BombModeRuleset did not compose the Room timing override, independent Life/Ability policies and objective defaults.");
         }
 
         BombModeRuleset presetWithoutRoomOverride = BombModeRuleset.CreatePreset(
@@ -641,7 +641,7 @@ public partial class NetworkSessionLifecycleTest : Node
         bool invalidDrawReasonRejected = false;
         try
         {
-            _ = RoundResult.Draw(1, RoundOutcomeReason.ObjectiveFailed);
+            _ = RoundResult.Draw(1, RoundOutcomeReason.TeamCannotContinue);
         }
         catch (ArgumentException)
         {
@@ -668,7 +668,7 @@ public partial class NetworkSessionLifecycleTest : Node
             || !runtime.TryCommitRoundResult(
                 RoundResult.Draw(2, RoundOutcomeReason.BothTeamsCannotContinue))
             || !runtime.TryCommitRoundResult(
-                RoundResult.TeamWin(3, 0, RoundOutcomeReason.ObjectiveFailed)))
+                RoundResult.TeamWin(3, 0, RoundOutcomeReason.TeamCannotContinue)))
         {
             throw new InvalidOperationException("MatchRuntime rejected a sequential Round result.");
         }
@@ -686,7 +686,7 @@ public partial class NetworkSessionLifecycleTest : Node
         }
 
         if (runtime.TryCommitRoundResult(
-                RoundResult.TeamWin(5, 0, RoundOutcomeReason.ObjectiveFailed)))
+                RoundResult.TeamWin(5, 0, RoundOutcomeReason.TeamCannotContinue)))
         {
             throw new InvalidOperationException("MatchRuntime accepted an out-of-order Round result.");
         }
@@ -694,7 +694,7 @@ public partial class NetworkSessionLifecycleTest : Node
         for (int roundIndex = 4; roundIndex <= 9; roundIndex++)
         {
             if (!runtime.TryCommitRoundResult(
-                    RoundResult.TeamWin(roundIndex, 0, RoundOutcomeReason.ObjectiveFailed)))
+                    RoundResult.TeamWin(roundIndex, 0, RoundOutcomeReason.TeamCannotContinue)))
             {
                 throw new InvalidOperationException($"MatchRuntime rejected sequential Round {roundIndex}.");
             }
@@ -705,7 +705,7 @@ public partial class NetworkSessionLifecycleTest : Node
             || runtime.TeamAScore != 7
             || runtime.TeamBScore != 1
             || runtime.TryCommitRoundResult(
-                RoundResult.TeamWin(10, 1, RoundOutcomeReason.ObjectiveSecured)))
+                RoundResult.TeamWin(10, 1, RoundOutcomeReason.TeamCannotContinue)))
         {
             throw new InvalidOperationException("MatchRuntime did not end immediately at first-to-7 or accepted a late result.");
         }
@@ -1057,7 +1057,7 @@ public partial class NetworkSessionLifecycleTest : Node
         }
     }
 
-    private static void AssertRoundRuntimeOrdering()
+    private static void AssertBombRoundRuntimeOrdering()
     {
         RoleAssignmentRules roles = new(startingAttackerTeamId: 0, roundsPerSwitch: 3);
         BombObjectiveRules boundaryRules = new(
