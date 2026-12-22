@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using Timer = Godot.Timer;
 
@@ -21,7 +22,6 @@ public partial class RoundController : Node
         _roundPhase?.CurrentPhase ?? GameState.RoundPhase.Inactive;
 
     public event Action<GameState.RoundPhase>? PhaseChanged;
-    public event Action? CombatTimerExpired;
     public event Action<int>? RoundResolved;
 
     private GameState? _gameState;
@@ -30,6 +30,8 @@ public partial class RoundController : Node
     private ArenaState? _arenaState;
     private readonly RoundOutcome _roundOutcome = new();
     private readonly RoundReset _roundReset = new();
+    private readonly Dictionary<int, RoundParticipantState> _participantStates = new();
+    private MatchRoster? _matchRoster;
     private bool _matchActive;
     private bool _isServer;
 
@@ -80,7 +82,7 @@ public partial class RoundController : Node
         _roundPhase.Changed += OnGameStatePhaseChanged;
     }
 
-    public void SetMatchActive(bool active)
+    public void SetMatchActive(bool active, MatchRoster? matchRoster = null)
     {
         if (!active)
         {
@@ -93,8 +95,28 @@ public partial class RoundController : Node
             return;
         }
 
-        _matchActive = true;
         _isServer = Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer();
+        _participantStates.Clear();
+        _matchRoster = null;
+        if (_isServer)
+        {
+            if (matchRoster is null)
+            {
+                GD.PushError("[Round][Host] Cannot activate a Match without its committed MatchRoster.");
+                _isServer = false;
+                return;
+            }
+
+            _matchRoster = matchRoster;
+            foreach (MatchPlayer matchPlayer in matchRoster.Players)
+            {
+                _participantStates.Add(
+                    matchPlayer.MatchPlayerId,
+                    new RoundParticipantState(matchPlayer.MatchPlayerId));
+            }
+        }
+
+        _matchActive = true;
         if (_isServer)
         {
             StartPrepare();
@@ -105,9 +127,105 @@ public partial class RoundController : Node
     {
         _matchActive = false;
         _isServer = false;
+        _matchRoster = null;
+        _participantStates.Clear();
         _roundTimer?.Stop();
         _arenaState?.SetPrepare();
         ApplyPhase(GameState.RoundPhase.Inactive);
+    }
+
+    public bool IsEliminated(int matchPlayerId)
+    {
+        return _participantStates.TryGetValue(matchPlayerId, out RoundParticipantState? state)
+            && state.IsEliminated;
+    }
+
+    public bool TryMarkEliminated(int matchPlayerId)
+    {
+        if (!HasServerAuthority()
+            || CurrentPhase != GameState.RoundPhase.Combat
+            || _matchRoster is null
+            || _matchRoster.IsForfeited(matchPlayerId)
+            || !_participantStates.TryGetValue(matchPlayerId, out RoundParticipantState? state)
+            || !state.TryEliminate())
+        {
+            return false;
+        }
+
+        if (HasTeamWithoutLivingPlayers())
+        {
+            ResolveCurrentRound();
+        }
+
+        return true;
+    }
+
+    public bool ResolveCurrentRound()
+    {
+        if (!HasServerAuthority()
+            || CurrentPhase != GameState.RoundPhase.Combat
+            || _matchRoster is null)
+        {
+            return false;
+        }
+
+        GetLivingPlayerCounts(out int teamAAlive, out int teamBAlive);
+        int winnerTeam = _roundOutcome.Resolve(teamAAlive, teamBAlive);
+        PublishPhase(GameState.RoundPhase.Result);
+        RoundResolved?.Invoke(winnerTeam);
+        return true;
+    }
+
+    private bool HasTeamWithoutLivingPlayers()
+    {
+        GetLivingPlayerCounts(out int teamAAlive, out int teamBAlive);
+        return teamAAlive <= 0 || teamBAlive <= 0;
+    }
+
+    private void GetLivingPlayerCounts(out int teamAAlive, out int teamBAlive)
+    {
+        teamAAlive = 0;
+        teamBAlive = 0;
+        if (_matchRoster is null)
+        {
+            return;
+        }
+
+        foreach (MatchPlayer matchPlayer in _matchRoster.Players)
+        {
+            if (_matchRoster.IsForfeited(matchPlayer.MatchPlayerId)
+                || !_participantStates.TryGetValue(matchPlayer.MatchPlayerId, out RoundParticipantState? state)
+                || state.IsEliminated)
+            {
+                continue;
+            }
+
+            if (matchPlayer.Team == 0)
+            {
+                teamAAlive++;
+            }
+            else if (matchPlayer.Team == 1)
+            {
+                teamBAlive++;
+            }
+        }
+    }
+
+    private void ResetRoundParticipantStates()
+    {
+        if (_matchRoster is null)
+        {
+            return;
+        }
+
+        foreach (MatchPlayer matchPlayer in _matchRoster.Players)
+        {
+            if (!_matchRoster.IsForfeited(matchPlayer.MatchPlayerId)
+                && _participantStates.TryGetValue(matchPlayer.MatchPlayerId, out RoundParticipantState? state))
+            {
+                state.ResetForPrepare();
+            }
+        }
     }
 
     public void ResetPlayerForRound(
@@ -117,24 +235,6 @@ public partial class RoundController : Node
         bool controllable)
     {
         _roundReset.ResetPlayer(player, teamId, spawnPosition, controllable);
-    }
-
-    public bool CompleteRound()
-    {
-        return ResolveRound(1, 1);
-    }
-
-    public bool ResolveRound(int teamAAlive, int teamBAlive)
-    {
-        if (!HasServerAuthority() || CurrentPhase != GameState.RoundPhase.Combat)
-        {
-            return false;
-        }
-
-        int winnerTeam = _roundOutcome.Resolve(teamAAlive, teamBAlive);
-        PublishPhase(GameState.RoundPhase.Result);
-        RoundResolved?.Invoke(winnerTeam);
-        return true;
     }
 
     public void BroadcastCurrentPhase()
@@ -175,7 +275,7 @@ public partial class RoundController : Node
         }
         else if (CurrentPhase == GameState.RoundPhase.Combat)
         {
-            CombatTimerExpired?.Invoke();
+            ResolveCurrentRound();
         }
         else if (CurrentPhase == GameState.RoundPhase.Result)
         {
@@ -234,6 +334,11 @@ public partial class RoundController : Node
             _arenaState?.SetPrepare();
         }
 
+        if (currentPhase == GameState.RoundPhase.Prepare && HasServerAuthority())
+        {
+            ResetRoundParticipantStates();
+        }
+
         if (!HasServerAuthority())
         {
             PhaseChanged?.Invoke(currentPhase);
@@ -254,8 +359,14 @@ public partial class RoundController : Node
         // Notify after local phase effects and timer setup. A listener may immediately
         // resolve Combat and transition to Result; nothing from this phase may run afterward.
         PhaseChanged?.Invoke(currentPhase);
+        if (currentPhase == GameState.RoundPhase.Combat
+            && CurrentPhase == GameState.RoundPhase.Combat
+            && HasTeamWithoutLivingPlayers())
+        {
+            ResolveCurrentRound();
+        }
 
-        if (timerStarted)
+        if (timerStarted && CurrentPhase == currentPhase)
         {
             GD.Print($"[Round][Host] {currentPhase} countdown started: {_roundTimer!.RemainingSeconds:0.0}s.");
         }

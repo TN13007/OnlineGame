@@ -219,35 +219,6 @@ public sealed class RoomMembership
         return disconnectedPeerIds;
     }
 
-    public bool TryMarkEliminated(int peerId)
-    {
-        if (!_participants.TryGetValue(peerId, out RoomParticipant? participant)
-            || participant.Role != RoomRoles.Player)
-        {
-            return false;
-        }
-
-        participant.IsEliminated = true;
-        return true;
-    }
-
-    public bool ResetRoundEliminations()
-    {
-        bool changed = false;
-        foreach (RoomParticipant participant in _participants.Values)
-        {
-            if (participant.Role == RoomRoles.Player
-                && participant.IsConnected
-                && participant.IsEliminated)
-            {
-                participant.IsEliminated = false;
-                changed = true;
-            }
-        }
-
-        return changed;
-    }
-
     public bool TryRemove(int peerId, out RoomParticipant? participant)
     {
         RemoveResumeToken(peerId);
@@ -286,7 +257,6 @@ public sealed class RoomMembership
             participant.Role = RoomRoles.Spectator;
             participant.Team = -1;
             participant.Slot = -1;
-            participant.IsEliminated = false;
             return true;
         }
 
@@ -302,7 +272,6 @@ public sealed class RoomMembership
             participant.Team = team;
             participant.Slot = slot;
             participant.IsConnected = true;
-            participant.IsEliminated = false;
             return true;
         }
 
@@ -431,27 +400,6 @@ public sealed class RoomMembership
             .ToList();
     }
 
-    public List<int> GetLivingTeammatePeerIds(int peerId)
-    {
-        if (!_participants.TryGetValue(peerId, out RoomParticipant? participant)
-            || participant is null
-            || participant.Role != RoomRoles.Player
-            || participant.Team is < 0 or > 1)
-        {
-            return new List<int>();
-        }
-
-        return _participants.Values
-            .Where(item => item.Role == RoomRoles.Player
-                && item.PeerId != peerId
-                && item.Team == participant.Team
-                && item.IsConnected
-                && !item.IsEliminated)
-            .OrderBy(item => item.PeerId)
-            .Select(item => item.PeerId)
-            .ToList();
-    }
-
     public void Replace(IEnumerable<RoomParticipant> participants, bool lineupLocked)
     {
         Reset();
@@ -515,7 +463,6 @@ public sealed class RoomMembership
             Team = participant.Team,
             Slot = participant.Slot,
             IsConnected = participant.IsConnected,
-            IsEliminated = participant.IsEliminated
         };
     }
 }

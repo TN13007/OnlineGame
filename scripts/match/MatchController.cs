@@ -14,6 +14,7 @@ public partial class MatchController : Node
     public int TeamBScore => _score.TeamBScore;
     public bool HasRoster => _roster is not null;
     public int MatchPlayerCount => _roster?.Count ?? 0;
+    public MatchRoster? Roster => _roster;
 
     public bool PrepareMatchStart()
     {
@@ -48,6 +49,16 @@ public partial class MatchController : Node
         EndMatch();
         _score.Reset();
         _sideRotation.Reset();
+    }
+
+    public bool TryMarkForfeited(int matchPlayerId)
+    {
+        return _roster is not null && _roster.TryMarkForfeited(matchPlayerId);
+    }
+
+    public bool IsForfeited(int matchPlayerId)
+    {
+        return _roster?.IsForfeited(matchPlayerId) ?? false;
     }
 
     public bool TryGetMatchPlayerId(int peerId, out int matchPlayerId)

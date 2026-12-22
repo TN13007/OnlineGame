@@ -22,6 +22,8 @@ public partial class RoomLobby : CanvasLayer
     private readonly List<LobbySlot> _teamASlots = new();
     private readonly List<LobbySlot> _teamBSlots = new();
     private readonly Dictionary<int, (int PeerId, string Role, string Token, ulong ExpiresAt)> _pendingResumeRequests = new();
+    private readonly Dictionary<int, bool> _eliminationPresentationByPeerId = new();
+    private Func<int, bool>? _isEliminatedResolver;
 
     private int _teamASpawnCount;
     private int _teamBSpawnCount;
@@ -176,6 +178,11 @@ public partial class RoomLobby : CanvasLayer
         _teamBSpawnCount = teamBSpawnCount;
     }
 
+    public void SetEliminationPresentationResolver(Func<int, bool> resolver)
+    {
+        _isEliminatedResolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
+    }
+
     public void CreateHostRoom(int hostPeerId)
     {
         if (hostPeerId <= 0 || !Multiplayer.IsServer())
@@ -186,6 +193,7 @@ public partial class RoomLobby : CanvasLayer
         _lifecycle.CreateHostRoom();
         _resumeToken = string.Empty;
         _pendingResumeRequests.Clear();
+        _eliminationPresentationByPeerId.Clear();
         _configuration.Reset();
         _membership.Reset();
         if (!_membership.TryAddHost(hostPeerId))
@@ -260,19 +268,6 @@ public partial class RoomLobby : CanvasLayer
         return false;
     }
 
-    public void MarkPlayerEliminated(int peerId)
-    {
-        if (!_lifecycle.IsMatchActive
-            || !Multiplayer.HasMultiplayerPeer()
-            || !Multiplayer.IsServer()
-            || !_membership.TryMarkEliminated(peerId))
-        {
-            return;
-        }
-
-        BroadcastSnapshot();
-    }
-
     public void RefreshPresentation()
     {
         RefreshUi();
@@ -301,16 +296,12 @@ public partial class RoomLobby : CanvasLayer
 
     public bool IsLocalEliminatedPlayer()
     {
-        if (!_lifecycle.IsMatchActive
-            || !Multiplayer.HasMultiplayerPeer()
-            || !_membership.TryGetParticipant(Multiplayer.GetUniqueId(), out RoomParticipant? participant))
-        {
-            return false;
-        }
-
-        return participant is not null
+        return _lifecycle.IsMatchActive
+            && Multiplayer.HasMultiplayerPeer()
+            && _membership.TryGetParticipant(Multiplayer.GetUniqueId(), out RoomParticipant? participant)
+            && participant is not null
             && participant.Role == RoomRoles.Player
-            && participant.IsEliminated;
+            && IsEliminatedForPresentation(participant.PeerId);
     }
 
     public List<RoomParticipant> GetPlayerSnapshot()
@@ -318,19 +309,64 @@ public partial class RoomLobby : CanvasLayer
         return _membership.GetPlayerSnapshot();
     }
 
-    public void ResetRoundEliminations()
+    public List<int> GetLivingTeammatePeerIds(int peerId)
     {
-        if (!_lifecycle.IsMatchActive
-            || !Multiplayer.HasMultiplayerPeer()
-            || !Multiplayer.IsServer())
+        return RoomParticipantPresentation.GetLivingTeammatePeerIds(
+            _membership.GetPlayerSnapshot(),
+            _eliminationPresentationByPeerId,
+            peerId);
+    }
+
+    public void RefreshEliminationPresentation()
+    {
+        if (!_lifecycle.IsSessionActive || !Multiplayer.HasMultiplayerPeer())
         {
             return;
         }
 
-        if (_membership.ResetRoundEliminations())
+        if (Multiplayer.IsServer())
         {
             BroadcastSnapshot();
         }
+        else
+        {
+            RoomChanged?.Invoke();
+            RefreshPresentation();
+        }
+    }
+
+    private bool IsEliminatedForPresentation(int peerId)
+    {
+        if (Multiplayer.HasMultiplayerPeer()
+            && Multiplayer.IsServer()
+            && _isEliminatedResolver is not null)
+        {
+            return _isEliminatedResolver(peerId);
+        }
+
+        return _eliminationPresentationByPeerId.TryGetValue(peerId, out bool isEliminated)
+            && isEliminated;
+    }
+
+    private void ApplyEliminationPresentation(IEnumerable<RoomParticipantSnapshot> participants)
+    {
+        _eliminationPresentationByPeerId.Clear();
+        foreach (RoomParticipantSnapshot participant in participants)
+        {
+            _eliminationPresentationByPeerId[participant.PeerId] = participant.IsEliminated;
+        }
+    }
+
+    private static RoomParticipant ToRoomParticipant(RoomParticipantSnapshot snapshot)
+    {
+        return new RoomParticipant
+        {
+            PeerId = snapshot.PeerId,
+            Role = snapshot.Role,
+            Team = snapshot.Team,
+            Slot = snapshot.Slot,
+            IsConnected = snapshot.IsConnected
+        };
     }
 
     public void RequestMatchEnd()
@@ -688,7 +724,10 @@ public partial class RoomLobby : CanvasLayer
 
         _lifecycle.ApplySnapshot(snapshot.Phase);
         _configuration.ApplySnapshot(snapshot.Configuration, snapshot.RoomConfigLocked);
-        _membership.Replace(snapshot.Participants, snapshot.LineupLocked);
+        _membership.Replace(
+            snapshot.Participants.Select(ToRoomParticipant),
+            snapshot.LineupLocked);
+        ApplyEliminationPresentation(snapshot.Participants);
 
         MatchActiveChanged?.Invoke(IsMatchActive);
         RoomChanged?.Invoke();
@@ -1088,6 +1127,16 @@ public partial class RoomLobby : CanvasLayer
             LineupLocked = _membership.LineupLocked,
             RoomConfigLocked = _configuration.IsLocked,
             Participants = _membership.GetSnapshot()
+                .Select(participant => new RoomParticipantSnapshot
+                {
+                    PeerId = participant.PeerId,
+                    Role = participant.Role,
+                    Team = participant.Team,
+                    Slot = participant.Slot,
+                    IsConnected = participant.IsConnected,
+                    IsEliminated = IsEliminatedForPresentation(participant.PeerId)
+                })
+                .ToList()
         };
     }
 
@@ -1098,7 +1147,9 @@ public partial class RoomLobby : CanvasLayer
             return;
         }
 
-        string payload = _replication.SerializeSnapshot(CreateSnapshot());
+        RoomSnapshot snapshot = CreateSnapshot();
+        ApplyEliminationPresentation(snapshot.Participants);
+        string payload = _replication.SerializeSnapshot(snapshot);
         Rpc(MethodName.ReceiveRoomSnapshot, payload);
         RoomChanged?.Invoke();
         RefreshPresentation();
@@ -1111,7 +1162,9 @@ public partial class RoomLobby : CanvasLayer
             return;
         }
 
-        string payload = _replication.SerializeSnapshot(CreateSnapshot());
+        RoomSnapshot snapshot = CreateSnapshot();
+        ApplyEliminationPresentation(snapshot.Participants);
+        string payload = _replication.SerializeSnapshot(snapshot);
         RpcId(peerId, MethodName.ReceiveRoomSnapshot, payload);
     }
 
@@ -1260,7 +1313,7 @@ public partial class RoomLobby : CanvasLayer
         bool inMatch = _lifecycle.Phase == RoomLifecycle.MatchPhase;
         bool localIsSpectator = localParticipant?.Role == RoomRoles.Spectator;
         bool localIsEliminatedPlayer = localParticipant?.Role == RoomRoles.Player
-            && localParticipant.IsEliminated;
+            && IsEliminatedForPresentation(localPeerId);
         bool canSpectate = localIsSpectator || localIsEliminatedPlayer;
         bool canEditLineup = inLobby && !_membership.LineupLocked;
         bool canEditConfig = isHost && inLobby && !_configuration.IsLocked;

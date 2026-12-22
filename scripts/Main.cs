@@ -75,11 +75,11 @@ public partial class Main : Node2D
             GetNode<StaticBody2D>("TestArena/TeamABarrier"),
             GetNode<StaticBody2D>("TestArena/TeamBBarrier"));
         _roundController.PhaseChanged += OnRoundPhaseChanged;
-        _roundController.CombatTimerExpired += OnRoundTimerExpired;
         _roundController.RoundResolved += OnRoundResolved;
         _combatNetwork.Initialize(ResolvePlayer);
         _movementNetwork.Initialize(ResolvePlayer);
         _roomLobby.Initialize(_teamASpawnPoints.Length, _teamBSpawnPoints.Length);
+        _roomLobby.SetEliminationPresentationResolver(IsPlayerEliminatedForPresentation);
 
         for (int slot = 0; slot < MaximumPlayersPerTeam; slot++)
         {
@@ -133,7 +133,6 @@ public partial class Main : Node2D
         if (_roundController is not null)
         {
             _roundController.PhaseChanged -= OnRoundPhaseChanged;
-            _roundController.CombatTimerExpired -= OnRoundTimerExpired;
             _roundController.RoundResolved -= OnRoundResolved;
         }
 
@@ -402,11 +401,20 @@ public partial class Main : Node2D
 
     private void OnPlayerEliminated(PlayerController player)
     {
-        if (_networkConnection.IsServer && player.OwnerPeerId > 0)
+        if (_networkConnection.IsServer
+            && _roomLobby.IsMatchActive
+            && player.OwnerPeerId > 0
+            && _matchController.TryGetMatchPlayerId(player.OwnerPeerId, out int matchPlayerId)
+            && _roundController.TryMarkEliminated(matchPlayerId))
         {
-            _roomLobby.MarkPlayerEliminated(player.OwnerPeerId);
-            ResolveRoundFromMembership(timedOut: false);
+            _roomLobby.RefreshEliminationPresentation();
         }
+    }
+
+    private bool IsPlayerEliminatedForPresentation(int peerId)
+    {
+        return _matchController.TryGetMatchPlayerId(peerId, out int matchPlayerId)
+            && _roundController.IsEliminated(matchPlayerId);
     }
 
     private void OnPlayerResumed(int previousPeerId, int newPeerId)
@@ -441,6 +449,12 @@ public partial class Main : Node2D
 
     private void OnPlayerReservationExpired(int peerId)
     {
+        if (_networkConnection.IsServer
+            && _matchController.TryGetMatchPlayerId(peerId, out int matchPlayerId))
+        {
+            _matchController.TryMarkForfeited(matchPlayerId);
+        }
+
         if (!_playersByPeer.Remove(peerId, out PlayerController? player))
         {
             return;
@@ -596,96 +610,69 @@ public partial class Main : Node2D
 
     private void OnRoundPhaseChanged(GameState.RoundPhase phase)
     {
-        if (!_networkConnection.IsServer || !_roomLobby.IsMatchActive)
+        if (!_networkConnection.IsServer
+            || !_roomLobby.IsMatchActive
+            || phase != GameState.RoundPhase.Prepare)
         {
             return;
         }
 
-        if (phase == GameState.RoundPhase.Combat)
+        MatchRoster? roster = _matchController.Roster;
+        if (roster is null)
         {
-            // A Team may have no Player slots occupied when Combat begins.
-            ResolveRoundFromMembership(timedOut: false);
+            GD.PushError("[Round][Host] Prepare started without a committed MatchRoster.");
             return;
         }
 
-        if (phase != GameState.RoundPhase.Prepare)
+        List<RoomParticipant> participants = _roomLobby.GetPlayerSnapshot();
+        foreach (MatchPlayer matchPlayer in roster.Players)
         {
-            return;
-        }
-
-        _roomLobby.ResetRoundEliminations();
-        foreach (RoomParticipant participant in _roomLobby.GetPlayerSnapshot())
-        {
-            // A reserved disconnected Player keeps the same character and round state until reconnect.
-            if (!participant.IsConnected)
+            if (roster.IsForfeited(matchPlayer.MatchPlayerId)
+                || !_matchController.TryGetPeerId(matchPlayer.MatchPlayerId, out int peerId))
             {
                 continue;
             }
 
-            Marker2D spawnPoint = GetSpawnPoint(participant.Team, participant.Slot);
-            if (_playersByPeer.TryGetValue(participant.PeerId, out PlayerController? player)
-                && GodotObject.IsInstanceValid(player))
+            RoomParticipant? participant = participants.Find(item => item.PeerId == peerId);
+            if (participant is null)
+            {
+                continue;
+            }
+
+            Marker2D spawnPoint = GetSpawnPoint(matchPlayer.Team, matchPlayer.Slot);
+            PlayerController? player = ResolvePlayer(peerId);
+            if (player is not null && GodotObject.IsInstanceValid(player))
             {
                 _roundController.ResetPlayerForRound(
                     player,
-                    participant.Team,
+                    matchPlayer.Team,
                     spawnPoint.Position,
                     participant.IsConnected);
                 continue;
             }
 
-            if (SpawnPlayer(participant)
-                && _playersByPeer.TryGetValue(participant.PeerId, out PlayerController? respawnedPlayer)
+            // Only a connected participant may receive a new Avatar. A disconnected
+            // reservation must reuse its retained server-side Avatar, never create a duplicate.
+            if (participant.IsConnected
+                && SpawnPlayer(participant)
+                && ResolvePlayer(peerId) is PlayerController respawnedPlayer
                 && GodotObject.IsInstanceValid(respawnedPlayer))
             {
                 _roundController.ResetPlayerForRound(
                     respawnedPlayer,
-                    participant.Team,
+                    matchPlayer.Team,
                     spawnPoint.Position,
-                    participant.IsConnected);
+                    controllable: true);
             }
         }
 
+        _roomLobby.RefreshEliminationPresentation();
         RefreshSpectatorCamera();
     }
 
     private void OnRoundTimerExpired()
     {
-        ResolveRoundFromMembership(timedOut: true);
-    }
-
-    private void ResolveRoundFromMembership(bool timedOut)
-    {
-        if (!_networkConnection.IsServer || !_roomLobby.IsMatchActive)
-        {
-            return;
-        }
-
-        int teamAAlive = 0;
-        int teamBAlive = 0;
-        foreach (RoomParticipant participant in _roomLobby.GetPlayerSnapshot())
-        {
-            if (participant.IsEliminated)
-            {
-                continue;
-            }
-
-            if (participant.Team == 0)
-            {
-                teamAAlive++;
-            }
-            else if (participant.Team == 1)
-            {
-                teamBAlive++;
-            }
-        }
-
-        if (!timedOut && teamAAlive > 0 && teamBAlive > 0)
-        {
-            return;
-        }
-
-        _roundController.ResolveRound(teamAAlive, teamBAlive);
+        _roundController.ResolveCurrentRound();
     }
 
     private void OnRoundResolved(int winnerTeam)
@@ -710,7 +697,9 @@ public partial class Main : Node2D
     private void OnMatchActiveChanged(bool active)
     {
         _spectatorTargetPeerId = 0;
-        _roundController.SetMatchActive(active);
+        _roundController.SetMatchActive(
+            active,
+            active && _networkConnection.IsServer ? _matchController.Roster : null);
 
         if (active)
         {
