@@ -207,7 +207,7 @@ public partial class MatchAvatarManager : Node
         }
 
         player.ControlBinding.OwnerPeerId = newPeerId;
-        player.ControlBinding.IsOwnerConnected = controllable;
+        player.ControlBinding.IsOwnerConnected = ownerConnected;
         return true;
     }
 
