@@ -13,20 +13,16 @@ Keep extending these focused harnesses before introducing another test framework
 
 ## Separate-process multiplayer integration
 
-The automated loopback scenario uses two actual Godot processes and verifies that:
+The loopback scenario uses two actual Godot processes and verifies that:
 
-1. A host process starts an ENet room and reports readiness.
-2. A separate client process connects and joins as a Player; host and client receive Team A / Team B identities.
-3. The host locks the valid lineup and starts a Match; both processes observe two spawned Players and the replicated Prepare phase.
-4. Both peers observe Prepare → Combat → Result → Prepare, with barrier collision and visibility changing according to phase.
-5. The host test harness applies a deterministic server-side elimination through the real Player health path. Membership, round resolution, Player respawn/reset and score update then run through the production gameplay systems.
-6. The test checks persistent Team identity and physical spawn-side rotation after every three played rounds on the host and client.
-7. During the first Result phase, the client disconnects and reconnects with its reservation. The host verifies the same living Player node, Team and Slot resume, without creating a duplicate.
-8. The test repeats scripted elimination until one Team reaches seven points, then verifies Match completion and Player cleanup on both peers.
-9. The host disconnects and the client enters its connection-recovery state.
+1. A Host starts an ENet room and a separate Client joins as a Player; both peers receive the correct Team assignment.
+2. The Host starts a Match and MatchAvatarManager creates exactly one authoritative Avatar for each frozen MatchPlayerId. Both processes observe replicated Prepare.
+3. The existing offline-reservation path runs: the Client disconnects during Combat, the Host eliminates that reserved Player while offline, and the same hidden Avatar remains allocated. Prepare restores health, spawn, visibility and collision on that same instance while the owner remains offline; the Client then reconnects and rebinds the same MatchPlayerId / Avatar to its new PeerId.
+4. The previous P1 path runs separately: the connected Client Player is eliminated, both peers observe the hidden/non-collidable actor, the Client disconnects during Result, Prepare restores the same Avatar while the Client is offline, then the Client reconnects during that same Prepare and regains control before Combat.
+5. The test continues the normal first-to-7 Match, verifies authoritative scripted eliminations, score changes, side rotation, phase/barrier replication, Match-end cleanup and host-loss detection.
+6. Tests assert that no duplicate Avatar is created, no stale PeerId index remains and all manager indexes are empty after Match/session teardown.
 
-The scripted elimination is test input, not a simulation of weapon input or real combat. This is a real two-process ENet test on one CI machine, not a simulation inside one MultiplayerAPI. It does not prove behavior across physical machines, NAT/Radmin VPN, packet loss, four-player/full-capacity load, rendered camera output, visual/UI readability, controls, audio or game feel. Those still need targeted human acceptance.
-
+The scripted eliminations are test inputs, not a simulation of weapon input or real combat. This is a real two-process ENet test on one CI machine, not a simulation inside one MultiplayerAPI. It does not prove behavior across physical machines, NAT/Radmin VPN, packet loss, full capacity, rendered camera output, visual/UI readability, controls, audio or human game feel. Those remain targeted human acceptance cases.
 
 ## Rendered UI smoke screenshots
 

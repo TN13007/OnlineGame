@@ -45,6 +45,7 @@ public sealed class MatchRoster
     private readonly Dictionary<int, MatchPlayer> _playersById;
     private readonly Dictionary<int, int> _peerIdsByMatchPlayerId;
     private readonly Dictionary<int, int> _matchPlayerIdsByPeerId;
+    private readonly HashSet<int> _forfeitedMatchPlayerIds = new();
 
     private MatchRoster(
         List<MatchPlayer> players,
@@ -59,6 +60,32 @@ public sealed class MatchRoster
 
     public IReadOnlyList<MatchPlayer> Players => _players;
     public int Count => _players.Count;
+
+    public bool IsForfeited(int matchPlayerId)
+    {
+        return _forfeitedMatchPlayerIds.Contains(matchPlayerId);
+    }
+
+    /// <summary>
+    /// Marks a Match participant as permanently forfeited. This state never resets between Rounds.
+    /// </summary>
+    public bool TryMarkForfeited(int matchPlayerId)
+    {
+        if (!_playersById.ContainsKey(matchPlayerId)
+            || !_forfeitedMatchPlayerIds.Add(matchPlayerId))
+        {
+            return false;
+        }
+
+        // The Room reservation has expired; keep the Match identity and Forfeit record,
+        // but release the PeerId that no longer represents a connected/reserved participant.
+        if (_peerIdsByMatchPlayerId.Remove(matchPlayerId, out int peerId))
+        {
+            _matchPlayerIdsByPeerId.Remove(peerId);
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// Builds an uncommitted candidate. IDs are deterministic, positive and local to this Match.

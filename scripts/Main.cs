@@ -11,13 +11,8 @@ public partial class Main : Node2D
     private const int MaxRemoteClients = 17;
     private const int MaximumPlayersPerTeam = 6;
     private const string PlayerScenePath = "res://scenes/player/player.tscn";
-    private static readonly Color TeamAColor = new(0.2f, 0.72f, 0.92f, 1.0f);
-    private static readonly Color TeamBColor = new(0.92f, 0.32f, 0.28f, 1.0f);
 
-    private readonly Dictionary<int, PlayerController> _playersByPeer = new();
-    private PackedScene _playerScene = null!;
-    private MultiplayerSpawner _playerSpawner = null!;
-    private Node2D _spawnedPlayers = null!;
+    private MatchAvatarManager _avatarManager = null!;
     private CombatNetwork _combatNetwork = null!;
     private RoomLobby _roomLobby = null!;
     private GameState _gameState = null!;
@@ -60,9 +55,9 @@ public partial class Main : Node2D
             return;
         }
 
-        _playerScene = playerScene;
-        _playerSpawner = GetNode<MultiplayerSpawner>("PlayerSpawner");
-        _spawnedPlayers = GetNode<Node2D>("TestArena/SpawnedPlayers");
+        MultiplayerSpawner playerSpawner = GetNode<MultiplayerSpawner>("PlayerSpawner");
+        Node2D spawnedPlayers = GetNode<Node2D>("TestArena/SpawnedPlayers");
+        _avatarManager = GetNode<MatchAvatarManager>("MatchAvatarManager");
         _combatNetwork = GetNode<CombatNetwork>("CombatNetwork");
         _roomLobby = GetNode<RoomLobby>("RoomLobby");
         _gameState = GetNode<GameState>("GameState");
@@ -75,11 +70,9 @@ public partial class Main : Node2D
             GetNode<StaticBody2D>("TestArena/TeamABarrier"),
             GetNode<StaticBody2D>("TestArena/TeamBBarrier"));
         _roundController.PhaseChanged += OnRoundPhaseChanged;
-        _roundController.CombatTimerExpired += OnRoundTimerExpired;
         _roundController.RoundResolved += OnRoundResolved;
-        _combatNetwork.Initialize(ResolvePlayer);
-        _movementNetwork.Initialize(ResolvePlayer);
         _roomLobby.Initialize(_teamASpawnPoints.Length, _teamBSpawnPoints.Length);
+        _roomLobby.SetEliminationPresentationResolver(IsPlayerEliminatedForPresentation);
 
         for (int slot = 0; slot < MaximumPlayersPerTeam; slot++)
         {
@@ -89,10 +82,13 @@ public partial class Main : Node2D
                 $"TestArena/SpawnPoints/TeamB/Spawn{slot + 1}");
         }
 
-        _playerSpawner.AddSpawnableScene(PlayerScenePath);
-        _playerSpawner.SpawnLimit = MaximumPlayersPerTeam * 2;
-        _playerSpawner.Spawned += OnPlayerSpawned;
-        _playerSpawner.Despawned += OnPlayerDespawned;
+        _avatarManager.Initialize(playerScene, playerSpawner, spawnedPlayers, MaximumPlayersPerTeam);
+        _avatarManager.AvatarChanged += OnAvatarChanged;
+        _avatarManager.PlayerInputUpdated += OnPlayerInputUpdated;
+        _avatarManager.PlayerShotRequested += OnPlayerShotRequested;
+        _avatarManager.PlayerEliminated += OnPlayerEliminated;
+        _combatNetwork.Initialize(_avatarManager.ResolvePlayer);
+        _movementNetwork.Initialize(_avatarManager.ResolvePlayer);
 
         _hostButton.Pressed += OnHostPressed;
         _joinButton.Pressed += OnJoinPressed;
@@ -117,12 +113,6 @@ public partial class Main : Node2D
 
     public override void _ExitTree()
     {
-        if (_playerSpawner is not null)
-        {
-            _playerSpawner.Spawned -= OnPlayerSpawned;
-            _playerSpawner.Despawned -= OnPlayerDespawned;
-        }
-
         if (_hostButton is not null)
         {
             _hostButton.Pressed -= OnHostPressed;
@@ -133,8 +123,15 @@ public partial class Main : Node2D
         if (_roundController is not null)
         {
             _roundController.PhaseChanged -= OnRoundPhaseChanged;
-            _roundController.CombatTimerExpired -= OnRoundTimerExpired;
             _roundController.RoundResolved -= OnRoundResolved;
+        }
+
+        if (_avatarManager is not null)
+        {
+            _avatarManager.AvatarChanged -= OnAvatarChanged;
+            _avatarManager.PlayerInputUpdated -= OnPlayerInputUpdated;
+            _avatarManager.PlayerShotRequested -= OnPlayerShotRequested;
+            _avatarManager.PlayerEliminated -= OnPlayerEliminated;
         }
 
         if (_roomLobby is not null)
@@ -221,11 +218,11 @@ public partial class Main : Node2D
         bool playerReserved = _roomLobby.RemovePeer((int)peerId);
         if (playerReserved)
         {
-            SetPlayerControllable((int)peerId, false);
+            _avatarManager.SuspendByPeerId((int)peerId);
         }
         else
         {
-            RemovePlayer((int)peerId);
+            _avatarManager.ReleaseByPeerId((int)peerId);
         }
         UpdateSessionStatus();
     }
@@ -262,228 +259,72 @@ public partial class Main : Node2D
         SetStatus(message);
     }
 
-    private bool SpawnPlayer(RoomParticipant participant)
+    private void OnAvatarChanged()
     {
-        if (!_networkConnection.IsConnectionEstablished
-            || !_networkConnection.IsServer
-            || !_networkConnection.HasPeer
-            || participant.Role != RoomRoles.Player
-            || participant.PeerId <= 0
-            || participant.Team is < 0 or > 1
-            || participant.Slot < 0
-            || participant.Slot >= MaximumPlayersPerTeam)
-        {
-            return false;
-        }
-
-        if (_playersByPeer.TryGetValue(participant.PeerId, out PlayerController? existingPlayer))
-        {
-            if (GodotObject.IsInstanceValid(existingPlayer))
-            {
-                return true;
-            }
-
-            _playersByPeer.Remove(participant.PeerId);
-        }
-
-        Marker2D spawnPoint = GetSpawnPoint(participant.Team, participant.Slot);
-
-        PlayerController player = _playerScene.Instantiate<PlayerController>();
-        player.Name = $"Player_{participant.PeerId}";
-        player.OwnerPeerId = participant.PeerId;
-        player.TeamId = participant.Team;
-        player.BodyColor = participant.Team == 0 ? TeamAColor : TeamBColor;
-        player.Position = spawnPoint.Position;
-        player.IsControllable = participant.IsConnected;
-
-        _spawnedPlayers.AddChild(player);
-        RegisterPlayer(player);
-        return true;
-    }
-
-    private void OnPlayerSpawned(Node node)
-    {
-        if (node is PlayerController player)
-        {
-            RegisterPlayer(player);
-            _roomLobby?.RefreshPresentation();
-            RefreshSpectatorCamera();
-        }
-    }
-
-    private void OnPlayerDespawned(Node node)
-    {
-        if (node is not PlayerController player)
-        {
-            return;
-        }
-
-        UnregisterPlayer(player);
-        if (_playersByPeer.TryGetValue(player.OwnerPeerId, out PlayerController? registeredPlayer)
-            && registeredPlayer == player)
-        {
-            _playersByPeer.Remove(player.OwnerPeerId);
-        }
-
         _roomLobby?.RefreshPresentation();
         RefreshSpectatorCamera();
         UpdateSessionStatus();
     }
 
-    private void RegisterPlayer(PlayerController player)
+    private void OnPlayerEliminated(int matchPlayerId, PlayerController player)
     {
-        // PeerId is a changing transport binding. Keep this subscription until the Player
-        // is unregistered so replicated owner changes can update this process's local index.
-        player.OwnerPeerIdChanged -= OnPlayerOwnerPeerIdChanged;
-        player.OwnerPeerIdChanged += OnPlayerOwnerPeerIdChanged;
-
-        if (player.OwnerPeerId <= 0)
+        if (_networkConnection.IsServer
+            && _roomLobby.IsMatchActive
+            && _roundController.TryMarkEliminated(matchPlayerId))
         {
-            player.InputUpdated -= OnPlayerInputUpdated;
-            player.ShotRequested -= OnPlayerShotRequested;
-            player.Eliminated -= OnPlayerEliminated;
-            return;
-        }
-
-        if (_playersByPeer.TryGetValue(player.OwnerPeerId, out PlayerController? existingPlayer))
-        {
-            if (existingPlayer == player)
-            {
-                return;
-            }
-
-            UnregisterPlayer(existingPlayer);
-        }
-
-        _playersByPeer[player.OwnerPeerId] = player;
-        player.InputUpdated -= OnPlayerInputUpdated;
-        player.InputUpdated += OnPlayerInputUpdated;
-        player.ShotRequested -= OnPlayerShotRequested;
-        player.ShotRequested += OnPlayerShotRequested;
-        player.Eliminated -= OnPlayerEliminated;
-        player.Eliminated += OnPlayerEliminated;
-
-        _roomLobby?.RefreshPresentation();
-        RefreshSpectatorCamera();
-        UpdateSessionStatus();
-    }
-
-    private void OnPlayerOwnerPeerIdChanged(PlayerController player)
-    {
-        // Remove every old key for this exact replica before indexing its current PeerId.
-        // This also handles the unowned (PeerId 0) state without leaving stale RPC lookups.
-        List<int> previousPeerIds = new();
-        foreach (KeyValuePair<int, PlayerController> entry in _playersByPeer)
-        {
-            if (entry.Value == player)
-            {
-                previousPeerIds.Add(entry.Key);
-            }
-        }
-
-        foreach (int previousPeerId in previousPeerIds)
-        {
-            _playersByPeer.Remove(previousPeerId);
-            _combatNetwork?.ForgetPlayer(previousPeerId);
-        }
-
-        RegisterPlayer(player);
-    }
-
-    private void SetPlayerControllable(int peerId, bool controllable)
-    {
-        if (_playersByPeer.TryGetValue(peerId, out PlayerController? player)
-            && GodotObject.IsInstanceValid(player)
-            && player.OwnerPeerId == peerId)
-        {
-            player.IsControllable = controllable;
+            _roomLobby.RefreshEliminationPresentation();
         }
     }
 
-    private void OnPlayerEliminated(PlayerController player)
+    private bool IsPlayerEliminatedForPresentation(int peerId)
     {
-        if (_networkConnection.IsServer && player.OwnerPeerId > 0)
-        {
-            _roomLobby.MarkPlayerEliminated(player.OwnerPeerId);
-            ResolveRoundFromMembership(timedOut: false);
-        }
+        return _matchController.TryGetMatchPlayerId(peerId, out int matchPlayerId)
+            && _roundController.IsEliminated(matchPlayerId);
     }
 
     private void OnPlayerResumed(int previousPeerId, int newPeerId)
     {
-        // RoomLobby emits this only after validating the resume token and reservation.
-        // Rebind Match identity even when an eliminated Player no longer has an Avatar node.
-        if (_roomLobby.IsMatchActive
-            && !_matchController.TryRebindPeerId(previousPeerId, newPeerId))
+        if (!_roomLobby.IsMatchActive)
+        {
+            return;
+        }
+
+        if (!_matchController.TryGetMatchPlayerId(previousPeerId, out int matchPlayerId)
+            || !_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out _)
+            || !_matchController.TryRebindPeerId(previousPeerId, newPeerId))
         {
             GD.PushError(
-                $"[Match][Host] Could not rebind MatchPlayerId from PeerId {previousPeerId} to {newPeerId}.");
+                $"[Match][Host] Could not rebind the reserved MatchPlayer {previousPeerId} -> {newPeerId}; its Avatar or identity binding is missing.");
             return;
         }
 
-        if (!_playersByPeer.TryGetValue(previousPeerId, out PlayerController? player))
+        bool controllable = !_roundController.IsEliminated(matchPlayerId);
+        if (!_avatarManager.TryRebind(matchPlayerId, newPeerId, controllable))
         {
-            return;
+            GD.PushError(
+                $"[Match][Host] MatchPlayerId {matchPlayerId} could not rebind its existing Avatar to PeerId {newPeerId}.");
         }
-
-        _playersByPeer.Remove(previousPeerId);
-        if (!GodotObject.IsInstanceValid(player))
-        {
-            _combatNetwork?.ForgetPlayer(previousPeerId);
-            return;
-        }
-
-        UnregisterPlayer(player);
-        player.OwnerPeerId = newPeerId;
-        player.IsControllable = true;
-        RegisterPlayer(player);
     }
 
     private void OnPlayerReservationExpired(int peerId)
     {
-        if (!_playersByPeer.Remove(peerId, out PlayerController? player))
+        if (!_networkConnection.IsServer
+            || !_roomLobby.IsMatchActive
+            || !_matchController.TryGetMatchPlayerId(peerId, out int matchPlayerId))
+        {
+            _avatarManager.ReleaseByPeerId(peerId);
+            return;
+        }
+
+        if (!_matchController.TryMarkForfeited(matchPlayerId))
         {
             return;
         }
 
-        if (!GodotObject.IsInstanceValid(player))
-        {
-            _combatNetwork?.ForgetPlayer(peerId);
-            return;
-        }
-
-        UnregisterPlayer(player);
-        player.IsControllable = false;
-        // Keep the disconnected character in the world, but remove its old network identity.
-        player.OwnerPeerId = 0;
-    }
-
-    private void RemovePlayer(int peerId)
-    {
-        if (!_playersByPeer.Remove(peerId, out PlayerController? player))
-        {
-            return;
-        }
-
-        RemovePlayer(player);
-    }
-
-    private void RemovePlayer(PlayerController player)
-    {
-        if (!GodotObject.IsInstanceValid(player))
-        {
-            return;
-        }
-
-        if (_playersByPeer.TryGetValue(player.OwnerPeerId, out PlayerController? registeredPlayer)
-            && registeredPlayer == player)
-        {
-            _playersByPeer.Remove(player.OwnerPeerId);
-        }
-
-        UnregisterPlayer(player);
-        player.StopSessionProcessing();
-        player.QueueFree();
+        // Release before Round can synchronously resolve Combat and end the Match.
+        _avatarManager.ReleaseMatchPlayer(matchPlayerId);
+        _roundController.TryMarkEliminated(matchPlayerId);
+        _roomLobby.RefreshEliminationPresentation();
     }
 
     private void OnPlayerInputUpdated(
@@ -501,22 +342,19 @@ public partial class Main : Node2D
 
     private void OnMatchStartRequested(IReadOnlyList<RoomParticipant> participants)
     {
-        List<MatchPlayerSeed> rosterSeeds = new();
+        List<MatchPlayerSeed> seeds = new();
         foreach (RoomParticipant participant in participants)
         {
             if (participant.Role == RoomRoles.Player)
             {
-                rosterSeeds.Add(new MatchPlayerSeed(
-                    participant.PeerId,
-                    participant.Team,
-                    participant.Slot));
+                seeds.Add(new MatchPlayerSeed(participant.PeerId, participant.Team, participant.Slot));
             }
         }
 
         MatchRoster candidateRoster;
         try
         {
-            candidateRoster = MatchRoster.CreateCandidate(rosterSeeds);
+            candidateRoster = MatchRoster.CreateCandidate(seeds);
         }
         catch (ArgumentException exception)
         {
@@ -526,7 +364,6 @@ public partial class Main : Node2D
             return;
         }
 
-        // Reset side rotation before spawning, but do not publish the roster as active yet.
         if (!_matchController.PrepareMatchStart())
         {
             GD.PushError("[Match][Host] A MatchRoster is already active during Match start.");
@@ -535,37 +372,21 @@ public partial class Main : Node2D
         }
 
         _roundController.CombatDurationSeconds = Math.Max(1, _roomLobby.RoundTimeSeconds);
-        List<int> spawnedPeerIds = new();
-        foreach (RoomParticipant participant in participants)
+        bool avatarsCreated = _avatarManager.CreateForMatch(
+            candidateRoster,
+            participants,
+            (team, slot) => GetSpawnPoint(team, slot).Position);
+        if (!avatarsCreated)
         {
-            if (participant.Role != RoomRoles.Player)
-            {
-                continue;
-            }
-
-            if (!SpawnPlayer(participant))
-            {
-                foreach (int peerId in spawnedPeerIds)
-                {
-                    RemovePlayer(peerId);
-                }
-
-                _matchController.ResetSession();
-                _roomLobby.CompleteMatchStart(false);
-                return;
-            }
-
-            spawnedPeerIds.Add(participant.PeerId);
+            _avatarManager.ReleaseAll();
+            _matchController.ResetSession();
+            _roomLobby.CompleteMatchStart(false);
+            return;
         }
 
-        // Commit identity only after every Player Avatar has spawned successfully.
         if (!_matchController.CommitMatchStart(candidateRoster))
         {
-            foreach (int peerId in spawnedPeerIds)
-            {
-                RemovePlayer(peerId);
-            }
-
+            _avatarManager.ReleaseAll();
             _matchController.ResetSession();
             _roomLobby.CompleteMatchStart(false);
             return;
@@ -576,14 +397,7 @@ public partial class Main : Node2D
 
     private void OnMatchEndRequested()
     {
-        foreach (Node node in _spawnedPlayers.GetChildren())
-        {
-            if (node is PlayerController player)
-            {
-                RemovePlayer(player);
-            }
-        }
-
+        _avatarManager.ReleaseAll();
         _matchController.EndMatch();
         _roomLobby.CompleteMatchEnd(true);
     }
@@ -596,96 +410,49 @@ public partial class Main : Node2D
 
     private void OnRoundPhaseChanged(GameState.RoundPhase phase)
     {
-        if (!_networkConnection.IsServer || !_roomLobby.IsMatchActive)
+        if (!_networkConnection.IsServer
+            || !_roomLobby.IsMatchActive
+            || phase != GameState.RoundPhase.Prepare)
         {
             return;
         }
 
-        if (phase == GameState.RoundPhase.Combat)
+        MatchRoster? roster = _matchController.Roster;
+        if (roster is null)
         {
-            // A Team may have no Player slots occupied when Combat begins.
-            ResolveRoundFromMembership(timedOut: false);
+            GD.PushError("[Round][Host] Prepare started without a committed MatchRoster.");
             return;
         }
 
-        if (phase != GameState.RoundPhase.Prepare)
+        List<RoomParticipant> participants = _roomLobby.GetPlayerSnapshot();
+        foreach (MatchPlayer matchPlayer in roster.Players)
         {
-            return;
-        }
-
-        _roomLobby.ResetRoundEliminations();
-        foreach (RoomParticipant participant in _roomLobby.GetPlayerSnapshot())
-        {
-            // A reserved disconnected Player keeps the same character and round state until reconnect.
-            if (!participant.IsConnected)
+            if (roster.IsForfeited(matchPlayer.MatchPlayerId)
+                || !_matchController.TryGetPeerId(matchPlayer.MatchPlayerId, out int peerId))
             {
                 continue;
             }
 
-            Marker2D spawnPoint = GetSpawnPoint(participant.Team, participant.Slot);
-            if (_playersByPeer.TryGetValue(participant.PeerId, out PlayerController? player)
-                && GodotObject.IsInstanceValid(player))
+            RoomParticipant? participant = participants.Find(item => item.PeerId == peerId);
+            if (participant is null)
             {
-                _roundController.ResetPlayerForRound(
-                    player,
-                    participant.Team,
-                    spawnPoint.Position,
-                    participant.IsConnected);
                 continue;
             }
 
-            if (SpawnPlayer(participant)
-                && _playersByPeer.TryGetValue(participant.PeerId, out PlayerController? respawnedPlayer)
-                && GodotObject.IsInstanceValid(respawnedPlayer))
+            Vector2 spawnPosition = GetSpawnPoint(matchPlayer.Team, matchPlayer.Slot).Position;
+            if (!_avatarManager.ResetForRound(
+                matchPlayer.MatchPlayerId,
+                matchPlayer.Team,
+                spawnPosition,
+                participant.IsConnected))
             {
-                _roundController.ResetPlayerForRound(
-                    respawnedPlayer,
-                    participant.Team,
-                    spawnPoint.Position,
-                    participant.IsConnected);
+                GD.PushError(
+                    $"[Round][Host] Prepare could not reset the existing Avatar for MatchPlayerId {matchPlayer.MatchPlayerId}.");
             }
         }
 
+        _roomLobby.RefreshEliminationPresentation();
         RefreshSpectatorCamera();
-    }
-
-    private void OnRoundTimerExpired()
-    {
-        ResolveRoundFromMembership(timedOut: true);
-    }
-
-    private void ResolveRoundFromMembership(bool timedOut)
-    {
-        if (!_networkConnection.IsServer || !_roomLobby.IsMatchActive)
-        {
-            return;
-        }
-
-        int teamAAlive = 0;
-        int teamBAlive = 0;
-        foreach (RoomParticipant participant in _roomLobby.GetPlayerSnapshot())
-        {
-            if (participant.IsEliminated)
-            {
-                continue;
-            }
-
-            if (participant.Team == 0)
-            {
-                teamAAlive++;
-            }
-            else if (participant.Team == 1)
-            {
-                teamBAlive++;
-            }
-        }
-
-        if (!timedOut && teamAAlive > 0 && teamBAlive > 0)
-        {
-            return;
-        }
-
-        _roundController.ResolveRound(teamAAlive, teamBAlive);
     }
 
     private void OnRoundResolved(int winnerTeam)
@@ -710,7 +477,9 @@ public partial class Main : Node2D
     private void OnMatchActiveChanged(bool active)
     {
         _spectatorTargetPeerId = 0;
-        _roundController.SetMatchActive(active);
+        _roundController.SetMatchActive(
+            active,
+            active && _networkConnection.IsServer ? _matchController.Roster : null);
 
         if (active)
         {
@@ -776,7 +545,7 @@ public partial class Main : Node2D
             _spectatorTargetPeerId = availableTargets[0];
         }
 
-        foreach (PlayerController player in _playersByPeer.Values)
+        foreach (PlayerController player in _avatarManager.Avatars)
         {
             if (GodotObject.IsInstanceValid(player))
             {
@@ -791,12 +560,12 @@ public partial class Main : Node2D
             ? _roomLobby.GetLivingTeammatePeerIds(Multiplayer.GetUniqueId())
             : _roomLobby.GetPlayerPeerIds();
 
-        return candidatePeerIds.FindAll(peerId => ResolvePlayer(peerId) is not null);
+        return candidatePeerIds.FindAll(peerId => _avatarManager.ResolvePlayer(peerId) is not null);
     }
 
     private void DisableSpectatorCameras()
     {
-        foreach (PlayerController player in _playersByPeer.Values)
+        foreach (PlayerController player in _avatarManager.Avatars)
         {
             if (GodotObject.IsInstanceValid(player))
             {
@@ -838,7 +607,7 @@ public partial class Main : Node2D
 
     private void ResetLocalSession(bool preserveResumeToken = false)
     {
-        StopSpawnedPlayerProcessing();
+        RunCleanupStep("MatchAvatarManager.ReleaseAll", () => _avatarManager?.ReleaseAll());
 
         RunCleanupStep(
             "RoomLobby.ResetSession",
@@ -846,50 +615,6 @@ public partial class Main : Node2D
         RunCleanupStep("RoundController.ResetSession", () => _roundController?.ResetSession());
         RunCleanupStep("CombatNetwork.ResetSession", () => _combatNetwork?.ResetSession());
         RunCleanupStep("MatchController.ResetSession", () => _matchController?.ResetSession());
-
-        ReleaseSpawnedPlayers();
-        _playersByPeer.Clear();
-    }
-
-    private void StopSpawnedPlayerProcessing()
-    {
-        if (_spawnedPlayers is null)
-        {
-            return;
-        }
-
-        foreach (Node node in _spawnedPlayers.GetChildren())
-        {
-            if (node is not PlayerController player || !GodotObject.IsInstanceValid(player))
-            {
-                continue;
-            }
-
-            RunCleanupStep($"stop Player {player.Name}", player.StopSessionProcessing);
-        }
-    }
-
-    private void ReleaseSpawnedPlayers()
-    {
-        if (_spawnedPlayers is null)
-        {
-            return;
-        }
-
-        foreach (Node node in _spawnedPlayers.GetChildren())
-        {
-            if (node is not PlayerController player)
-            {
-                continue;
-            }
-
-            bool isValid = GodotObject.IsInstanceValid(player);
-            RunCleanupStep($"unregister Player {player.OwnerPeerId}", () => UnregisterPlayer(player));
-            if (isValid)
-            {
-                RunCleanupStep($"queue Player {player.Name} for deletion", player.QueueFree);
-            }
-        }
     }
 
     private static void RunCleanupStep(string operation, Action cleanup)
@@ -903,21 +628,6 @@ public partial class Main : Node2D
             GD.PushWarning(
                 $"Session cleanup step '{operation}' failed; continuing teardown. {exception}");
         }
-    }
-
-    private void UnregisterPlayer(PlayerController player)
-    {
-        player.OwnerPeerIdChanged -= OnPlayerOwnerPeerIdChanged;
-        player.InputUpdated -= OnPlayerInputUpdated;
-        player.ShotRequested -= OnPlayerShotRequested;
-        player.Eliminated -= OnPlayerEliminated;
-        _combatNetwork?.ForgetPlayer(player.OwnerPeerId);
-    }
-
-    private PlayerController? ResolvePlayer(int peerId)
-    {
-        _playersByPeer.TryGetValue(peerId, out PlayerController? player);
-        return player;
     }
 
     private void OnPlayerShotRequested(PlayerController player, long shotId, float aimRotation)

@@ -96,74 +96,67 @@ Update the lifecycle design when implementation changes ownership, dependencies,
 Use [templates/system-lifecycle.md](templates/system-lifecycle.md) for non-trivial lifecycle work. The completed design may live in an Issue/PR implementation brief or a focused architecture document when it needs to persist beyond the task.
 
 
-## OnlineGame Main session lifecycle
+## OnlineGame session and MatchPlayer Avatar lifecycle
 
-This section records the current implementation contract for `Main`, not a generic framework.
+This section records the integrated ownership boundaries. Main composes feature owners; it does not own individual Avatar nodes.
 
 ### Ownership boundaries
 
 | Lifetime / responsibility | Owner | Created / registered | Released / unregistered |
 |---|---|---|---|
-| Main application composition | `Main` scene instance | UI references, PlayerSpawner configuration, Player registry, RoomLobby/Round/Combat dependencies and UI/feature signal subscriptions | Main._ExitTree unsubscribes its own UI, spawner and feature events; resets local gameplay state |
-| Network connection | `NetworkConnection` child | ENetMultiplayerPeer, cached ENetConnection wrapper, MultiplayerAPI assignment, connection state, Multiplayer signal subscriptions, timeout and reconnect timers | Disconnect or NetworkConnection._ExitTree stops timers, detaches MultiplayerAPI peer, disposes cached wrapper and closes ENet peer |
-| Gameplay session on this process | `Main` coordinating feature owners | Player instances and registry; RoomLobby, RoundController and CombatNetwork local state | ResetLocalSession stops Players, resets feature state, unregisters Player events and queues Players for deletion |
-| Movement communication | `PlayerMovementNetwork` child | Movement RPC endpoint and Player resolver dependency injected by Main | Stateless adapter; no per-session buffer or reset operation |
+| Main application composition | `Main` scene instance | Resolves child systems, connects UI/Room/Match/Round events and supplies scene references | Unsubscribes its own events and asks each owner to reset; does not free Avatar nodes directly |
+| Network connection | `NetworkConnection` child | ENet peer, MultiplayerAPI attachment, connection state, signal subscriptions and retry timers | Disconnect / `_ExitTree` stops timers, detaches and closes the peer |
+| Room membership and reservation | `RoomLobby` | Room participants, ResumeToken, PeerId membership and 30-second reservation | Room leave, reservation expiry or session reset; never touches PlayerController |
+| Match identity | `MatchController` / `MatchRoster` | Frozen Team/Slot, match-local MatchPlayerId and current PeerId indexes | Forfeit releases the PeerId binding; Match end clears the roster |
+| Round state | `RoundController` | MatchPlayerId-keyed RoundParticipantState, phase/timer and outcome state | Prepare resets non-Forfeited Round state; Match/session end clears it |
+| Avatar lifetime and per-process lookup | `MatchAvatarManager` child | Creates authoritative Avatars, registers replicated client Avatars, owns MatchPlayerId and derived PeerId indexes, and subscribes to actor events | Forfeit, Match end, local session reset or manager `_ExitTree`; unregisters and queues owned nodes for deletion |
+| Player actor behavior | `PlayerController` | Health, movement, input gate, local camera and actor presentation | Unsubscribes local health signals on its own `_ExitTree`; never chooses its own Match lifetime |
+| Movement communication | `PlayerMovementNetwork` child | Movement RPC endpoint and resolver supplied by Main | Stateless adapter; no per-session buffer |
 
-Main is the composition root, not the transport owner. NetworkConnection owns MultiplayerAPI connection signals and connection timers. Main subscribes to NetworkConnection events and coordinates the gameplay systems that participate in its local session.
+`Main` is the composition root. It wires Room/Match/Round events and delegates every Avatar operation to `MatchAvatarManager`. The manager is the only system allowed to instantiate, register, reset, despawn or call `QueueFree` on a gameplay Avatar.
 
-### Paired operations
+### MatchAvatarManager contract
 
-- `NetworkConnection.StartHost` and `StartClient` create a candidate ENet peer and attach it to MultiplayerAPI only after successful peer creation. The cached Host wrapper is captured while the peer is active.
-- `NetworkConnection.Disconnect` and its `_ExitTree` path stop timers, clear owned peer references, detach MultiplayerAPI and close the peer. Cleanup is safe to repeat after the peer has already been cleared.
-- `NetworkConnection` owns the connection attempt timeout and retry/backoff timers. Cancel stops the active timer and moves the connection state to Disconnected; late connection callbacks are ignored unless the state permits them.
-- `Main` maintains a per-process derived index from positive `OwnerPeerId` to the corresponding Player replica. `OwnerPeerIdChanged` stays subscribed for the registered Player lifetime; every change removes stale keys for that exact instance, then indexes the current positive PeerId. PeerId 0 has no registry entry. Input, shot and elimination handlers are attached only while the Player has a positive PeerId.
-- `UnregisterPlayer` removes Player event subscriptions and forgets its current combat lookup. Normal despawn, peer removal and local gameplay-session reset all use this teardown path.
-- `Main.ResetLocalSession` resets only this process's RoomLobby, RoundController, CombatNetwork and Player state. It does not detach or close the network peer.
-- `PlayerMovementNetwork` owns the unreliable-ordered movement RPC and validates the remote sender against the resolved Player. It has no retained session state, so it does not need a ResetSession method.
+- The authoritative Host owns exactly one Avatar for every non-Forfeited MatchPlayer during that Player's valid Match participation.
+- Host lookup is `MatchPlayerId → PlayerController`. Each process also has a derived `PeerId → PlayerController` index for routing input, combat and spectator camera targets. Clients do not receive or serialize MatchPlayerId; they reindex replicas when replicated `OwnerPeerId` changes.
+- `MultiplayerSpawner` remains the replication mechanism. MatchAvatarManager owns its Spawned/Despawned subscriptions and the registries around it.
+- Match start creates all candidate Avatars transactionally. If creation fails, the manager releases only the Avatars created for that attempt; MatchController does not commit the candidate roster.
+- Disconnect revokes control, clears pending movement and velocity, but does not move, destroy or eliminate the Avatar. The character remains damageable and collidable.
+- Health depletion reports elimination. PlayerController hides actor presentation and disables collision/control, but does not free its node. MatchAvatarManager retains the same instance for Prepare.
+- Prepare resets Round state first. Main then asks the manager to reset the same Avatar from frozen Team/Slot and the current Room connection snapshot. An offline reserved Avatar is restored but remains non-controllable and vulnerable.
+- A valid resume rebinds the MatchPlayer's PeerId and the existing Avatar's OwnerPeerId. It never allocates a new MatchPlayerId or Avatar.
+- Reservation expiry is terminal Forfeit: Main marks Match Forfeit, releases that Avatar once, then records Round elimination. The Round excludes the Forfeited entry from future reset/alive calculations and reevaluates active Combat.
+- Match end and local session reset call `ReleaseAll`; cleanup is idempotent and leaves no stale peer or MatchPlayer index.
 
 ### Disconnect scopes
 
-A remote participant disconnecting from the host and a client losing its connection to the host are different events:
-
-- **One remote peer disconnects on the host:** NetworkConnection emits `PeerDisconnected(peerId)`; Main handles that participant through `RoomLobby.RemovePeer(peerId)`. This does not call ResetLocalSession, reset Round/Combat or close the host's ENet peer. Reconnect reservation belongs in RoomLobby membership handling.
-- **A client loses its server connection:** NetworkConnection changes its own state to Reconnecting, stops timers and emits `ConnectionLost(reason)`. Main clears only that process's replicated gameplay state. NetworkConnection then closes its local peer and schedules a retry.
-- **The local process explicitly disconnects or exits:** Main resets its local gameplay state, then calls `NetworkConnection.Disconnect()` to close its own transport. If this process is the host, that ends the authoritative room for everyone.
+- **One remote peer disconnects on the Host:** NetworkConnection emits `PeerDisconnected`; Main asks RoomLobby to remove/reserve the participant. A valid reservation means MatchAvatarManager suspends that Avatar; no reservation means the manager releases that peer's Avatar. This does not close the Host ENet peer.
+- **A client loses its connection to the Host:** NetworkConnection enters Reconnecting and emits ConnectionLost. Main clears only that process's Room/Round/Combat/Match/Avatar state. NetworkConnection owns subsequent transport recovery.
+- **The local process explicitly disconnects or exits:** Main asks MatchAvatarManager to release all local Avatar replicas, resets feature owners and then closes the transport via NetworkConnection.
 
 ### Shutdown order
 
-1. **Local client loses its connection:** `NetworkConnection` changes its state to `Reconnecting` synchronously and stops its timers before emitting `ConnectionLost`. This prevents late connection callbacks from treating the old peer as active.
-2. **Main clears local gameplay state:** its `ConnectionLost` handler calls `ResetLocalSession`. Main stops Player processing, resets RoomLobby, RoundController and CombatNetwork as separate isolated cleanup steps, unregisters Players, queues valid Players for deletion and clears its Player registry. This affects only the current process; a host handling one remote `PeerDisconnected` does not call this method.
-3. **Transport teardown is deferred:** after the synchronous gameplay cleanup callback returns, NetworkConnection's deferred recovery clears its owned peer references, detaches the peer from MultiplayerAPI, disposes the cached ENet host wrapper and calls `peer.Close()`. It then schedules the next reconnect attempt.
-4. **Local manual Disconnect or Main scene exit:** Main calls `ResetLocalSession` first, then calls `NetworkConnection.Disconnect()`. NetworkConnection enters `Stopping`, stops its timers, detaches and closes its transport, then enters `Disconnected`.
-5. **NetworkConnection exits:** its own `_ExitTree` unsubscribes Multiplayer signals and performs an idempotent transport cleanup. In the normal Main scene exit path, the peer has already been cleared by Main's explicit Disconnect.
-6. **Godot completes queued Player deletion.** Each Player's own `_ExitTree` releases its health subscriptions and mouse capture.
+1. Main calls MatchAvatarManager.ReleaseAll. The manager unregisters lookups and actor signals, stops each Player and queues its node for deletion.
+2. Main resets RoomLobby, RoundController, CombatNetwork and MatchController in isolated cleanup steps. Each feature owner clears only its own state.
+3. NetworkConnection detaches and closes the local ENet peer after gameplay state has been released.
+4. MatchAvatarManager._ExitTree repeats ReleaseAll safely; Room/Match/Round callbacks after reset are rejected by their inactive-session guards.
+5. PlayerController._ExitTree releases its health subscriptions and mouse capture.
 
-NetworkConnection captures the `ENetConnection` wrapper immediately after successful peer creation. Teardown must not call the `peer.Host` getter: Godot's `get_host()` requires an active peer and can return an engine error after a disconnect callback has already made it inactive. In Godot 4.7.2, `ENetMultiplayerPeer.Close()` itself flushes and destroys the underlying `ENetConnection`; do not call `Host.Destroy()` and then `peer.Close()`, because that asks the engine to destroy the same host twice.
-
-The cached `ENetConnection.Dispose()` handles the C# wrapper reference behavior documented in Godot issue #98365 without querying the peer during teardown. The engine's own `close()` implementation remains responsible for destroying the native ENet host. Candidate peers whose CreateServer/CreateClient call fails have no cached Host wrapper and are closed without accessing `peer.Host`. This is deliberately different from manually calling `Host.Destroy()` before `Close()`.
+NetworkConnection retains its established ENet teardown contract described below in the existing networking notes. Do not query an inactive ENet peer during teardown.
 
 ### Late callback rules
 
-- NetworkConnection changes to `Reconnecting` synchronously when local connection loss is queued. Deferred transport recovery only runs if that queued transition is still current; a late connection-success callback is ignored unless the state is `Connecting`.
-- The round controller caches whether the active Match belongs to the host or a client. Its timer and phase callbacks use that cached role; Match/session reset clears it before applying `Inactive`, so phase listeners never query an inactive Multiplayer peer.
-- Room snapshots, room messages, room UI actions and incoming room request RPCs are ignored after `RoomLobby.ResetSession()` marks the room inactive. Room RPC handlers check the active flag before querying server authority; snapshot/message publishing also checks it before Multiplayer access.
-- Combat shot-request/result/rejection RPCs are ignored after `CombatNetwork.ResetSession()` clears its active flag. A stopped Player's depletion callback cannot query Multiplayer.
-- Cleanup exceptions are not silently swallowed: each failed step emits a warning containing the operation and exception, then teardown continues. The code does not introduce a generic lifecycle framework or suppress exceptions outside cleanup boundaries.
+- Room validates ResumeToken and reservation before emitting PlayerResumed. Main must find the existing MatchPlayerId and Avatar, rebind the MatchRoster, then rebind the manager's existing Avatar. A missing Avatar is an invariant failure, not an instruction to spawn an ad-hoc replacement.
+- A replicated OwnerPeerId change updates the manager's per-process PeerId index and removes every stale key for that exact Avatar.
+- Health depletion on a dead Avatar is idempotent; RoundParticipantState records elimination once and PlayerController does not queue itself for deletion.
+- Forfeit is committed before Avatar release and before Round reevaluation, so a synchronous Combat result or Match end cannot reset the forfeited identity.
+- Cleanup exceptions are logged per operation and do not prevent unrelated owners from completing teardown.
 
 ### Verification boundaries
 
-The headless lifecycle test covers:
-- Join to a local address and Cancel while the connection attempt is active.
-- Join with no server listening; enter reconnect recovery and clean up the now-inactive ENet peer without querying `peer.Host`.
-- Host → immediate Cancel while the local Player is still in the scene tree; assert Player processing stops before the next frame.
-- Three Host → Disconnect cycles on UDP 7000.
-- An injected exception from a `MatchActiveChanged` subscriber during `RoomLobby.ResetSession()`; assert the remaining teardown still detaches the peer and releases Players.
-- Free the Main scene during an active Match, instantiate it again and Host on UDP 7000 to verify the `_ExitTree` cleanup path releases the socket.
-- Repeated Disconnect after the previous cleanup has completed.
-- No MultiplayerAPI peer and no spawned Player remaining after each teardown.
-- NetworkConnection enters Connecting, Reconnecting and Disconnected at the expected points; hosting reports server ownership.
+The lifecycle integration test covers transactional Match-start rollback, PeerId index rebind, retained elimination nodes, same-instance Prepare restoration, terminal Forfeit release, duplicate expiry and empty registries after teardown.
 
-This verifies same-process ownership and cleanup. It does not prove host-loss responsiveness, successful remote reconnect, or Radmin connectivity; those remain manual two-instance acceptance cases.
+The separate-process E2E covers both offline-death/reset/reconnect and connected-death → Result disconnect → offline Prepare reset → reconnect-during-Prepare. It is loopback ENet, not Radmin/two-machine acceptance.
 
 
 ## RoomLobby ownership — Issue #24 / PR #25
@@ -179,8 +172,11 @@ Main
 │   ├── RoomConfiguration
 │   ├── RoomLifecycle
 │   └── RoomReplication
-├── Player lifecycle / registry
+├── MatchController
+│   └── MatchRoster
 ├── RoundController
+├── MatchAvatarManager
+│   └── PlayerController instances
 ├── CombatNetwork
 └── NetworkConnection
 ```
@@ -191,8 +187,9 @@ The four RoomLobby subsystems are plain C# objects owned by RoomLobby; they do n
 
 | System | Owns | Must not know |
 |---|---|---|
-| Main | Composition, Player registry/spawn/despawn, cross-system Match coordination and Spectator camera targeting | Internal RoomMembership/RoomConfiguration/RoomLifecycle/RoomReplication objects |
-| RoomLobby | Lobby requests, authority checks at the Lobby boundary, UI and coordination of its child systems | PlayerController, Player lookup, Player spawn/despawn, RoundController or CombatNetwork |
+| Main | Composition, event wiring, cross-system Match/Round coordination and Spectator camera targeting | Avatar creation/destruction and private Room subsystem state |
+| MatchAvatarManager | PlayerController creation, per-process Avatar registry, reset, suspension, Forfeit release and Match cleanup | ResumeToken validation, RoomMembership internals or Round outcome rules |
+| RoomLobby | Lobby requests, authority checks at the Lobby boundary, UI and coordination of its child systems | PlayerController, Avatar lookup/spawn/despawn, RoundController or CombatNetwork |
 | RoomMembership | Participant collection, roles, Team/Slot allocation, lineup lock and validation | RoomConfiguration, RoomLifecycle, Player nodes or networking |
 | RoomConfiguration | Room settings, configuration lock and validation | Membership internals, Player nodes or networking |
 | RoomLifecycle | Session active flag, Lobby/Match phase and pending Start/End transitions | Membership, configuration, Player and gameplay systems |
@@ -206,7 +203,7 @@ RoomLobby passes the relevant values or participant snapshots to child systems r
 
 **End:** RoomLobby validates Host permission and begins a pending end transition. Main removes its registered Players and calls `CompleteMatchEnd(true)`. RoomLifecycle commits Match → Lobby, lineup/config locks are released and the room snapshot is broadcast.
 
-**Remote peer disconnect:** Main calls `RoomLobby.RemovePeer(peerId)` to update room membership, then independently removes the Player from its own registry if one exists. RoomLobby never invokes Player cleanup.
+**Remote peer disconnect:** Main calls `RoomLobby.RemovePeer(peerId)`. A valid reservation makes Main ask MatchAvatarManager to suspend the existing Avatar; otherwise the manager releases that peer's Avatar. RoomLobby never invokes Player cleanup.
 
 **Spectator camera:** RoomLobby exposes participant role/peer IDs and emits a target-cycle intent. Main resolves Player instances and toggles their cameras. RoomLobby does not resolve or retain PlayerController references.
 
@@ -224,71 +221,61 @@ RoomLobby passes the relevant values or participant snapshots to child systems r
 The Issue #24 integration test adds direct assertions for membership allocation/capacity/role changes, duplicate slot rejection, configuration validation, transition gating and snapshot round-trip. The existing headless lifecycle test continues to exercise Host → lineup lock → Match start → Prepare/Combat/Result/Prepare → Match end and session teardown. CI evidence must be checked against the exact latest PR head SHA. Separate-peer Spectator camera and Radmin acceptance remain manual.
 
 
-## Player reconnect reservation — Issue #18
+## Player reconnect reservation — Issue #18 / MatchPlayer Avatar lifecycle
 
-### Ownership and dependencies
+### Ownership and identity
 
-| Owner | Responsibility | Must not do |
+| Owner / concept | Responsibility | Must not do |
 |---|---|---|
-| RoomMembership (RoomLobby child) | Participant connection/elimination flags, Team/Slot identity, token-to-participant mapping and reservation deadline | Access Player nodes, network peers or Main |
-| RoomLobby | Issue/validate targeted resume-token RPCs, accept Join requests, expire reservations, publish participant snapshots and emit lifecycle events | Resolve, spawn, despawn or mutate PlayerController |
-| Main | Coordinate RoomLobby events with Player registry and existing server-owned Player nodes; toggle the replicated IsControllable flag on disconnect/resume | Store resume tokens or inspect RoomMembership internals |
-| PlayerController | Enforce its server-controlled IsControllable flag, stop movement when disabled, and emit authoritative elimination before despawn | Own room membership or reconnect identity |
-
-RoomMembership stores the token in memory only. The server creates a 256-bit cryptographically random token for a Player and sends it only to that peer. The client keeps it in RoomLobby across a local transport-loss reset; explicit Disconnect/session teardown clears it. Join requests carry the token, but room snapshots never do. The token is a session-scoped bearer credential, not an account identity.
-
-### Identity model — current implementation
-
-These concepts have different jobs and must not be substituted for one another:
+| RoomMembership / RoomLobby | Room membership, Role, editable Lobby lineup, ResumeToken and per-Player 30-second reservation deadline | Store Round elimination, access PlayerController or own Avatar nodes |
+| MatchRoster | MatchPlayerId, frozen Team/Slot, current PeerId binding and terminal Forfeit | Store ResumeToken or retain PlayerController references |
+| RoundController | RoundParticipantState keyed by MatchPlayerId, elimination/reset and alive/outcome calculation | Store PeerId or manipulate PlayerController nodes |
+| MatchAvatarManager | One authoritative Host Avatar per valid MatchPlayer; client replica registry; stable MatchPlayerId and derived PeerId lookup; suspend/reset/release | Validate ResumeToken, decide Forfeit or calculate Round results |
+| PlayerController | Health, movement, input gate, actor presentation and camera behavior | Decide its own lifetime or call QueueFree on depletion |
+| Main | Compose Room/Match/Round/Avatar owners and route events | Own Avatar instance registry or directly add/free Player nodes |
 
 | Concept | Meaning | Lifetime / authority |
 |---|---|---|
-| `PeerId` | Current ENet connection address used to route RPCs and input. | Transient; assigned by the active Multiplayer peer and may change on reconnect. |
-| `RoomParticipant` | Server-owned room membership state: role, Team, Slot, connected and eliminated flags. | Lives in `RoomMembership` for the room session. The membership dictionary is currently keyed by PeerId. |
-| `ResumeToken` | Random bearer credential proving that a reconnecting connection may reclaim a reserved Player. | Secret, in-memory and session-scoped. It is not a participant ID and is never sent in RoomSnapshot. |
-| `PlayerController` | Gameplay Avatar / character node, distinct from room membership and the network connection. | The server keeps the same living node during a valid reservation; each process has its own replicated node. |
-| `OwnerPeerId` | The current PeerId bound to an Avatar for ownership/input validation. | Mutable binding; not a durable Player identity. |
+| `PeerId` | Current ENet routing address. | Transient; changes on reconnect. |
+| `RoomParticipant` | Room membership/role/connection state. | Room-session scoped; RoomMembership uses current PeerId as its key. |
+| `MatchPlayerId` | Stable identity and frozen Team/Slot inside one Match. | Match-scoped; unchanged across reconnect; never serialized to RoomSnapshot. |
+| `ResumeToken` | Bearer credential authorizing a valid reservation claim. | Secret, in-memory and session-scoped; never an identity or snapshot field. |
+| `PlayerController` Avatar | Gameplay character instance associated with one MatchPlayer. | Owned by MatchAvatarManager for that MatchPlayer's valid Match participation. |
+| `OwnerPeerId` | Current peer binding used for local ownership and network routing. | Mutable; reindexed by MatchAvatarManager on every replicated change. |
 
-On successful resume, `RoomMembership.TryResumePlayer` removes the old PeerId dictionary entry, updates the existing server-side `RoomParticipant.PeerId`, and inserts that same object under the new PeerId. Snapshot/query APIs return copies, so clients currently identify snapshot rows by PeerId rather than holding that server object.
+### Avatar lifecycle
 
-`Main._playersByPeer` is a separate, per-process lookup index from current PeerId to the local Avatar replica. It is derived state, not the authoritative RoomParticipant store. Because a replica can receive a changed `OwnerPeerId` through replication without receiving the host's local `PlayerResumed` event, Main must keep its owner-change subscription alive and reindex the same replica when the property changes.
-
-There is no explicit `ParticipantId` in the current protocol. It is deliberately deferred: this reconnect path can retain the same server-side RoomParticipant object and rebind its transient PeerId without adding a new identifier. Introduce a ParticipantId only when a concrete consumer needs stable references across snapshots or systems (for example, persistent player statistics, roster references that outlive a connection, or delayed events that must resolve after PeerId changes). Such a change would require a separate design/migration of RoomMembership indexes and snapshot consumers. It would **not** replace ResumeToken; the token would still authorize the reconnect claim.
-
-### Lifecycle
-
-| State / event | Server behavior | Participant / Player result |
+| Event | Room / Match / Round state | Avatar behavior |
 |---|---|---|
-| Player joins in Lobby | Create participant and assign resume token | Connected Player identity is established; Player node is spawned only when Match starts |
-| Player disconnects during Match | Mark participant disconnected and set deadline to disconnect time + 30,000 ms; Main sets PlayerController.IsControllable=false | Keep Team/Slot and elimination flag; keep existing Player node if alive, but reject owner input |
-| Reservation active | Check deadline using monotonic server ticks | Existing node receives no more input; current input timeout stops movement; character remains vulnerable |
-| Valid token before deadline | Rebind participant to the new PeerId and clear deadline | Preserve Team/Slot/eliminated state; rebind the existing living node; do not spawn a duplicate |
-| Character dies while disconnected | PlayerController emits server-authoritative elimination; Main updates RoomMembership | Mark eliminated; normal Player despawn occurs; reconnect does not recreate a living Player |
-| Deadline reached | Remove participant and token exactly once; emit expiry event | Main unregisters the old PeerId and sets surviving node OwnerPeerId to 0; keep node in world, stationary and vulnerable |
-| Join with expired/invalid token during Match | Attempt Spectator admission | Admit only if Spectator capacity allows; otherwise reject |
-| Match ends | Main removes every spawned Player node; RoomLobby clears disconnected reservations | Connected room participants remain in Lobby; disconnected reservation slots are released |
-| Session/Lobby reset | Reset RoomMembership and client token as appropriate | All session-scoped tokens and reservations are invalidated |
+| Match start | MatchRoster commits one MatchPlayerId per Player | MatchAvatarManager creates exactly one Avatar per MatchPlayer transactionally |
+| Remote disconnect | Room reserves the existing RoomParticipant and token for 30 seconds; MatchPlayerId mapping remains | Same Avatar stays at its current position, uncontrollable and stationary, but remains vulnerable |
+| Elimination | Round marks the MatchPlayerId eliminated once | Avatar becomes hidden, non-collidable and uncontrollable; its node remains allocated |
+| Prepare | Round clears elimination for every non-Forfeited MatchPlayer before notifying Main | Manager resets the same Avatar instance to frozen Team/Slot spawn and restores health/presentation; offline reservation remains non-controllable |
+| Valid resume before expiry | Room claims the token; MatchRoster rebinds old PeerId to new PeerId | Manager rebinds the existing Avatar; MatchPlayerId and Avatar instance remain unchanged. If still eliminated, control remains disabled until Prepare |
+| Reservation expiry | Room removes member/token and emits expiry; Match marks terminal Forfeit; Round marks current elimination | Manager immediately releases that Avatar exactly once; no later Prepare/count includes the identity |
+| Match end / local session reset | Match/Round/session state is cleared | Manager releases every remaining Avatar and empties its indexes |
+
+Disconnect alone is not elimination. A disconnected Avatar remains where its owner left and can still take damage. A health-depleted Avatar is not freed by PlayerController: its hidden/non-interactive state represents Round elimination while MatchAvatarManager retains the node for Prepare.
 
 ### Ordering and race rules
 
-- RoomLobby calls reservation expiry before processing a Join request. At the exact 30-second boundary, expiry wins; the old Player slot cannot be reclaimed.
-- If the new connection requests resume before the old peer's disconnect callback arrives, RoomLobby queues one pending request against that old peer for up to 30 seconds. When the old peer disconnects, the server reserves and resumes in the same callback path. A second claimant is rejected; if the old peer does not disconnect before the pending wait expires, the client is told to retry Join.
-- A successful resume changes IsConnected from false to true synchronously before another Join request can claim the same token. A second simultaneous claim therefore cannot create a second Player.
-- Repeated disconnect notifications do not extend the original deadline.
-- On disconnect, IsControllable=false is replicated and checked by both movement and combat RPCs, so a reused PeerId cannot control or fire from the reserved character. On expiry, Main removes the old PeerId from movement/combat lookup and sets OwnerPeerId to 0. The surviving character is deliberately not despawned solely because its owner disconnected.
-- Main handles PlayerResumed and PlayerReservationExpired events. RoomLobby never calls PlayerController or accesses the Main registry.
-- Match-end cleanup iterates all spawned Player nodes, not only registered peer IDs, so expired/disconnected orphan characters are also removed at normal Match cleanup.
+- RoomLobby processes reservation expiry before a new Join claim. At the exact 30-second boundary, expiry wins; the old identity cannot be reclaimed.
+- If a new connection requests resume before the old peer's disconnect callback, RoomLobby may queue one pending claim; it remains the sole authority for token validation and reservation timing.
+- A successful resume moves the Room participant to the new PeerId before PlayerResumed is emitted. Main first rebinds the existing MatchRoster entry, then asks MatchAvatarManager to rebind that MatchPlayer's existing Avatar.
+- The Host manager indexes each active Avatar by MatchPlayerId and current PeerId. Each client maintains only its derived PeerId index because MatchPlayerId is not part of the replication contract.
+- Forfeit removes the old PeerId from MatchRoster before the Avatar is released. Main records Round elimination after Forfeit; if Combat is active, Round reevaluates immediately. A synchronous RoundResolved/Match-end callback therefore cannot reset or count the forfeited identity.
+- Repeated disconnect/resume/expiry callbacks must be idempotent. Match end and session reset can call ReleaseAll more than once without double-freeing.
+- No missing-Avatar respawn fallback is permitted in OnPlayerResumed. A valid MatchPlayer must already own one Avatar; a missing reference is an invariant failure to diagnose.
 
 ### Verification
 
-Automated lifecycle assertions cover 5-second and 29-second resume, Team/Slot preservation, eliminated-state preservation, duplicate claim rejection, exact 30-second expiry, no deadline extension on repeated disconnect notification, same-PeerId reuse, token exclusion from serialized snapshots and Match-end reservation cleanup. Push CI run #391 and PR CI run #392 passed on exact head SHA `60c9f5244507ebffb40133cc097c1765fcf88162`. Separate host/client manual acceptance remains outstanding.
+The headless lifecycle test checks stable PeerId indexing, retained elimination nodes, same-instance Prepare reset, idempotent Forfeit release and empty registries after session cleanup.
 
-Manual acceptance still required with separate host/client instances: reconnect at 5 and 29 seconds, kill while disconnected, verify the surviving character is stationary and vulnerable, reconnect after expiry with both available/full Spectator capacity, and repeat reconnect cycles while checking for duplicate Player nodes and stale PeerId input. ENet is not encrypted; the bearer token is suitable only for the current private playtest scope.
+The two-process E2E runs both reservation journeys: disconnect during Combat, eliminate while offline, reset the same Avatar and reconnect; then eliminate while connected, disconnect during Result, reset while offline in Prepare and reconnect during that same Prepare.
 
+Both are loopback ENet scenarios. They do not prove Radmin/two-machine behavior or manual acceptance.
 
-## Match and round systems — PR #33 (merged)
-
-This section documents the Match/Round contract integrated on `main`. PR #33 merged on 2026-12-20 as commit `a73f4723baf5613d30cb0c0d7a4ca7df1bcc35b2`; this is implementation documentation, not a draft proposal.
+## Match and Round systems — current ownership contract
 
 ### Dependency tree
 
@@ -296,58 +283,51 @@ This section documents the Match/Round contract integrated on `main`. PR #33 mer
 Main
 ├── RoomLobby
 ├── MatchController
-│   ├── MatchScore
-│   ├── SideRotation
-│   └── MatchResult
-└── RoundController
-    ├── RoundPhase
-    ├── RoundTimer
-    ├── RoundOutcome
-    ├── RoundReset
-    └── ArenaState
+│   └── MatchRoster
+├── RoundController
+│   ├── RoundPhase
+│   ├── RoundTimer
+│   ├── RoundParticipantState
+│   ├── RoundOutcome
+│   └── ArenaState
+└── MatchAvatarManager
+    ├── PlayerController instances
+    ├── MatchPlayerId → Avatar (Host)
+    └── PeerId → Avatar (derived per-process index)
 ```
-
-`Main` is the composition root and coordinates the peer systems. `RoomLobby` owns participant membership and exposes copied Player snapshots; it does not reference PlayerController or RoundController. `Main` combines membership snapshots with its Player registry, passes alive counts to RoundController, and forwards the committed round result to MatchController.
 
 ### Responsibilities and ownership
 
 | System | Owns / coordinates | Must not know |
 |---|---|---|
-| Main | Scene composition, Player registry/spawn/despawn, cross-system Match/Round coordination | Private state of MatchController or RoundController child systems |
-| MatchController | MatchRoster / MatchPlayerId lookup and current PeerId bindings, MatchScore, SideRotation and MatchResult | Player nodes, RoomLobby internals, ResumeToken or round-phase timer details |
-| MatchScore | Persistent Team A/B points; draws award no point | Physical spawn-side mapping |
-| SideRotation | Persistent Team-to-physical-side mapping; swaps after every 3 played rounds | Player spawn nodes |
-| MatchResult | First-to-7 completion rule | Round phases and Player state |
-| RoundController | RoundPhase, RoundTimer, RoundOutcome, RoundReset and ArenaState; host-authoritative phase/result coordination | RoomMembership internals or Player registry |
-| RoundOutcome | Converts alive counts into Team A, Team B or draw | Membership and Player nodes |
-| RoundReset | Applies round-scoped reset to a connected Player supplied by Main | RoomLobby and Match score |
-| ArenaState | Opens/closes the two waiting-room barriers | Match score and Player lifecycle |
-| GameState | Shared phase and local phase-transition timestamp | Match/Room internals |
+| Main | Scene composition, event routing and spectator camera intent | Avatar instance creation/destruction or private subsystem state |
+| MatchController / MatchRoster | Match score, side rotation, first-to-7 result, frozen MatchPlayer identity/Team/Slot, current PeerId bindings and Forfeit | PlayerController, Room token or Round timer |
+| RoundController | Phase/timer, MatchPlayerId-keyed elimination, Prepare state reset, alive counts and outcome | PeerId, RoomMembership internals, PlayerController or Avatar registry |
+| MatchAvatarManager | Avatar instantiate/register, stable Host lookup, PeerId derived index, suspend, reset and release | ResumeToken validation, Forfeit policy or Round scoring/outcomes |
+| PlayerController | Actor health, movement, control gating, visual/collision state and camera | Room membership, Match identity allocation or its own node lifetime |
+| RoomLobby | Participant membership, reservation, configuration, snapshot projection and RPC endpoint | PlayerController or gameplay state ownership |
 
-The low-level score, rotation, result, outcome and reset helpers are plain C# objects because they have no independent scene lifetime. ArenaState is a child Node because it binds editor-authored barrier nodes. RoundPhase and RoundTimer retain their existing ownership pattern.
+RoundParticipantState contains domain state only. It does not retain an Avatar reference and does not call actor reset methods. On Prepare, RoundController clears non-Forfeited elimination state before raising PhaseChanged; Main uses that event and the Room snapshot to instruct MatchAvatarManager to reset each existing Avatar.
 
-### Prepare/reset behavior
+### Match transitions
 
-- Main invokes the reset path only on the host when a new Prepare phase is applied.
-- RoomLobby clears elimination state only for connected Player participants.
-- Main resets or respawns connected Players at their Team/Slot spawn point. Health and movement state reset; Team identity and equipped loadout remain.
-- A disconnected reserved participant is skipped. Their existing character, position, health and elimination state remain unchanged. If that character was killed while disconnected, no replacement is spawned until the participant reconnects and a later Prepare occurs.
-- ArenaState closes both barriers in Prepare and Result; it opens them in Combat.
-- MatchScore and SideRotation are not reset between rounds. SideRotation advances after every played round, including draws.
+**Start:** Main builds an uncommitted MatchRoster candidate from the validated Room lineup. It resets score/side rotation, then asks MatchAvatarManager to create one Avatar for every candidate MatchPlayerId. The manager rolls back partial creation on failure. Main commits the roster only after the full Avatar set exists; only then does RoomLobby complete Lobby → Match and activate RoundController.
 
-### Lifecycle and authority
+**Reconnect:** RoomLobby validates the bearer token and reservation, then emits PlayerResumed with the old/new PeerIds. Main resolves the old peer to the existing MatchPlayerId, verifies that the manager still owns that identity's Avatar, rebinds MatchRoster, then rebinds the manager's Avatar. No new identity or Avatar is allocated. Control is restored only when Round state permits it.
 
-- Main builds an uncommitted MatchRoster candidate from the Player-only Room snapshot. MatchPlayerIds are positive match-local integers allocated in deterministic Team/Slot order; each MatchPlayer stores immutable Team/Slot copies. MatchController resets score/side rotation before spawn so the first spawn uses the correct physical side, but the candidate is not committed yet.
-- Main spawns every Player. On any spawn failure it removes the Players created by that attempt and calls MatchController.ResetSession; no MatchRoster is active and RoomLifecycle remains in Lobby. Only after every spawn succeeds does Main call MatchController.CommitMatchStart, followed by RoomLobby.CompleteMatchStart(true), which commits Lobby → Match and activates RoundController.
-- MatchController owns the committed roster and both directions of the current MatchPlayerId ↔ PeerId lookup. A MatchPlayerId is stable for this Match; PeerId is a mutable ENet binding. MatchPlayer Team/Slot are frozen and are not copied back from later Room snapshots.
-- RoomLobby continues to validate ResumeToken and reservation expiry. It emits PlayerResumed only after a valid claim has updated RoomMembership. Main then rebinds MatchController's existing MatchPlayerId before looking up the Avatar, so an eliminated Player without a live Avatar still retains the same Match identity. MatchController never stores or inspects ResumeToken.
-- Main's _playersByPeer remains a separate per-process Avatar lookup, updated by the PR #40 OwnerPeerIdChanged fix. It is derived registry state and is not the Match identity store.
-- MatchController.EndMatch clears the MatchRoster after Player cleanup; ResetSession also clears score and side rotation during local session teardown. No MatchPlayerId is written to RoomSnapshot.
-- RoundController caches host/client role when Match becomes active. Only the host starts phase timers, commits round results and publishes phase RPCs. Clients apply the reliable phase updates.
-- RoundController owns and disposes RoundPhase/RoundTimer subscriptions. Main owns its subscriptions to RoundController events and removes them in `_ExitTree`.
-- A committed result transitions Combat → Result once. If Match is not complete, Result timer transitions to Prepare. If a Team reaches 7 points, Main asks RoomLobby to end the Match instead of starting another round.
-- Bomb plant/defuse and the Defender timeout rule are outside this vertical slice. Timeout with both Teams alive currently resolves as a draw; the full mode's Defender mapping remains open.
+**Forfeit:** Room removes the expired membership/reservation first. Main resolves the retained MatchPlayer mapping and marks Forfeit, MatchRoster releases the old PeerId mapping, MatchAvatarManager releases the Avatar, then Round marks current elimination and reevaluates Combat. Forfeited state never clears at Prepare and is excluded from alive counts and resets.
 
-### Verification boundary
+**End:** Main asks MatchAvatarManager to ReleaseAll before clearing MatchController and allowing RoomLobby to complete the transition. Session reset uses the same idempotent manager cleanup.
 
-The deterministic tests cover RoundOutcome, MatchScore, SideRotation, MatchResult and connected-versus-disconnected elimination reset. The headless lifecycle test covers Prepare → Combat → Result → Prepare, Player health/position restoration and barrier state. CI also runs the separate-process host/client lifecycle scenario, but that scenario does not yet play a complete Match. Two-instance gameplay, reconnect during Prepare and physical-network acceptance remain manual.
+### Round and actor behavior
+
+- Elimination is host-authoritative and keyed only by MatchPlayerId. The manager forwards the Avatar's depletion event with its stable ID so Main does not infer identity from a transient PeerId.
+- On depletion, PlayerController revokes control, hides its Vfx/health label, disables its collision shape and stops movement. It does not call QueueFree.
+- Disconnect revokes control and clears movement input/velocity, but does not disable health or collision; the offline Avatar remains vulnerable and stationary.
+- Prepare restores health, visibility, collision, position, movement and control on the same node. Control is enabled only if Room reports that the participant has reconnected.
+- A late Player/Spectator receives the existing RoomSnapshot projection and current phase RPC. No MatchPlayerId or ResumeToken is added to the snapshot; no new RPC, RoundSnapshot or countdown protocol is introduced.
+- Timeout draw, first-to-7, side rotation every three played rounds and current spectator rules remain unchanged.
+
+### Verification boundaries
+
+Automated lifecycle tests and separate-process E2E exercise these ownership and event paths. Loopback Host/Client CI does not establish Radmin/two-machine networking, packet-loss behavior, full room capacity or human game feel. These remain separate manual acceptance gates.

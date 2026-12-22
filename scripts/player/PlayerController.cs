@@ -50,6 +50,9 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             if (!_isControllable)
             {
                 _pendingMovementDirection = Vector2.Zero;
+                _pendingRotation = Rotation;
+                Velocity = Vector2.Zero;
+                _movement?.Stop();
             }
 
             RefreshLocalOwnership();
@@ -96,6 +99,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private PlayerHealth? _health;
     private PlayerVfx? _vfx;
     private Label? _healthLabel;
+    private CollisionShape2D? _collisionShape;
     private bool _captureRequested;
 
     private Vector2 _pendingMovementDirection;
@@ -118,6 +122,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _health = GetNode<PlayerHealth>("Health");
         _vfx = GetNode<PlayerVfx>("Vfx");
         _healthLabel = GetNode<Label>("HealthLabel");
+        _collisionShape = GetNode<CollisionShape2D>("CollisionShape2D");
 
         _movement.Initialize(this);
         _equipment.Initialize(this);
@@ -207,6 +212,12 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     {
         if (_sessionStopping || _movement is null)
         {
+            return;
+        }
+
+        if (_health is not null && _health.CurrentHealth <= 0)
+        {
+            Velocity = Vector2.Zero;
             return;
         }
 
@@ -342,6 +353,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             return;
         }
 
+        IsControllable = false;
         TeamId = teamId;
         Position = spawnPosition;
         Rotation = 0.0f;
@@ -443,14 +455,35 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         }
 
         _vfx?.UpdateHealthFeedback(currentHealth, maximumHealth);
+
+        bool alive = currentHealth > 0;
+        if (_collisionShape is not null)
+        {
+            _collisionShape.SetDeferred(CollisionShape2D.PropertyName.Disabled, !alive);
+        }
+
+        if (_vfx is not null)
+        {
+            _vfx.Visible = alive;
+        }
+
+        if (_healthLabel is not null)
+        {
+            _healthLabel.Visible = alive;
+        }
+
+        if (!alive)
+        {
+            IsControllable = false;
+        }
     }
 
     private void OnPlayerDepleted()
     {
+        // The actor reports elimination; MatchAvatarManager owns when its node is released.
         if (!_sessionStopping && Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer())
         {
             Eliminated?.Invoke(this);
-            QueueFree();
         }
     }
 

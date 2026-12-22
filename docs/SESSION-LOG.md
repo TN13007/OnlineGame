@@ -116,3 +116,18 @@ This file is the short index of unresolved findings and owner decisions. Read it
 ## Historical records
 
 - [December 2026 session entries and preserved evidence](history/2026-12.md)
+
+
+### MATCH-AVATAR-LIFECYCLE-01 — MatchPlayer-owned Avatar lifetime
+
+- **Recorded:** 2026-12-22
+- **Tracking:** Issue #43 / Issue #44 / PR #46.
+- **Owner decision:** one valid MatchPlayer owns one stable Avatar instance for the duration of its Match participation. Room owns the 30-second reconnect reservation; Match owns identity/Forfeit; Round owns elimination/reset/outcome; MatchAvatarManager owns Avatar creation, indexes, reset and release.
+- **Lifecycle contract:** disconnect revokes control and clears motion but keeps the Avatar stationary and vulnerable; elimination hides/disables the same node but never self-frees; Prepare restores that exact instance; reconnect rebinds PeerId only; expiry marks Forfeit and immediately frees that Avatar; Match end/session reset releases all remaining Avatars.
+- **Implementation direction:** Main is composition-only for Avatar operations. PlayerController owns actor behavior, not node lifetime. RoundController no longer invokes a Player reset adapter. MatchAvatarManager uses MatchPlayerId as the Host owner key and PeerId as a derived per-process routing index; clients do not receive MatchPlayerId.
+- **Regression coverage added:** existing offline elimination/reset/reconnect journey plus the previous connected-death → Result disconnect → offline Prepare reset → reconnect-during-Prepare P1 journey as a separate warm-up scenario.
+- **Implementation head verified:** `908e1e2413e0113050cca36ae9dd10832e811eb8` (PR #46 remains unmerged).
+- **CI:** Push run [#564](https://github.com/TN13007/OnlineGame/actions/runs/51108116977) and PR run [#565](https://github.com/TN13007/OnlineGame/actions/runs/51108134079) both **Passed** on that exact SHA. Both completed repository validation, validator tests, Godot import, C# Release build, solution generation, main-scene smoke, Host shutdown/port-reuse test, separate-process Host/Client E2E, rendered UI smoke and artifact upload.
+- **E2E evidence:** `E2E_HOST_AVATAR_LIFECYCLE_PASS offline_and_connected_death_same_instance=true`; both Host and Client integration processes reported PASS; the Match completed at 2–7 after the two lifecycle warm-up rounds.
+- **Warnings retained:** ENet MultiplayerAPI detach `NullReferenceException`, one ObjectDB instance leak, and the existing `pistol_shot.wav` import size/seek warning remain visible in successful CI. The RoomLobby cleanup callback failure is deliberately injected by the lifecycle test.
+- **Still outstanding:** Radmin/two-machine networking, real 30-second wall-clock reservation expiry playtest and owner manual acceptance. The expiry handler's Forfeit/release/idempotency is covered by deterministic lifecycle test; the two-process E2E does not wait 30 real seconds.
