@@ -217,8 +217,8 @@ public partial class NetworkPeerIntegrationTest : Node
             }
 
             // Deterministic server-side elimination: this drives the real health,
-            // membership, round-resolution, respawn and replication paths without
-            // pretending to test weapon input or combat feel.
+            // MatchPlayerId, Round resolution, respawn and presentation replication paths
+            // without pretending to test weapon input or combat feel.
             teamAPlayer.TakeDamage(new DamageInfo(
                 health.CurrentHealth,
                 teamAPlayer,

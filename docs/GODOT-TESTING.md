@@ -19,13 +19,13 @@ The automated loopback scenario uses two actual Godot processes and verifies tha
 2. A separate client process connects and joins as a Player; host and client receive Team A / Team B identities.
 3. The host locks the valid lineup and starts a Match; both processes observe two spawned Players and the replicated Prepare phase.
 4. Both peers observe Prepare → Combat → Result → Prepare, with barrier collision and visibility changing according to phase.
-5. The host test harness applies a deterministic server-side elimination through the real Player health path. Membership, round resolution, Player respawn/reset and score update then run through the production gameplay systems.
-6. The test checks persistent Team identity and physical spawn-side rotation after every three played rounds on the host and client.
-7. During the first Result phase, the client disconnects and reconnects with its reservation. The host verifies the same living Player node, Team and Slot resume, without creating a duplicate.
-8. The test repeats scripted elimination until one Team reaches seven points, then verifies Match completion and Player cleanup on both peers.
+5. The host test harness applies a deterministic server-side elimination through the real Player health path. Main resolves the current PeerId to MatchPlayerId; Round owns the elimination, derives the alive counts and publishes the Result.
+6. During an initial warm-up Combat, the client disconnects. The host eliminates that reserved Player while offline; the test verifies the same dead Avatar remains retained, then Prepare restores its health and spawn while it is still disconnected and non-controllable.
+7. The client reconnects after that reset. The host verifies the same Avatar instance and MatchPlayerId are retained while the current PeerId binding is updated. No duplicate Avatar is created.
+8. The test continues scripted elimination until one Team reaches seven points, checks the existing score/side-rotation behavior, and verifies Match completion and Player cleanup on both peers.
 9. The host disconnects and the client enters its connection-recovery state.
 
-The scripted elimination is test input, not a simulation of weapon input or real combat. This is a real two-process ENet test on one CI machine, not a simulation inside one MultiplayerAPI. It does not prove behavior across physical machines, NAT/Radmin VPN, packet loss, four-player/full-capacity load, rendered camera output, visual/UI readability, controls, audio or game feel. Those still need targeted human acceptance.
+The scripted eliminations are test inputs, not a simulation of weapon input or real combat. This is a real two-process ENet test on one CI machine, not a simulation inside one MultiplayerAPI. It does not prove behavior across physical machines, NAT/Radmin VPN, packet loss, four-player/full-capacity load, rendered camera output, visual/UI readability, controls, audio or game feel. Those still need targeted human acceptance.
 
 
 ## Rendered UI smoke screenshots
