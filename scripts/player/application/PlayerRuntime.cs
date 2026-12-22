@@ -50,9 +50,9 @@ public sealed class PlayerRuntime
         StateChanged?.Invoke(State);
     }
 
-    public void SynchronizeHealth(int currentHealth)
+    public void SetCurrentHealth(int currentHealth)
     {
-        if (!State.SynchronizeHealth(currentHealth))
+        if (!State.SetCurrentHealth(currentHealth))
         {
             return;
         }
