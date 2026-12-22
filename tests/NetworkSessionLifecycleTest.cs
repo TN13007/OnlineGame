@@ -1172,6 +1172,16 @@ public partial class NetworkSessionLifecycleTest : Node
                 throw new InvalidOperationException("MatchAvatarManager did not index the initial PeerId.");
             }
 
+            player.ControlBinding.IsOwnerConnected = false;
+            if (!manager.TryGetByPeerId(originalPeerId, out PlayerController? reserved)
+                || reserved != player
+                || manager.ResolvePlayer(originalPeerId) is not null)
+            {
+                throw new InvalidOperationException(
+                    "Disconnecting a Player must retain its identity lookup but reject active-peer gameplay routing.");
+            }
+            player.ControlBinding.IsOwnerConnected = true;
+
             player.ControlBinding.OwnerPeerId = reboundPeerId;
             if (manager.TryGetByPeerId(originalPeerId, out _)
                 || !manager.TryGetByPeerId(reboundPeerId, out PlayerController? rebound)
@@ -1341,10 +1351,18 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("PlayerRuntime did not stop the motor while depleted.");
         }
 
+        runtime.ReceiveMovement(new PlayerMovementCommand(0.0f, 1.0f, MathF.PI / 2.0f));
+        runtime.ResetMovement(0.0f);
         runtime.Restore();
-        if (!runtime.State.IsAlive || runtime.State.CurrentHealth != 3)
+        runtime.Tick(0.016f);
+        if (!runtime.State.IsAlive
+            || runtime.State.CurrentHealth != 3
+            || MathF.Abs(motor.DirectionX) > 0.001f
+            || MathF.Abs(motor.DirectionY) > 0.001f
+            || MathF.Abs(motor.TargetRotation) > 0.001f)
         {
-            throw new InvalidOperationException("PlayerRuntime did not restore its Domain state.");
+            throw new InvalidOperationException(
+                "PlayerRuntime did not restore health and reset movement/rotation state for a new Round.");
         }
     }
 
