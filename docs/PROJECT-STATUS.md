@@ -41,7 +41,7 @@ The elimination-based Match/Round loop is accepted for the tested 1v1 Host/Clien
 | Initial Bomb roles | Frozen TeamId → CombatRole assignment from RoleAssignmentRules | Not implemented |
 | Role and physical side rotation | Teams exchange CombatRole and SpawnSide every 3 played Rounds; Draws count | Physical SpawnSide rotation exists; CombatRole rotation not implemented |
 | Pre-plant elimination | If one Team cannot continue, the opposing CombatRole wins; mutual inability to continue is a Draw | Current elimination-only policy is implemented for the no-return baseline; Bomb-aware evaluator not implemented |
-| After plant | Elimination alone cannot resolve; Bomb defuse/detonation decides | Not implemented |
+| After plant | If no Defender can continue, Attackers win immediately; Attacker elimination alone does not end the Round; defuse/detonation decide while a Defender can continue | Not implemented |
 | Unplanted Round timeout | Defenders win | Not implemented; current generic elimination Round timeout remains Draw |
 | Defuse / detonation | Defuse → Defenders; fuse expiry → Attackers | Not implemented |
 | Bomb carrier / interaction | Random eligible Attacker; carrier death/disconnect drops; teammate pickup; valid-site stationary Interact plant; Defender Interact defuse; invalid/dead/disconnected interaction resets | Not implemented |
