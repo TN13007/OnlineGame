@@ -1,6 +1,6 @@
 # Room–Match–Round Ownership Contract
 
-> **Status:** Proposed design; owner approval required before implementation.
+> **Status:** Owner-approved design (2026-12-22). Implementation is authorized within the three-PR scope below.
 > **Baseline:** `main` at `b54cae13ea2f5976be93a8b0fb449ab61c11e8bf` (2026-12-21).
 > **Scope:** Private host/client friend-playtest prototype. This document defines target ownership and migration boundaries; it does not change gameplay, code or the network protocol.
 
@@ -15,7 +15,7 @@ The current implementation has a working elimination-based Match/Round loop, but
 
 **Recommended target:** Room owns membership, connection and editable Lobby lineup; Match owns MatchPlayerId, a frozen MatchRoster, score/side rotation and permanent Match participation/forfeit; Round owns per-Round elimination state, phase, timer and outcome. Reconnect is authenticated by Room but rebinds the stable MatchPlayerId in Match. Round never keys its state by PeerId.
 
-Use **three focused implementation PRs** after the owner approves the contract: (1) MatchPlayerId identity and PeerId mapping; (2) move elimination and Prepare reset to MatchRoster/Round; (3) reservation expiry as forfeit + immediate Round reevaluation. Preserve the current gameplay rules. Do not add a new RoundSnapshot/countdown protocol in this migration.
+Use **three focused implementation PRs** under the owner-approved contract: (1) MatchPlayerId identity and PeerId mapping; (2) move elimination and Prepare reset to MatchRoster/Round; (3) reservation expiry as forfeit + immediate Round reevaluation. Preserve the current gameplay rules. Do not add a new RoundSnapshot/countdown protocol in this migration.
 
 Keep existing MatchController, RoundController, RoomLobby and plain C# helper pattern. Add only the minimum domain data types needed by those boundaries; do not create a generic gameplay framework.
 
@@ -209,7 +209,7 @@ Prepare reset iterates the frozen MatchRoster, not only connected RoomMembership
 - If reconnect occurs after Prepare reset has already run, the Player has already been reset with the rest of MatchRoster and can resume the current Round from the reset state. There is no stale previous-Round health/position to carry forward.
 - If reservation has expired, the MatchPlayer is Forfeited and cannot reconnect into the active Match.
 
-This is a deliberate change from current behavior, which skips disconnected reservations during Prepare. Add tests for reconnect during Prepare, after the Prepare reset, and during Combat.
+This owner-approved decision deliberately supersedes the earlier disconnected-player reset policy recorded in Issues #16 and #20: if a disconnected-but-reserved Player was killed during the previous Round, that Player is reset for the next Round even while still offline. The same retained Avatar is restored; no controllable duplicate is created. It remains non-controllable and stationary until a valid reconnect. A reservation that expires before the Prepare reset is terminally Forfeited and is not reset. Add tests for this policy, reconnect during Prepare, after the Prepare reset, and during Combat.
 
 ### 5.5 Round outcome and Match scoring
 
@@ -264,13 +264,13 @@ If the UI later presents RoundCount as a functional competition rule, define tha
 | Option | Benefits | Costs / risks |
 |---|---|---|
 | A. Keep IsEliminated on RoomParticipant and keep Main counting alive Players | Smallest code diff; no new snapshot. | Room continues to own Round state; Main remains coupled to Room internals; MatchRoster cannot become the stable source of Match identity. |
-| B. Frozen MatchRoster + RoundParticipantState + RoundSnapshot | Correct lifetimes; reconnect does not change Match/Round identity; RoomSnapshot becomes semantically clean; spectator state remains available through a purpose-built projection. | Requires a new internal match-local key, a read-only network snapshot and focused migration/testing of UI consumers. |
+| B. Frozen MatchRoster + RoundParticipantState + existing RoomSnapshot compatibility projection | Correct lifetimes; reconnect does not change Match/Round identity; spectator presentation remains available without a new RPC/snapshot contract. | Requires a match-local key, a read-only projection boundary and focused migration/testing of UI consumers. |
 
 **Recommend B.** It solves the ownership problem without introducing a global account/participant system. Build it incrementally and preserve the current gameplay rules.
 
 ## 9. Migration plan
 
-No code migration is authorized until the owner approves the target contract. After approval, use three focused PRs in dependency order.
+The owner approved this target contract on 2026-12-22. Use three focused PRs in dependency order; each PR must stay within its scope and pass the acceptance gates below.
 
 ### PR 1 — MatchPlayerId identity and PeerId mapping
 
