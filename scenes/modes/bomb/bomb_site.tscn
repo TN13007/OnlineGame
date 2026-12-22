@@ -1,0 +1,18 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombSiteArea.cs" id="1_bomb_site"]
+
+[sub_resource type="RectangleShape2D" id="BombSiteShape"]
+resource_local_to_scene = true
+size = Vector2(220, 220)
+
+[node name="BombSite" type="Area2D"]
+collision_layer = 0
+collision_mask = 1
+monitoring = true
+script = ExtResource("1_bomb_site")
+SiteId = "A"
+SiteShape = SubResource("BombSiteShape")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("BombSiteShape")
