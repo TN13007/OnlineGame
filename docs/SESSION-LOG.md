@@ -73,7 +73,7 @@ This file is the short index of unresolved findings and owner decisions. Read it
 - **Independent policies:** Bomb owns only its objective. Life/Ability and Timing are separate Match rules. The current one-life behavior is a ruleset setting, not a Bomb restriction; a future revive/respawn policy contributes to whether a Team can continue.
 - **Timing preset:** plant 3s, defuse 5s, fuse 40s and Round clock 100s are configurable. Room RoundTimeSeconds is the Room-level override and currently defaults to 120s. Prepare/Result remain separate phase timers.
 - **Match format:** first-to-7, +1 for a win, +0 for a Draw, no overtime or fixed maximum Round count. Room RoundCount is metadata only.
-- **Status:** no owner gameplay decision blocks the first Bomb implementation. Issues #21/#22 remain open for implementation, deterministic boundary tests, replication and manual acceptance. Canonical contract: [MATCH-ROUND-MODE-ARCHITECTURE.md](MATCH-ROUND-MODE-ARCHITECTURE.md) and [PROJECT-STATUS.md](PROJECT-STATUS.md).
+- **Status:** no owner gameplay decision blocks the first Bomb implementation. Issues #21/#22 remain open for implementation, deterministic boundary tests, replication and manual acceptance. The prior pending-confirmation note is preserved in [history/2026-12.md](history/2026-12.md). The documentation correction is tracked by [PR #49](https://github.com/TN13007/OnlineGame/pull/49); CI/manual gameplay acceptance are still separate gates. Canonical contract: [MATCH-ROUND-MODE-ARCHITECTURE.md](MATCH-ROUND-MODE-ARCHITECTURE.md) and [PROJECT-STATUS.md](PROJECT-STATUS.md).
 
 
 ### MATCH-ROUND-02 — Two-process Match/Round CI acceptance
