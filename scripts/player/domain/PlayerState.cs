@@ -33,7 +33,7 @@ public sealed class PlayerState
         CurrentHealth = MaximumHealth;
     }
 
-    public bool SynchronizeHealth(int currentHealth)
+    public bool SetCurrentHealth(int currentHealth)
     {
         int nextHealth = Math.Clamp(currentHealth, 0, MaximumHealth);
         if (CurrentHealth == nextHealth)
