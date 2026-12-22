@@ -166,18 +166,40 @@ public partial class SpectatorReconnectIntegrationTest : Node
                 + " eliminated=" + participant.IsEliminated);
         }
 
+        PlayerController victimPlayerBeforeDisconnect = GetPlayer(main, victimPeerId)
+            ?? throw new InvalidOperationException("Victim Player node was missing before disconnect.");
+        ulong victimPlayerInstanceId = victimPlayerBeforeDisconnect.GetInstanceId();
         WriteMarker("victim-disconnect.command");
         await WaitForMarker("victim.disconnected");
+        await WaitUntil(
+            () =>
+            {
+                RoomParticipant currentVictim = GetParticipant(roomLobby, victimPeerId);
+                PlayerController? currentVictimPlayer = GetPlayer(main, victimPeerId);
+                return !currentVictim.IsConnected
+                    && currentVictimPlayer is not null
+                    && currentVictimPlayer.IsAlive
+                    && !currentVictimPlayer.IsControllable;
+            },
+            "Host observing victim disconnect, reserving membership and disabling Player control");
         RoomParticipant reservedVictim = GetParticipant(roomLobby, victimPeerId);
         PlayerController reservedVictimPlayer = GetPlayer(main, victimPeerId)
             ?? throw new InvalidOperationException("Disconnected victim Player node was not retained on Host.");
         if (reservedVictim.IsConnected
             || reservedVictim.IsEliminated
             || !reservedVictimPlayer.IsAlive
-            || reservedVictimPlayer.IsControllable)
+            || reservedVictimPlayer.IsControllable
+            || reservedVictimPlayer.GetInstanceId() != victimPlayerInstanceId)
         {
             throw new InvalidOperationException(
-                "Victim disconnect did not reserve the same living, non-controllable Player before elimination.");
+                "Victim disconnect reservation mismatch: connected=" + reservedVictim.IsConnected
+                + ", eliminated=" + reservedVictim.IsEliminated
+                + ", alive=" + reservedVictimPlayer.IsAlive
+                + ", controllable=" + reservedVictimPlayer.IsControllable
+                + ", same_instance=" + (reservedVictimPlayer.GetInstanceId() == victimPlayerInstanceId)
+                + ", peer=" + reservedVictim.PeerId
+                + ", team=" + reservedVictim.Team
+                + ", slot=" + reservedVictim.Slot + ".");
         }
 
         GD.Print(
