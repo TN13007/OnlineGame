@@ -124,11 +124,11 @@ public partial class SpectatorReconnectIntegrationTest : Node
         int victimPeerId = ReadJoinedPeerId("victim");
         int disconnectTargetPeerId = ReadJoinedPeerId("target-disconnect");
         int deathTargetPeerId = ReadJoinedPeerId("target-death");
-        if (disconnectTargetPeerId >= deathTargetPeerId)
-        {
-            throw new InvalidOperationException(
-                "The disconnect target must be the first deterministic Team B target by PeerId.");
-        }
+        int firstTargetPeerId = Math.Min(disconnectTargetPeerId, deathTargetPeerId);
+        int secondTargetPeerId = Math.Max(disconnectTargetPeerId, deathTargetPeerId);
+        string firstTargetRole = disconnectTargetPeerId == firstTargetPeerId
+            ? "target-disconnect"
+            : "target-death";
 
         main.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/LineupLockButton")
             .EmitSignal(BaseButton.SignalName.Pressed);
@@ -152,6 +152,9 @@ public partial class SpectatorReconnectIntegrationTest : Node
 
         WriteSummaryLine("TOPOLOGY host=" + main.Multiplayer.GetUniqueId()
             + " players=6 teamA=3 teamB=3 mode=separate-process-loopback");
+        WriteSummaryLine("TARGET_ORDER first_role=" + firstTargetRole
+            + " first_peer=" + firstTargetPeerId
+            + " second_peer=" + secondTargetPeerId);
         foreach (RoomParticipant participant in roomLobby.GetPlayerSnapshot())
         {
             WriteSummaryLine(
@@ -206,64 +209,70 @@ public partial class SpectatorReconnectIntegrationTest : Node
             + " team=" + resumedVictim.Team + " slot=" + resumedVictim.Slot
             + " eliminated=true no_respawn=true.");
 
-        ulong disconnectTargetInstanceId = (GetPlayer(main, disconnectTargetPeerId)
-            ?? throw new InvalidOperationException("Disconnect target Player is missing before disconnect."))
+        RoomParticipant firstTargetBeforeDisconnect = GetParticipant(roomLobby, firstTargetPeerId);
+        int firstTargetSlot = firstTargetBeforeDisconnect.Slot;
+        ulong firstTargetInstanceId = (GetPlayer(main, firstTargetPeerId)
+            ?? throw new InvalidOperationException("First teammate target Player is missing before disconnect."))
             .GetInstanceId();
 
-        WriteMarker("target-disconnect.command");
-        await WaitForMarker("target-disconnect.disconnected");
+        WriteMarker(firstTargetRole + ".disconnect.command");
+        await WaitForMarker(firstTargetRole + ".disconnected");
         await WaitUntil(
-            () => !GetParticipant(roomLobby, disconnectTargetPeerId).IsConnected,
-            "target participant disconnect snapshot");
-        PlayerController disconnectedTarget = GetPlayer(main, disconnectTargetPeerId)
+            () => !GetParticipant(roomLobby, firstTargetPeerId).IsConnected,
+            "first teammate target disconnect snapshot");
+        PlayerController disconnectedTarget = GetPlayer(main, firstTargetPeerId)
             ?? throw new InvalidOperationException("Disconnected teammate character was not reserved on Host.");
         if (!disconnectedTarget.IsAlive
             || disconnectedTarget.IsControllable
-            || disconnectedTarget.GetInstanceId() != disconnectTargetInstanceId
-            || GetParticipant(roomLobby, disconnectTargetPeerId).IsEliminated)
+            || disconnectedTarget.GetInstanceId() != firstTargetInstanceId
+            || GetParticipant(roomLobby, firstTargetPeerId).IsEliminated)
         {
             throw new InvalidOperationException(
                 "Target disconnect did not preserve the same living, non-controllable teammate character.");
         }
 
-        WriteMarker("target-disconnect.completed");
+        WriteMarker("first-target-disconnect.completed");
         await WaitForMarker("victim.target-disconnect-reassigned");
 
-        PlayerController deathTarget = GetPlayer(main, deathTargetPeerId)
-            ?? throw new InvalidOperationException("Second teammate target Player is missing before elimination.");
-        if (!deathTarget.IsAlive || !GetParticipant(roomLobby, deathTargetPeerId).IsConnected)
+        PlayerController secondTarget = GetPlayer(main, secondTargetPeerId)
+            ?? throw new InvalidOperationException("Second deterministic teammate target Player is missing before elimination.");
+        if (!secondTarget.IsAlive || !GetParticipant(roomLobby, secondTargetPeerId).IsConnected)
         {
-            throw new InvalidOperationException("Second teammate target is not a connected living Player.");
+            throw new InvalidOperationException("Second deterministic teammate target is not a connected living Player.");
         }
 
-        ApplyLethalDamage(deathTarget);
+        ApplyLethalDamage(secondTarget);
         await WaitUntil(
-            () => GetParticipant(roomLobby, deathTargetPeerId).IsEliminated
-                && GetPlayer(main, deathTargetPeerId) is null,
-            "second teammate target production elimination and despawn");
+            () => GetParticipant(roomLobby, secondTargetPeerId).IsEliminated
+                && GetPlayer(main, secondTargetPeerId) is null,
+            "second deterministic teammate target production elimination and despawn");
         WriteMarker("target-death.completed");
         await WaitForMarker("victim.waiting-no-target");
 
-        WriteMarker("target-reconnect.command");
-        await WaitForMarker("target-disconnect.reconnected");
+        WriteMarker(firstTargetRole + ".reconnect.command");
+        await WaitForMarker(firstTargetRole + ".reconnected");
         await WaitUntil(
-            () => FindParticipantByTeamSlot(roomLobby, 1, 0).IsConnected
-                && !FindParticipantByTeamSlot(roomLobby, 1, 0).IsEliminated,
+            () => FindParticipantByTeamSlot(roomLobby, 1, firstTargetSlot).IsConnected
+                && !FindParticipantByTeamSlot(roomLobby, 1, firstTargetSlot).IsEliminated,
             "living teammate reservation restore");
-        RoomParticipant restoredTarget = FindParticipantByTeamSlot(roomLobby, 1, 0);
+        RoomParticipant restoredTarget = FindParticipantByTeamSlot(roomLobby, 1, firstTargetSlot);
         PlayerController restoredTargetPlayer = GetPlayer(main, restoredTarget.PeerId)
             ?? throw new InvalidOperationException("Reconnected living teammate Player was not restored on Host.");
         if (restoredTarget.Team != 1
-            || restoredTarget.Slot != 0
+            || restoredTarget.Slot != firstTargetSlot
             || !restoredTargetPlayer.IsAlive
             || !restoredTargetPlayer.IsControllable
-            || restoredTargetPlayer.GetInstanceId() != disconnectTargetInstanceId)
+            || restoredTargetPlayer.GetInstanceId() != firstTargetInstanceId)
         {
             throw new InvalidOperationException(
                 "Living teammate reconnect did not preserve its original Player character, Team and Slot.");
         }
 
         WriteMarker("target-reconnected", restoredTarget.PeerId + "|" + restoredTarget.Team + "|" + restoredTarget.Slot);
+        WriteSummaryLine("TARGET_RESTORED peer=" + restoredTarget.PeerId
+            + " team=" + restoredTarget.Team
+            + " slot=" + restoredTarget.Slot
+            + " server_instance_preserved=true");
         await WaitForMarker("victim.camera-restored");
         AssertEliminatedPlayerHasNoSpawnedCharacter(main, resumedVictim.PeerId);
         Dictionary<int, (int Health, Vector2 Position)> beforeAttempts = CaptureLivingPlayerState(main);
@@ -355,7 +364,7 @@ public partial class SpectatorReconnectIntegrationTest : Node
         {
             await RunVictim(main, connection, roomLobby, spawnedPlayers, initialPeerId);
         }
-        else if (_role == "target-disconnect")
+        else if (_role is "target-disconnect" or "target-death")
         {
             await RunDisconnectTarget(main, connection, roomLobby, spawnedPlayers, joined);
         }
@@ -435,8 +444,9 @@ public partial class SpectatorReconnectIntegrationTest : Node
             + " target=" + firstExpectedTarget + ".");
         WriteMarker("victim.initial-spectating");
 
-        await WaitForMarker("target-disconnect.completed");
-        await WaitForCameraTarget(main, roomLobby, deathTargetPeerId, "camera reassignment after target disconnect");
+        await WaitForMarker("first-target-disconnect.completed");
+        int secondExpectedTarget = Math.Max(disconnectTargetPeerId, deathTargetPeerId);
+        await WaitForCameraTarget(main, roomLobby, secondExpectedTarget, "camera reassignment after target disconnect");
         await CaptureScreenshot("02-target-disconnect-reassigned.png");
         WriteMarker("victim.target-disconnect-reassigned");
 
@@ -478,15 +488,15 @@ public partial class SpectatorReconnectIntegrationTest : Node
         RoomParticipant initialParticipant)
     {
         int initialPeerId = initialParticipant.PeerId;
-        await WaitForMarker("target-disconnect.command");
+        await WaitForMarker(_role + ".disconnect.command");
         main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton")
             .EmitSignal(BaseButton.SignalName.Pressed);
         await WaitUntil(
             () => connection.State == NetworkConnection.ConnectionState.Disconnected,
             "living teammate disconnect");
-        WriteMarker("target-disconnect.disconnected");
+        WriteMarker(_role + ".disconnected");
 
-        await WaitForMarker("target-reconnect.command");
+        await WaitForMarker(_role + ".reconnect.command");
         main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton")
             .EmitSignal(BaseButton.SignalName.Pressed);
         await WaitUntil(
@@ -517,8 +527,8 @@ public partial class SpectatorReconnectIntegrationTest : Node
             + " peer_after=" + resumedPeerId
             + " team=" + resumed.Team
             + " slot=" + resumed.Slot
-            + " same_instance=true.");
-        WriteMarker("target-disconnect.reconnected", resumedPeerId + "|" + resumed.Team + "|" + resumed.Slot);
+            + " client_replica_controllable=true.");
+        WriteMarker(_role + ".reconnected", resumedPeerId + "|" + resumed.Team + "|" + resumed.Slot);
         await WaitForScenarioCompletion();
     }
 
