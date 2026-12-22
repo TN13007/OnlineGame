@@ -134,3 +134,13 @@ This file is the short index of unresolved findings and owner decisions. Read it
 - **E2E evidence:** `E2E_HOST_AVATAR_LIFECYCLE_PASS offline_and_connected_death_same_instance=true`; both Host and Client integration processes reported PASS; the Match completed at 2–7 after the two lifecycle warm-up rounds.
 - **Warnings retained:** ENet MultiplayerAPI detach `NullReferenceException`, one ObjectDB instance leak, and the existing `pistol_shot.wav` import size/seek warning remain visible in successful CI. The RoomLobby cleanup callback failure is deliberately injected by the lifecycle test.
 - **Still outstanding:** Radmin/two-machine networking, real 30-second wall-clock reservation expiry playtest and owner manual acceptance. The expiry handler's Forfeit/release/idempotency is covered by deterministic lifecycle test; the two-process E2E does not wait 30 real seconds.
+
+
+### ARCH-CLEANUP-01 — Bomb Mode layering cleanup
+
+- **Recorded:** 2026-12-23
+- **Tracking:** [Issue #53](https://github.com/TN13007/OnlineGame/issues/53) / [Draft PR #53](https://github.com/TN13007/OnlineGame/pull/53).
+- **Decision:** generic MatchRuleset/MatchController and RoundController/RoundResult no longer own Bomb-specific rules, event types or per-Round evaluator/runtime. Main composes BombModeRuleset with MatchRuleset; RoundController receives frozen scalar timings.
+- **Status:** candidate code is unmerged. Exact code head `c042b31ed22646ba23b321dc0e1dfb3aab7c8799`; CI [#51155664404](https://github.com/TN13007/OnlineGame/actions/runs/51155664404) was running when last checked. PRs #50/#51/#52 have passed CI on their then-current heads.
+- **Acceptance gate:** no Bomb manual gameplay acceptance is claimed. Keep Issues #21/#22 open until the required two-instance journey is recorded.
+- **Evidence:** [December 2026 history entry](history/2026-12.md#arch-cleanup-01--isolate-bomb-mode-from-shared-matchround-layers).
