@@ -27,6 +27,20 @@ public sealed class RoundResult
             throw new ArgumentOutOfRangeException(nameof(reason));
         }
 
+        if (winningTeamId is null && reason != RoundOutcomeReason.BothTeamsCannotContinue)
+        {
+            throw new ArgumentException(
+                "Only a mutual team-continuation failure can produce a Draw in the current outcome contract.",
+                nameof(reason));
+        }
+
+        if (winningTeamId is not null && reason == RoundOutcomeReason.BothTeamsCannotContinue)
+        {
+            throw new ArgumentException(
+                "A mutual team-continuation failure cannot produce a Team win.",
+                nameof(reason));
+        }
+
         RoundIndex = roundIndex;
         WinningTeamId = winningTeamId;
         Reason = reason;
