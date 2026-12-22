@@ -11,12 +11,12 @@ public partial class PlayerHealth : Node
     private int _currentHealth = PlayerConfiguration.DefaultMaximumHealth;
 
     [Signal]
-    public delegate void HealthChangedEventHandler(int currentHealth, int maximumHealth);
+    public delegate void HealthValueChangedEventHandler(int currentHealth, int maximumHealth);
 
     [Signal]
     public delegate void DepletedEventHandler();
 
-    public event Action<int, int>? HealthChanged;
+    public event Action<int, int>? HealthValueChanged;
     public event Action<DamageInfo>? DamageReceived;
 
     [Export]
@@ -50,7 +50,7 @@ public partial class PlayerHealth : Node
 
         int previousHealth = _currentHealth;
         _currentHealth = nextHealth;
-        NotifyHealthChanged(previousHealth);
+        NotifyHealthValueChanged(previousHealth);
     }
 
     public void Restore()
@@ -79,13 +79,13 @@ public partial class PlayerHealth : Node
         int previousHealth = _currentHealth;
         _currentHealth = nextHealth;
         _owner?.ApplyReplicatedHealth(_currentHealth);
-        NotifyHealthChanged(previousHealth);
+        NotifyHealthValueChanged(previousHealth);
     }
 
-    private void NotifyHealthChanged(int previousHealth)
+    private void NotifyHealthValueChanged(int previousHealth)
     {
-        EmitSignal(SignalName.HealthChanged, _currentHealth, MaximumHealth);
-        HealthChanged?.Invoke(_currentHealth, MaximumHealth);
+        EmitSignal(SignalName.HealthValueChanged, _currentHealth, MaximumHealth);
+        HealthValueChanged?.Invoke(_currentHealth, MaximumHealth);
 
         if (previousHealth > 0 && _currentHealth == 0)
         {
