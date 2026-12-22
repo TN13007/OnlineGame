@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using Godot;
 
 public partial class NetworkSessionLifecycleTest : Node
@@ -26,6 +27,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertBombRoundOutcomeEvaluator();
             AssertBombObjectiveRuntime();
             AssertRoundRuntimeOrdering();
+            await AssertBombSiteScene();
             AssertRoundParticipantState();
             AssertMatchRosterIdentity();
 
@@ -933,6 +935,88 @@ public partial class NetworkSessionLifecycleTest : Node
             isSwitchingWeapon);
     }
 
+
+    private async Task AssertBombSiteScene()
+    {
+        PackedScene arenaScene = GD.Load<PackedScene>("res://scenes/arena/test_arena.tscn")
+            ?? throw new InvalidOperationException("Could not load the test arena scene.");
+        Node2D arena = arenaScene.Instantiate<Node2D>();
+        AddChild(arena);
+
+        try
+        {
+            Node2D bombSites = arena.GetNode<Node2D>("BombSites");
+            BombSiteArea siteA = bombSites.GetNode<BombSiteArea>("SiteA");
+            BombSiteArea siteB = bombSites.GetNode<BombSiteArea>("SiteB");
+
+            if (siteA.SiteId != "A"
+                || siteB.SiteId != "B"
+                || string.IsNullOrWhiteSpace(siteA.SiteId)
+                || string.IsNullOrWhiteSpace(siteB.SiteId))
+            {
+                throw new InvalidOperationException(
+                    "The test arena Bomb Sites do not have distinct, configured SiteIds.");
+            }
+
+            if (siteA.SiteShape is not RectangleShape2D shapeA
+                || siteB.SiteShape is not RectangleShape2D shapeB)
+            {
+                throw new InvalidOperationException(
+                    "The test arena Bomb Sites must expose editable RectangleShape2D resources.");
+            }
+
+            if (shapeA.GetInstanceId() == shapeB.GetInstanceId())
+            {
+                throw new InvalidOperationException(
+                    "Bomb Site shape resources are shared between map instances.");
+            }
+
+            Vector2 siteBOriginalSize = shapeB.Size;
+            shapeA.Size = new Vector2(180.0f, 200.0f);
+            if (shapeB.Size != siteBOriginalSize)
+            {
+                throw new InvalidOperationException(
+                    "Resizing one Bomb Site also changed the other site's shape resource.");
+            }
+
+            PackedScene playerScene = GD.Load<PackedScene>("res://scenes/player/player.tscn")
+                ?? throw new InvalidOperationException("Could not load the Player scene for Bomb Site overlap testing.");
+            PlayerController player = playerScene.Instantiate<PlayerController>();
+            arena.GetNode<Node2D>("SpawnedPlayers").AddChild(player);
+
+            player.GlobalPosition = siteA.GlobalPosition;
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            if (!siteA.ContainsPlayer(player))
+            {
+                throw new InvalidOperationException(
+                    "Bomb Site A did not detect a Player body inside its authored region.");
+            }
+
+            player.GlobalPosition = Vector2.Zero;
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            if (siteA.ContainsPlayer(player) || siteB.ContainsPlayer(player))
+            {
+                throw new InvalidOperationException(
+                    "A Bomb Site continued reporting a Player after it moved outside both regions.");
+            }
+
+            player.GlobalPosition = siteB.GlobalPosition;
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            if (!siteB.ContainsPlayer(player) || siteA.ContainsPlayer(player))
+            {
+                throw new InvalidOperationException(
+                    "Bomb Site B overlap detection did not stay independent from Bomb Site A.");
+            }
+        }
+        finally
+        {
+            arena.QueueFree();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+    }
 
     private static void AssertRoundRuntimeOrdering()
     {
