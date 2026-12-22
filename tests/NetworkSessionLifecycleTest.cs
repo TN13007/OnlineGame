@@ -15,6 +15,8 @@ public partial class NetworkSessionLifecycleTest : Node
     {
         try
         {
+            AssertPlayerDomain();
+            AssertPlayerRuntime();
             AssertRoomSubsystems();
             AssertEliminatedSpectatingEligibility();
             AssertEliminatedSpectatorCamera();
@@ -1218,6 +1220,149 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             throw new InvalidOperationException(
                 "Player still processes physics or unhandled input after session teardown begins.");
+        }
+    }
+
+    private static void AssertPlayerDomain()
+    {
+        bool rejectedInvalidConfiguration = false;
+        try
+        {
+            _ = new PlayerConfiguration(0);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            rejectedInvalidConfiguration = true;
+        }
+
+        if (!rejectedInvalidConfiguration)
+        {
+            throw new InvalidOperationException("PlayerConfiguration accepted a non-positive maximum health.");
+        }
+
+        PlayerState state = new(new PlayerConfiguration(3));
+        if (state.CurrentHealth != 3 || state.MaximumHealth != 3 || !state.IsAlive)
+        {
+            throw new InvalidOperationException("PlayerState did not initialize from its configuration.");
+        }
+
+        PlayerDamageResult partialDamage = state.ApplyDamage(2);
+        if (partialDamage.PreviousHealth != 3
+            || partialDamage.CurrentHealth != 1
+            || partialDamage.DamageApplied != 2
+            || partialDamage.WasDepleted
+            || !state.IsAlive)
+        {
+            throw new InvalidOperationException("PlayerState did not apply valid non-lethal damage.");
+        }
+
+        PlayerDamageResult ignoredDamage = state.ApplyDamage(0);
+        if (ignoredDamage.Changed || state.CurrentHealth != 1)
+        {
+            throw new InvalidOperationException("PlayerState mutated for non-positive damage.");
+        }
+
+        PlayerDamageResult lethalDamage = state.ApplyDamage(10);
+        if (lethalDamage.PreviousHealth != 1
+            || lethalDamage.CurrentHealth != 0
+            || lethalDamage.DamageApplied != 1
+            || !lethalDamage.WasDepleted
+            || state.IsAlive)
+        {
+            throw new InvalidOperationException("PlayerState did not clamp lethal/overkill damage to zero.");
+        }
+
+        PlayerDamageResult afterDeath = state.ApplyDamage(1);
+        if (afterDeath.Changed || afterDeath.WasDepleted || state.CurrentHealth != 0)
+        {
+            throw new InvalidOperationException("PlayerState accepted damage after depletion.");
+        }
+
+        state.Restore();
+        state.Restore();
+        if (state.CurrentHealth != state.MaximumHealth || !state.IsAlive)
+        {
+            throw new InvalidOperationException("PlayerState Restore was not idempotent.");
+        }
+
+        if (!state.SynchronizeHealth(99)
+            || state.CurrentHealth != state.MaximumHealth
+            || state.SynchronizeHealth(-5)
+            || state.CurrentHealth != 0)
+        {
+            throw new InvalidOperationException("PlayerState did not clamp replicated health snapshots.");
+        }
+    }
+
+    private static void AssertPlayerRuntime()
+    {
+        PlayerState state = new(new PlayerConfiguration(3));
+        FakePlayerMotor motor = new();
+        PlayerRuntime runtime = new(state, motor);
+
+        if (!runtime.ReceiveMovement(new PlayerMovementCommand(2.0f, 0.0f, MathF.PI / 2.0f)))
+        {
+            throw new InvalidOperationException("PlayerRuntime rejected a finite movement command.");
+        }
+
+        runtime.Tick(0.016f);
+        if (MathF.Abs(motor.DirectionX - 1.0f) > 0.001f
+            || MathF.Abs(motor.DirectionY) > 0.001f
+            || MathF.Abs(motor.TargetRotation - MathF.PI / 2.0f) > 0.001f)
+        {
+            throw new InvalidOperationException("PlayerRuntime did not normalize and forward movement intent.");
+        }
+
+        runtime.Tick(0.31f);
+        if (MathF.Abs(motor.DirectionX) > 0.001f || MathF.Abs(motor.DirectionY) > 0.001f)
+        {
+            throw new InvalidOperationException("PlayerRuntime did not neutralize stale movement input.");
+        }
+
+        if (runtime.ReceiveMovement(new PlayerMovementCommand(float.NaN, 0.0f, 0.0f)))
+        {
+            throw new InvalidOperationException("PlayerRuntime accepted a non-finite movement command.");
+        }
+
+        runtime.ApplyDamage(3);
+        if (runtime.ReceiveMovement(new PlayerMovementCommand(1.0f, 0.0f, 0.0f)))
+        {
+            throw new InvalidOperationException("PlayerRuntime accepted movement after Player depletion.");
+        }
+
+        int stoppedBeforeDeathTick = motor.StopCount;
+        runtime.Tick(0.016f);
+        if (motor.StopCount <= stoppedBeforeDeathTick)
+        {
+            throw new InvalidOperationException("PlayerRuntime did not stop the motor while depleted.");
+        }
+
+        runtime.Restore();
+        if (!runtime.State.IsAlive || runtime.State.CurrentHealth != 3)
+        {
+            throw new InvalidOperationException("PlayerRuntime did not restore its Domain state.");
+        }
+    }
+
+    private sealed class FakePlayerMotor : IPlayerMotor
+    {
+        public float DirectionX { get; private set; }
+        public float DirectionY { get; private set; }
+        public float TargetRotation { get; private set; }
+        public int StopCount { get; private set; }
+
+        public void Move(float directionX, float directionY, float targetRotation)
+        {
+            DirectionX = directionX;
+            DirectionY = directionY;
+            TargetRotation = targetRotation;
+        }
+
+        public void Stop()
+        {
+            DirectionX = 0.0f;
+            DirectionY = 0.0f;
+            StopCount++;
         }
     }
 
