@@ -211,7 +211,7 @@ public partial class MatchAvatarManager : Node
         return true;
     }
 
-    public bool ResetForRound(int matchPlayerId, int teamId, Vector2 spawnPosition, bool controllable)
+    public bool ResetForRound(int matchPlayerId, int teamId, Vector2 spawnPosition, bool ownerConnected)
     {
         if (!TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player) || player is null)
         {
