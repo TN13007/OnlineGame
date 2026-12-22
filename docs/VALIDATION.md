@@ -38,6 +38,15 @@ Run the separate-process host/client integration test:
 
     python tools/run_multiplayer_e2e.py
 
+Run the six-process eliminated-Player reconnect/spectating integration test on Linux with Xvfb and Mesa software OpenGL:
+
+    mkdir -p /tmp/spectator-reconnect
+    ONLINEGAME_SPECTATOR_ARTIFACT_DIR=/tmp/spectator-reconnect LIBGL_ALWAYS_SOFTWARE=1 \
+      xvfb-run -a -s "-screen 0 1280x720x24" \
+      python tools/run_spectator_reconnect_e2e.py
+
+The runner starts one Host and five independent Clients. One Client uses rendered Godot under Xvfb to capture actual spectator-camera screenshots; other Clients and the Host run headless. It verifies reconnect after elimination, Team/Slot preservation, no replacement Player, target disconnect/death reassignment, waiting, target recovery, and server-side rejection of movement/shot RPC attempts. It saves one log per process and a scenario summary in ONLINEGAME_SPECTATOR_ARTIFACT_DIR. CI runs this after installing Xvfb/Mesa and uploads the directory as a 14-day artifact, even when the test fails.
+
 Run the rendered UI smoke screenshot test on Linux with Xvfb and Mesa software OpenGL:
 
     mkdir -p /tmp/visual-smoke

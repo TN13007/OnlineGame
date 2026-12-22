@@ -28,6 +28,18 @@ The automated loopback scenario uses two actual Godot processes and verifies tha
 The scripted elimination is test input, not a simulation of weapon input or real combat. This is a real two-process ENet test on one CI machine, not a simulation inside one MultiplayerAPI. It does not prove behavior across physical machines, NAT/Radmin VPN, packet loss, four-player/full-capacity load, rendered camera output, visual/UI readability, controls, audio or game feel. Those still need targeted human acceptance.
 
 
+## Eliminated-Player reconnect and spectating E2E
+
+The spectator reconnect test scene runs its C# harness in six independent Godot processes: one Host and five Clients. The Python standard-library runner starts the Host, joins Clients in a deterministic order, coordinates each stage with marker files, captures per-process logs, enforces a scenario timeout and terminates every remaining process on exit.
+
+The room is configured for three Player slots per team before the Clients join. The scenario uses a rendered Client for the eliminated Player and headless processes for the other peers. It exercises the production room join/disconnect/reservation path, eliminates the disconnected Player through PlayerHealth, reconnects that same participant, then verifies the rendered spectator target and UI. A living teammate disconnects and must cause reassignment; the remaining teammate is eliminated and the victim must enter the waiting state; reconnecting the reserved living teammate must restore the camera.
+
+The assertions record PeerId, Team and Slot from actual room snapshots. PeerId is treated as a transient connection identifier and is not required to change on reconnect. The Host also verifies that the living teammate reconnect resumes the same server-side Player instance. The eliminated Client sends direct movement and shot RPC attempts; the Host asserts that no Player character exists for that participant and that the other Players' health and positions remain unchanged.
+
+The rendered Client captures four real viewport PNGs: initial spectating after reconnect, reassignment after target disconnect, waiting after the final target is eliminated, and camera restoration after a teammate returns. GitHub Actions uploads these PNGs, the scenario summary and each process log as a 14-day artifact, including on failure when output exists.
+
+This is a six-process ENet loopback test on one GitHub runner. It is stronger than a single-process state test and the two-process Match/Round test, but it does not establish Radmin/two-machine behavior, packet-loss tolerance, full room capacity, real user mouse/keyboard input or human visual/game-feel acceptance. Screenshot artifacts are evidence for inspection, not manual acceptance and not golden-image comparisons. If the production scenario fails, keep the assertion failing and investigate the gameplay issue separately; do not weaken the test to get a green CI result.
+
 ## Rendered UI smoke screenshots
 
 The visual smoke scene mounts the real `scenes/main.tscn`, waits for rendered frames, captures the disconnected entry screen, emits the same Host button signal used by the UI, waits for the actual hosted Lobby, captures it, then disconnects and asserts the connection returns to Disconnected. The test writes PNGs to `ONLINEGAME_SCREENSHOT_DIR`; the CI workflow runs it under Xvfb with Mesa software OpenGL and uploads the screenshots.

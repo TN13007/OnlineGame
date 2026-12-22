@@ -80,6 +80,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes xvfb libgl1-mesa-dri
 
+      - name: Test eliminated-Player spectating across six processes
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          ONLINEGAME_SPECTATOR_ARTIFACT_DIR: ${{ runner.temp }}/spectator-reconnect
+        run: |
+          mkdir -p "$ONLINEGAME_SPECTATOR_ARTIFACT_DIR"
+          timeout 180s xvfb-run -a -s "-screen 0 1280x720x24" \
+            python tools/run_spectator_reconnect_e2e.py
+
+      - name: Upload spectator reconnect E2E screenshots and logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-spectator-reconnect-${{ github.sha }}
+          path: ${{ runner.temp }}/spectator-reconnect/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Capture rendered UI smoke screenshots
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
