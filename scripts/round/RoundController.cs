@@ -143,7 +143,6 @@ public partial class RoundController : Node
     public bool TryMarkEliminated(int matchPlayerId)
     {
         if (!HasServerAuthority()
-            || CurrentPhase != GameState.RoundPhase.Combat
             || _matchRoster is null
             || _matchRoster.IsForfeited(matchPlayerId)
             || !_participantStates.TryGetValue(matchPlayerId, out RoundParticipantState? state)
@@ -152,7 +151,10 @@ public partial class RoundController : Node
             return false;
         }
 
-        if (HasTeamWithoutLivingPlayers())
+        // Preserve elimination throughout every active Match phase. Only Combat may
+        // immediately resolve an outcome; Prepare/Result deaths are still Round state.
+        if (CurrentPhase == GameState.RoundPhase.Combat
+            && HasTeamWithoutLivingPlayers())
         {
             ResolveCurrentRound();
         }
