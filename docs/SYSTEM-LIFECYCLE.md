@@ -110,10 +110,14 @@ This section records the integrated ownership boundaries. Main composes feature 
 | Match identity | `MatchController` / `MatchRoster` | Frozen Team/Slot, match-local MatchPlayerId and current PeerId indexes | Forfeit releases the PeerId binding; Match end clears the roster |
 | Round state | `RoundController` | MatchPlayerId-keyed RoundParticipantState, phase/timer and outcome state | Prepare resets non-Forfeited Round state; Match/session end clears it |
 | Avatar lifetime and per-process lookup | `MatchAvatarManager` child | Creates authoritative Avatars, registers replicated client Avatars, owns MatchPlayerId and derived PeerId indexes, and subscribes to actor events | Forfeit, Match end, local session reset or manager `_ExitTree`; unregisters and queues owned nodes for deletion |
-| Player actor behavior | `PlayerController` | Health, movement, input gate, local camera and actor presentation | Unsubscribes local health signals on its own `_ExitTree`; never chooses its own Match lifetime |
+| Player Domain | `PlayerState` | HP, alive/dead invariants, damage and restore rules | Godot, Input, PeerId, Match identity or presentation |
+| Player Application | `PlayerRuntime` | Player use cases, movement command buffer, 300 ms stale-input timeout and `IPlayerMotor` port | InputMap, RPC, PeerId or SceneTree |
+| Player scene composition | `PlayerController` | Composes adapters, exposes actor facade and forwards Player events | Raw Input, PeerId/local-owner detection, RPC or Avatar lifetime |
+| Player Godot adapters | Player scene children | Input, ControlBinding, simulation tick, motor, health replication, collision, presentation and local camera | Own Player Domain rules or MatchPlayer identity |
+| Movement communication | `PlayerMovementNetwork` child | Movement RPC endpoint, sender validation and Player resolution | Movement simulation or Player Domain state |
 | Movement communication | `PlayerMovementNetwork` child | Movement RPC endpoint and resolver supplied by Main | Stateless adapter; no per-session buffer |
 
-`Main` is the composition root. It wires Room/Match/Round events and delegates every Avatar operation to `MatchAvatarManager`. The manager is the only system allowed to instantiate, register, reset, despawn or call `QueueFree` on a gameplay Avatar.
+`Main` is the application composition root. The Player scene has its own narrower composition root: `PlayerController` wires Player Domain/Application to Godot child adapters. See [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md) for the dependency and command contracts. Main still wires Room/Match/Round events and delegates every Avatar lifetime operation to `MatchAvatarManager`. The manager is the only system allowed to instantiate, register, reset, despawn or call `QueueFree` on a gameplay Avatar.
 
 ### MatchAvatarManager contract
 
@@ -121,10 +125,10 @@ This section records the integrated ownership boundaries. Main composes feature 
 - Host lookup is `MatchPlayerId → PlayerController`. Each process also has a derived `PeerId → PlayerController` index for routing input, combat and spectator camera targets. Clients do not receive or serialize MatchPlayerId; they reindex replicas when replicated `OwnerPeerId` changes.
 - `MultiplayerSpawner` remains the replication mechanism. MatchAvatarManager owns its Spawned/Despawned subscriptions and the registries around it.
 - Match start creates all candidate Avatars transactionally. If creation fails, the manager releases only the Avatars created for that attempt; MatchController does not commit the candidate roster.
-- Disconnect revokes control, clears pending movement and velocity, but does not move, destroy or eliminate the Avatar. The character remains damageable and collidable.
-- Health depletion reports elimination. PlayerController hides actor presentation and disables collision/control, but does not free its node. MatchAvatarManager retains the same instance for Prepare.
+- Disconnect sets `PlayerControlBinding.IsOwnerConnected=false` and clears pending movement. It does not mutate `PlayerState`, health, collision or Avatar lifetime; a living disconnected Avatar remains stationary and vulnerable.
+- Health depletion is resolved by `PlayerState`/`PlayerRuntime`. PlayerController projects the new state through PlayerHealth, PlayerPresentation and PlayerPhysicsAdapter, then reports elimination. It does not free its node; MatchAvatarManager retains the same instance for Prepare.
 - Prepare resets Round state first. Main then asks the manager to reset the same Avatar from frozen Team/Slot and the current Room connection snapshot. An offline reserved Avatar is restored but remains non-controllable and vulnerable.
-- A valid resume rebinds the MatchPlayer's PeerId and the existing Avatar's OwnerPeerId. It never allocates a new MatchPlayerId or Avatar.
+- A valid resume rebinds the MatchPlayer's PeerId through `PlayerControlBinding.OwnerPeerId` and sets `IsOwnerConnected=true`, including when the Player remains eliminated. Player Domain rejects actions while dead; Prepare restores life. No new MatchPlayerId or Avatar is allocated.
 - Reservation expiry is terminal Forfeit: Main marks Match Forfeit, releases that Avatar once, then records Round elimination. The Round excludes the Forfeited entry from future reset/alive calculations and reevaluates active Combat.
 - Match end and local session reset call `ReleaseAll`; cleanup is idempotent and leaves no stale peer or MatchPlayer index.
 
@@ -140,14 +144,14 @@ This section records the integrated ownership boundaries. Main composes feature 
 2. Main resets RoomLobby, RoundController, CombatNetwork and MatchController in isolated cleanup steps. Each feature owner clears only its own state.
 3. NetworkConnection detaches and closes the local ENet peer after gameplay state has been released.
 4. MatchAvatarManager._ExitTree repeats ReleaseAll safely; Room/Match/Round callbacks after reset are rejected by their inactive-session guards.
-5. PlayerController._ExitTree releases its health subscriptions and mouse capture.
+5. PlayerController._ExitTree releases its health/runtime/input event subscriptions. Each adapter releases only its own subscriptions and resources; PlayerInputAdapter changes global mouse capture only when that adapter owned local input.
 
 NetworkConnection retains its established ENet teardown contract described below in the existing networking notes. Do not query an inactive ENet peer during teardown.
 
 ### Late callback rules
 
 - Room validates ResumeToken and reservation before emitting PlayerResumed. Main must find the existing MatchPlayerId and Avatar, rebind the MatchRoster, then rebind the manager's existing Avatar. A missing Avatar is an invariant failure, not an instruction to spawn an ad-hoc replacement.
-- A replicated OwnerPeerId change updates the manager's per-process PeerId index and removes every stale key for that exact Avatar.
+- A replicated `PlayerControlBinding.OwnerPeerId` change updates the manager's per-process PeerId index and removes every stale key for that exact Avatar.
 - Health depletion on a dead Avatar is idempotent; RoundParticipantState records elimination once and PlayerController does not queue itself for deletion.
 - Forfeit is committed before Avatar release and before Round reevaluation, so a synchronous Combat result or Match end cannot reset the forfeited identity.
 - Cleanup exceptions are logged per operation and do not prevent unrelated owners from completing teardown.
@@ -231,7 +235,9 @@ The Issue #24 integration test adds direct assertions for membership allocation/
 | MatchRoster | MatchPlayerId, frozen Team/Slot, current PeerId binding and terminal Forfeit | Store ResumeToken or retain PlayerController references |
 | RoundController | RoundParticipantState keyed by MatchPlayerId, elimination/reset and alive/outcome calculation | Store PeerId or manipulate PlayerController nodes |
 | MatchAvatarManager | One authoritative Host Avatar per valid MatchPlayer; client replica registry; stable MatchPlayerId and derived PeerId lookup; suspend/reset/release | Validate ResumeToken, decide Forfeit or calculate Round results |
-| PlayerController | Health, movement, input gate, actor presentation and camera behavior | Decide its own lifetime or call QueueFree on depletion |
+| PlayerState / PlayerRuntime | Player health rules and source-neutral movement processing | Godot nodes, PeerId, Match identity or local devices |
+| PlayerController | Player scene composition, actor facade and event forwarding | Raw input, local peer detection, RPC, or own node lifetime |
+| Player adapters | Godot Input, motor, health replication, collision, presentation, local camera and ControlBinding projection | Own Domain rules, MatchPlayer identity or Avatar lifetime |
 | Main | Compose Room/Match/Round/Avatar owners and route events | Own Avatar instance registry or directly add/free Player nodes |
 
 | Concept | Meaning | Lifetime / authority |
@@ -240,8 +246,9 @@ The Issue #24 integration test adds direct assertions for membership allocation/
 | `RoomParticipant` | Room membership/role/connection state. | Room-session scoped; RoomMembership uses current PeerId as its key. |
 | `MatchPlayerId` | Stable identity and frozen Team/Slot inside one Match. | Match-scoped; unchanged across reconnect; never serialized to RoomSnapshot. |
 | `ResumeToken` | Bearer credential authorizing a valid reservation claim. | Secret, in-memory and session-scoped; never an identity or snapshot field. |
-| `PlayerController` Avatar | Gameplay character instance associated with one MatchPlayer. | Owned by MatchAvatarManager for that MatchPlayer's valid Match participation. |
-| `OwnerPeerId` | Current peer binding used for local ownership and network routing. | Mutable; reindexed by MatchAvatarManager on every replicated change. |
+| `PlayerController` Avatar | Godot actor/facade instance associated with one MatchPlayer. | Owned by MatchAvatarManager for that MatchPlayer's valid Match participation. |
+| `PlayerControlBinding.OwnerPeerId` | Current PeerId used for Host routing and local-owner projection. | Mutable; reindexed by MatchAvatarManager on every replicated change. |
+| `PlayerControlBinding.IsOwnerConnected` | Replicated projection of whether the bound owner is currently connected. | Room/Match lifecycle sets it; not a synonym for alive or gameplay permission. |
 
 ### Avatar lifecycle
 
@@ -322,9 +329,9 @@ RoundParticipantState contains domain state only. It does not retain an Avatar r
 ### Round and actor behavior
 
 - Elimination is host-authoritative and keyed only by MatchPlayerId. The manager forwards the Avatar's depletion event with its stable ID so Main does not infer identity from a transient PeerId.
-- On depletion, PlayerController revokes control, hides its Vfx/health label, disables its collision shape and stops movement. It does not call QueueFree.
-- Disconnect revokes control and clears movement input/velocity, but does not disable health or collision; the offline Avatar remains vulnerable and stationary.
-- Prepare restores health, visibility, collision, position, movement and control on the same node. Control is enabled only if Room reports that the participant has reconnected.
+- On depletion, PlayerState becomes dead. PlayerRuntime rejects movement; PlayerHealth/PlayerPresentation/PlayerPhysicsAdapter project HP, visibility and collision. A connected Peer binding remains connected, but gameplay actions are rejected. PlayerController does not call QueueFree.
+- Disconnect changes `PlayerControlBinding.IsOwnerConnected` to false and clears movement input/velocity, but does not change PlayerState or disable health/collision; the offline Avatar remains vulnerable and stationary.
+- Prepare restores health, visibility, collision, position and movement on the same node. `IsOwnerConnected` is projected from the Room participant snapshot; Player Domain life state separately decides whether gameplay actions are accepted.
 - A late Player/Spectator receives the existing RoomSnapshot projection and current phase RPC. No MatchPlayerId or ResumeToken is added to the snapshot; no new RPC, RoundSnapshot or countdown protocol is introduced.
 - Timeout draw, first-to-7, side rotation every three played rounds and current spectator rules remain unchanged.
 
