@@ -1,7 +1,14 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene format=3 uid="uid://ne8uedb50nks"]
 
-[ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombWorldObject.cs" id="1_bomb"]
-[ext_resource type="Shader" path="res://scenes/modes/bomb/bomb_flash.gdshader" id="2_flash_shader"]
+[ext_resource type="Script" uid="uid://wl83ocab1tr3" path="res://scripts/modes/bomb/adapters/BombWorldObject.cs" id="1_bomb"]
+[ext_resource type="Shader" uid="uid://bdq0p0civma1k" path="res://scenes/modes/bomb/bomb_flash.gdshader" id="2_flash_shader"]
+[ext_resource type="Texture2D" uid="uid://bfq1c7hky6oxi" path="res://assets/bomb/c4.png" id="3_02j4w"]
+
+[sub_resource type="ShaderMaterial" id="BombFlashMaterial"]
+resource_local_to_scene = true
+shader = ExtResource("2_flash_shader")
+shader_parameter/flash_color = Color(1, 0.15, 0.1, 1)
+shader_parameter/flash = 0.0
 
 [sub_resource type="CircleShape2D" id="PickupShape"]
 resource_local_to_scene = true
@@ -11,41 +18,32 @@ radius = 28.0
 resource_local_to_scene = true
 radius = 80.0
 
-[sub_resource type="ShaderMaterial" id="BombFlashMaterial"]
-resource_local_to_scene = true
-shader = ExtResource("2_flash_shader")
-shader_parameter/flash_color = Color(1, 0.15, 0.1, 1)
-shader_parameter/flash = 0.0
-
-[node name="BombWorldObject" type="Node2D"]
+[node name="BombWorldObject" type="Node2D" unique_id=51654520]
 z_index = 10
 script = ExtResource("1_bomb")
 
-[node name="Sprite" type="Sprite2D" parent="."]
+[node name="Sprite" type="Sprite2D" parent="." unique_id=1000569564]
 material = SubResource("BombFlashMaterial")
+texture = ExtResource("3_02j4w")
 
-[node name="Status" type="Label" parent="."]
+[node name="Status" type="Label" parent="." unique_id=200183954]
 offset_left = -92.0
 offset_top = -42.0
 offset_right = 92.0
 offset_bottom = -20.0
-horizontal_alignment = 1
-text = "BOMB"
 theme_override_colors/font_color = Color(1, 0.93, 0.72, 1)
 theme_override_font_sizes/font_size = 14
+text = "BOMB"
+horizontal_alignment = 1
 
-[node name="PickupArea" type="Area2D" parent="."]
+[node name="PickupArea" type="Area2D" parent="." unique_id=1247761167]
 collision_layer = 0
-collision_mask = 1
-monitoring = true
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="PickupArea"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="PickupArea" unique_id=392908027]
 shape = SubResource("PickupShape")
 
-[node name="DefuseArea" type="Area2D" parent="."]
+[node name="DefuseArea" type="Area2D" parent="." unique_id=735355716]
 collision_layer = 0
-collision_mask = 1
-monitoring = true
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DefuseArea"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DefuseArea" unique_id=1741131862]
 shape = SubResource("DefuseShape")
