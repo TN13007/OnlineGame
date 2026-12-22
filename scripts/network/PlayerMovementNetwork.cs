@@ -58,6 +58,6 @@ public partial class PlayerMovementNetwork : Node
             return;
         }
 
-        player.QueueAuthoritativeInput(localDirection, targetRotation);
+        player.ReceiveMovementCommand(localDirection, targetRotation);
     }
 }
