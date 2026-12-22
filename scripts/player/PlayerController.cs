@@ -231,8 +231,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
         bool alive = currentHealth > 0;
         _presentation?.SetAlive(alive);
-        _inputAdapter?.SetPlayerAlive(alive);
-        _localView?.SetPlayerAlive(alive);
+        _inputAdapter?.RefreshOwnership();
+        _localView?.RefreshOwnership();
 
         _physics?.SetAlive(alive);
     }
