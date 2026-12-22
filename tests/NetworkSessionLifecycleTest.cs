@@ -24,7 +24,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertPlayerReservations();
             AssertMatchRoundSystems();
             AssertMatchRulesetAndRuntime();
-            AssertBombBombRoundOutcomeEvaluator();
+            AssertBombRoundOutcomeEvaluator();
             AssertBombObjectiveRuntime();
             AssertRoundRuntimeOrdering();
             await AssertBombSiteScene();
@@ -721,7 +721,7 @@ public partial class NetworkSessionLifecycleTest : Node
         }
     }
 
-    private static void AssertBombBombRoundOutcomeEvaluator()
+    private static void AssertBombRoundOutcomeEvaluator()
     {
         BombRoundOutcomeEvaluator evaluator = new();
         RoleAssignmentRules roleAssignment = new(startingAttackerTeamId: 0, roundsPerSwitch: 3);
