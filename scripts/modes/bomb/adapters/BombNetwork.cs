@@ -1,0 +1,239 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+/// <summary>
+/// Network boundary for Bomb input and presentation snapshots.
+/// Clients send only held/released intent; Host resolves Player identity and all world facts.
+/// </summary>
+public partial class BombNetwork : Node
+{
+    private const int ServerPeerId = 1;
+    private const ulong MinimumInteractPacketIntervalMilliseconds = 15;
+
+    private MatchAvatarManager? _avatarManager;
+    private MatchController? _matchController;
+    private BombModeController? _bombModeController;
+    private bool _sessionActive;
+    private bool _matchActive;
+    private int _matchEpoch;
+    private int _lastReceivedMatchEpoch;
+    private int _lastReceivedRoundIndex;
+    private readonly Dictionary<int, ulong> _lastInteractPacketTicks = new();
+
+    public void Initialize(
+        MatchAvatarManager avatarManager,
+        MatchController matchController,
+        BombModeController bombModeController)
+    {
+        _avatarManager = avatarManager ?? throw new ArgumentNullException(nameof(avatarManager));
+        _matchController = matchController ?? throw new ArgumentNullException(nameof(matchController));
+        _bombModeController = bombModeController ?? throw new ArgumentNullException(nameof(bombModeController));
+    }
+
+    public void SetSessionActive(bool active)
+    {
+        _sessionActive = active;
+        if (!active)
+        {
+            ResetSession();
+        }
+    }
+
+    public void SetMatchActive(bool active)
+    {
+        _matchActive = active;
+        _lastReceivedMatchEpoch = 0;
+        _lastReceivedRoundIndex = 0;
+        _lastInteractPacketTicks.Clear();
+
+        if (active && IsServer())
+        {
+            _matchEpoch++;
+            if (_matchEpoch <= 0)
+            {
+                _matchEpoch = 1;
+            }
+        }
+    }
+
+    public void SubmitInteractState(PlayerController player, bool isHoldingInteract)
+    {
+        if (!_sessionActive
+            || !_matchActive
+            || !Multiplayer.HasMultiplayerPeer()
+            || !GodotObject.IsInstanceValid(player)
+            || !player.ControlBinding.IsLocalOwner
+            || !player.ControlBinding.IsOwnerConnected
+            || (isHoldingInteract && !player.IsAlive))
+        {
+            return;
+        }
+
+        int peerId = player.ControlBinding.OwnerPeerId;
+        if (Multiplayer.IsServer())
+        {
+            ProcessInteractState(peerId, isHoldingInteract);
+            return;
+        }
+
+        RpcId(ServerPeerId, MethodName.ReceiveInteractStateRequest, isHoldingInteract);
+    }
+
+    public void ForgetPeer(int peerId)
+    {
+        _lastInteractPacketTicks.Remove(peerId);
+    }
+
+    public void BroadcastCurrentSnapshot()
+    {
+        if (!_sessionActive || !_matchActive || !IsServer() || _bombModeController is null)
+        {
+            return;
+        }
+
+        BroadcastSnapshot(_bombModeController.CreateSnapshot());
+    }
+
+    public void BroadcastSnapshot(BombModeSnapshot snapshot)
+    {
+        if (!_sessionActive || !_matchActive || !IsServer() || snapshot is null)
+        {
+            return;
+        }
+
+        Rpc(
+            MethodName.ReceiveBombSnapshot,
+            _matchEpoch,
+            snapshot.RoundIndex,
+            (int)snapshot.Phase,
+            snapshot.BombPosition,
+            snapshot.CarrierPeerId,
+            snapshot.InteractorPeerId,
+            snapshot.PlantProgressSeconds,
+            snapshot.DefuseProgressSeconds,
+            snapshot.FuseRemainingSeconds,
+            snapshot.RoundRemainingSeconds);
+    }
+
+    public void ResetSession()
+    {
+        _sessionActive = false;
+        _matchActive = false;
+        _matchEpoch = 0;
+        _lastReceivedMatchEpoch = 0;
+        _lastReceivedRoundIndex = 0;
+        _lastInteractPacketTicks.Clear();
+    }
+
+    [Rpc(
+        MultiplayerApi.RpcMode.AnyPeer,
+        CallLocal = false,
+        TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered)]
+    private void ReceiveInteractStateRequest(bool isHoldingInteract)
+    {
+        if (!_sessionActive || !_matchActive || !IsServer())
+        {
+            return;
+        }
+
+        int senderPeerId = (int)Multiplayer.GetRemoteSenderId();
+        ProcessInteractState(senderPeerId, isHoldingInteract);
+    }
+
+    private void ProcessInteractState(int senderPeerId, bool isHoldingInteract)
+    {
+        if (!_sessionActive
+            || !_matchActive
+            || !IsServer()
+            || senderPeerId <= 0
+            || _avatarManager is null
+            || _matchController is null
+            || _bombModeController is null
+            || _avatarManager.ResolvePlayer(senderPeerId) is not PlayerController player
+            || player.ControlBinding.OwnerPeerId != senderPeerId
+            || !player.ControlBinding.IsOwnerConnected
+            || !player.IsAlive
+            || !_matchController.TryGetMatchPlayerId(senderPeerId, out int matchPlayerId))
+        {
+            return;
+        }
+
+        ulong now = Time.GetTicksMsec();
+        if (_lastInteractPacketTicks.TryGetValue(senderPeerId, out ulong previous)
+            && now >= previous
+            && now - previous < MinimumInteractPacketIntervalMilliseconds)
+        {
+            return;
+        }
+
+        _lastInteractPacketTicks[senderPeerId] = now;
+        _bombModeController.SetInteractionHeld(matchPlayerId, isHoldingInteract);
+    }
+
+    [Rpc(
+        MultiplayerApi.RpcMode.Authority,
+        CallLocal = true,
+        TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void ReceiveBombSnapshot(
+        int matchEpoch,
+        int roundIndex,
+        int phaseValue,
+        Vector2 bombPosition,
+        int carrierPeerId,
+        int interactorPeerId,
+        float plantProgressSeconds,
+        float defuseProgressSeconds,
+        float fuseRemainingSeconds,
+        float roundRemainingSeconds)
+    {
+        if (!_sessionActive
+            || !_matchActive
+            || _bombModeController is null
+            || matchEpoch <= 0
+            || roundIndex < 0
+            || !Enum.IsDefined(typeof(BombObjectivePhase), phaseValue)
+            || !float.IsFinite(bombPosition.X)
+            || !float.IsFinite(bombPosition.Y)
+            || !float.IsFinite(plantProgressSeconds)
+            || !float.IsFinite(defuseProgressSeconds)
+            || !float.IsFinite(fuseRemainingSeconds)
+            || !float.IsFinite(roundRemainingSeconds))
+        {
+            return;
+        }
+
+        if (matchEpoch < _lastReceivedMatchEpoch)
+        {
+            return;
+        }
+
+        if (matchEpoch > _lastReceivedMatchEpoch)
+        {
+            _lastReceivedMatchEpoch = matchEpoch;
+            _lastReceivedRoundIndex = 0;
+        }
+
+        if (roundIndex < _lastReceivedRoundIndex)
+        {
+            return;
+        }
+
+        _lastReceivedRoundIndex = roundIndex;
+        _bombModeController.ApplyReplicatedSnapshot(new BombModeSnapshot(
+            roundIndex,
+            (BombObjectivePhase)phaseValue,
+            bombPosition,
+            carrierPeerId,
+            interactorPeerId,
+            plantProgressSeconds,
+            defuseProgressSeconds,
+            fuseRemainingSeconds,
+            roundRemainingSeconds));
+    }
+
+    private bool IsServer()
+    {
+        return Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer();
+    }
+}
