@@ -367,8 +367,8 @@ public partial class NetworkSessionLifecycleTest : Node
                         || !GodotObject.IsInstanceValid(hostedPlayer)
                         || hostedPlayer.GetInstanceId() != avatarInstanceId
                         || hostedPlayer.IsAlive
-                        || hostedPlayer.IsControllable
-                        || hostedPlayer.GetNode<Node2D>("Vfx").Visible
+                        || !hostedPlayer.ControlBinding.IsCommandBindingActive
+                        || hostedPlayer.GetNode<Node2D>("Presentation/Vfx").Visible
                         || !hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
                         || !avatarManager.TryGetMatchPlayerId(hostedPlayer, out int eliminatedMatchPlayerId)
                         || !roundController.IsEliminated(eliminatedMatchPlayerId))
@@ -380,7 +380,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     for (int frame = 0; frame < 60
                         && (roundController.CurrentPhase == GameState.RoundPhase.Result
                             || hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
-                            || !hostedPlayer.GetNode<Node2D>("Vfx").Visible);
+                            || !hostedPlayer.GetNode<Node2D>("Presentation/Vfx").Visible);
                         frame++)
                     {
                         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -390,8 +390,8 @@ public partial class NetworkSessionLifecycleTest : Node
                         || !GodotObject.IsInstanceValid(hostedPlayer)
                         || hostedPlayer.GetInstanceId() != avatarInstanceId
                         || !hostedPlayer.IsAlive
-                        || !hostedPlayer.IsControllable
-                        || !hostedPlayer.GetNode<Node2D>("Vfx").Visible
+                        || !hostedPlayer.ControlBinding.IsCommandBindingActive
+                        || !hostedPlayer.GetNode<Node2D>("Presentation/Vfx").Visible
                         || hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
                         || roundController.IsEliminated(eliminatedMatchPlayerId))
                     {
@@ -988,24 +988,24 @@ public partial class NetworkSessionLifecycleTest : Node
             ?? throw new InvalidOperationException("Could not load the Player scene for spectating tests.");
 
         PlayerController player = playerScene.Instantiate<PlayerController>();
-        player.IsControllable = false;
+        player.ControlBinding.IsCommandBindingActive = false;
         AddChild(player);
 
-        Camera2D camera = player.GetNode<Camera2D>("PlayerCamera");
+        Camera2D camera = player.GetNode<Camera2D>("LocalView/PlayerCamera");
         if (camera.Enabled)
         {
             throw new InvalidOperationException("An eliminated Player camera was enabled before selecting a spectate target.");
         }
 
         player.SetSpectatorCameraActive(true);
-        if (!camera.Enabled || player.IsControllable)
+        if (!camera.Enabled || player.ControlBinding.IsCommandBindingActive)
         {
             throw new InvalidOperationException(
                 "Activating the spectator camera enabled neither the camera nor preserved eliminated input restrictions.");
         }
 
         player.SetSpectatorCameraActive(false);
-        if (camera.Enabled || player.IsControllable)
+        if (camera.Enabled || player.ControlBinding.IsCommandBindingActive)
         {
             throw new InvalidOperationException(
                 "Clearing the spectator camera left it enabled or changed the eliminated Player controllability.");
@@ -1161,7 +1161,7 @@ public partial class NetworkSessionLifecycleTest : Node
         PlayerController player)
     {
         MatchAvatarManager manager = mainNode.GetNode<MatchAvatarManager>("MatchAvatarManager");
-        int originalPeerId = player.OwnerPeerId;
+        int originalPeerId = player.ControlBinding.OwnerPeerId;
         int reboundPeerId = originalPeerId + 1_000;
 
         try
@@ -1172,7 +1172,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 throw new InvalidOperationException("MatchAvatarManager did not index the initial PeerId.");
             }
 
-            player.OwnerPeerId = reboundPeerId;
+            player.ControlBinding.OwnerPeerId = reboundPeerId;
             if (manager.TryGetByPeerId(originalPeerId, out _)
                 || !manager.TryGetByPeerId(reboundPeerId, out PlayerController? rebound)
                 || rebound != player)
@@ -1180,13 +1180,13 @@ public partial class NetworkSessionLifecycleTest : Node
                 throw new InvalidOperationException("OwnerPeerId change did not update the manager's derived PeerId index.");
             }
 
-            player.OwnerPeerId = 0;
+            player.ControlBinding.OwnerPeerId = 0;
             if (manager.TryGetByPeerId(reboundPeerId, out _))
             {
                 throw new InvalidOperationException("An unowned Avatar remained addressable by PeerId.");
             }
 
-            player.OwnerPeerId = originalPeerId;
+            player.ControlBinding.OwnerPeerId = originalPeerId;
             if (!manager.TryGetByPeerId(originalPeerId, out PlayerController? restored)
                 || restored != player)
             {
@@ -1195,9 +1195,9 @@ public partial class NetworkSessionLifecycleTest : Node
         }
         finally
         {
-            if (GodotObject.IsInstanceValid(player) && player.OwnerPeerId != originalPeerId)
+            if (GodotObject.IsInstanceValid(player) && player.ControlBinding.OwnerPeerId != originalPeerId)
             {
-                player.OwnerPeerId = originalPeerId;
+                player.ControlBinding.OwnerPeerId = originalPeerId;
             }
         }
     }
@@ -1216,10 +1216,13 @@ public partial class NetworkSessionLifecycleTest : Node
 
     private static void AssertPlayerProcessingStopped(PlayerController player)
     {
-        if (player.IsPhysicsProcessing() || player.IsProcessingUnhandledInput())
+        PlayerInputAdapter input = player.GetNode<PlayerInputAdapter>("PlayerInput");
+        PlayerSimulationAdapter simulation = player.GetNode<PlayerSimulationAdapter>("Simulation");
+        if (input.IsProcessingPhysics() || input.IsProcessingUnhandledInput()
+            || simulation.IsPhysicsProcessing())
         {
             throw new InvalidOperationException(
-                "Player still processes physics or unhandled input after session teardown begins.");
+                "Player adapters still process physics or unhandled input after session teardown begins.");
         }
     }
 
