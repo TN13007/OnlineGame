@@ -194,7 +194,7 @@ Use a finite typed set of outcome triggers, for example:
 
 - Objective outcome: BombDefused, BombDetonated, ControlPointCaptured, PayloadDelivered.
 - Clock outcome: RoundClockExpired, ObjectiveClockExpired.
-- Team viability: TeamCannotContinue.
+- Team viability: TeamCannotContinue, DefendersCannotContinueAfterPlant.
 - Explicit result: Draw or a mode-specific terminal objective result.
 
 An OutcomeRule maps one supported trigger and its applicability gate to a winner target (TeamId, CombatRole, opposing role, or Draw). The evaluator resolves CombatRole through the frozen RoundContext to a persistent TeamId before creating a RoundResult.
