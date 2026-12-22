@@ -6,23 +6,23 @@ using Godot;
 /// </summary>
 public partial class PlayerLocalViewAdapter : Node
 {
+    private PlayerController? _player;
     private PlayerControlBinding? _binding;
     private Camera2D? _camera;
-    private bool _playerAlive = true;
     private bool _spectatorCameraActive;
     private bool _stopping;
 
     public override void _Ready()
     {
+        _player = GetParent<PlayerController>();
         _binding = GetParent().GetNode<PlayerControlBinding>("ControlBinding");
         _camera = GetNode<Camera2D>("PlayerCamera");
         _binding.BindingChanged += OnBindingChanged;
         RefreshCamera();
     }
 
-    public void SetPlayerAlive(bool alive)
+    public void RefreshOwnership()
     {
-        _playerAlive = alive;
         RefreshCamera();
     }
 
@@ -72,7 +72,7 @@ public partial class PlayerLocalViewAdapter : Node
             return;
         }
 
-        bool isLocalAliveOwner = _playerAlive && _binding?.IsLocalOwner == true;
+        bool isLocalAliveOwner = _player?.IsAlive == true && _binding?.IsLocalOwner == true;
         _camera.Enabled = isLocalAliveOwner || _spectatorCameraActive;
         if (_camera.Enabled)
         {
