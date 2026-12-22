@@ -55,7 +55,9 @@ These are visibility rules, separate from projectile obstruction and the visual 
 The first mode uses two teams of two:
 - **Attackers** try to eliminate the defenders or plant the bomb and let it detonate before the defenders defuse it.
 - **Defenders** try to eliminate the attackers before the bomb is planted, or successfully defuse a planted bomb.
-- The attacking team chooses which of its players carries the bomb; the selection procedure and timing are not yet defined.
+- At the start of each Combat Round, the Bomb appears at the map-authored BombSpawnPoint. No Player is preselected as carrier.
+- Any living, connected Attacker can automatically pick up the Bomb by entering its pickup area. Defenders cannot carry it.
+- A carrier selects equipment slot 2 to hold/use the Bomb and presses the drop-item control to drop it at their current position. Throw physics and weapon dropping remain outside the first Bomb slice.
 - Players buy weapons before the round begins using money earned across the match.
 - The initial weapon groups are pistol, dagger, light rifle, heavy rifle, and sniper. Their detailed handling and balance are intentionally deferred. The economy follows a CS:GO-style reward model: round-result rewards, a loss-streak bonus, individual kill rewards that may vary by weapon, and objective rewards for planting/defusing.
 - Losing a round does not directly remove a player's existing money; the losing side receives a smaller round payout, with the loss bonus increasing across consecutive losses.
@@ -68,7 +70,7 @@ Round resolution:
 - Attackers win if the bomb detonates before a successful defuse.
 - Defenders win if they successfully defuse the bomb.
 
-The exact buy economy, bomb-carrier selection procedure and timing, valid plant area, plant and defuse durations, bomb timer, round count, and whether teams switch sides are not yet defined.
+The exact buy economy, valid plant area, plant and defuse durations, bomb timer and later weapon/equipment drop rules remain open. Bomb carrier selection is resolved by the map-authored BombSpawnPoint and proximity pickup rule.
 
 ## Inspiration and boundaries
 
@@ -162,7 +164,7 @@ This is an intermediate local test increment. It does not implement the intended
 - Movement speeds, movement-noise levels and hearing ranges.
 - Lean controls, weapon offset, slight camera shift, and interaction with cover, visibility, projectile origin and hit detection.
 - Drop/throw rules for weapons and bomb, including eligible items and throw behavior.
-- Bomb-carrier selection procedure and timing, valid plant area and plant interaction.
+- BombSpawnPoint placement is map-authored; carrier selection is automatic proximity pickup. Valid plant area and plant interaction details remain configurable.
 - Plant/defuse durations and bomb countdown.
 - Round count, side switching and match victory condition.
 - Exact day/night field-of-view angles and vision radii, fog-of-war presentation, and detailed visibility/lighting implementation.
@@ -197,7 +199,7 @@ These decisions materially affect the first slice and must not be silently assum
 1. **Combat controls:** what exact inputs should control movement, ADS, firing, leaning, dropping/throwing items, weapon purchase, bomb planting, defusing and reload?
 2. **Combat feel:** what movement speeds and sound/hearing ranges should apply to fast/slow movement; how much should ADS slow movement and improve accuracy; what hip-fire spread, weapon behavior and time-to-kill should the first weapon use?
 3. **Buy economy values:** what starting budget, weapon prices, round rewards, kill rewards, objective rewards and loss-bonus progression should be used?
-4. **Bomb rules:** when and how does the attacking team choose its carrier, where can the bomb be planted, and what are the plant, defuse and detonation durations? How can the bomb be dropped or thrown?
+4. **Bomb rules:** where should each map author its BombSpawnPoint and Bomb Sites, and what are the plant, defuse and detonation durations? Weapon dropping and throw physics remain later decisions.
 5. **Match structure:** how many rounds are played, when do teams switch sides, and what wins the match?
 6. **Visibility tuning and presentation:** what field-of-view angles and vision radii should apply by map lighting profile, and how should unseen areas be displayed?
 7. **Connection flow:** how should players join a session (for example, room code, lobby browser or direct invite)?

@@ -131,3 +131,14 @@ This file is the short index of unresolved findings and owner decisions. Read it
 - **E2E evidence:** `E2E_HOST_AVATAR_LIFECYCLE_PASS offline_and_connected_death_same_instance=true`; both Host and Client integration processes reported PASS; the Match completed at 2–7 after the two lifecycle warm-up rounds.
 - **Warnings retained:** ENet MultiplayerAPI detach `NullReferenceException`, one ObjectDB instance leak, and the existing `pistol_shot.wav` import size/seek warning remain visible in successful CI. The RoomLobby cleanup callback failure is deliberately injected by the lifecycle test.
 - **Still outstanding:** Radmin/two-machine networking, real 30-second wall-clock reservation expiry playtest and owner manual acceptance. The expiry handler's Forfeit/release/idempotency is covered by deterministic lifecycle test; the two-process E2E does not wait 30 real seconds.
+
+
+## BOMB-01 — map-authored Bomb object, automatic pickup and manual drop (2026-12-23)
+
+- Owner-approved gameplay revision: remove random Attacker carrier selection. Every Bomb Mode map authors one `Marker2D` named `BombSpawnPoint`; each Combat Round spawns the unclaimed Bomb there in Dropped state.
+- The Host Bomb world object's PickupArea detects overlaps and emits a pickup candidate. The Bomb domain accepts only a living, connected, non-forfeited Attacker. Defender, Spectator and unavailable identities are rejected.
+- Player gets only two slots in this increment: 1 = primary weapon, 2 = Bomb when carried. Pressing G (`drop_item`) while slot 2 is selected drops at the Host-authoritative Player position; no throw velocity.
+- The previous carrier is blocked from immediate re-pick until leaving the pickup Area2D. Carrier death/disconnect continues to drop at last Host-authoritative position.
+- Plant still requires the Bomb slot, stationary carrier, valid Bomb Site and held Interact. Existing defuse/fuse and asymmetric post-plant outcome ordering is unchanged.
+- Ownership: BombObjectiveRuntime owns canonical gameplay state and emits typed domain events; BombWorldObject owns Area2D overlap detection and visual/shader feedback; BombModeController handles validation and event coordination; BombNetwork validates sender/epoch/Round and replicates snapshots; PlayerEquipment owns slot selection. Client Bomb scenes are presentation-only.
+- Implementation branch: `feat/21-bomb-world-object-pickup-drop`, based on main `d3af94afb767ef94fed698d14f296a8ba47c727c`. CI and two-instance manual acceptance are pending; do not mark BOMB-01 Verified based on implementation or CI alone.

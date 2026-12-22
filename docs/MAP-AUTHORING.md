@@ -30,3 +30,8 @@ The site can use any Godot `Shape2D` resource supported by `CollisionShape2D`; i
 - If an interaction packet stops arriving, the Host clears held state after the configurable `InteractionTimeoutSeconds` (default 0.35s). This avoids a lost release packet leaving the key logically held.
 
 The Bomb objective is now connected to the Match/Round lifecycle and has an asset-free placeholder. Final art, manual Godot Editor map acceptance and multi-instance gameplay acceptance remain separate gates.
+
+
+## Bomb spawn point
+
+Every Bomb Mode map must contain exactly one `Marker2D` named `BombSpawnPoint` under the Arena root. It defines the initial world position for the unclaimed Bomb at every Combat start. Missing the marker makes the map invalid; runtime code does not calculate a fallback position.
