@@ -41,9 +41,12 @@ public partial class NetworkSessionLifecycleTest : Node
             main.GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
             main.GetNode<BombNetwork>("BombNetwork");
             BombModeController bombModeController = main.GetNode<BombModeController>("BombModeController");
-            if (!InputMap.HasAction("interact"))
+            if (!InputMap.HasAction("interact")
+                || !InputMap.HasAction("slot_primary")
+                || !InputMap.HasAction("slot_bomb")
+                || !InputMap.HasAction("drop_item"))
             {
-                throw new InvalidOperationException("The Interact action is missing from the project InputMap.");
+                throw new InvalidOperationException("An Interact, equipment-slot or drop action is missing from the project InputMap.");
             }
 
             if (!bombModeController.ValidateMapSites(out string bombMapError))
@@ -817,54 +820,61 @@ public partial class NetworkSessionLifecycleTest : Node
 
     private static void AssertBombObjectiveRuntime()
     {
-        BombObjectiveRules rules = new(
-            plantDurationSeconds: 3,
-            defuseDurationSeconds: 5,
-            fuseDurationSeconds: 40);
-        BombObjectiveRuntime runtime = new(rules, new Random(1234));
-
-        BombActorSnapshot attackerA = CreateBombActor(1, CombatRole.Attacker);
-        BombActorSnapshot attackerB = CreateBombActor(2, CombatRole.Attacker);
-        BombActorSnapshot defender = CreateBombActor(3, CombatRole.Defender);
-        if (!runtime.TryStartRound(new[] { attackerA, attackerB, defender })
-            || runtime.State.Phase != BombObjectivePhase.Carried
-            || runtime.State.CarrierMatchPlayerId is not (1 or 2))
-        {
-            throw new InvalidOperationException("Bomb did not choose one living, connected Attacker as carrier.");
-        }
-
-        int originalCarrierId = runtime.State.CarrierMatchPlayerId!.Value;
-        int teammateId = originalCarrierId == 1 ? 2 : 1;
-        System.Numerics.Vector2 droppedPosition = new(25.0f, 50.0f);
-        if (runtime.NotifyParticipantUnavailable(originalCarrierId, droppedPosition) != BombObjectiveEvent.BombDropped
+        BombObjectiveRules rules = new(3, 5, 40);
+        BombObjectiveRuntime runtime = new(rules);
+        System.Numerics.Vector2 spawnPosition = new(25.0f, 50.0f);
+        if (!runtime.SpawnAt(spawnPosition)
             || runtime.State.Phase != BombObjectivePhase.Dropped
             || runtime.State.CarrierMatchPlayerId is not null
-            || runtime.State.BombPosition != droppedPosition)
+            || runtime.State.BombPosition != spawnPosition
+            || runtime.SpawnAt(System.Numerics.Vector2.Zero))
         {
-            throw new InvalidOperationException("A dead/disconnected carrier did not drop the Bomb at its authoritative position.");
+            throw new InvalidOperationException("Round start did not spawn exactly one unclaimed Bomb at its authored position.");
         }
 
-        BombActorSnapshot defenderOverBomb = CreateBombActor(
-            3, CombatRole.Defender, isOverDroppedBomb: true, position: droppedPosition);
-        BombActorSnapshot teammateOverBomb = CreateBombActor(
-            teammateId, CombatRole.Attacker, isOverDroppedBomb: true, position: droppedPosition);
-        if (runtime.TryPickup(defenderOverBomb)
-            || !runtime.TryPickup(teammateOverBomb)
-            || runtime.State.CarrierMatchPlayerId != teammateId
-            || runtime.State.Phase != BombObjectivePhase.Carried)
+        BombActorSnapshot attackerA = CreateBombActor(1, CombatRole.Attacker, position: spawnPosition);
+        BombActorSnapshot attackerB = CreateBombActor(2, CombatRole.Attacker, position: spawnPosition);
+        BombActorSnapshot defender = CreateBombActor(3, CombatRole.Defender, position: spawnPosition);
+        if (runtime.TryPickup(defender)
+            || !runtime.TryPickup(attackerA)
+            || runtime.State.CarrierMatchPlayerId != 1
+            || runtime.State.Phase != BombObjectivePhase.Carried
+            || runtime.TryPickup(attackerB))
         {
-            throw new InvalidOperationException("Dropped Bomb pickup did not require an eligible Attacker.");
+            throw new InvalidOperationException("Pickup did not accept exactly one eligible Attacker or rejected a duplicate claim.");
         }
 
-        BombActorSnapshot plantingCarrier = CreateBombActor(teammateId, CombatRole.Attacker);
+        System.Numerics.Vector2 droppedPosition = new(45.0f, 60.0f);
+        if (runtime.TryDrop(2, droppedPosition) != BombObjectiveEvent.None
+            || runtime.TryDrop(1, droppedPosition) != BombObjectiveEvent.BombDropped
+            || runtime.State.Phase != BombObjectivePhase.Dropped
+            || runtime.State.CarrierMatchPlayerId is not null
+            || runtime.State.BombPosition != droppedPosition
+            || !runtime.TryPickup(attackerB)
+            || runtime.State.CarrierMatchPlayerId != 2)
+        {
+            throw new InvalidOperationException("Only the carrier could drop the Bomb or another Attacker could not recover it.");
+        }
+
+        BombActorSnapshot plantingCarrier = CreateBombActor(2, CombatRole.Attacker);
         if (runtime.Tick(plantingCarrier, 2.0) != BombObjectiveEvent.PlantProgressed
             || Math.Abs(runtime.State.PlantProgressSeconds - 2.0) > 0.001)
         {
-            throw new InvalidOperationException("Valid planting did not accumulate progress.");
+            throw new InvalidOperationException("Valid Bomb-slot planting did not accumulate progress.");
         }
 
-        BombActorSnapshot movingCarrier = CreateBombActor(
-            teammateId, CombatRole.Attacker, isStationary: false);
+        BombObjectiveRuntime switchingRuntime = new(rules);
+        if (!switchingRuntime.SpawnAt(System.Numerics.Vector2.Zero)
+            || !switchingRuntime.TryPickup(plantingCarrier)
+            || switchingRuntime.Tick(plantingCarrier, 1.0) != BombObjectiveEvent.PlantProgressed
+            || switchingRuntime.Tick(CreateBombActor(2, CombatRole.Attacker, isSwitchingWeapon: true), 0.1)
+                != BombObjectiveEvent.PlantCancelled
+            || switchingRuntime.State.PlantProgressSeconds != 0.0)
+        {
+            throw new InvalidOperationException("Switching away from the Bomb slot did not cancel planting.");
+        }
+
+        BombActorSnapshot movingCarrier = CreateBombActor(2, CombatRole.Attacker, isStationary: false);
         if (runtime.Tick(movingCarrier, 0.1) != BombObjectiveEvent.PlantCancelled
             || runtime.State.Phase != BombObjectivePhase.Carried
             || runtime.State.PlantProgressSeconds != 0.0)
@@ -876,7 +886,7 @@ public partial class NetworkSessionLifecycleTest : Node
             || runtime.State.Phase != BombObjectivePhase.Planted
             || runtime.State.SuccessfulPlantCount != 1
             || Math.Abs(runtime.State.FuseRemainingSeconds - 40.0) > 0.001
-            || runtime.TryPickup(teammateOverBomb))
+            || runtime.TryPickup(attackerB))
         {
             throw new InvalidOperationException("A valid plant did not transition once to BombPlanted and start the fuse.");
         }
@@ -889,22 +899,19 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("A completed defuse did not win once and stop the fuse.");
         }
 
-        BombObjectiveRules deadlineRules = new(
-            plantDurationSeconds: 1,
-            defuseDurationSeconds: 5,
-            fuseDurationSeconds: 5);
-        BombObjectiveRuntime deadlineRuntime = new(deadlineRules, new Random(1));
-        if (!deadlineRuntime.TryStartRound(new[] { attackerA, defender })
-            || deadlineRuntime.State.CarrierMatchPlayerId != 1
-            || deadlineRuntime.Tick(attackerA, 1.0) != BombObjectiveEvent.BombPlanted
+        BombObjectiveRules deadlineRules = new(1, 5, 5);
+        BombActorSnapshot deadlineCarrier = CreateBombActor(1, CombatRole.Attacker);
+        BombObjectiveRuntime deadlineRuntime = new(deadlineRules);
+        if (!SpawnAndPickUp(deadlineRuntime, deadlineCarrier)
+            || deadlineRuntime.Tick(deadlineCarrier, 1.0) != BombObjectiveEvent.BombPlanted
             || deadlineRuntime.Tick(defender, 5.0) != BombObjectiveEvent.BombDefused)
         {
             throw new InvalidOperationException("Defuse did not take priority over fuse expiry at the exact same deadline.");
         }
 
-        BombObjectiveRuntime detonationRuntime = new(deadlineRules, new Random(1));
-        if (!detonationRuntime.TryStartRound(new[] { attackerA, defender })
-            || detonationRuntime.Tick(attackerA, 1.0) != BombObjectiveEvent.BombPlanted
+        BombObjectiveRuntime detonationRuntime = new(deadlineRules);
+        if (!SpawnAndPickUp(detonationRuntime, deadlineCarrier)
+            || detonationRuntime.Tick(deadlineCarrier, 1.0) != BombObjectiveEvent.BombPlanted
             || detonationRuntime.Tick(null, 5.0) != BombObjectiveEvent.BombDetonated
             || detonationRuntime.State.Phase != BombObjectivePhase.Detonated
             || detonationRuntime.Tick(null, 1.0) != BombObjectiveEvent.None)
@@ -912,9 +919,9 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("Fuse expiry did not detonate once or reject later objective ticks.");
         }
 
-        BombObjectiveRuntime cancelledDefuseRuntime = new(rules, new Random(1));
-        if (!cancelledDefuseRuntime.TryStartRound(new[] { attackerA, defender })
-            || cancelledDefuseRuntime.Tick(attackerA, 3.0) != BombObjectiveEvent.BombPlanted
+        BombObjectiveRuntime cancelledDefuseRuntime = new(rules);
+        if (!SpawnAndPickUp(cancelledDefuseRuntime, deadlineCarrier)
+            || cancelledDefuseRuntime.Tick(deadlineCarrier, 3.0) != BombObjectiveEvent.BombPlanted
             || cancelledDefuseRuntime.Tick(defender, 2.0) != BombObjectiveEvent.DefuseProgressed
             || cancelledDefuseRuntime.Tick(
                 CreateBombActor(3, CombatRole.Defender, isNearBomb: false),
@@ -925,13 +932,11 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("Invalid defuse conditions did not cancel and reset defuse progress.");
         }
 
-        BombObjectiveRuntime disconnectedPlanterRuntime = new(rules, new Random(1));
-        if (!disconnectedPlanterRuntime.TryStartRound(new[] { attackerA, defender })
-            || disconnectedPlanterRuntime.State.CarrierMatchPlayerId != 1
-            || disconnectedPlanterRuntime.Tick(attackerA, 1.0) != BombObjectiveEvent.PlantProgressed
+        BombObjectiveRuntime disconnectedPlanterRuntime = new(rules);
+        if (!SpawnAndPickUp(disconnectedPlanterRuntime, deadlineCarrier)
+            || disconnectedPlanterRuntime.Tick(deadlineCarrier, 1.0) != BombObjectiveEvent.PlantProgressed
             || disconnectedPlanterRuntime.NotifyParticipantUnavailable(
-                1,
-                new System.Numerics.Vector2(10.0f, 20.0f)) != BombObjectiveEvent.BombDropped
+                1, new System.Numerics.Vector2(10.0f, 20.0f)) != BombObjectiveEvent.BombDropped
             || disconnectedPlanterRuntime.State.PlantProgressSeconds != 0.0
             || disconnectedPlanterRuntime.State.Phase != BombObjectivePhase.Dropped)
         {
@@ -955,7 +960,6 @@ public partial class NetworkSessionLifecycleTest : Node
         bool isStationary = true,
         bool isInsideBombSite = true,
         bool isNearBomb = true,
-        bool isOverDroppedBomb = false,
         bool isHoldingInteract = true,
         bool isSwitchingWeapon = false,
         System.Numerics.Vector2? position = null)
@@ -969,11 +973,14 @@ public partial class NetworkSessionLifecycleTest : Node
             isStationary,
             isInsideBombSite,
             isNearBomb,
-            isOverDroppedBomb,
             isHoldingInteract,
-            isSwitchingWeapon);
+            !isSwitchingWeapon);
     }
 
+    private static bool SpawnAndPickUp(BombObjectiveRuntime runtime, BombActorSnapshot carrier)
+    {
+        return runtime.SpawnAt(System.Numerics.Vector2.Zero) && runtime.TryPickup(carrier);
+    }
 
     private async Task AssertBombSiteScene()
     {
@@ -984,6 +991,9 @@ public partial class NetworkSessionLifecycleTest : Node
 
         try
         {
+            Marker2D bombSpawnPoint = arena.GetNodeOrNull<Marker2D>("BombSpawnPoint")
+                ?? throw new InvalidOperationException("TestArena is missing its authored BombSpawnPoint.");
+            BombWorldObject bombObject = arena.GetNode<BombWorldObject>("BombWorldObject");
             Node2D bombSites = arena.GetNode<Node2D>("BombSites");
             BombSiteArea siteA = bombSites.GetNode<BombSiteArea>("SiteA");
             BombSiteArea siteB = bombSites.GetNode<BombSiteArea>("SiteB");
@@ -1041,6 +1051,61 @@ public partial class NetworkSessionLifecycleTest : Node
                     "A Bomb Site continued reporting a Player after it moved outside both regions.");
             }
 
+            int pickupRequests = 0;
+            Action<PlayerController> pickupHandler = candidate =>
+            {
+                if (candidate == player) pickupRequests++;
+            };
+            bombObject.PickupRequested += pickupHandler;
+            bombObject.ConfigureAuthority(true);
+            bombObject.ApplySnapshot(new BombModeSnapshot(
+                1, BombObjectivePhase.Dropped, bombSpawnPoint.GlobalPosition,
+                0, 0, 0.0f, 0.0f, 0.0f, 100.0f));
+            for (int frame = 0; frame < 4; frame++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            }
+
+            if (pickupRequests != 1)
+            {
+                throw new InvalidOperationException(
+                    $"BombWorldObject did not emit exactly one pickup candidate from its Area2D; got {pickupRequests}.");
+            }
+
+            bombObject.SuppressPickupUntilExit(player);
+            bombObject.ApplySnapshot(new BombModeSnapshot(
+                1, BombObjectivePhase.Dropped, bombSpawnPoint.GlobalPosition,
+                0, 0, 0.0f, 0.0f, 0.0f, 100.0f));
+            for (int frame = 0; frame < 3; frame++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            }
+
+            if (pickupRequests != 1)
+            {
+                throw new InvalidOperationException("The previous carrier could immediately pick up the Bomb without leaving its Area2D.");
+            }
+
+            player.GlobalPosition = bombSpawnPoint.GlobalPosition + new Vector2(120.0f, 0.0f);
+            for (int frame = 0; frame < 3; frame++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            }
+
+            player.GlobalPosition = bombSpawnPoint.GlobalPosition;
+            for (int frame = 0; frame < 4; frame++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            }
+
+            if (pickupRequests != 2)
+            {
+                throw new InvalidOperationException("The previous carrier could not repick the Bomb after leaving and re-entering its Area2D.");
+            }
+
+            bombObject.PickupRequested -= pickupHandler;
+            bombObject.ConfigureAuthority(false);
+
             player.GlobalPosition = siteB.GlobalPosition;
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
@@ -1067,8 +1132,8 @@ public partial class NetworkSessionLifecycleTest : Node
         BombActorSnapshot attacker = CreateBombActor(1, CombatRole.Attacker);
         BombActorSnapshot defender = CreateBombActor(2, CombatRole.Defender);
 
-        BombObjectiveRuntime plantAtDeadlineBomb = new(boundaryRules, new Random(1));
-        if (!plantAtDeadlineBomb.TryStartRound(new[] { attacker, defender }))
+        BombObjectiveRuntime plantAtDeadlineBomb = new(boundaryRules);
+        if (!SpawnAndPickUp(plantAtDeadlineBomb, attacker))
         {
             throw new InvalidOperationException("Could not start Bomb objective for plant/timeout ordering test.");
         }
@@ -1091,8 +1156,8 @@ public partial class NetworkSessionLifecycleTest : Node
                 "Plant completion at the Round-clock boundary did not switch to BombPlanted before timeout advancement.");
         }
 
-        BombObjectiveRuntime eliminationAtPlantBomb = new(boundaryRules, new Random(1));
-        if (!eliminationAtPlantBomb.TryStartRound(new[] { attacker, defender }))
+        BombObjectiveRuntime eliminationAtPlantBomb = new(boundaryRules);
+        if (!SpawnAndPickUp(eliminationAtPlantBomb, attacker))
         {
             throw new InvalidOperationException("Could not start Bomb objective for elimination/plant ordering test.");
         }
@@ -1117,8 +1182,8 @@ public partial class NetworkSessionLifecycleTest : Node
                 "Pre-plant team viability did not resolve before same-step plant progress.");
         }
 
-        BombObjectiveRuntime plantedDefenderEliminationBomb = new(boundaryRules, new Random(1));
-        if (!plantedDefenderEliminationBomb.TryStartRound(new[] { attacker, defender }))
+        BombObjectiveRuntime plantedDefenderEliminationBomb = new(boundaryRules);
+        if (!SpawnAndPickUp(plantedDefenderEliminationBomb, attacker))
         {
             throw new InvalidOperationException("Could not start Bomb objective for post-plant Defender elimination test.");
         }
@@ -1149,8 +1214,8 @@ public partial class NetworkSessionLifecycleTest : Node
                 "Eliminating the last Defender after plant did not award Attackers before the next objective/fuse tick.");
         }
 
-        BombObjectiveRuntime plantedAttackerEliminationBomb = new(boundaryRules, new Random(1));
-        if (!plantedAttackerEliminationBomb.TryStartRound(new[] { attacker, defender }))
+        BombObjectiveRuntime plantedAttackerEliminationBomb = new(boundaryRules);
+        if (!SpawnAndPickUp(plantedAttackerEliminationBomb, attacker))
         {
             throw new InvalidOperationException("Could not start Bomb objective for post-plant Attacker elimination test.");
         }
@@ -1180,8 +1245,8 @@ public partial class NetworkSessionLifecycleTest : Node
                 "Eliminating all Attackers after plant incorrectly ended the Round or stopped the Bomb fuse.");
         }
 
-        BombObjectiveRuntime timeoutBomb = new(boundaryRules, new Random(1));
-        if (!timeoutBomb.TryStartRound(new[] { attacker, defender }))
+        BombObjectiveRuntime timeoutBomb = new(boundaryRules);
+        if (!SpawnAndPickUp(timeoutBomb, attacker))
         {
             throw new InvalidOperationException("Could not start Bomb objective for timeout test.");
         }
@@ -1916,6 +1981,26 @@ public partial class NetworkSessionLifecycleTest : Node
         if (!rejectedInvalidConfiguration || !rejectedInvalidMoveSpeed)
         {
             throw new InvalidOperationException("PlayerConfiguration accepted invalid health or movement configuration.");
+        }
+
+        PlayerEquipment equipment = new();
+        if (!equipment.TrySelectSlot(PlayerEquipment.PrimarySlot)
+            || equipment.TrySelectSlot(PlayerEquipment.BombSlot))
+        {
+            throw new InvalidOperationException("A Player without the Bomb accepted the Bomb slot.");
+        }
+
+        equipment.SetBombAvailable(true);
+        if (!equipment.TrySelectSlot(PlayerEquipment.BombSlot)
+            || equipment.SelectedSlot != PlayerEquipment.BombSlot)
+        {
+            throw new InvalidOperationException("A Player carrying the Bomb could not select the Bomb slot.");
+        }
+
+        equipment.SetBombAvailable(false);
+        if (equipment.HasBomb || equipment.SelectedSlot != PlayerEquipment.PrimarySlot)
+        {
+            throw new InvalidOperationException("Losing the Bomb did not restore the Primary slot.");
         }
 
         PlayerState state = new(new PlayerConfiguration(3, 180.0f));
