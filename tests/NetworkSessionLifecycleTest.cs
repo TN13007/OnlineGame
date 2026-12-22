@@ -1344,6 +1344,16 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("PlayerRuntime did not neutralize stale movement input.");
         }
 
+        motor.SetCurrentRotationForTest(MathF.PI / 3.0f);
+        runtime.ClearMovement();
+        runtime.Tick(0.016f);
+        if (MathF.Abs(motor.TargetRotation - MathF.PI / 3.0f) > 0.001f
+            || MathF.Abs(motor.DirectionX) > 0.001f
+            || MathF.Abs(motor.DirectionY) > 0.001f)
+        {
+            throw new InvalidOperationException("Clearing Player movement did not preserve the current facing.");
+        }
+
         if (runtime.ReceiveMovement(new PlayerMovementCommand(float.NaN, 0.0f, 0.0f)))
         {
             throw new InvalidOperationException("PlayerRuntime accepted a non-finite movement command.");
@@ -1382,6 +1392,7 @@ public partial class NetworkSessionLifecycleTest : Node
         public float DirectionX { get; private set; }
         public float DirectionY { get; private set; }
         public float TargetRotation { get; private set; }
+        public float CurrentRotation => TargetRotation;
         public float MoveSpeed { get; private set; }
         public int StopCount { get; private set; }
 
@@ -1391,6 +1402,11 @@ public partial class NetworkSessionLifecycleTest : Node
             DirectionY = directionY;
             TargetRotation = targetRotation;
             MoveSpeed = moveSpeed;
+        }
+
+        public void SetCurrentRotationForTest(float rotation)
+        {
+            TargetRotation = rotation;
         }
 
         public void Stop()
