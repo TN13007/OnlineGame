@@ -51,7 +51,8 @@ public sealed class RoundRuntime
 
     /// <summary>
     /// Runs one ordered Host simulation step:
-    /// 1) pre-plant team viability using the objective state at step start;
+    /// 1) team viability using the objective state at step start (pre-plant outcomes, or the
+    ///    immediate Attacker win when no Defender can continue after planting);
     /// 2) objective interaction (plant/defuse) and Bomb fuse;
     /// 3) generic Round clock only if the Bomb is still unplanted.
     /// </summary>
