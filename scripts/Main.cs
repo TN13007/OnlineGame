@@ -248,16 +248,32 @@ public partial class Main : Node2D
             return;
         }
 
+        int disconnectedPeerId = (int)peerId;
+        if (_matchController.TryGetMatchPlayerId(disconnectedPeerId, out int matchPlayerId))
+        {
+            Vector2 lastPosition = Vector2.Zero;
+            if (_avatarManager.TryGetByPeerId(disconnectedPeerId, out PlayerController? avatar)
+                && avatar is not null)
+            {
+                lastPosition = avatar.GlobalPosition;
+            }
+
+            _bombModeController.NotifyParticipantUnavailable(matchPlayerId, lastPosition);
+        }
+
+        _bombNetwork.ForgetPeer(disconnectedPeerId);
+
         // This is one remote participant leaving the host; it must not tear down the host session.
-        bool playerReserved = _roomLobby.RemovePeer((int)peerId);
+        bool playerReserved = _roomLobby.RemovePeer(disconnectedPeerId);
         if (playerReserved)
         {
-            _avatarManager.SuspendByPeerId((int)peerId);
+            _avatarManager.SuspendByPeerId(disconnectedPeerId);
         }
         else
         {
-            _avatarManager.ReleaseByPeerId((int)peerId);
+            _avatarManager.ReleaseByPeerId(disconnectedPeerId);
         }
+
         UpdateSessionStatus();
     }
 
@@ -302,9 +318,13 @@ public partial class Main : Node2D
 
     private void OnPlayerEliminated(int matchPlayerId, PlayerController player)
     {
-        if (_networkConnection.IsServer
-            && _roomLobby.IsMatchActive
-            && _roundController.TryMarkEliminated(matchPlayerId))
+        if (!_networkConnection.IsServer || !_roomLobby.IsMatchActive)
+        {
+            return;
+        }
+
+        _bombModeController.NotifyParticipantUnavailable(matchPlayerId, player.GlobalPosition);
+        if (_roundController.TryMarkEliminated(matchPlayerId))
         {
             _roomLobby.RefreshEliminationPresentation();
         }
@@ -355,6 +375,13 @@ public partial class Main : Node2D
             return;
         }
 
+        if (_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
+            && player is not null)
+        {
+            _bombModeController.NotifyParticipantUnavailable(matchPlayerId, player.GlobalPosition);
+        }
+
+        _bombNetwork.ForgetPeer(peerId);
         // Release before Round can synchronously resolve Combat and end the Match.
         _avatarManager.ReleaseMatchPlayer(matchPlayerId);
         _roundController.TryMarkEliminated(matchPlayerId);
@@ -374,8 +401,28 @@ public partial class Main : Node2D
         _movementNetwork.SubmitInput(player, localDirection, targetRotation);
     }
 
+    private void OnPlayerInteractUpdated(PlayerController player, bool isHoldingInteract)
+    {
+        if (!_networkConnection.IsConnectionEstablished
+            || !_roomLobby.IsMatchActive
+            || !player.ControlBinding.IsLocalOwner)
+        {
+            return;
+        }
+
+        _bombNetwork.SubmitInteractState(player, isHoldingInteract);
+    }
+
     private void OnMatchStartRequested(IReadOnlyList<RoomParticipant> participants)
     {
+        if (!_bombModeController.ValidateMapSites(out string mapValidationError))
+        {
+            GD.PushError($"[Match][Host] Cannot start Bomb Mode: {mapValidationError}");
+            _matchController.ResetSession();
+            _roomLobby.CompleteMatchStart(false);
+            return;
+        }
+
         List<MatchPlayerSeed> seeds = new();
         foreach (RoomParticipant participant in participants)
         {
@@ -398,14 +445,19 @@ public partial class Main : Node2D
             return;
         }
 
-        if (!_matchController.PrepareMatchStart())
+        MatchRuleset ruleset = MatchRuleset.CreateBombPreset(
+            mapId: "test_arena",
+            startingAttackerTeamId: _matchController.StartingAttackerTeamId,
+            roomRoundTimeSeconds: Math.Max(1, _roomLobby.RoundTimeSeconds));
+
+        if (!_matchController.PrepareMatchStart(ruleset))
         {
-            GD.PushError("[Match][Host] A MatchRoster is already active during Match start.");
+            GD.PushError("[Match][Host] A MatchRuntime or MatchRoster is already active during Match start.");
             _roomLobby.CompleteMatchStart(false);
             return;
         }
 
-        _roundController.CombatDurationSeconds = Math.Max(1, _roomLobby.RoundTimeSeconds);
+        _roundController.CombatDurationSeconds = ruleset.Timing.RoundDurationSeconds;
         bool avatarsCreated = _avatarManager.CreateForMatch(
             candidateRoster,
             participants,
@@ -444,6 +496,11 @@ public partial class Main : Node2D
 
     private void OnRoundPhaseChanged(GameState.RoundPhase phase)
     {
+        if (_roomLobby.IsMatchActive)
+        {
+            _bombModeController.OnRoundPhaseChanged(phase);
+        }
+
         if (!_networkConnection.IsServer
             || !_roomLobby.IsMatchActive
             || phase != GameState.RoundPhase.Prepare)
@@ -489,20 +546,28 @@ public partial class Main : Node2D
         RefreshSpectatorCamera();
     }
 
-    private void OnRoundResolved(int winnerTeam)
+    private void OnRoundResolved(RoundResult result)
     {
         if (!_networkConnection.IsServer)
         {
             return;
         }
 
-        bool matchFinished = _matchController.RecordRoundResult(winnerTeam);
+        if (!_matchController.RecordRoundResult(result))
+        {
+            GD.PushError(
+                $"[Match][Host] MatchRuntime rejected RoundResult {result.RoundIndex}; score was not advanced.");
+            return;
+        }
+
+        string winner = result.WinningTeamId is int winnerTeam
+            ? $"Team {winnerTeam + 1}"
+            : "Draw";
         GD.Print(
             $"[Match][Host] Team A {_matchController.TeamAScore} - " +
-            $"{_matchController.TeamBScore} Team B. Round winner: " +
-            (winnerTeam < 0 ? "Draw" : $"Team {winnerTeam + 1}"));
+            $"{_matchController.TeamBScore} Team B. Round {result.RoundIndex}: {winner} ({result.Reason}).");
 
-        if (matchFinished)
+        if (_matchController.IsComplete)
         {
             _roomLobby.RequestMatchEnd();
         }
@@ -511,6 +576,10 @@ public partial class Main : Node2D
     private void OnMatchActiveChanged(bool active)
     {
         _spectatorTargetPeerId = 0;
+        _bombModeController.SetMatchActive(active);
+        _bombNetwork.SetSessionActive(active);
+        _bombNetwork.SetMatchActive(active);
+        _roundController.SetBombModeOwnsCombatResolution(active);
         _roundController.SetMatchActive(
             active,
             active && _networkConnection.IsServer ? _matchController.Roster : null);
@@ -615,6 +684,7 @@ public partial class Main : Node2D
         if (_networkConnection.IsServer && _roomLobby.IsMatchActive)
         {
             _roundController.BroadcastCurrentPhase();
+            _bombNetwork.BroadcastCurrentSnapshot();
         }
 
         UpdateSessionStatus();
@@ -641,6 +711,8 @@ public partial class Main : Node2D
 
     private void ResetLocalSession(bool preserveResumeToken = false)
     {
+        RunCleanupStep("BombModeController.ResetSession", () => _bombModeController?.ResetSession());
+        RunCleanupStep("BombNetwork.ResetSession", () => _bombNetwork?.ResetSession());
         RunCleanupStep("MatchAvatarManager.ReleaseAll", () => _avatarManager?.ReleaseAll());
 
         RunCleanupStep(
