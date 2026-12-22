@@ -14,7 +14,6 @@ public partial class PlayerInputAdapter : Node
     private PlayerControlBinding? _binding;
     private PlayerAim? _aim;
     private PlayerEquipment? _equipment;
-    private bool _playerAlive = true;
     private bool _captureRequested;
     private bool _ownsLocalInput;
     private bool _stopping;
@@ -128,9 +127,8 @@ public partial class PlayerInputAdapter : Node
         }
     }
 
-    public void SetPlayerAlive(bool alive)
+    public void RefreshOwnership()
     {
-        _playerAlive = alive;
         RefreshLocalInputOwnership();
     }
 
@@ -175,7 +173,6 @@ public partial class PlayerInputAdapter : Node
     private bool CanReadLocalInput()
     {
         return !_stopping
-            && _playerAlive
             && _player is not null
             && GodotObject.IsInstanceValid(_player)
             && _player.IsAlive
@@ -190,7 +187,6 @@ public partial class PlayerInputAdapter : Node
     private void RefreshLocalInputOwnership()
     {
         bool shouldOwnInput = !_stopping
-            && _playerAlive
             && _player is not null
             && _player.IsAlive
             && _binding?.IsLocalOwner == true;
