@@ -291,8 +291,9 @@ public partial class BombModeController : Node
 
     private void StartRoundObjective()
     {
-        if (_matchController?.Runtime is null
-            || _matchController.Ruleset?.Bomb is not BombObjectiveRules bombRules)
+        MatchRuntime? matchRuntime = _matchController?.Runtime;
+        if (matchRuntime is null
+            || matchRuntime.Ruleset.Bomb is not BombObjectiveRules bombRules)
         {
             GD.PushError("[Bomb][Host] Cannot start Bomb Round without a committed Bomb MatchRuleset.");
             SetPhysicsProcess(false);
@@ -308,7 +309,6 @@ public partial class BombModeController : Node
 
         ResetRoundObjective();
 
-        MatchRuntime matchRuntime = _matchController.Runtime;
         _objective = new BombObjectiveRuntime(bombRules);
         List<BombActorSnapshot> participants = BuildActorSnapshots();
         if (!_objective.TryStartRound(participants))
@@ -398,37 +398,40 @@ public partial class BombModeController : Node
         }
 
         int? carrierId = _objective.State.CarrierMatchPlayerId;
-        if (carrierId is int carrier
-            && (!actorsById.TryGetValue(carrier, out BombActorSnapshot carrierActor)
-                || !carrierActor.IsAlive
-                || !carrierActor.IsConnected))
+        if (carrierId is int carrier)
         {
-            NotifyParticipantUnavailable(carrier, ToGodotPosition(carrierActor.Position, actorsById, carrier));
+            if (!actorsById.TryGetValue(carrier, out BombActorSnapshot carrierActor))
+            {
+                Vector2 bombPosition = new(
+                    _objective.State.BombPosition.X,
+                    _objective.State.BombPosition.Y);
+                NotifyParticipantUnavailable(carrier, bombPosition);
+            }
+            else if (!carrierActor.IsAlive || !carrierActor.IsConnected)
+            {
+                NotifyParticipantUnavailable(
+                    carrier,
+                    new Vector2(carrierActor.Position.X, carrierActor.Position.Y));
+            }
         }
 
         int? interactorId = _objective.State.ActiveInteractorMatchPlayerId;
-        if (interactorId is int interactor
-            && (!actorsById.TryGetValue(interactor, out BombActorSnapshot interactorActor)
-                || !interactorActor.IsAlive
-                || !interactorActor.IsConnected))
+        if (interactorId is int interactor)
         {
-            Vector2 lastPosition = actorsById.TryGetValue(interactor, out interactorActor)
-                ? new Vector2(interactorActor.Position.X, interactorActor.Position.Y)
-                : _objective.State.BombPosition is NumericsVector2 position
-                    ? new Vector2(position.X, position.Y)
-                    : Vector2.Zero;
-            NotifyParticipantUnavailable(interactor, lastPosition);
+            if (!actorsById.TryGetValue(interactor, out BombActorSnapshot interactorActor))
+            {
+                Vector2 bombPosition = new(
+                    _objective.State.BombPosition.X,
+                    _objective.State.BombPosition.Y);
+                NotifyParticipantUnavailable(interactor, bombPosition);
+            }
+            else if (!interactorActor.IsAlive || !interactorActor.IsConnected)
+            {
+                NotifyParticipantUnavailable(
+                    interactor,
+                    new Vector2(interactorActor.Position.X, interactorActor.Position.Y));
+            }
         }
-    }
-
-    private Vector2 ToGodotPosition(
-        NumericsVector2 fallbackPosition,
-        IReadOnlyDictionary<int, BombActorSnapshot> actorsById,
-        int matchPlayerId)
-    {
-        return actorsById.TryGetValue(matchPlayerId, out BombActorSnapshot actor)
-            ? new Vector2(actor.Position.X, actor.Position.Y)
-            : new Vector2(fallbackPosition.X, fallbackPosition.Y);
     }
 
     private void TryPickupDroppedBomb(IEnumerable<BombActorSnapshot> actors)
