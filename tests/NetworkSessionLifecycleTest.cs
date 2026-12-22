@@ -1309,9 +1309,9 @@ public partial class NetworkSessionLifecycleTest : Node
         }
 
         state.ApplyDamage(1);
-        if (!state.SynchronizeHealth(99)
+        if (!state.SetCurrentHealth(99)
             || state.CurrentHealth != state.MaximumHealth
-            || !state.SynchronizeHealth(-5)
+            || !state.SetCurrentHealth(-5)
             || state.CurrentHealth != 0)
         {
             throw new InvalidOperationException("PlayerState did not clamp replicated health snapshots.");
