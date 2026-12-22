@@ -32,12 +32,28 @@ public sealed class RoundOutcomeEvaluator
 
         if (bombIsPlanted)
         {
-            // Once planted, elimination and the normal Round clock cannot end the Round.
+            int defenderTeamId = roleAssignment.GetTeamId(
+                CombatRole.Defender,
+                playedRoundsBeforeRound);
+            bool defendersCanContinue = defenderTeamId == 0
+                ? teamACanContinue
+                : teamBCanContinue;
+
+            // Once planted, the attacker team no longer needs to survive. However, if no
+            // Defender can continue, the objective is impossible to defuse and Attackers win now.
+            if (!defendersCanContinue)
+            {
+                int attackerTeamId = roleAssignment.GetTeamId(
+                    CombatRole.Attacker,
+                    playedRoundsBeforeRound);
+                return RoundResult.TeamWin(
+                    roundIndex,
+                    attackerTeamId,
+                    RoundOutcomeReason.DefendersCannotContinueAfterPlant);
+            }
+
             if (terminalEvent == RoundTerminalEvent.BombDefused)
             {
-                int defenderTeamId = roleAssignment.GetTeamId(
-                    CombatRole.Defender,
-                    playedRoundsBeforeRound);
                 return RoundResult.TeamWin(roundIndex, defenderTeamId, RoundOutcomeReason.BombDefused);
             }
 
