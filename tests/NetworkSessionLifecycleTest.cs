@@ -367,7 +367,7 @@ public partial class NetworkSessionLifecycleTest : Node
                         || !GodotObject.IsInstanceValid(hostedPlayer)
                         || hostedPlayer.GetInstanceId() != avatarInstanceId
                         || hostedPlayer.IsAlive
-                        || !hostedPlayer.ControlBinding.IsCommandBindingActive
+                        || !hostedPlayer.ControlBinding.IsOwnerConnected
                         || hostedPlayer.GetNode<Node2D>("Presentation/Vfx").Visible
                         || !hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
                         || !avatarManager.TryGetMatchPlayerId(hostedPlayer, out int eliminatedMatchPlayerId)
@@ -390,7 +390,7 @@ public partial class NetworkSessionLifecycleTest : Node
                         || !GodotObject.IsInstanceValid(hostedPlayer)
                         || hostedPlayer.GetInstanceId() != avatarInstanceId
                         || !hostedPlayer.IsAlive
-                        || !hostedPlayer.ControlBinding.IsCommandBindingActive
+                        || !hostedPlayer.ControlBinding.IsOwnerConnected
                         || !hostedPlayer.GetNode<Node2D>("Presentation/Vfx").Visible
                         || hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
                         || roundController.IsEliminated(eliminatedMatchPlayerId))
@@ -988,7 +988,7 @@ public partial class NetworkSessionLifecycleTest : Node
             ?? throw new InvalidOperationException("Could not load the Player scene for spectating tests.");
 
         PlayerController player = playerScene.Instantiate<PlayerController>();
-        player.ControlBinding.IsCommandBindingActive = false;
+        player.ControlBinding.IsOwnerConnected = false;
         AddChild(player);
 
         Camera2D camera = player.GetNode<Camera2D>("LocalView/PlayerCamera");
@@ -998,14 +998,14 @@ public partial class NetworkSessionLifecycleTest : Node
         }
 
         player.SetSpectatorCameraActive(true);
-        if (!camera.Enabled || player.ControlBinding.IsCommandBindingActive)
+        if (!camera.Enabled || player.ControlBinding.IsOwnerConnected)
         {
             throw new InvalidOperationException(
                 "Activating the spectator camera enabled neither the camera nor preserved eliminated input restrictions.");
         }
 
         player.SetSpectatorCameraActive(false);
-        if (camera.Enabled || player.ControlBinding.IsCommandBindingActive)
+        if (camera.Enabled || player.ControlBinding.IsOwnerConnected)
         {
             throw new InvalidOperationException(
                 "Clearing the spectator camera left it enabled or changed the eliminated Player controllability.");
