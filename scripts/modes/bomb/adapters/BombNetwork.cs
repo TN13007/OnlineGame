@@ -73,11 +73,20 @@ public partial class BombNetwork : Node
         int peerId = player.ControlBinding.OwnerPeerId;
         if (Multiplayer.IsServer())
         {
-            ProcessInteractState(peerId, isHoldingInteract);
+            ProcessInteractState(
+                peerId,
+                _matchEpoch,
+                _bombModeController?.CurrentRoundIndex ?? 0,
+                isHoldingInteract);
             return;
         }
 
-        RpcId(ServerPeerId, MethodName.ReceiveInteractStateRequest, isHoldingInteract);
+        RpcId(
+            ServerPeerId,
+            MethodName.ReceiveInteractStateRequest,
+            _lastReceivedMatchEpoch,
+            _lastReceivedRoundIndex,
+            isHoldingInteract);
     }
 
     public void ForgetPeer(int peerId)
@@ -131,7 +140,10 @@ public partial class BombNetwork : Node
         MultiplayerApi.RpcMode.AnyPeer,
         CallLocal = false,
         TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered)]
-    private void ReceiveInteractStateRequest(bool isHoldingInteract)
+    private void ReceiveInteractStateRequest(
+        int matchEpoch,
+        int roundIndex,
+        bool isHoldingInteract)
     {
         if (!_sessionActive || !_matchActive || !IsServer())
         {
@@ -139,10 +151,14 @@ public partial class BombNetwork : Node
         }
 
         int senderPeerId = (int)Multiplayer.GetRemoteSenderId();
-        ProcessInteractState(senderPeerId, isHoldingInteract);
+        ProcessInteractState(senderPeerId, matchEpoch, roundIndex, isHoldingInteract);
     }
 
-    private void ProcessInteractState(int senderPeerId, bool isHoldingInteract)
+    private void ProcessInteractState(
+        int senderPeerId,
+        int matchEpoch,
+        int roundIndex,
+        bool isHoldingInteract)
     {
         if (!_sessionActive
             || !_matchActive
@@ -151,6 +167,9 @@ public partial class BombNetwork : Node
             || _avatarManager is null
             || _matchController is null
             || _bombModeController is null
+            || matchEpoch != _matchEpoch
+            || roundIndex <= 0
+            || roundIndex != _bombModeController.CurrentRoundIndex
             || !_matchController.TryGetMatchPlayerId(senderPeerId, out int matchPlayerId))
         {
             return;
