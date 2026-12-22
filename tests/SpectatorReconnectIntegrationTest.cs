@@ -539,12 +539,27 @@ public partial class SpectatorReconnectIntegrationTest : Node
         int expectedPeerId,
         string description)
     {
-        await WaitUntil(
-            () => GetSpectatorTargetPeerId(main) == expectedPeerId
+        bool IsTargetReady()
+        {
+            return GetSpectatorTargetPeerId(main) == expectedPeerId
                 && IsCameraEnabled(main, expectedPeerId)
                 && GetStatusLabel(main).Text
-                    == "Eliminated. Spectating a living teammate. Use Previous/Next to change target.",
-            description);
+                    == "Eliminated. Spectating a living teammate. Use Previous/Next to change target.";
+        }
+
+        ulong deadline = Time.GetTicksMsec() + (ulong)TestTimeoutMilliseconds;
+        while (!IsTargetReady() && Time.GetTicksMsec() < deadline)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+
+        if (!IsTargetReady())
+        {
+            throw new TimeoutException(
+                "Timed out waiting for " + description + ". "
+                + DescribeSpectatorState(main, roomLobby, expectedPeerId));
+        }
+
         AssertEliminatedPlayerHasNoSpawnedCharacter(main, main.Multiplayer.GetUniqueId());
         RoomParticipant target = roomLobby.GetPlayerSnapshot().SingleOrDefault(participant =>
             participant.PeerId == expectedPeerId)
@@ -555,8 +570,79 @@ public partial class SpectatorReconnectIntegrationTest : Node
             || target.IsEliminated)
         {
             throw new InvalidOperationException(
-                "Camera target is not a living, connected Player on the eliminated Player's Team.");
+                "Camera target is not a living, connected Player on the eliminated Player's Team. "
+                + DescribeSpectatorState(main, roomLobby, expectedPeerId));
         }
+    }
+
+    private string DescribeSpectatorState(Main main, RoomLobby roomLobby, int expectedPeerId)
+    {
+        int localPeerId = main.Multiplayer.GetUniqueId();
+        List<RoomParticipant> participants = roomLobby.GetPlayerSnapshot();
+        string participantState = string.Join(
+            "; ",
+            participants.OrderBy(item => item.PeerId).Select(item =>
+                item.PeerId + ":team=" + item.Team
+                + ",slot=" + item.Slot
+                + ",connected=" + item.IsConnected
+                + ",eliminated=" + item.IsEliminated));
+
+        string teammateCandidates = string.Join(
+            ",",
+            roomLobby.GetLivingTeammatePeerIds(localPeerId));
+
+        string registryState = string.Join(
+            "; ",
+            GetPlayerRegistry(main).OrderBy(entry => entry.Key).Select(entry =>
+            {
+                PlayerController player = entry.Value;
+                if (!GodotObject.IsInstanceValid(player))
+                {
+                    return entry.Key + ":invalid-instance";
+                }
+
+                bool insideTree = player.IsInsideTree();
+                bool alive = insideTree && player.IsAlive;
+                bool controllable = insideTree && player.IsControllable;
+                bool cameraEnabled = false;
+                if (insideTree)
+                {
+                    Camera2D camera = player.GetNode<Camera2D>("PlayerCamera");
+                    cameraEnabled = camera.IsInsideTree() && camera.Enabled;
+                }
+
+                return entry.Key + ":owner=" + player.OwnerPeerId
+                    + ",team=" + player.TeamId
+                    + ",inside_tree=" + insideTree
+                    + ",alive=" + alive
+                    + ",controllable=" + controllable
+                    + ",camera_enabled=" + cameraEnabled;
+            }));
+
+        string scenePlayers = string.Join(
+            "; ",
+            main.GetNode<Node>("TestArena/SpawnedPlayers").GetChildren()
+                .OfType<PlayerController>()
+                .Select(player =>
+                {
+                    bool valid = GodotObject.IsInstanceValid(player);
+                    return valid
+                        ? player.OwnerPeerId + ":team=" + player.TeamId
+                            + ",inside_tree=" + player.IsInsideTree()
+                            + ",alive=" + player.IsAlive
+                        : "invalid-instance";
+                }));
+
+        return "local_peer=" + localPeerId
+            + ",local_eliminated=" + roomLobby.IsLocalEliminatedPlayer()
+            + ",local_room_spectator=" + roomLobby.IsLocalSpectator()
+            + ",expected_target=" + expectedPeerId
+            + ",actual_target=" + GetSpectatorTargetPeerId(main)
+            + ",status='" + GetStatusLabel(main).Text + "'"
+            + ",teammate_candidates=[" + teammateCandidates + "]"
+            + ",participants=[" + participantState + "]"
+            + ",player_registry=[" + registryState + "]"
+            + ",spawned_players=[" + scenePlayers + "]";
     }
 
     private async Task WaitForScenarioCompletion()
