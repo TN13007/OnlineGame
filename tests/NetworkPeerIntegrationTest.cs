@@ -127,7 +127,7 @@ public partial class NetworkPeerIntegrationTest : Node
         PlayerController offlinePlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
         ulong offlineAvatarInstanceId = offlinePlayer.GetInstanceId();
         int offlinePreviousPeerId = offlinePlayer.ControlBinding.OwnerPeerId;
-        if (offlinePlayer.ControlBinding.IsCommandBindingActive
+        if (offlinePlayer.ControlBinding.IsOwnerConnected
             || !avatarManager.TryGetMatchPlayerId(offlinePlayer, out int offlineMatchPlayerId)
             || offlineMatchPlayerId != teamBMatchPlayerId
             || !matchController.TryGetMatchPlayerId(offlinePreviousPeerId, out int mappedOfflineMatchPlayerId)
@@ -149,7 +149,7 @@ public partial class NetworkPeerIntegrationTest : Node
                 && matchController.TeamAScore == 1
                 && roundController.IsEliminated(teamBMatchPlayerId)
                 && !offlinePlayer.IsAlive
-                && !offlinePlayer.ControlBinding.IsCommandBindingActive
+                && !offlinePlayer.ControlBinding.IsOwnerConnected
                 && !offlinePlayer.GetNode<Node2D>("Presentation/Vfx").Visible
                 && offlinePlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
                 && avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? settledOfflineAvatar)
@@ -158,7 +158,7 @@ public partial class NetworkPeerIntegrationTest : Node
         if (!GodotObject.IsInstanceValid(offlinePlayer)
             || offlinePlayer.GetInstanceId() != offlineAvatarInstanceId
             || offlinePlayer.IsAlive
-            || offlinePlayer.ControlBinding.IsCommandBindingActive
+            || offlinePlayer.ControlBinding.IsOwnerConnected
             || offlinePlayer.GetNode<Node2D>("Presentation/Vfx").Visible
             || !offlinePlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
             || !avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? retainedDeadAvatar)
@@ -178,7 +178,7 @@ public partial class NetworkPeerIntegrationTest : Node
         if (!GodotObject.IsInstanceValid(offlinePlayer)
             || offlinePlayer.GetInstanceId() != offlineAvatarInstanceId
             || offlinePlayer.ControlBinding.OwnerPeerId != offlinePreviousPeerId
-            || offlinePlayer.ControlBinding.IsCommandBindingActive
+            || offlinePlayer.ControlBinding.IsOwnerConnected
             || !offlinePlayer.GetNode<Node2D>("Presentation/Vfx").Visible
             || offlinePlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
             || !avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? resetOfflineAvatar)
@@ -198,7 +198,7 @@ public partial class NetworkPeerIntegrationTest : Node
         if (!offlineResumedParticipant.IsConnected
             || offlineResumedAvatar.GetInstanceId() != offlineAvatarInstanceId
             || offlineResumedAvatar.ControlBinding.OwnerPeerId != offlineResumedParticipant.PeerId
-            || !offlineResumedAvatar.ControlBinding.IsCommandBindingActive
+            || !offlineResumedAvatar.ControlBinding.IsOwnerConnected
             || !offlineResumedAvatar.IsAlive
             || !avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? resumedMappedAvatar)
             || resumedMappedAvatar != offlineResumedAvatar
@@ -239,7 +239,7 @@ public partial class NetworkPeerIntegrationTest : Node
                 && matchController.TeamAScore == 2
                 && roundController.IsEliminated(teamBMatchPlayerId)
                 && !connectedDeadAvatar.IsAlive
-                && connectedDeadAvatar.ControlBinding.IsCommandBindingActive
+                && connectedDeadAvatar.ControlBinding.IsOwnerConnected
                 && !connectedDeadAvatar.GetNode<Node2D>("Presentation/Vfx").Visible
                 && connectedDeadAvatar.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
                 && avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? settledConnectedAvatar)
@@ -248,7 +248,7 @@ public partial class NetworkPeerIntegrationTest : Node
         if (!GodotObject.IsInstanceValid(connectedDeadAvatar)
             || connectedDeadAvatar.GetInstanceId() != p1AvatarInstanceId
             || connectedDeadAvatar.IsAlive
-            || !connectedDeadAvatar.ControlBinding.IsCommandBindingActive
+            || !connectedDeadAvatar.ControlBinding.IsOwnerConnected
             || spawnedPlayers.GetChildCount() != 2
             || !avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? p1DeadMappedAvatar)
             || p1DeadMappedAvatar != connectedDeadAvatar)
@@ -277,7 +277,7 @@ public partial class NetworkPeerIntegrationTest : Node
         if (!GodotObject.IsInstanceValid(connectedDeadAvatar)
             || connectedDeadAvatar.GetInstanceId() != p1AvatarInstanceId
             || connectedDeadAvatar.ControlBinding.OwnerPeerId != p1OldPeerId
-            || connectedDeadAvatar.ControlBinding.IsCommandBindingActive
+            || connectedDeadAvatar.ControlBinding.IsOwnerConnected
             || spawnedPlayers.GetChildCount() != 2)
         {
             throw new InvalidOperationException(
@@ -292,7 +292,7 @@ public partial class NetworkPeerIntegrationTest : Node
         if (!p1Participant.IsConnected
             || connectedDeadAvatar.GetInstanceId() != p1AvatarInstanceId
             || connectedDeadAvatar.ControlBinding.OwnerPeerId != p1Participant.PeerId
-            || !connectedDeadAvatar.ControlBinding.IsCommandBindingActive
+            || !connectedDeadAvatar.ControlBinding.IsOwnerConnected
             || !connectedDeadAvatar.IsAlive
             || !avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? p1ReboundAvatar)
             || p1ReboundAvatar != connectedDeadAvatar
@@ -501,12 +501,12 @@ public partial class NetworkPeerIntegrationTest : Node
         PlayerController connectedDeadReplica = GetPlayerForTeam(spawnedPlayers, teamId: 1);
         await WaitUntil(
             () => !connectedDeadReplica.IsAlive
-                && connectedDeadReplica.ControlBinding.IsCommandBindingActive
+                && connectedDeadReplica.ControlBinding.IsOwnerConnected
                 && !connectedDeadReplica.GetNode<Node2D>("Presentation/Vfx").Visible
                 && connectedDeadReplica.GetNode<CollisionShape2D>("CollisionShape2D").Disabled,
             "client replica receiving health depletion and deferred collision/presentation state");
         if (connectedDeadReplica.IsAlive
-            || !connectedDeadReplica.ControlBinding.IsCommandBindingActive
+            || !connectedDeadReplica.ControlBinding.IsOwnerConnected
             || connectedDeadReplica.GetNode<Node2D>("Presentation/Vfx").Visible
             || !connectedDeadReplica.GetNode<CollisionShape2D>("CollisionShape2D").Disabled)
         {
@@ -626,7 +626,7 @@ public partial class NetworkPeerIntegrationTest : Node
             && spawnedPlayers.GetChildren().OfType<PlayerController>().Any(player =>
                 player.TeamId == 1
                 && player.ControlBinding.OwnerPeerId == localPeerId
-                && player.ControlBinding.IsCommandBindingActive
+                && player.ControlBinding.IsOwnerConnected
                 && player.IsAlive);
     }
 
@@ -651,7 +651,7 @@ public partial class NetworkPeerIntegrationTest : Node
             || !localParticipant.IsConnected
             || localParticipant.Slot != 0
             || localPlayer.ControlBinding.OwnerPeerId != localPeerId
-            || !localPlayer.ControlBinding.IsCommandBindingActive)
+            || !localPlayer.ControlBinding.IsOwnerConnected)
         {
             throw new InvalidOperationException(
                 "The remote client did not receive its expected Team B Player identity.");
