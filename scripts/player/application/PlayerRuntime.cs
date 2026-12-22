@@ -110,7 +110,6 @@ public sealed class PlayerRuntime
     {
         if (!State.IsAlive)
         {
-            ClearMovement();
             return;
         }
 
