@@ -1,6 +1,7 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Script" path="res://scripts/arena/ArenaGrid.cs" id="1_grid"]
+[ext_resource type="PackedScene" path="res://scenes/modes/bomb/bomb_site.tscn" id="2_bomb_site"]
 
 [sub_resource type="RectangleShape2D" id="boundary_horizontal"]
 size = Vector2(1640, 40)
@@ -573,5 +574,15 @@ position = Vector2(650, 100)
 
 [node name="Spawn6" type="Marker2D" parent="SpawnPoints/TeamB"]
 position = Vector2(735, 100)
+
+[node name="BombSites" type="Node2D" parent="."]
+
+[node name="SiteA" parent="BombSites" instance=ExtResource("2_bomb_site")]
+position = Vector2(370, -300)
+SiteId = "A"
+
+[node name="SiteB" parent="BombSites" instance=ExtResource("2_bomb_site")]
+position = Vector2(370, 300)
+SiteId = "B"
 
 [node name="SpawnedPlayers" type="Node2D" parent="."]
