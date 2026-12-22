@@ -395,6 +395,7 @@ public partial class Main : Node2D
             && GodotObject.IsInstanceValid(player)
             && player.OwnerPeerId == peerId)
         {
+            player.RetainAvatarUntilRoundReset = !controllable;
             player.IsControllable = controllable;
         }
     }
@@ -442,8 +443,12 @@ public partial class Main : Node2D
         }
 
         UnregisterPlayer(player);
+        bool stillEliminated = _roomLobby.IsMatchActive
+            && _matchController.TryGetMatchPlayerId(newPeerId, out int matchPlayerId)
+            && _roundController.IsEliminated(matchPlayerId);
         player.OwnerPeerId = newPeerId;
-        player.IsControllable = true;
+        player.RetainAvatarUntilRoundReset = stillEliminated;
+        player.IsControllable = !stillEliminated;
         RegisterPlayer(player);
     }
 
@@ -467,9 +472,16 @@ public partial class Main : Node2D
         }
 
         UnregisterPlayer(player);
+        player.RetainAvatarUntilRoundReset = false;
         player.IsControllable = false;
-        // Keep the disconnected character in the world, but remove its old network identity.
+        // Keep a living forfeited character in the world, but remove its old network identity.
         player.OwnerPeerId = 0;
+        if (!player.IsAlive)
+        {
+            // A dead reservation Avatar is retained only until its reservation expires.
+            player.StopSessionProcessing();
+            player.QueueFree();
+        }
     }
 
     private void RemovePlayer(int peerId)
@@ -643,6 +655,7 @@ public partial class Main : Node2D
             PlayerController? player = ResolvePlayer(peerId);
             if (player is not null && GodotObject.IsInstanceValid(player))
             {
+                player.RetainAvatarUntilRoundReset = !participant.IsConnected;
                 _roundController.ResetPlayerForRound(
                     player,
                     matchPlayer.Team,
@@ -658,6 +671,7 @@ public partial class Main : Node2D
                 && ResolvePlayer(peerId) is PlayerController respawnedPlayer
                 && GodotObject.IsInstanceValid(respawnedPlayer))
             {
+                respawnedPlayer.RetainAvatarUntilRoundReset = false;
                 _roundController.ResetPlayerForRound(
                     respawnedPlayer,
                     matchPlayer.Team,

@@ -56,6 +56,12 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         }
     }
 
+    /// <summary>
+    /// Host-only reservation policy: keep this Avatar node after elimination so Prepare can
+    /// restore the same character while its owner is disconnected and the reservation is valid.
+    /// </summary>
+    public bool RetainAvatarUntilRoundReset { get; set; }
+
     [Export]
     public int TeamId
     {
@@ -450,7 +456,10 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         if (!_sessionStopping && Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer())
         {
             Eliminated?.Invoke(this);
-            QueueFree();
+            if (!RetainAvatarUntilRoundReset)
+            {
+                QueueFree();
+            }
         }
     }
 
