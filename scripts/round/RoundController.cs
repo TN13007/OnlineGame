@@ -29,7 +29,6 @@ public partial class RoundController : Node
     private RoundTimer? _roundTimer;
     private ArenaState? _arenaState;
     private readonly RoundOutcome _roundOutcome = new();
-    private readonly RoundReset _roundReset = new();
     private readonly Dictionary<int, RoundParticipantState> _participantStates = new();
     private MatchRoster? _matchRoster;
     private bool _matchActive;
@@ -144,7 +143,6 @@ public partial class RoundController : Node
     {
         if (!HasServerAuthority()
             || _matchRoster is null
-            || _matchRoster.IsForfeited(matchPlayerId)
             || !_participantStates.TryGetValue(matchPlayerId, out RoundParticipantState? state)
             || !state.TryEliminate())
         {
@@ -228,15 +226,6 @@ public partial class RoundController : Node
                 state.ResetForPrepare();
             }
         }
-    }
-
-    public void ResetPlayerForRound(
-        PlayerController player,
-        int teamId,
-        Vector2 spawnPosition,
-        bool controllable)
-    {
-        _roundReset.ResetPlayer(player, teamId, spawnPosition, controllable);
     }
 
     public void BroadcastCurrentPhase()

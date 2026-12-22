@@ -1,0 +1,461 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+/// <summary>
+/// Owns PlayerController instances and their per-process identity indexes.
+/// MatchPlayerId is authoritative on the Host; PeerId is a derived routing index.
+/// </summary>
+public partial class MatchAvatarManager : Node
+{
+    private PackedScene? _playerScene;
+    private MultiplayerSpawner? _playerSpawner;
+    private Node2D? _spawnedPlayers;
+    private int _maximumPlayersPerTeam;
+    private bool _initialized;
+
+    private readonly HashSet<PlayerController> _avatars = new();
+    private readonly Dictionary<int, PlayerController> _avatarsByPeerId = new();
+    private readonly Dictionary<int, PlayerController> _avatarsByMatchPlayerId = new();
+    private readonly Dictionary<PlayerController, int> _matchPlayerIdsByAvatar = new();
+
+    public event Action? AvatarChanged;
+    public event Action<PlayerController, Vector2, float>? PlayerInputUpdated;
+    public event Action<PlayerController, long, float>? PlayerShotRequested;
+    public event Action<int, PlayerController>? PlayerEliminated;
+
+    public int AvatarCount => _avatars.Count;
+    public IEnumerable<PlayerController> Avatars => _avatars;
+
+    public void Initialize(
+        PackedScene playerScene,
+        MultiplayerSpawner playerSpawner,
+        Node2D spawnedPlayers,
+        int maximumPlayersPerTeam)
+    {
+        if (_initialized)
+        {
+            throw new InvalidOperationException("MatchAvatarManager is already initialized.");
+        }
+
+        if (playerScene is null
+            || playerSpawner is null
+            || spawnedPlayers is null
+            || maximumPlayersPerTeam <= 0)
+        {
+            throw new ArgumentException("MatchAvatarManager requires a Player scene, spawner, container and positive team capacity.");
+        }
+
+        _playerScene = playerScene;
+        _playerSpawner = playerSpawner;
+        _spawnedPlayers = spawnedPlayers;
+        _maximumPlayersPerTeam = maximumPlayersPerTeam;
+        _playerSpawner.AddSpawnableScene(_playerScene.ResourcePath);
+        _playerSpawner.SpawnLimit = _maximumPlayersPerTeam * 2;
+        _playerSpawner.Spawned += OnPlayerSpawned;
+        _playerSpawner.Despawned += OnPlayerDespawned;
+        _initialized = true;
+
+        foreach (Node child in _spawnedPlayers.GetChildren())
+        {
+            if (child is PlayerController player)
+            {
+                RegisterAvatar(player);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Creates all Avatars for an uncommitted roster. Partial creation is rolled back.
+    /// </summary>
+    public bool CreateForMatch(
+        MatchRoster roster,
+        IReadOnlyList<RoomParticipant> participants,
+        Func<int, int, Vector2> resolveSpawnPosition)
+    {
+        if (!_initialized
+            || roster is null
+            || participants is null
+            || resolveSpawnPosition is null
+            || !Multiplayer.HasMultiplayerPeer()
+            || !Multiplayer.IsServer()
+            || _avatarsByMatchPlayerId.Count != 0)
+        {
+            return false;
+        }
+
+        List<int> createdIds = new();
+        foreach (MatchPlayer matchPlayer in roster.Players)
+        {
+            if (roster.IsForfeited(matchPlayer.MatchPlayerId)
+                || matchPlayer.Team is < 0 or > 1
+                || matchPlayer.Slot < 0
+                || matchPlayer.Slot >= _maximumPlayersPerTeam
+                || !roster.TryGetPeerId(matchPlayer.MatchPlayerId, out int peerId)
+                || peerId <= 0)
+            {
+                RollBackCreatedAvatars(createdIds);
+                return false;
+            }
+
+            RoomParticipant? participant = FindPlayerParticipant(participants, peerId);
+            if (participant is null
+                || _avatarsByPeerId.ContainsKey(peerId)
+                || _avatarsByMatchPlayerId.ContainsKey(matchPlayer.MatchPlayerId))
+            {
+                RollBackCreatedAvatars(createdIds);
+                return false;
+            }
+
+            PlayerController player = _playerScene!.Instantiate<PlayerController>();
+            player.Name = $"Player_{matchPlayer.MatchPlayerId}";
+            player.OwnerPeerId = peerId;
+            player.TeamId = matchPlayer.Team;
+            player.Position = resolveSpawnPosition(matchPlayer.Team, matchPlayer.Slot);
+            player.IsControllable = participant.IsConnected;
+
+            if (!RegisterAvatar(player, matchPlayer.MatchPlayerId))
+            {
+                player.Free();
+                RollBackCreatedAvatars(createdIds);
+                return false;
+            }
+
+            createdIds.Add(matchPlayer.MatchPlayerId);
+            try
+            {
+                _spawnedPlayers!.AddChild(player);
+            }
+            catch (Exception exception)
+            {
+                GD.PushError(
+                    $"[Match][Host] Could not add Avatar for MatchPlayerId {matchPlayer.MatchPlayerId}: {exception.Message}");
+                RollBackCreatedAvatars(createdIds);
+                return false;
+            }
+        }
+
+        return createdIds.Count == roster.Count;
+    }
+
+    public bool TryGetByPeerId(int peerId, out PlayerController? player)
+    {
+        player = null;
+        if (!_avatarsByPeerId.TryGetValue(peerId, out PlayerController? candidate)
+            || !GodotObject.IsInstanceValid(candidate)
+            || candidate.OwnerPeerId != peerId)
+        {
+            _avatarsByPeerId.Remove(peerId);
+            return false;
+        }
+
+        player = candidate;
+        return true;
+    }
+
+    public bool TryGetByMatchPlayerId(int matchPlayerId, out PlayerController? player)
+    {
+        player = null;
+        if (!_avatarsByMatchPlayerId.TryGetValue(matchPlayerId, out PlayerController? candidate)
+            || !GodotObject.IsInstanceValid(candidate))
+        {
+            _avatarsByMatchPlayerId.Remove(matchPlayerId);
+            return false;
+        }
+
+        player = candidate;
+        return true;
+    }
+
+    public bool TryGetMatchPlayerId(PlayerController player, out int matchPlayerId)
+    {
+        return _matchPlayerIdsByAvatar.TryGetValue(player, out matchPlayerId);
+    }
+
+    public PlayerController? ResolvePlayer(int peerId)
+    {
+        return TryGetByPeerId(peerId, out PlayerController? player)
+            && player is not null
+            && player.IsControllable
+            && player.IsAlive
+                ? player
+                : null;
+    }
+
+    public bool SuspendByPeerId(int peerId)
+    {
+        if (!TryGetByPeerId(peerId, out PlayerController? player) || player is null)
+        {
+            return false;
+        }
+
+        player.IsControllable = false;
+        return true;
+    }
+
+    public bool TryRebind(int matchPlayerId, int newPeerId, bool controllable)
+    {
+        if (newPeerId <= 0
+            || !TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
+            || player is null
+            || (_avatarsByPeerId.TryGetValue(newPeerId, out PlayerController? existing)
+                && existing != player))
+        {
+            return false;
+        }
+
+        player.OwnerPeerId = newPeerId;
+        player.IsControllable = controllable;
+        return true;
+    }
+
+    public bool ResetForRound(int matchPlayerId, int teamId, Vector2 spawnPosition, bool controllable)
+    {
+        if (!TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player) || player is null)
+        {
+            return false;
+        }
+
+        player.ResetForRound(teamId, spawnPosition, controllable);
+        return true;
+    }
+
+    public bool ReleaseByPeerId(int peerId)
+    {
+        if (!TryGetByPeerId(peerId, out PlayerController? player) || player is null)
+        {
+            return false;
+        }
+
+        ReleaseAvatar(player);
+        return true;
+    }
+
+    public bool ReleaseMatchPlayer(int matchPlayerId)
+    {
+        if (!TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player) || player is null)
+        {
+            return false;
+        }
+
+        ReleaseAvatar(player);
+        return true;
+    }
+
+    public void ReleaseAll()
+    {
+        foreach (PlayerController player in new List<PlayerController>(_avatars))
+        {
+            ReleaseAvatar(player);
+        }
+
+        _avatarsByPeerId.Clear();
+        _avatarsByMatchPlayerId.Clear();
+        _matchPlayerIdsByAvatar.Clear();
+    }
+
+    public override void _ExitTree()
+    {
+        if (_playerSpawner is not null)
+        {
+            _playerSpawner.Spawned -= OnPlayerSpawned;
+            _playerSpawner.Despawned -= OnPlayerDespawned;
+        }
+
+        ReleaseAll();
+    }
+
+    private static RoomParticipant? FindPlayerParticipant(
+        IReadOnlyList<RoomParticipant> participants,
+        int peerId)
+    {
+        foreach (RoomParticipant participant in participants)
+        {
+            if (participant.PeerId == peerId && participant.Role == RoomRoles.Player)
+            {
+                return participant;
+            }
+        }
+
+        return null;
+    }
+
+    private bool RegisterAvatar(PlayerController player, int matchPlayerId = 0)
+    {
+        if (!GodotObject.IsInstanceValid(player))
+        {
+            return false;
+        }
+
+        if (matchPlayerId > 0
+            && _avatarsByMatchPlayerId.TryGetValue(matchPlayerId, out PlayerController? currentMatchAvatar)
+            && currentMatchAvatar != player)
+        {
+            GD.PushError($"[Avatar] MatchPlayerId {matchPlayerId} already owns another Avatar.");
+            return false;
+        }
+
+        if (player.OwnerPeerId > 0
+            && _avatarsByPeerId.TryGetValue(player.OwnerPeerId, out PlayerController? currentPeerAvatar)
+            && currentPeerAvatar != player)
+        {
+            GD.PushError($"[Avatar] PeerId {player.OwnerPeerId} already maps to another Avatar.");
+            return false;
+        }
+
+        bool added = _avatars.Add(player);
+        if (added)
+        {
+            player.OwnerPeerIdChanged += OnOwnerPeerIdChanged;
+            player.InputUpdated += OnPlayerInputUpdated;
+            player.ShotRequested += OnPlayerShotRequested;
+            player.Eliminated += OnPlayerDepleted;
+        }
+
+        if (matchPlayerId > 0)
+        {
+            _avatarsByMatchPlayerId[matchPlayerId] = player;
+            _matchPlayerIdsByAvatar[player] = matchPlayerId;
+        }
+
+        if (player.OwnerPeerId > 0)
+        {
+            _avatarsByPeerId[player.OwnerPeerId] = player;
+        }
+
+        if (added)
+        {
+            AvatarChanged?.Invoke();
+        }
+
+        return true;
+    }
+
+    private void UnregisterAvatar(PlayerController player)
+    {
+        bool removed = _avatars.Remove(player);
+        List<int> oldPeerIds = new();
+        foreach (KeyValuePair<int, PlayerController> entry in _avatarsByPeerId)
+        {
+            if (entry.Value == player)
+            {
+                oldPeerIds.Add(entry.Key);
+            }
+        }
+
+        foreach (int peerId in oldPeerIds)
+        {
+            _avatarsByPeerId.Remove(peerId);
+        }
+
+        if (_matchPlayerIdsByAvatar.Remove(player, out int matchPlayerId)
+            && _avatarsByMatchPlayerId.TryGetValue(matchPlayerId, out PlayerController? indexed)
+            && indexed == player)
+        {
+            _avatarsByMatchPlayerId.Remove(matchPlayerId);
+        }
+
+        if (removed)
+        {
+            player.OwnerPeerIdChanged -= OnOwnerPeerIdChanged;
+            player.InputUpdated -= OnPlayerInputUpdated;
+            player.ShotRequested -= OnPlayerShotRequested;
+            player.Eliminated -= OnPlayerDepleted;
+            AvatarChanged?.Invoke();
+        }
+    }
+
+    private void ReleaseAvatar(PlayerController player)
+    {
+        UnregisterAvatar(player);
+        if (!GodotObject.IsInstanceValid(player))
+        {
+            return;
+        }
+
+        player.StopSessionProcessing();
+        player.OwnerPeerId = 0;
+        if (player.IsInsideTree())
+        {
+            player.QueueFree();
+        }
+        else
+        {
+            player.Free();
+        }
+    }
+
+    private void RollBackCreatedAvatars(IReadOnlyList<int> createdIds)
+    {
+        for (int index = createdIds.Count - 1; index >= 0; index--)
+        {
+            ReleaseMatchPlayer(createdIds[index]);
+        }
+    }
+
+    private void OnPlayerSpawned(Node node)
+    {
+        if (node is PlayerController player)
+        {
+            RegisterAvatar(player);
+        }
+    }
+
+    private void OnPlayerDespawned(Node node)
+    {
+        if (node is PlayerController player)
+        {
+            UnregisterAvatar(player);
+        }
+    }
+
+    private void OnOwnerPeerIdChanged(PlayerController player)
+    {
+        List<int> oldPeerIds = new();
+        foreach (KeyValuePair<int, PlayerController> entry in _avatarsByPeerId)
+        {
+            if (entry.Value == player)
+            {
+                oldPeerIds.Add(entry.Key);
+            }
+        }
+
+        foreach (int peerId in oldPeerIds)
+        {
+            _avatarsByPeerId.Remove(peerId);
+        }
+
+        if (player.OwnerPeerId <= 0)
+        {
+            return;
+        }
+
+        if (_avatarsByPeerId.TryGetValue(player.OwnerPeerId, out PlayerController? existing)
+            && existing != player)
+        {
+            GD.PushError(
+                $"[Avatar] Cannot index Player {player.Name}: PeerId {player.OwnerPeerId} already belongs to another Avatar.");
+            return;
+        }
+
+        _avatarsByPeerId[player.OwnerPeerId] = player;
+    }
+
+    private void OnPlayerInputUpdated(PlayerController player, Vector2 direction, float rotation)
+    {
+        PlayerInputUpdated?.Invoke(player, direction, rotation);
+    }
+
+    private void OnPlayerShotRequested(PlayerController player, long shotId, float aimRotation)
+    {
+        PlayerShotRequested?.Invoke(player, shotId, aimRotation);
+    }
+
+    private void OnPlayerDepleted(PlayerController player)
+    {
+        if (_matchPlayerIdsByAvatar.TryGetValue(player, out int matchPlayerId))
+        {
+            PlayerEliminated?.Invoke(matchPlayerId, player);
+        }
+    }
+}

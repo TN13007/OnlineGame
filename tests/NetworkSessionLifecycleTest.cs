@@ -287,6 +287,36 @@ public partial class NetworkSessionLifecycleTest : Node
 
                 if (attempt == 2)
                 {
+                    MatchController match = main.GetNode<MatchController>("MatchController");
+                    MatchAvatarManager avatarManager = main.GetNode<MatchAvatarManager>("MatchAvatarManager");
+                    int expiredPeerId = main.Multiplayer.GetUniqueId();
+                    if (!match.TryGetMatchPlayerId(expiredPeerId, out int forfeitedMatchPlayerId))
+                    {
+                        throw new InvalidOperationException("Could not resolve MatchPlayerId before reservation expiry.");
+                    }
+
+                    MethodInfo expiryHandler = typeof(Main).GetMethod(
+                        "OnPlayerReservationExpired",
+                        BindingFlags.Instance | BindingFlags.NonPublic)
+                        ?? throw new InvalidOperationException("Could not locate reservation-expiry handler.");
+                    expiryHandler.Invoke(main, new object[] { expiredPeerId });
+
+                    if (!match.IsForfeited(forfeitedMatchPlayerId)
+                        || match.TryGetPeerId(forfeitedMatchPlayerId, out _)
+                        || avatarManager.AvatarCount != 0
+                        || avatarManager.TryGetByMatchPlayerId(forfeitedMatchPlayerId, out _)
+                        || !roundController.IsEliminated(forfeitedMatchPlayerId))
+                    {
+                        throw new InvalidOperationException(
+                            "Expiry did not forfeit the MatchPlayer, release its PeerId and Avatar, and record Round elimination.");
+                    }
+
+                    expiryHandler.Invoke(main, new object[] { expiredPeerId });
+                    if (avatarManager.AvatarCount != 0 || !match.IsForfeited(forfeitedMatchPlayerId))
+                    {
+                        throw new InvalidOperationException("A duplicate expiry callback mutated an already-forfeited MatchPlayer.");
+                    }
+
                     Button endMatchButton = main.GetNode<Button>(
                         "RoomLobby/LobbyPanel/Layout/Actions/EndMatchButton");
                     endMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -297,7 +327,7 @@ public partial class NetworkSessionLifecycleTest : Node
                         || spawnedPlayers.GetChildCount() != 0)
                     {
                         throw new InvalidOperationException(
-                            "Ending Match did not reset the round phase and despawn Players.");
+                            "Ending Match did not clean up after an already-released forfeited Avatar.");
                     }
                 }
 
@@ -318,6 +348,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     }
 
                     PlayerHealth health = hostedPlayer.GetNode<PlayerHealth>("Health");
+                    ulong avatarInstanceId = hostedPlayer.GetInstanceId();
                     health.TakeDamage(new DamageInfo(1, null, Vector2.Zero, Vector2.Up));
                     if (health.CurrentHealth != 2)
                     {
@@ -329,20 +360,38 @@ public partial class NetworkSessionLifecycleTest : Node
                     health.TakeDamage(new DamageInfo(1, null, Vector2.Zero, Vector2.Up));
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
-                    if (spawnedPlayers.GetChildCount() != 0)
+                    MatchAvatarManager avatarManager = main.GetNode<MatchAvatarManager>("MatchAvatarManager");
+                    if (spawnedPlayers.GetChildCount() != 1
+                        || !GodotObject.IsInstanceValid(hostedPlayer)
+                        || hostedPlayer.GetInstanceId() != avatarInstanceId
+                        || hostedPlayer.IsAlive
+                        || hostedPlayer.IsControllable
+                        || hostedPlayer.GetNode<Node2D>("Vfx").Visible
+                        || !hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
+                        || !avatarManager.TryGetMatchPlayerId(hostedPlayer, out int eliminatedMatchPlayerId)
+                        || !roundController.IsEliminated(eliminatedMatchPlayerId))
                     {
                         throw new InvalidOperationException(
-                            "Server-depleted Player was not despawned by the MultiplayerSpawner.");
+                            "Health depletion did not leave the same inactive Avatar owned by MatchAvatarManager.");
                     }
 
-                    if (GodotObject.IsInstanceValid(hostedPlayer))
+                    for (int frame = 0; frame < 60 && roundController.CurrentPhase == GameState.RoundPhase.Result; frame++)
+                    {
+                        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    }
+
+                    if (roundController.CurrentPhase != GameState.RoundPhase.Prepare
+                        || !GodotObject.IsInstanceValid(hostedPlayer)
+                        || hostedPlayer.GetInstanceId() != avatarInstanceId
+                        || !hostedPlayer.IsAlive
+                        || !hostedPlayer.IsControllable
+                        || !hostedPlayer.GetNode<Node2D>("Vfx").Visible
+                        || hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
+                        || roundController.IsEliminated(eliminatedMatchPlayerId))
                     {
                         throw new InvalidOperationException(
-                            "Server-depleted Player remained valid after its despawn frame.");
+                            "Prepare did not restore the same eliminated Avatar's health, collision and presentation.");
                     }
-
-                    // A late disconnect callback may still hold this managed wrapper.
-                    hostedPlayer.StopSessionProcessing();
                 }
 
                 bool injectedCleanupFailure = false;
@@ -1105,54 +1154,37 @@ public partial class NetworkSessionLifecycleTest : Node
         Node mainNode,
         PlayerController player)
     {
-        if (mainNode is not Main)
-        {
-            throw new InvalidOperationException("The Player registry test requires the Main scene.");
-        }
-
-        FieldInfo registryField = typeof(Main).GetField(
-            "_playersByPeer",
-            BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Could not access Main's Player registry.");
-
-        Dictionary<int, PlayerController> registry =
-            (Dictionary<int, PlayerController>)registryField.GetValue(mainNode)!;
+        MatchAvatarManager manager = mainNode.GetNode<MatchAvatarManager>("MatchAvatarManager");
         int originalPeerId = player.OwnerPeerId;
         int reboundPeerId = originalPeerId + 1_000;
 
         try
         {
-            if (!registry.TryGetValue(originalPeerId, out PlayerController? initialPlayer)
-                || initialPlayer != player)
+            if (!manager.TryGetByPeerId(originalPeerId, out PlayerController? initial)
+                || initial != player)
             {
-                throw new InvalidOperationException(
-                    "The hosted Player was not registered under its initial PeerId.");
+                throw new InvalidOperationException("MatchAvatarManager did not index the initial PeerId.");
             }
 
             player.OwnerPeerId = reboundPeerId;
-            if (registry.ContainsKey(originalPeerId)
-                || !registry.TryGetValue(reboundPeerId, out PlayerController? reboundPlayer)
-                || reboundPlayer != player
-                || registry.Count(entry => entry.Value == player) != 1)
+            if (manager.TryGetByPeerId(originalPeerId, out _)
+                || !manager.TryGetByPeerId(reboundPeerId, out PlayerController? rebound)
+                || rebound != player)
             {
-                throw new InvalidOperationException(
-                    "Changing OwnerPeerId did not replace the old registry key with exactly one new key.");
+                throw new InvalidOperationException("OwnerPeerId change did not update the manager's derived PeerId index.");
             }
 
             player.OwnerPeerId = 0;
-            if (registry.Any(entry => entry.Value == player))
+            if (manager.TryGetByPeerId(reboundPeerId, out _))
             {
-                throw new InvalidOperationException(
-                    "An unowned Player remained addressable through the PeerId registry.");
+                throw new InvalidOperationException("An unowned Avatar remained addressable by PeerId.");
             }
 
             player.OwnerPeerId = originalPeerId;
-            if (!registry.TryGetValue(originalPeerId, out PlayerController? restoredPlayer)
-                || restoredPlayer != player
-                || registry.Count(entry => entry.Value == player) != 1)
+            if (!manager.TryGetByPeerId(originalPeerId, out PlayerController? restored)
+                || restored != player)
             {
-                throw new InvalidOperationException(
-                    "Changing an unowned Player back to a positive PeerId did not restore one registry entry.");
+                throw new InvalidOperationException("Restoring a positive PeerId did not restore the derived index.");
             }
         }
         finally
@@ -1221,6 +1253,13 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             throw new InvalidOperationException(
                 $"Expected Inactive after session teardown, got {roundController.CurrentPhase}.");
+        }
+
+        MatchAvatarManager avatarManager = main.GetNode<MatchAvatarManager>("MatchAvatarManager");
+        if (avatarManager.AvatarCount != 0)
+        {
+            throw new InvalidOperationException(
+                $"Expected an empty Avatar registry after teardown, found {avatarManager.AvatarCount}.");
         }
     }
 }

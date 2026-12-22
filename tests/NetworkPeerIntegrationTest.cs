@@ -100,6 +100,7 @@ public partial class NetworkPeerIntegrationTest : Node
             "client confirmation of replicated Players and Prepare phase");
 
         MatchController matchController = main.GetNode<MatchController>("MatchController");
+        MatchAvatarManager avatarManager = main.GetNode<MatchAvatarManager>("MatchAvatarManager");
         RoomParticipant initialTeamBParticipant = GetParticipantForTeam(roomLobby, teamId: 1);
         if (!matchController.HasRoster
             || matchController.MatchPlayerCount != 2
@@ -126,9 +127,11 @@ public partial class NetworkPeerIntegrationTest : Node
         PlayerController offlinePlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
         ulong offlineAvatarInstanceId = offlinePlayer.GetInstanceId();
         int offlinePreviousPeerId = offlinePlayer.OwnerPeerId;
-        if (offlinePlayer.IsControllable || !offlinePlayer.RetainAvatarUntilRoundReset
-            || !matchController.TryGetMatchPlayerId(offlinePreviousPeerId, out int offlineMatchPlayerId)
-            || offlineMatchPlayerId != teamBMatchPlayerId)
+        if (offlinePlayer.IsControllable
+            || !avatarManager.TryGetMatchPlayerId(offlinePlayer, out int offlineMatchPlayerId)
+            || offlineMatchPlayerId != teamBMatchPlayerId
+            || !matchController.TryGetMatchPlayerId(offlinePreviousPeerId, out int mappedOfflineMatchPlayerId)
+            || mappedOfflineMatchPlayerId != teamBMatchPlayerId)
         {
             throw new InvalidOperationException(
                 "Disconnect did not retain the existing, non-controllable reservation Avatar and MatchPlayerId.");
@@ -149,7 +152,11 @@ public partial class NetworkPeerIntegrationTest : Node
         if (!GodotObject.IsInstanceValid(offlinePlayer)
             || offlinePlayer.GetInstanceId() != offlineAvatarInstanceId
             || offlinePlayer.IsAlive
-            || !offlinePlayer.RetainAvatarUntilRoundReset)
+            || offlinePlayer.IsControllable
+            || offlinePlayer.GetNode<Node2D>("Vfx").Visible
+            || !offlinePlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
+            || !avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? retainedDeadAvatar)
+            || retainedDeadAvatar != offlinePlayer)
         {
             throw new InvalidOperationException(
                 "The dead offline Player Avatar was despawned instead of being retained through its reservation.");
@@ -164,7 +171,10 @@ public partial class NetworkPeerIntegrationTest : Node
             || offlinePlayer.GetInstanceId() != offlineAvatarInstanceId
             || offlinePlayer.OwnerPeerId != offlinePreviousPeerId
             || offlinePlayer.IsControllable
-            || !offlinePlayer.RetainAvatarUntilRoundReset
+            || !offlinePlayer.GetNode<Node2D>("Vfx").Visible
+            || offlinePlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
+            || !avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? resetOfflineAvatar)
+            || resetOfflineAvatar != offlinePlayer
             || spawnedPlayers.GetChildCount() != 2)
         {
             throw new InvalidOperationException(
@@ -182,7 +192,8 @@ public partial class NetworkPeerIntegrationTest : Node
             || offlineResumedAvatar.OwnerPeerId != offlineResumedParticipant.PeerId
             || !offlineResumedAvatar.IsControllable
             || !offlineResumedAvatar.IsAlive
-            || offlineResumedAvatar.RetainAvatarUntilRoundReset
+            || !avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? resumedMappedAvatar)
+            || resumedMappedAvatar != offlineResumedAvatar
             || !matchController.TryGetMatchPlayerId(offlineResumedParticipant.PeerId, out int offlineResumedMatchPlayerId)
             || offlineResumedMatchPlayerId != teamBMatchPlayerId
             || !matchController.TryGetPeerId(teamBMatchPlayerId, out int offlineMappedPeerId)
@@ -194,10 +205,97 @@ public partial class NetworkPeerIntegrationTest : Node
                 "Reconnect after offline elimination did not restore the same Avatar and MatchPlayerId mapping.");
         }
 
+        // P1 regression: connected death -> disconnect during Result -> Prepare while
+        // offline -> reconnect during that same Prepare, preserving the same Avatar instance.
+        roundController.PrepareDurationSeconds = 2.0;
+        roundController.ResultDurationSeconds = 0.5;
+        await WaitUntil(
+            () => roundController.CurrentPhase == GameState.RoundPhase.Combat,
+            "P1 connected-elimination warm-up Combat");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-p1-combat")),
+            "client ready for connected-elimination warm-up");
+
+        PlayerController connectedDeadAvatar = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        ulong p1AvatarInstanceId = connectedDeadAvatar.GetInstanceId();
+        int p1OldPeerId = connectedDeadAvatar.OwnerPeerId;
+        PlayerHealth connectedHealth = connectedDeadAvatar.GetNode<PlayerHealth>("Health");
+        connectedDeadAvatar.TakeDamage(new DamageInfo(
+            connectedHealth.CurrentHealth,
+            connectedDeadAvatar,
+            connectedDeadAvatar.GlobalPosition,
+            Vector2.Zero));
+
+        await WaitUntil(
+            () => roundController.CurrentPhase == GameState.RoundPhase.Result
+                && matchController.TeamAScore == 2
+                && roundController.IsEliminated(teamBMatchPlayerId),
+            "connected Player elimination and Result");
+        if (!GodotObject.IsInstanceValid(connectedDeadAvatar)
+            || connectedDeadAvatar.GetInstanceId() != p1AvatarInstanceId
+            || connectedDeadAvatar.IsAlive
+            || connectedDeadAvatar.IsControllable
+            || spawnedPlayers.GetChildCount() != 2
+            || !avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? p1DeadMappedAvatar)
+            || p1DeadMappedAvatar != connectedDeadAvatar)
+        {
+            throw new InvalidOperationException(
+                "Connected elimination destroyed or detached the MatchPlayer-owned Avatar.");
+        }
+
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-p1-result")),
+            "client observing connected-death Result");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-p1-disconnected")),
+            "client disconnecting during Result");
+        await WaitUntil(
+            () => !GetParticipantForTeam(roomLobby, teamId: 1).IsConnected,
+            "Room reserving eliminated Player during Result");
+
+        await WaitUntil(
+            () => roundController.CurrentPhase == GameState.RoundPhase.Prepare
+                && connectedDeadAvatar.IsAlive
+                && !roundController.IsEliminated(teamBMatchPlayerId),
+            "Prepare resetting the reserved Avatar while offline");
+        if (!GodotObject.IsInstanceValid(connectedDeadAvatar)
+            || connectedDeadAvatar.GetInstanceId() != p1AvatarInstanceId
+            || connectedDeadAvatar.OwnerPeerId != p1OldPeerId
+            || connectedDeadAvatar.IsControllable
+            || spawnedPlayers.GetChildCount() != 2)
+        {
+            throw new InvalidOperationException(
+                "Prepare did not reset the same Avatar after connected elimination while offline.");
+        }
+
+        WriteMarker(readyFile, "allow-p1-reconnect");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-p1-reconnected")),
+            "client reconnecting during P1 Prepare");
+        RoomParticipant p1Participant = GetParticipantForTeam(roomLobby, teamId: 1);
+        if (!p1Participant.IsConnected
+            || connectedDeadAvatar.GetInstanceId() != p1AvatarInstanceId
+            || connectedDeadAvatar.OwnerPeerId != p1Participant.PeerId
+            || !connectedDeadAvatar.IsControllable
+            || !connectedDeadAvatar.IsAlive
+            || !avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? p1ReboundAvatar)
+            || p1ReboundAvatar != connectedDeadAvatar
+            || !matchController.TryGetPeerId(teamBMatchPlayerId, out int p1MappedPeer)
+            || p1MappedPeer != p1Participant.PeerId)
+        {
+            throw new InvalidOperationException(
+                "Reconnect during Prepare failed to preserve the same Avatar and MatchPlayerId binding.");
+        }
+
+        await WaitUntil(
+            () => roundController.CurrentPhase == GameState.RoundPhase.Combat
+                && File.Exists(Marker(readyFile, "client-p1-complete")),
+            "P1 regression completed before the normal first-to-7 sequence");
+
         roundController.PrepareDurationSeconds = 0.25;
         roundController.ResultDurationSeconds = 3.0;
         GD.Print(
-            $"E2E_HOST_OFFLINE_PLAYER_RESET peer={offlineResumedParticipant.PeerId} match_player={teamBMatchPlayerId} same_instance=true.");
+            $"E2E_HOST_AVATAR_LIFECYCLE_PASS offline_and_connected_death_same_instance=true match_player={teamBMatchPlayerId}.");
 
         for (int round = 1; round <= WinningScore; round++)
         {
@@ -267,7 +365,7 @@ public partial class NetworkPeerIntegrationTest : Node
                     $"both Players reset for round {round + 1}");
 
                 AssertBarrierState(main, combatOpen: false, $"host round {round + 1} Prepare");
-                int expectedTeamASide = ((round + 1) / SideRotation.RoundsPerSide) % 2;
+                int expectedTeamASide = ((round + 2) / SideRotation.RoundsPerSide) % 2;
                 await WaitUntil(
                     () => IsPlayerAtSpawnSide(main, spawnedPlayers, 0, expectedTeamASide),
                     $"host Team A on physical side {expectedTeamASide} after round {round}");
@@ -301,7 +399,7 @@ public partial class NetworkPeerIntegrationTest : Node
                 && spawnedPlayers.GetChildCount() == 0,
             "Match ending at first-to-7 with Player cleanup");
 
-        if (matchController.TeamAScore != 1 || matchController.TeamBScore != WinningScore)
+        if (matchController.TeamAScore != 2 || matchController.TeamBScore != WinningScore)
         {
             throw new InvalidOperationException(
                 $"First-to-7 after the offline-reservation warm-up produced an unexpected final score: {matchController.TeamAScore}-{matchController.TeamBScore}.");
@@ -310,7 +408,7 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "client-match-ended")),
             "client observing Match completion");
-        GD.Print("E2E_HOST_MATCH_COMPLETE score=1-7.");
+        GD.Print("E2E_HOST_MATCH_COMPLETE score=2-7.");
 
         main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton")
             .EmitSignal(BaseButton.SignalName.Pressed);
@@ -375,6 +473,54 @@ public partial class NetworkPeerIntegrationTest : Node
         WriteMarker(readyFile, "client-offline-reconnected");
         GD.Print($"E2E_CLIENT_OFFLINE_PLAYER_RESUMED peer={main.Multiplayer.GetUniqueId()}.");
 
+        // P1 regression: die while connected, disconnect in Result, reconnect during Prepare.
+        await WaitUntil(
+            () => roundController.CurrentPhase == GameState.RoundPhase.Combat,
+            "client P1 connected-death warm-up Combat");
+        WriteMarker(readyFile, "client-p1-combat");
+        await WaitUntil(
+            () => roundController.CurrentPhase == GameState.RoundPhase.Result,
+            "client observing connected-death Result");
+        AssertBarrierState(main, combatOpen: false, "client P1 connected-death Result");
+        PlayerController connectedDeadReplica = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        if (connectedDeadReplica.IsAlive
+            || connectedDeadReplica.IsControllable
+            || connectedDeadReplica.GetNode<Node2D>("Vfx").Visible
+            || !connectedDeadReplica.GetNode<CollisionShape2D>("CollisionShape2D").Disabled)
+        {
+            throw new InvalidOperationException(
+                "The connected-death replica was not hidden, uncontrollable and non-collidable.");
+        }
+
+        WriteMarker(readyFile, "client-p1-result");
+        main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton")
+            .EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitUntil(
+            () => connection.State == NetworkConnection.ConnectionState.Disconnected,
+            "client disconnecting during connected-death Result");
+        WriteMarker(readyFile, "client-p1-disconnected");
+
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "allow-p1-reconnect")),
+            "host resetting the P1 Avatar during Prepare");
+        main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton")
+            .EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitUntil(
+            () => IsResumedClientReady(main, roomLobby, spawnedPlayers),
+            "client reconnecting in P1 Prepare");
+        await WaitUntil(
+            () => roundController.CurrentPhase == GameState.RoundPhase.Prepare,
+            "client observing P1 Prepare after reconnect");
+        AssertBarrierState(main, combatOpen: false, "client P1 Prepare after reconnect");
+        await WaitUntil(
+            () => IsPlayerAtSpawnSide(main, spawnedPlayers, 1, expectedSide: 1),
+            "client Team B spawn after P1 Prepare");
+        WriteMarker(readyFile, "client-p1-reconnected");
+        await WaitUntil(
+            () => roundController.CurrentPhase == GameState.RoundPhase.Combat,
+            "client P1 regression entering Combat");
+        WriteMarker(readyFile, "client-p1-complete");
+
         for (int round = 1; round <= WinningScore; round++)
         {
             await WaitUntil(
@@ -396,7 +542,7 @@ public partial class NetworkPeerIntegrationTest : Node
                     $"client observing round {round + 1} Prepare");
                 AssertBarrierState(main, combatOpen: false, $"client round {round + 1} Prepare");
 
-                int expectedTeamASide = ((round + 1) / SideRotation.RoundsPerSide) % 2;
+                int expectedTeamASide = ((round + 2) / SideRotation.RoundsPerSide) % 2;
                 await WaitUntil(
                     () => IsPlayerAtSpawnSide(main, spawnedPlayers, 1, 1 - expectedTeamASide),
                     $"client Team B position on the expected spawn side after round {round}");

@@ -39,10 +39,11 @@ These are application limits visible in integrated code, not verified real-world
 - Clients send movement direction and desired facing. The server validates ownership/input and applies movement. Movement uses unreliable-ordered delivery; stale input stops movement. There is no client movement prediction or custom interpolation.
 - Clients submit shot intent. The server resolves cooldown, raycast, hit and damage. Local presentation can be predicted; accepted shot results and HP remain authoritative.
 - A client that loses the host clears its local replicated session and retries the same address. Each attempt times out after 10 seconds; retry delay starts near 1 second, doubles to a 15-second cap and receives ±20% jitter. Retries continue until success or **Cancel**.
-- A Player disconnecting during Match reserves Team/Slot for 30 seconds. A valid session resume token rebinds the same MatchPlayerId and server Avatar to the new PeerId. The Avatar remains stationary and vulnerable while disconnected.
-- Round elimination is host-authoritative and keyed by MatchPlayerId, not PeerId. RoomMembership does not store elimination. The existing RoomSnapshot keeps its same `isEliminated` JSON field as a read-only presentation projection so eliminated Players and late Spectators retain the current spectating experience.
-- At Prepare, every non-Forfeited MatchPlayer is restored from Round elimination, including an eliminated offline Player whose reservation remains valid: the same Avatar is reset at its frozen spawn and remains non-controllable. Expired reservations become terminal Match Forfeit, release the obsolete PeerId mapping and are excluded from later resets/alive counts. Immediate Round reevaluation when a reservation expires is tracked separately in Issue #44.
+- A Player disconnecting during Match reserves Team/Slot for 30 seconds. MatchAvatarManager keeps the same Avatar at its current position, revokes control and clears movement/velocity; the Avatar remains vulnerable and is not eliminated by disconnect alone.
+- The Host MatchAvatarManager owns exactly one Avatar per non-Forfeited MatchPlayerId. PeerId is only a derived routing index; clients register replicated Avatar nodes and reindex them when OwnerPeerId changes.
 - The host MatchController keeps one internal, match-scoped MatchPlayerId per Player in a frozen MatchRoster. Team/Slot are copied at Match start; reconnect changes only the current PeerId binding after Room validates the reservation. MatchPlayerId and ResumeToken are not part of RoomSnapshot.
+- Round elimination is host-authoritative and keyed by MatchPlayerId. Health depletion hides the actor and disables collision/control but does not free the node. Prepare restores the same Avatar instance, including for disconnected reservations; offline Avatars remain non-controllable and vulnerable.
+- A valid resume rebinds the existing MatchPlayer and Avatar to the new PeerId. At expiry, Room removes the reservation/token, Match marks terminal Forfeit, Round records current elimination and reevaluates Combat, and the Avatar manager releases that Avatar immediately. Match end releases all remaining Avatars.
 - A new Player cannot join after Match starts. A late joiner may join as Spectator if capacity permits. A valid unexpired Player reservation can reclaim its original Player role.
 
 ## Automated test coverage
@@ -54,11 +55,12 @@ godot --headless --path . res://scenes/tests/network_session_lifecycle_test.tscn
 python tools/run_multiplayer_e2e.py
 ```
 
-- `NetworkSessionLifecycleTest` is a single-process Godot integration test. It covers local session teardown, deterministic Room reservations, Match Forfeit, RoundParticipantState idempotence/reset and the RoomSnapshot elimination presentation/spectator filter. It does not prove replication between independent peers.
-- `NetworkPeerIntegrationTest` launches host and client in separate Godot processes. It verifies Team A/Team B assignment, Match start and the host's two-entry MatchRoster, Prepare/Combat/Result replication, barrier state, scripted server-side elimination, and the offline-reservation boundary: a Player disconnects during Combat, is eliminated while offline, retains the same dead Avatar until Prepare, is restored at its frozen spawn while still offline, then reconnects with the same MatchPlayerId and an updated PeerId mapping. The test continues through side rotation, first-to-7 Match completion, roster cleanup and host-loss detection.
-- The scripted eliminations drive the production Player-health/MatchPlayerId/Round-resolution/RoomSnapshot presentation path, including offline Avatar retention and Prepare reset, but do not test weapon input or game feel.
-- Both processes run on one CI machine over loopback ENet. This does **not** establish Radmin/two-machine networking, packet-loss behavior, four-player play or full room capacity.
-- CI also runs repository validation, Python validator tests, Godot import, .NET build, solution generation and main-scene smoke. CI evidence is not full manual acceptance.
+- `NetworkSessionLifecycleTest` exercises transactional Match-start rollback, MatchAvatarManager PeerId reindex, same-node elimination/Prepare restoration, terminal Forfeit release and idempotent cleanup.
+- `NetworkPeerIntegrationTest` launches two independent Godot processes over loopback ENet. It verifies the existing offline-death journey (disconnect during Combat, eliminate while offline, reset the same Avatar in Prepare, reconnect) plus the previous P1 regression (eliminate while connected, disconnect during Result, reset while offline in Prepare, reconnect during that Prepare).
+- The scripted eliminations use the production health, MatchPlayerId, Round, Avatar manager and RoomSnapshot presentation paths. They do not simulate weapon input or game feel.
+- The test continues the first-to-7 Match after both warm-up journeys, preserving side-rotation and final Avatar cleanup assertions.
+- Both processes run on one CI machine. This does not establish Radmin/two-machine networking, packet-loss behavior, four-player play or full room capacity.
+- CI runs repository validation, Python validator tests, Godot import, .NET build, solution generation, main-scene smoke, lifecycle integration, separate-process E2E and rendered UI smoke. CI evidence is not full manual acceptance.
 
 ## Manual multiplayer procedure
 
@@ -79,7 +81,7 @@ Record the exact commit/build, machine count, network, steps, observed result an
 - [ ] Other peers see one authoritative shot effect; shooter does not replay predicted effects.
 - [ ] Walls block shots; target HP is consistent on every peer.
 - [ ] Cooldown and invalid/replayed requests cannot mutate gameplay state.
-- [ ] Server elimination despawns the Player on every peer.
+- [ ] Server elimination hides and disables the Avatar on every peer while MatchAvatarManager retains the same node for Prepare; Forfeit/Match-end owns despawn.
 - [ ] A late joiner receives current HP for existing Players.
 - [ ] Reconnect does not preserve stale shot IDs or create duplicate Players.
 
