@@ -97,6 +97,15 @@ public sealed class PlayerRuntime
         _motor.Stop();
     }
 
+    public void ResetMovement(float targetRotation)
+    {
+        _directionX = 0.0f;
+        _directionY = 0.0f;
+        _targetRotation = WrapAngle(targetRotation);
+        _secondsSinceInput = InputTimeoutSeconds;
+        _motor.Stop();
+    }
+
     public void Tick(float deltaSeconds)
     {
         if (!State.IsAlive)
