@@ -37,7 +37,8 @@ public partial class BombModeController : Node
     private BombSiteArea[] _bombSites = Array.Empty<BombSiteArea>();
     private BombObjectivePresentation? _presentation;
     private BombObjectiveRuntime? _objective;
-    private RoundRuntime? _roundRuntime;
+    private BombRoundRuntime? _roundRuntime;
+    private BombModeRuleset? _modeRuleset;
     private readonly Dictionary<int, InteractionState> _interactionStates = new();
     private bool _matchActive;
     private bool _roundEnded;
@@ -104,6 +105,16 @@ public partial class BombModeController : Node
 
         error = string.Empty;
         return true;
+    }
+
+    public void ConfigureMatchRules(BombModeRuleset modeRuleset)
+    {
+        if (_matchActive)
+        {
+            throw new InvalidOperationException("Bomb Mode rules cannot change during an active Match.");
+        }
+
+        _modeRuleset = modeRuleset ?? throw new ArgumentNullException(nameof(modeRuleset));
     }
 
     public void SetMatchActive(bool active)
@@ -246,6 +257,7 @@ public partial class BombModeController : Node
     {
         _matchActive = false;
         _roundEnded = false;
+        _modeRuleset = null;
         SetPhysicsProcess(false);
         _objective?.ResetForRound();
         _objective = null;
@@ -304,13 +316,18 @@ public partial class BombModeController : Node
     private void StartRoundObjective()
     {
         MatchRuntime? matchRuntime = _matchController?.Runtime;
+        BombModeRuleset? modeRuleset = _modeRuleset;
         if (matchRuntime is null
-            || matchRuntime.Ruleset.Bomb is not BombObjectiveRules bombRules)
+            || modeRuleset is null
+            || !ReferenceEquals(matchRuntime.Ruleset, modeRuleset.MatchRules)
+            || !string.Equals(matchRuntime.Ruleset.GameModeId, BombModeRuleset.GameModeId, StringComparison.Ordinal))
         {
-            GD.PushError("[Bomb][Host] Cannot start Bomb Round without a committed Bomb MatchRuleset.");
+            GD.PushError("[Bomb][Host] Cannot start Bomb Round without its matching frozen BombModeRuleset and MatchRuleset.");
             SetPhysicsProcess(false);
             return;
         }
+
+        BombObjectiveRules bombRules = modeRuleset.ObjectiveRules;
 
         if (!ValidateMapSites(out string validationError))
         {
@@ -330,7 +347,7 @@ public partial class BombModeController : Node
                 "the unplanted Round clock remains active for the Defender timeout outcome.");
         }
 
-        _roundRuntime = new RoundRuntime(
+        _roundRuntime = new BombRoundRuntime(
             roundIndex: matchRuntime.PlayedRounds + 1,
             playedRoundsBeforeRound: matchRuntime.PlayedRounds,
             roleAssignment: matchRuntime.Ruleset.RoleAssignment,
