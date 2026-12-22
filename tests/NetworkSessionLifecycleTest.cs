@@ -41,10 +41,15 @@ public partial class NetworkSessionLifecycleTest : Node
             main.GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
             main.GetNode<BombNetwork>("BombNetwork");
             BombModeController bombModeController = main.GetNode<BombModeController>("BombModeController");
-            if (!InputMap.HasAction("interact") || !bombModeController.ValidateMapSites(out string bombMapError))
+            if (!InputMap.HasAction("interact"))
+            {
+                throw new InvalidOperationException("The Interact action is missing from the project InputMap.");
+            }
+
+            if (!bombModeController.ValidateMapSites(out string bombMapError))
             {
                 throw new InvalidOperationException(
-                    $"Bomb input or map authoring composition is invalid: {bombMapError}");
+                    $"The integrated TestArena Bomb Sites are invalid: {bombMapError}");
             }
 
             if (networkConnection.State != NetworkConnection.ConnectionState.Disconnected)
