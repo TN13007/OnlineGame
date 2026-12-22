@@ -55,6 +55,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public event Action<PlayerController, Vector2, float>? InputUpdated;
     public event Action<PlayerController, long, float>? ShotRequested;
+    public event Action<PlayerController, bool>? InteractUpdated;
     public event Action<PlayerController>? Eliminated;
 
     public override void _Ready()
@@ -83,6 +84,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
         _inputAdapter.MovementUpdated += OnLocalMovementUpdated;
         _inputAdapter.ShotRequested += OnLocalShotRequested;
+        _inputAdapter.InteractUpdated += OnLocalInteractUpdated;
 
         _presentation.SetBaseColor(BodyColor);
         OnHealthChanged(_health.CurrentHealth, _health.MaximumHealth);
@@ -218,6 +220,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         {
             _inputAdapter.MovementUpdated -= OnLocalMovementUpdated;
             _inputAdapter.ShotRequested -= OnLocalShotRequested;
+            _inputAdapter.InteractUpdated -= OnLocalInteractUpdated;
         }
     }
 
@@ -246,6 +249,11 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private void OnLocalShotRequested(long shotId, float aimRotation)
     {
         ShotRequested?.Invoke(this, shotId, aimRotation);
+    }
+
+    private void OnLocalInteractUpdated(bool isHoldingInteract)
+    {
+        InteractUpdated?.Invoke(this, isHoldingInteract);
     }
 
     private void OnPlayerDepleted()

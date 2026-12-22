@@ -17,8 +17,16 @@ The site can use any Godot `Shape2D` resource supported by `CollisionShape2D`; i
 
 - The scene root is an `Area2D`, not a solid wall. It does not block Player movement.
 - Its collision mask detects the Player body's current collision layer (layer 1 in the existing Player scene). If the Player collision layer changes, update the Bomb Site scene mask with it.
-- `BombSiteArea.ContainsPlayer(player)` reports the current physics overlap. The future Bomb Host adapter must call it on the Host and use that result to populate `BombActorSnapshot.IsInsideBombSite`. Never accept a site ID or inside/outside flag from a client RPC.
-- `SiteId` is map/editor identity for authoring, diagnostics and future objective presentation. Use unique, non-empty IDs within one map.
-- This scene contains no sprite, mesh, particles, sound or other final art. Add/replace presentation as child nodes later; keep the detection shape separate from visual geometry.
+- `BombSiteArea.ContainsPlayer(player)` reports the current physics overlap. The Host's `BombModeController` uses that fact to populate `BombActorSnapshot.IsInsideBombSite`. Never accept a site ID or inside/outside flag from a client RPC.
+- `SiteId` is map/editor identity for authoring and diagnostics. IDs must be unique and non-empty within one map.
+- The Host resolves pickup overlap and defuse range using exported `PickupRadiusPixels` (default 28) and `DefuseRadiusPixels` (default 80) on `BombModeController`. Tune those separately from the visual art.
+- The objective marker under `BombObjectivePresentation` is a placeholder. Replace its child presentation nodes with sprites, meshes, VFX or audio later; do not couple those assets to the site detection shape.
 
-The reusable scene and test-arena instances establish the map-authoring contract. They do not by themselves make Bomb Mode playable; Interact input, Host objective orchestration, networking and objective presentation are separate integration work.
+## Play controls
+
+- Hold **E** to Interact. The client sends only held/released intent; the Host resolves the Player, role, alive/connected state, site overlap and distance.
+- Planting requires the carrier to stand still inside any valid Bomb Site. Releasing E, moving, dying, disconnecting or leaving all valid sites cancels plant progress.
+- Defenders hold E near the planted marker to defuse. The Host only accepts one defuser at a time.
+- If an interaction packet stops arriving, the Host clears held state after the configurable `InteractionTimeoutSeconds` (default 0.35s). This avoids a lost release packet leaving the key logically held.
+
+The Bomb objective is now connected to the Match/Round lifecycle and has an asset-free placeholder. Final art, manual Godot Editor map acceptance and multi-instance gameplay acceptance remain separate gates.

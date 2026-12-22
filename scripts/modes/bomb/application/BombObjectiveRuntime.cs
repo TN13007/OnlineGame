@@ -162,9 +162,16 @@ public sealed class BombObjectiveRuntime
     {
         if (interactingActor is BombActorSnapshot carrier
             && carrier.MatchPlayerId == State.CarrierMatchPlayerId
-            && (!carrier.IsAlive || !carrier.IsConnected))
+            && carrier.HasFinitePosition)
         {
-            return NotifyParticipantUnavailable(carrier.MatchPlayerId, carrier.Position);
+            if (!carrier.IsAlive || !carrier.IsConnected)
+            {
+                return NotifyParticipantUnavailable(carrier.MatchPlayerId, carrier.Position);
+            }
+
+            // Keep the carried Bomb anchored to the Host-simulated carrier even when they
+            // are not currently holding Interact or are moving between sites.
+            State.BombPosition = carrier.Position;
         }
 
         bool canPlant = interactingActor is BombActorSnapshot actor

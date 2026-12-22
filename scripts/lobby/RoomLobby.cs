@@ -1161,6 +1161,10 @@ public partial class RoomLobby : CanvasLayer
         ApplyEliminationPresentation(snapshot.Participants);
         string payload = _replication.SerializeSnapshot(snapshot);
         RpcId(peerId, MethodName.ReceiveRoomSnapshot, payload);
+
+        // Let Main send the current Match phase and Bomb objective snapshot after this
+        // peer's Room snapshot, including same-PeerId reconnects during an active Match.
+        RoomChanged?.Invoke();
     }
 
     private void SendMessageToPeer(int peerId, string message)

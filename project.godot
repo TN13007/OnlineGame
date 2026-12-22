@@ -35,3 +35,7 @@ fire={
 "deadzone": 0.5,
 "events": [Object(InputEventMouseButton,"button_index":1)]
 }
+interact={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":69)]
+}

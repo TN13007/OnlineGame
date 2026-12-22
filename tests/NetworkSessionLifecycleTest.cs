@@ -26,7 +26,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertMatchRulesetAndRuntime();
             AssertBombRoundOutcomeEvaluator();
             AssertBombObjectiveRuntime();
-            AssertRoundRuntimeOrdering();
+            AssertBombRoundRuntimeOrdering();
             await AssertBombSiteScene();
             AssertRoundParticipantState();
             AssertMatchRosterIdentity();
@@ -39,6 +39,19 @@ public partial class NetworkSessionLifecycleTest : Node
 
             NetworkConnection networkConnection = main.GetNode<NetworkConnection>("NetworkConnection");
             main.GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
+            main.GetNode<BombNetwork>("BombNetwork");
+            BombModeController bombModeController = main.GetNode<BombModeController>("BombModeController");
+            if (!InputMap.HasAction("interact"))
+            {
+                throw new InvalidOperationException("The Interact action is missing from the project InputMap.");
+            }
+
+            if (!bombModeController.ValidateMapSites(out string bombMapError))
+            {
+                throw new InvalidOperationException(
+                    $"The integrated TestArena Bomb Sites are invalid: {bombMapError}");
+            }
+
             if (networkConnection.State != NetworkConnection.ConnectionState.Disconnected)
             {
                 throw new InvalidOperationException("NetworkConnection did not start disconnected.");
@@ -200,10 +213,10 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 for (int frame = 0;
-                     frame < 60 && roundController.CurrentPhase == GameState.RoundPhase.Prepare;
+                     frame < 120 && roundController.CurrentPhase != GameState.RoundPhase.Result;
                      frame++)
                 {
-                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
                 }
 
                 if (roundController.CurrentPhase != GameState.RoundPhase.Result)
@@ -279,16 +292,16 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 for (int frame = 0;
-                     frame < 60 && roundController.CurrentPhase == GameState.RoundPhase.Prepare;
+                     frame < 120 && roundController.CurrentPhase != GameState.RoundPhase.Result;
                      frame++)
                 {
-                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
                 }
 
                 if (roundController.CurrentPhase != GameState.RoundPhase.Result)
                 {
                     throw new InvalidOperationException(
-                        "The next Combat did not immediately resolve with an empty Team B.");
+                        "The next Combat did not resolve with an empty Team B.");
                 }
 
                 PlayerController hostedPlayer = GetOnlyPlayer(spawnedPlayers);
@@ -325,6 +338,9 @@ public partial class NetworkSessionLifecycleTest : Node
                         throw new InvalidOperationException("A duplicate expiry callback mutated an already-forfeited MatchPlayer.");
                     }
 
+                    int finalTeamAScore = match.TeamAScore;
+                    int finalTeamBScore = match.TeamBScore;
+                    int finalPlayedRounds = match.PlayedRounds;
                     Button endMatchButton = main.GetNode<Button>(
                         "RoomLobby/LobbyPanel/Layout/Actions/EndMatchButton");
                     endMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -332,10 +348,15 @@ public partial class NetworkSessionLifecycleTest : Node
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
                     if (roundController.CurrentPhase != GameState.RoundPhase.Inactive
-                        || spawnedPlayers.GetChildCount() != 0)
+                        || spawnedPlayers.GetChildCount() != 0
+                        || match.HasRoster
+                        || match.Runtime is not null
+                        || match.TeamAScore != finalTeamAScore
+                        || match.TeamBScore != finalTeamBScore
+                        || match.PlayedRounds != finalPlayedRounds)
                     {
                         throw new InvalidOperationException(
-                            "Ending Match did not clean up after an already-released forfeited Avatar.");
+                            "Ending Match did not release active runtime/Avatar state while preserving the final scoreboard.");
                     }
                 }
 
@@ -566,20 +587,21 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             new AbilityRule("revive", AbilityUseWindow.Prepare)
         });
-        MatchRuleset ruleset = MatchRuleset.CreateBombPreset(
+        BombModeRuleset bombModeRuleset = BombModeRuleset.CreatePreset(
             mapId: "test_arena",
             startingAttackerTeamId: 1,
             roomRoundTimeSeconds: 120,
             life: lifeRules,
             abilities: abilityRules);
+        MatchRuleset ruleset = bombModeRuleset.MatchRules;
 
-        if (ruleset.GameModeId != MatchRuleset.BombGameModeId
+        if (ruleset.GameModeId != BombModeRuleset.GameModeId
             || ruleset.Timing.PrepareDurationSeconds != 20
             || ruleset.Timing.RoundDurationSeconds != 120
             || ruleset.Timing.ResultDurationSeconds != 2
-            || ruleset.Bomb?.PlantDurationSeconds != 3
-            || ruleset.Bomb.DefuseDurationSeconds != 5
-            || ruleset.Bomb.FuseDurationSeconds != 40
+            || bombModeRuleset.ObjectiveRules.PlantDurationSeconds != 3
+            || bombModeRuleset.ObjectiveRules.DefuseDurationSeconds != 5
+            || bombModeRuleset.ObjectiveRules.FuseDurationSeconds != 40
             || !ruleset.Life.AllowRespawn
             || !ruleset.Life.AllowRevive
             || !ruleset.Abilities.IsEnabled("revive")
@@ -588,13 +610,13 @@ public partial class NetworkSessionLifecycleTest : Node
             || ruleset.Abilities.IsEnabled("not-enabled"))
         {
             throw new InvalidOperationException(
-                "MatchRuleset did not freeze the Room timing override, independent Life/Ability policies and Bomb defaults.");
+                "BombModeRuleset did not compose the Room timing override, independent Life/Ability policies and objective defaults.");
         }
 
-        MatchRuleset presetWithoutRoomOverride = MatchRuleset.CreateBombPreset(
+        BombModeRuleset presetWithoutRoomOverride = BombModeRuleset.CreatePreset(
             mapId: "test_arena",
             startingAttackerTeamId: 0);
-        if (presetWithoutRoomOverride.Timing.RoundDurationSeconds != 100)
+        if (presetWithoutRoomOverride.MatchRules.Timing.RoundDurationSeconds != 100)
         {
             throw new InvalidOperationException("Bomb preset did not use its 100-second Round clock when no Room override exists.");
         }
@@ -603,14 +625,13 @@ public partial class NetworkSessionLifecycleTest : Node
         try
         {
             _ = new MatchRuleset(
-                MatchRuleset.BombGameModeId,
+                BombModeRuleset.GameModeId,
                 "test_arena",
                 ruleset.Timing,
                 ruleset.Life,
                 ruleset.Abilities,
                 new MatchScoringRules(7, 1, 0, roundsPerSideSwitch: 3),
-                new RoleAssignmentRules(1, roundsPerSwitch: 2),
-                BombObjectiveRules.Default);
+                new RoleAssignmentRules(1, roundsPerSwitch: 2));
         }
         catch (ArgumentException)
         {
@@ -620,7 +641,7 @@ public partial class NetworkSessionLifecycleTest : Node
         bool invalidDrawReasonRejected = false;
         try
         {
-            _ = RoundResult.Draw(1, RoundOutcomeReason.BombDetonated);
+            _ = RoundResult.Draw(1, RoundOutcomeReason.TeamCannotContinue);
         }
         catch (ArgumentException)
         {
@@ -647,7 +668,7 @@ public partial class NetworkSessionLifecycleTest : Node
             || !runtime.TryCommitRoundResult(
                 RoundResult.Draw(2, RoundOutcomeReason.BothTeamsCannotContinue))
             || !runtime.TryCommitRoundResult(
-                RoundResult.TeamWin(3, 0, RoundOutcomeReason.BombDetonated)))
+                RoundResult.TeamWin(3, 0, RoundOutcomeReason.TeamCannotContinue)))
         {
             throw new InvalidOperationException("MatchRuntime rejected a sequential Round result.");
         }
@@ -665,7 +686,7 @@ public partial class NetworkSessionLifecycleTest : Node
         }
 
         if (runtime.TryCommitRoundResult(
-                RoundResult.TeamWin(5, 0, RoundOutcomeReason.BombDetonated)))
+                RoundResult.TeamWin(5, 0, RoundOutcomeReason.TeamCannotContinue)))
         {
             throw new InvalidOperationException("MatchRuntime accepted an out-of-order Round result.");
         }
@@ -673,7 +694,7 @@ public partial class NetworkSessionLifecycleTest : Node
         for (int roundIndex = 4; roundIndex <= 9; roundIndex++)
         {
             if (!runtime.TryCommitRoundResult(
-                    RoundResult.TeamWin(roundIndex, 0, RoundOutcomeReason.BombDetonated)))
+                    RoundResult.TeamWin(roundIndex, 0, RoundOutcomeReason.TeamCannotContinue)))
             {
                 throw new InvalidOperationException($"MatchRuntime rejected sequential Round {roundIndex}.");
             }
@@ -684,7 +705,7 @@ public partial class NetworkSessionLifecycleTest : Node
             || runtime.TeamAScore != 7
             || runtime.TeamBScore != 1
             || runtime.TryCommitRoundResult(
-                RoundResult.TeamWin(10, 1, RoundOutcomeReason.BombDefused)))
+                RoundResult.TeamWin(10, 1, RoundOutcomeReason.TeamCannotContinue)))
         {
             throw new InvalidOperationException("MatchRuntime did not end immediately at first-to-7 or accepted a late result.");
         }
@@ -702,33 +723,33 @@ public partial class NetworkSessionLifecycleTest : Node
 
     private static void AssertBombRoundOutcomeEvaluator()
     {
-        RoundOutcomeEvaluator evaluator = new();
+        BombRoundOutcomeEvaluator evaluator = new();
         RoleAssignmentRules roleAssignment = new(startingAttackerTeamId: 0, roundsPerSwitch: 3);
 
-        if (evaluator.ResolveBomb(
+        if (evaluator.Resolve(
                 1, 0, roleAssignment, bombIsPlanted: false,
                 teamACanContinue: true, teamBCanContinue: true,
-                RoundTerminalEvent.None) is not null)
+                BombRoundTerminalEvent.None) is not null)
         {
             throw new InvalidOperationException("Bomb outcome resolved before a terminal fact existed.");
         }
 
-        RoundResult? teamAEliminated = evaluator.ResolveBomb(
+        RoundResult? teamAEliminated = evaluator.Resolve(
             1, 0, roleAssignment, bombIsPlanted: false,
             teamACanContinue: false, teamBCanContinue: true,
-            RoundTerminalEvent.None);
-        RoundResult? teamBEliminated = evaluator.ResolveBomb(
+            BombRoundTerminalEvent.None);
+        RoundResult? teamBEliminated = evaluator.Resolve(
             1, 0, roleAssignment, bombIsPlanted: false,
             teamACanContinue: true, teamBCanContinue: false,
-            RoundTerminalEvent.None);
-        RoundResult? mutualElimination = evaluator.ResolveBomb(
+            BombRoundTerminalEvent.None);
+        RoundResult? mutualElimination = evaluator.Resolve(
             1, 0, roleAssignment, bombIsPlanted: false,
             teamACanContinue: false, teamBCanContinue: false,
-            RoundTerminalEvent.None);
-        RoundResult? timeout = evaluator.ResolveBomb(
+            BombRoundTerminalEvent.None);
+        RoundResult? timeout = evaluator.Resolve(
             1, 0, roleAssignment, bombIsPlanted: false,
             teamACanContinue: true, teamBCanContinue: true,
-            RoundTerminalEvent.RoundClockExpired);
+            BombRoundTerminalEvent.RoundClockExpired);
 
         if (teamAEliminated?.WinningTeamId != 1
             || teamBEliminated?.WinningTeamId != 0
@@ -740,36 +761,54 @@ public partial class NetworkSessionLifecycleTest : Node
                 "Bomb pre-plant elimination, mutual elimination or Defender timeout outcomes were incorrect.");
         }
 
-        RoundResult? plantedDefuse = evaluator.ResolveBomb(
-            2, 0, roleAssignment, bombIsPlanted: true,
-            teamACanContinue: false, teamBCanContinue: false,
-            RoundTerminalEvent.BombDefused);
-        RoundResult? plantedDetonation = evaluator.ResolveBomb(
-            2, 0, roleAssignment, bombIsPlanted: true,
-            teamACanContinue: false, teamBCanContinue: false,
-            RoundTerminalEvent.BombDetonated);
-        RoundResult? plantedElimination = evaluator.ResolveBomb(
-            2, 0, roleAssignment, bombIsPlanted: true,
-            teamACanContinue: false, teamBCanContinue: false,
-            RoundTerminalEvent.None);
-        RoundResult? plantedRoundTimeout = evaluator.ResolveBomb(
+        RoundResult? plantedDefuse = evaluator.Resolve(
             2, 0, roleAssignment, bombIsPlanted: true,
             teamACanContinue: true, teamBCanContinue: true,
-            RoundTerminalEvent.RoundClockExpired);
+            BombRoundTerminalEvent.BombDefused);
+        RoundResult? plantedDetonation = evaluator.Resolve(
+            2, 0, roleAssignment, bombIsPlanted: true,
+            teamACanContinue: true, teamBCanContinue: true,
+            BombRoundTerminalEvent.BombDetonated);
+        RoundResult? plantedAttackerElimination = evaluator.Resolve(
+            2, 0, roleAssignment, bombIsPlanted: true,
+            teamACanContinue: false, teamBCanContinue: true,
+            BombRoundTerminalEvent.None);
+        RoundResult? plantedDefenderElimination = evaluator.Resolve(
+            2, 0, roleAssignment, bombIsPlanted: true,
+            teamACanContinue: true, teamBCanContinue: false,
+            BombRoundTerminalEvent.None);
+        RoundResult? plantedMutualElimination = evaluator.Resolve(
+            2, 0, roleAssignment, bombIsPlanted: true,
+            teamACanContinue: false, teamBCanContinue: false,
+            BombRoundTerminalEvent.None);
+        RoundResult? plantedRoundTimeout = evaluator.Resolve(
+            2, 0, roleAssignment, bombIsPlanted: true,
+            teamACanContinue: true, teamBCanContinue: true,
+            BombRoundTerminalEvent.RoundClockExpired);
+        RoundResult? rotatedDefenderElimination = evaluator.Resolve(
+            4, 3, roleAssignment, bombIsPlanted: true,
+            teamACanContinue: false, teamBCanContinue: true,
+            BombRoundTerminalEvent.None);
 
         if (plantedDefuse?.WinningTeamId != 1
             || plantedDetonation?.WinningTeamId != 0
-            || plantedElimination is not null
-            || plantedRoundTimeout is not null)
+            || plantedAttackerElimination is not null
+            || plantedDefenderElimination?.WinningTeamId != 0
+            || plantedDefenderElimination?.Reason != RoundOutcomeReason.ObjectiveUncontested
+            || plantedMutualElimination?.WinningTeamId != 0
+            || plantedMutualElimination?.Reason != RoundOutcomeReason.ObjectiveUncontested
+            || plantedRoundTimeout is not null
+            || rotatedDefenderElimination?.WinningTeamId != 1
+            || rotatedDefenderElimination?.Reason != RoundOutcomeReason.ObjectiveUncontested)
         {
             throw new InvalidOperationException(
-                "Bomb post-plant outcomes did not ignore elimination/round timeout and honor defuse/detonation.");
+                "Post-plant outcome must end immediately for Attackers only when no Defender can continue; attacker elimination alone must not end the Round.");
         }
 
-        RoundResult? rotatedTimeout = evaluator.ResolveBomb(
+        RoundResult? rotatedTimeout = evaluator.Resolve(
             4, 3, roleAssignment, bombIsPlanted: false,
             teamACanContinue: true, teamBCanContinue: true,
-            RoundTerminalEvent.RoundClockExpired);
+            BombRoundTerminalEvent.RoundClockExpired);
         if (rotatedTimeout?.WinningTeamId != 0)
         {
             throw new InvalidOperationException("Bomb timeout did not follow the CombatRole rotation after three played Rounds.");
@@ -1018,7 +1057,7 @@ public partial class NetworkSessionLifecycleTest : Node
         }
     }
 
-    private static void AssertRoundRuntimeOrdering()
+    private static void AssertBombRoundRuntimeOrdering()
     {
         RoleAssignmentRules roles = new(startingAttackerTeamId: 0, roundsPerSwitch: 3);
         BombObjectiveRules boundaryRules = new(
@@ -1034,7 +1073,7 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("Could not start Bomb objective for plant/timeout ordering test.");
         }
 
-        RoundRuntime plantAtDeadlineRound = new(
+        BombRoundRuntime plantAtDeadlineRound = new(
             roundIndex: 1,
             playedRoundsBeforeRound: 0,
             roleAssignment: roles,
@@ -1058,7 +1097,7 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("Could not start Bomb objective for elimination/plant ordering test.");
         }
 
-        RoundRuntime eliminationAtPlantRound = new(
+        BombRoundRuntime eliminationAtPlantRound = new(
             roundIndex: 1,
             playedRoundsBeforeRound: 0,
             roleAssignment: roles,
@@ -1078,35 +1117,67 @@ public partial class NetworkSessionLifecycleTest : Node
                 "Pre-plant team viability did not resolve before same-step plant progress.");
         }
 
-        BombObjectiveRuntime plantedEliminationBomb = new(boundaryRules, new Random(1));
-        if (!plantedEliminationBomb.TryStartRound(new[] { attacker, defender }))
+        BombObjectiveRuntime plantedDefenderEliminationBomb = new(boundaryRules, new Random(1));
+        if (!plantedDefenderEliminationBomb.TryStartRound(new[] { attacker, defender }))
         {
-            throw new InvalidOperationException("Could not start Bomb objective for post-plant elimination test.");
+            throw new InvalidOperationException("Could not start Bomb objective for post-plant Defender elimination test.");
         }
 
-        RoundRuntime plantedEliminationRound = new(
+        BombRoundRuntime plantedDefenderEliminationRound = new(
             roundIndex: 1,
             playedRoundsBeforeRound: 0,
             roleAssignment: roles,
-            bombObjective: plantedEliminationBomb,
+            bombObjective: plantedDefenderEliminationBomb,
             roundDurationSeconds: 1);
-        plantedEliminationRound.TickBombRound(
+        plantedDefenderEliminationRound.TickBombRound(
             1,
             attacker,
             teamACanContinue: true,
             teamBCanContinue: true);
-        RoundResult? afterPlantElimination = plantedEliminationRound.TickBombRound(
+        RoundResult? afterDefenderElimination = plantedDefenderEliminationRound.TickBombRound(
+            1,
+            null,
+            teamACanContinue: true,
+            teamBCanContinue: false);
+        if (afterDefenderElimination?.WinningTeamId != 0
+            || afterDefenderElimination?.Reason != RoundOutcomeReason.ObjectiveUncontested
+            || plantedDefenderEliminationBomb.State.Phase != BombObjectivePhase.Planted
+            || Math.Abs(plantedDefenderEliminationBomb.State.FuseRemainingSeconds - 40.0) > 0.001
+            || Math.Abs(plantedDefenderEliminationRound.RemainingRoundSeconds - 1.0) > 0.001)
+        {
+            throw new InvalidOperationException(
+                "Eliminating the last Defender after plant did not award Attackers before the next objective/fuse tick.");
+        }
+
+        BombObjectiveRuntime plantedAttackerEliminationBomb = new(boundaryRules, new Random(1));
+        if (!plantedAttackerEliminationBomb.TryStartRound(new[] { attacker, defender }))
+        {
+            throw new InvalidOperationException("Could not start Bomb objective for post-plant Attacker elimination test.");
+        }
+
+        BombRoundRuntime plantedAttackerEliminationRound = new(
+            roundIndex: 1,
+            playedRoundsBeforeRound: 0,
+            roleAssignment: roles,
+            bombObjective: plantedAttackerEliminationBomb,
+            roundDurationSeconds: 1);
+        plantedAttackerEliminationRound.TickBombRound(
+            1,
+            attacker,
+            teamACanContinue: true,
+            teamBCanContinue: true);
+        RoundResult? afterAttackerElimination = plantedAttackerEliminationRound.TickBombRound(
             1,
             null,
             teamACanContinue: false,
-            teamBCanContinue: false);
-        if (afterPlantElimination is not null
-            || plantedEliminationBomb.State.Phase != BombObjectivePhase.Planted
-            || Math.Abs(plantedEliminationBomb.State.FuseRemainingSeconds - 39.0) > 0.001
-            || Math.Abs(plantedEliminationRound.RemainingRoundSeconds - 1.0) > 0.001)
+            teamBCanContinue: true);
+        if (afterAttackerElimination is not null
+            || plantedAttackerEliminationBomb.State.Phase != BombObjectivePhase.Planted
+            || Math.Abs(plantedAttackerEliminationBomb.State.FuseRemainingSeconds - 39.0) > 0.001
+            || Math.Abs(plantedAttackerEliminationRound.RemainingRoundSeconds - 1.0) > 0.001)
         {
             throw new InvalidOperationException(
-                "Elimination after plant incorrectly ended the Round or advanced the stopped Round clock.");
+                "Eliminating all Attackers after plant incorrectly ended the Round or stopped the Bomb fuse.");
         }
 
         BombObjectiveRuntime timeoutBomb = new(boundaryRules, new Random(1));
@@ -1115,7 +1186,7 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("Could not start Bomb objective for timeout test.");
         }
 
-        RoundRuntime timeoutRound = new(
+        BombRoundRuntime timeoutRound = new(
             roundIndex: 1,
             playedRoundsBeforeRound: 0,
             roleAssignment: roles,
@@ -1207,7 +1278,7 @@ public partial class NetworkSessionLifecycleTest : Node
         }
 
         MatchController matchController = new();
-        if (!matchController.PrepareMatchStart()
+        if (!matchController.PrepareMatchStart(BombModeRuleset.CreatePreset("test_arena", 0).MatchRules)
             || matchController.HasRoster
             || !matchController.CommitMatchStart(candidate)
             || !matchController.HasRoster
@@ -2050,6 +2121,17 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             throw new InvalidOperationException(
                 $"Expected an empty Avatar registry after teardown, found {avatarManager.AvatarCount}.");
+        }
+
+        MatchController matchController = main.GetNode<MatchController>("MatchController");
+        if (matchController.Runtime is not null
+            || matchController.TeamAScore != 0
+            || matchController.TeamBScore != 0
+            || matchController.PlayedRounds != 0
+            || matchController.WinningTeamId is not null)
+        {
+            throw new InvalidOperationException(
+                "Session reset did not clear the previously preserved final Match scoreboard.");
         }
     }
 }
