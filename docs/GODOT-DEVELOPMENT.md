@@ -78,3 +78,6 @@ Godot imports source assets and writes generated cache under .godot/. Keep origi
 
 ## Editor integration
 Open the repository root in Godot and VS Code. Do not commit machine-specific absolute paths. Configure local executable paths in user-level settings or environment variables.
+
+## Map authoring
+See [MAP-AUTHORING.md](MAP-AUTHORING.md) for the reusable Bomb Site scene, its Inspector properties and the map container convention.
