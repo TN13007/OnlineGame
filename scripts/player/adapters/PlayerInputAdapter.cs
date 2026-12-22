@@ -19,9 +19,14 @@ public partial class PlayerInputAdapter : Node
     private bool _stopping;
     private float _requestedRotation;
     private long _nextShotId;
+    private bool _interactHeld;
+    private double _interactHeartbeatElapsed;
+
+    private const double InteractHeartbeatSeconds = 0.1;
 
     public event Action<Vector2, float>? MovementUpdated;
     public event Action<long, float>? ShotRequested;
+    public event Action<bool>? InteractUpdated;
 
     public override void _Ready()
     {
@@ -99,6 +104,7 @@ public partial class PlayerInputAdapter : Node
     {
         if (!CanReadLocalInput())
         {
+            SetInteractHeld(false);
             return;
         }
 
@@ -108,20 +114,36 @@ public partial class PlayerInputAdapter : Node
             "move_up",
             "move_down");
         MovementUpdated?.Invoke(direction, _requestedRotation);
+
+        bool interactPressed = Input.IsActionPressed("interact");
+        if (interactPressed != _interactHeld)
+        {
+            SetInteractHeld(interactPressed);
+        }
+        else if (interactPressed)
+        {
+            _interactHeartbeatElapsed += delta;
+            if (_interactHeartbeatElapsed >= InteractHeartbeatSeconds)
+            {
+                _interactHeartbeatElapsed = 0.0;
+                InteractUpdated?.Invoke(true);
+            }
+        }
     }
 
     public override void _Notification(int what)
     {
-        if (!CanReadLocalInput() || !_captureRequested)
-        {
-            return;
-        }
-
         if (what == NotificationApplicationFocusOut)
         {
-            Input.MouseMode = Input.MouseModeEnum.Visible;
+            SetInteractHeld(false);
+            if (CanReadLocalInput() && _captureRequested)
+            {
+                Input.MouseMode = Input.MouseModeEnum.Visible;
+            }
         }
-        else if (what == NotificationApplicationFocusIn)
+        else if (what == NotificationApplicationFocusIn
+            && CanReadLocalInput()
+            && _captureRequested)
         {
             Input.MouseMode = Input.MouseModeEnum.Captured;
         }
@@ -144,6 +166,7 @@ public partial class PlayerInputAdapter : Node
             return;
         }
 
+        SetInteractHeld(false);
         _stopping = true;
         SetPhysicsProcess(false);
         SetProcessUnhandledInput(false);
@@ -157,6 +180,7 @@ public partial class PlayerInputAdapter : Node
 
     public override void _ExitTree()
     {
+        SetInteractHeld(false);
         if (_binding is not null)
         {
             _binding.BindingChanged -= OnBindingChanged;
@@ -205,9 +229,22 @@ public partial class PlayerInputAdapter : Node
         else
         {
             _captureRequested = false;
+            SetInteractHeld(false);
         }
 
         ApplyMouseCapture();
+    }
+
+    private void SetInteractHeld(bool isHeld)
+    {
+        _interactHeartbeatElapsed = 0.0;
+        if (_interactHeld == isHeld)
+        {
+            return;
+        }
+
+        _interactHeld = isHeld;
+        InteractUpdated?.Invoke(isHeld);
     }
 
     private void ApplyMouseCapture()
