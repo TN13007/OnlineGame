@@ -1,8 +1,8 @@
 # Match, Round and Game Mode Architecture
 
-**Status:** Owner-reviewed architecture proposal. Gameplay rules for the first Bomb slice are settled; this document records the approved boundaries and implementation contract.  
+**Status:** Owner-reviewed architecture baseline. The first Bomb implementation and layering cleanup exist on Draft PRs #50–#53, but are not integrated into `main`. This document records the approved contracts and the current candidate boundaries.  
 **Baseline:** `main` at `85fe16991ad22bc4493c8be3c90cfb02f5c9daab` (2026-12-22).  
-**Scope:** Architecture for reusable Match/Round orchestration and the first Bomb objective implementation. This document proposes contracts; it does not change gameplay behavior or authorize code implementation.
+**Scope:** Architecture for reusable Match/Round orchestration and the first Bomb objective. This document does not authorize merge or mark manual gameplay acceptance complete.
 
 ## 1. Decision summary
 
@@ -75,10 +75,11 @@ Proposed domains:
 
 Plain C# orchestration and use cases, analogous to PlayerRuntime.
 
-- MatchRuntime coordinates Match start/end, one-time Round result consumption, scoring and Match completion.
-- RoundRuntime coordinates Round lifecycle, the Round clock, participant status, mode/life facts and one-time result commit.
-- BombObjectiveRuntime advances Bomb objective interactions and objective timers using injected settings and host-provided world facts.
-- A bounded OutcomeEvaluator maps typed facts plus the frozen RoundContext and OutcomeRules to a RoundResult.
+- MatchRuntime coordinates one-time Round result consumption, scoring, role/side progression and Match completion.
+- RoundController owns the Godot-facing phase, Prepare/Result timers, participant participation state, reset and generic RoundResult intake.
+- BombRoundRuntime coordinates one Bomb Round's ordered Host tick, active Round clock and outcome commit using Bomb-owned objective and outcome runtimes.
+- BombObjectiveRuntime advances Bomb objective interactions and its fuse using Bomb-owned settings and Host-provided world facts.
+- BombRoundOutcomeEvaluator maps Bomb terminal facts plus generic team-continuation facts to the mode-neutral RoundResult contract.
 - A Life/Ability application boundary supplies the current Round's team-continuation facts. It must not make Round depend on concrete Godot Player nodes.
 
 Contracts between runtimes should be small and typed. Do not add a generic event bus, plugin registry, arbitrary predicate evaluator or separate .NET project without a demonstrated need.
@@ -86,7 +87,7 @@ Contracts between runtimes should be small and typed. Do not add a generic event
 ### Adapters
 
 - Main remains the composition root: it creates/configures runtimes and routes their events. It must not count living Players or determine winners.
-- MatchController and RoundController become Godot-facing composition/replication adapters around their corresponding runtimes. Their existing public facade can be preserved during migration.
+- MatchController is a Godot-facing adapter around the mode-neutral MatchRuntime. RoundController is the phase/timer/reset/result adapter; the selected Mode owns its own simulation runtime. Their public facades remain narrow and do not expose concrete Bomb internals.
 - PlayerController continues composing Player adapters. PlayerRuntime remains responsible for Player-local use cases and motor output.
 - Network adapters validate the actual RPC sender and resolve PeerId to the current MatchPlayerId before a command reaches an application runtime. PeerId is never a Domain identity.
 - Arena adapters query authoritative geometry and actor facts (valid site, distance, stationary state, interaction held, and so on) and pass a source-neutral result to the Mode runtime.
@@ -98,26 +99,28 @@ Contracts between runtimes should be small and typed. Do not add a generic event
 
 At successful Match start, convert the validated Room configuration into one immutable MatchRuleset snapshot. The active Match must not read mutable Lobby configuration on every tick.
 
-The conceptual composition is:
+The implemented boundary is deliberately smaller:
 
     MatchRuleset
-      - GameModeId + typed mode settings
+      - GameModeId (identifier only)
       - MapId
-      - LifeRules
+      - MatchTimingRules
+      - PlayerLifeRules
       - AbilityRules
-      - TimingRules
-      - RoundFormatRules
-      - ScoringRules
-      - SideRotationRules
+      - MatchScoringRules
       - RoleAssignmentRules
-      - OutcomeRules
-      - optional typed Mutator / Loadout settings
+
+    BombModeRuleset
+      - MatchRules (the generic MatchRuleset)
+      - ObjectiveRules (BombObjectiveRules)
+
+The composition root creates the selected mode ruleset. MatchController and MatchRuntime receive only MatchRules; BombModeController receives the matching BombModeRuleset. Do not put a concrete mode's objective settings or preset factory back into MatchRuleset. Add another typed mode settings package only when another real mode demonstrates the need.
 
 Use validated, immutable value objects and copied collections. A runtime must not be able to mutate the configuration after Match start.
 
-RoomConfigurationData remains a Room/Lobby DTO and validation input. It is not itself the runtime rules engine. Current RoomConfigurationData contains MapId, GameModeId, RoundTimeSeconds, RoundCount, SlotsPerTeam and SpectatorSlots. Main currently copies RoundTimeSeconds into RoundController at Match start; there is not yet a complete frozen MatchRuleset. RoundCount is presentation/configuration metadata only; it does not cap the Match. MatchResult remains first-to-7 and play continues until a Team reaches 7.
+RoomConfigurationData remains a Room/Lobby DTO and validation input, not the runtime rules engine. It contains MapId, GameModeId, RoundTimeSeconds, RoundCount, SlotsPerTeam and SpectatorSlots. At Match start, Main composes BombModeRuleset from the validated Room values and phase-duration configuration. It passes only BombModeRuleset.MatchRules to MatchController, the complete mode settings to BombModeController, and the frozen timing values to RoundController. RoundCount is presentation/configuration metadata only; it does not cap the Match. MatchRuntime remains first-to-7 and continues until a Team reaches 7.
 
-Mode-specific durations are still configuration. For Bomb, the initial preset is plant 3 seconds, defuse 5 seconds, fuse 40 seconds and Round clock 100 seconds. These are configurable defaults, not constants embedded in BombObjectiveRuntime. General Prepare/Round/Result durations belong to TimingRules (the current Prepare and Result defaults are 20 and 2 seconds). RoomConfigurationData.RoundTimeSeconds is a Room-level override and currently defaults to 120 seconds; the resolved Room value is copied into the frozen MatchRuleset at Match start. Therefore a newly created Room currently runs with its 120-second setting unless the Host changes it to the Bomb preset's 100 seconds. Runtime logic consumes only the frozen resolved value.
+Timing is split by ownership. Prepare/Round/Result durations are frozen in MatchRuleset.Timing; Main applies those values to the Round phase owner before Match activation. The Bomb plant, defuse and fuse durations are owned by BombModeRuleset.ObjectiveRules. The Bomb Round clock is the resolved MatchRuleset.Timing.RoundDurationSeconds. The Room's RoundTimeSeconds overrides the 100-second Bomb clock preset and currently defaults to 120 seconds; runtime logic consumes only the frozen resolved value.
 
 ### MatchRuntime
 
@@ -132,17 +135,11 @@ It does not own Avatar nodes, Player HP, Round objective state, PeerId authoriza
 
 MatchRoster remains the identity source: MatchPlayerId is stable within a Match; PeerId is a mutable connection binding; Team/Slot are frozen; Forfeit is terminal for the Match. Preserve the existing MatchAvatarManager ownership of Avatar creation, registration, reset and release.
 
-### RoundRuntime
+### RoundController and BombRoundRuntime
 
-Owns one Round lifecycle and the authoritative Round state:
+RoundController is the shared Godot-facing Round lifecycle owner. It manages Prepare / Combat / Result / Inactive phases, phase timers, RoundParticipantState keyed by MatchPlayerId, Prepare reset and one-time acceptance of a generic RoundResult. It does not implement Bomb objective transitions or choose a mode-specific winner.
 
-- Prepare / Active (Combat) / Result / Inactive transitions.
-- Round-scoped participant participation state keyed by MatchPlayerId.
-- Round clock and Round result.
-- The transaction that gathers facts, evaluates outcomes and commits exactly one RoundResult.
-- Reset of Round-scoped state at Prepare, without resetting Match score, roster, Team assignment or Match completion.
-
-It does not know how a Bomb is planted, how a Control Point scores, or how a Player's revive skill works. It consumes typed facts and queries the relevant application boundary.
+BombRoundRuntime is a pure C# Application runtime under `scripts/modes/bomb`. One instance represents one Bomb Round. It receives the BombObjectiveRuntime, frozen RoleAssignmentRules, Host-provided team-continuation facts and the interacting actor snapshot. It checks viability against the objective state at step start, advances objective interaction/fuse, advances the Round clock only while unplanted, and returns one generic RoundResult. It does not own Godot phase changes, Player nodes, network authorization or Match scoring.
 
 ### RoundParticipantState and Player Life
 
@@ -184,18 +181,15 @@ It does not:
 - Own Prepare/Result phase or general Match clocks.
 - Read PeerId, Godot Nodes, Area2D or the local input device.
 
-BombObjectiveRuntime receives Bomb settings from MatchRuleset. It receives validated world facts from the Host Arena adapter and normalized actor commands from the network/input adapters. The runtime decides whether those facts satisfy the objective's rules and advances its own progress using the host tick delta.
+BombObjectiveRuntime receives only BombObjectiveRules from BombModeRuleset.ObjectiveRules. It receives validated world facts from the Host Arena adapter and normalized actor commands from the network/input adapters. The runtime decides whether those facts satisfy the objective's rules and advances its own progress using the Host tick delta. Generic MatchRuleset does not reference BombObjectiveRules.
 
 The server adapter remains responsible for sender authorization and for obtaining trustworthy world facts. A client-provided “I am in the site” boolean is never authoritative.
 
 ### OutcomeEvaluator and result contracts
 
-Use a finite typed set of outcome triggers, for example:
+Keep the result contract mode-neutral. BombRoundTerminalEvent is declared inside the Bomb Mode domain and is consumed by BombRoundOutcomeEvaluator; the evaluator maps those facts to general RoundOutcomeReason values (ObjectiveSecured, ObjectiveFailed, ObjectiveUncontested). The shared RoundResult does not expose Bomb terminal-event types or Bomb-specific reason names.
 
-- Objective outcome: BombDefused, BombDetonated, ControlPointCaptured, PayloadDelivered.
-- Clock outcome: RoundClockExpired, ObjectiveClockExpired.
-- Team viability: TeamCannotContinue, DefendersCannotContinueAfterPlant.
-- Explicit result: Draw or a mode-specific terminal objective result.
+A future mode may define its own typed terminal facts and evaluator under that mode's package, then map them to the same generic RoundResult. Do not put another mode's trigger enum into the shared Round domain merely to avoid a small adapter mapping.
 
 An OutcomeRule maps one supported trigger and its applicability gate to a winner target (TeamId, CombatRole, opposing role, or Draw). The evaluator resolves CombatRole through the frozen RoundContext to a persistent TeamId before creating a RoundResult.
 
@@ -228,29 +222,26 @@ After BombPlanted, team viability is asymmetric: if the Defender team can no lon
 
 Plant success is not a Round win: it changes the objective state and switches which clock is active. Defuse/detonation are terminal objective facts. The OutcomeEvaluator maps their CombatRole targets through RoundContext; BombObjectiveRuntime never writes Team A or Team B score.
 
-The Bomb preset uses configurable starting values of 3 seconds to plant, 5 seconds to defuse, 40 seconds for the fuse and 100 seconds for the Round clock. The carrier is randomly selected from eligible Attackers at Round start. The Room timing configuration may override the Round clock; the resolved values are frozen into MatchRuleset and passed to the runtimes.
+BombModeRuleset owns the configurable starting values of 3 seconds to plant, 5 seconds to defuse and 40 seconds for the fuse. MatchRuleset.Timing carries the resolved Round clock (100-second Bomb preset unless Room RoundTimeSeconds overrides it). The generic timing snapshot and mode-specific objective settings are frozen together by BombModeRuleset; the carrier is randomly selected from eligible Attackers at Round start.
 
 ## 6. Authoritative simulation order
 
-The current code uses a Godot Timer callback and resolves immediately inside RoundController.TryMarkEliminated. That is too implicit for Bomb's same-tick boundaries and mutual-elimination behavior. The proposed design uses one Host-owned simulation transaction for Round, objective progress and outcome evaluation.
+The Host drives Bomb simulation from the BombModeController physics step. The shared RoundController does not run a parallel Bomb combat clock. The current ordered transaction is:
 
-At each Host physics step:
+1. Process input and connection/disconnection state. Disconnected Players receive no new input; disconnect alone does not eliminate them.
+2. Resolve combat/Player life state through the existing Player and Round adapters. Build authoritative actor/world snapshots and the current TeamCanContinue facts.
+3. BombRoundRuntime evaluates team viability using the Bomb state at the beginning of the step:
+   - Before plant, one Team that cannot continue loses; mutual inability to continue is a Draw.
+   - After plant, if no Defender can continue, Attackers win immediately (including when both Teams cannot continue).
+   - Attacker elimination alone after plant does not end the Round while a Defender can continue.
+4. If no result was produced, BombObjectiveRuntime advances plant/defuse interaction and the fuse. Defuse completion is checked before fuse expiry; plant completion is applied before the Round clock is advanced.
+5. Advance the generic Round clock only while the Bomb remains unplanted. Once planted, the Round clock is stopped and only the Bomb fuse advances. The two clocks never run in parallel.
+6. BombRoundRuntime returns at most one immutable RoundResult. RoundController accepts it once; Main forwards the committed result to MatchController/MatchRuntime for one-time scoring and Match completion.
+7. After a result is committed, stop objective/timer work, publish the inactive/result snapshot and reject stale or late events for that Round.
 
-1. Collect and validate commands and connection changes. Network adapters resolve PeerId to MatchPlayerId. Disconnected Players receive no new input; disconnect alone does not eliminate them.
-2. Apply the complete batch of combat results for the step. Do not commit a winner after the first elimination callback while another same-step elimination is still pending; evaluate mutual elimination only after the batch is applied.
-3. Resolve allowed Life/Ability transitions for this step and publish the resulting participant/team-continuation facts. With the current no-revive/no-respawn policy, a depleted Player becomes terminal immediately. If a future ability can revive in the same step as lethal damage, its precedence must be an explicit LifeRules policy and covered by a boundary test.
-4. Evaluate team viability using the objective state at the start of the step. Before plant, one Team that cannot continue loses and mutual inability to continue is a Draw. After plant, only Defender viability is decisive: if no Defender can continue, Attackers win immediately; Attacker elimination is ignored. If this resolves the Round, stop processing the step.
-5. Cancel invalid plant/defuse interactions and reset progress where required.
-6. Advance valid interactions. Plant completion is applied before the Round clock is advanced. Defuse completion is applied before the fuse is advanced.
-7. Advance exactly one applicable clock: the Round clock while Bomb is unplanted, or the Bomb fuse after it is planted. Never advance both clocks in parallel. A plant that completes on the Round-clock boundary therefore switches to BombPlanted before the Round timeout is considered; a defuse completing on the fuse boundary wins before detonation.
-8. Evaluate remaining typed outcome facts and commit at most one immutable RoundResult. Reject all late combat, objective, timeout and RPC events for that Round.
-9. MatchRuntime consumes that RoundResult once, updates score/played-round/side-and-role rotation and commits MatchResult if complete. Do not begin another Prepare after Match completion.
+The post-plant Defender-continuation check occurs before BombObjectiveRuntime.Tick, so eliminating the final Defender cannot consume one additional fuse tick. If the last Defender is gone, the result is immediate and the fuse remains unchanged.
 
-This order preserves the key boundary decisions in Issue #22 while inserting a Life/Ability resolution stage before team-continuation evaluation. It also closes the current immediate-callback gap for same-step mutual eliminations. Any future change to this order is a gameplay decision and requires updated acceptance tests.
-
-“Deterministic” here means deterministic ordering inside the Host's simulation step. It does not promise cross-machine lockstep determinism or identical results under arbitrary packet arrival schedules. Network input is accepted and ordered by the Host.
-
-The first implementation should retain Godot physics as the Host step source and pass its fixed delta to pure C# runtimes. Do not introduce several independent Godot Timer callbacks for Round, plant, defuse and fuse. Verify that combat/depletion events are queued into the same transaction rather than resolving a Round synchronously from an arbitrary Node callback.
+This transaction defines Host-side ordering, not cross-machine lockstep or identical outcomes under arbitrary packet arrival schedules. The Host remains authoritative for input acceptance, world facts and result commitment. Keep each runtime pure C#; do not introduce independent Godot Timer callbacks for the plant, defuse or fuse.
 
 ## 7. Lifecycle and cleanup
 
@@ -258,35 +249,33 @@ The first implementation should retain Godot physics as the Host step source and
 |---|---|---|
 | Main composition root | Resolves scene dependencies; creates ruleset/runtime composition; wires event routing | Stops composition and unsubscribes its own events |
 | MatchController / MatchRuntime | Freezes rules, commits MatchRoster, owns Match progression | Stops new Match work, ends Match, clears runtime and roster |
-| RoundController / RoundRuntime | Starts Prepare/Round, owns Round state and tick transaction | Rejects late events, stops clocks, resets Round state or disposes on Match end |
-| Mode adapter / BombObjectiveRuntime | Creates/resets objective state for each Round; consumes objective commands | Cancels interactions, stops fuse, rejects late commands, clears state |
+| RoundController | Owns Prepare/Combat/Result phase, phase timers, participant Round state, reset and generic result intake | Stops phase timers, rejects late results, resets Round state or disposes on Match end |
+| BombModeController / BombRoundRuntime / BombObjectiveRuntime | Composes Bomb settings, drives the Host tick, creates/resets objective state and maps Bomb terminal facts to RoundResult | Cancels interactions, stops fuse, rejects late commands, clears mode state |
 | Life / Player runtimes | Maintain their respective per-Player life/health facts | Stop their work at Round/Match lifecycle boundaries; Player Avatar disposal remains MatchAvatarManager's job |
 | MatchAvatarManager | Creates/registers/resets/rebinds/releases Avatar nodes and indexes | Owns Avatar teardown; no Mode or Round runtime may call QueueFree |
 | Network/Arena adapters | Validate sender and resolve authoritative scene/world facts | Unsubscribe and reject work when Round/Match/session stops |
 
-Startup order: validate Room settings and roster; construct the immutable MatchRuleset; create/commit MatchRuntime; create Round and Mode runtimes; create/initialize Avatars and scene adapters; only then activate the Match/Prepare flow.
+Startup order: validate Room settings and candidate roster; compose BombModeRuleset (generic MatchRules plus Bomb ObjectiveRules); pass only MatchRules to MatchController; create/commit MatchRuntime and MatchRoster; apply frozen Match timing to RoundController and the matching BombModeRuleset to BombModeController; create/initialize Avatars; only then activate Match/Prepare flow.
 
 Shutdown order: stop accepting gameplay commands; commit or stop the current Round according to the existing Match-end policy; stop all clocks/interactions and detach Mode/Life event subscriptions; release Avatars through MatchAvatarManager; clear Match/Round runtimes and roster; return Room to Lobby. Cleanup must be idempotent, and queued callbacks after stop must be ignored.
 
 Do not add a new RoundSnapshot or change the existing Room replication payload as part of the clean-architecture extraction. Bomb's current acceptance requires the authoritative objective state to reach connected Players and late Spectators; design the smallest explicit Mode/objective replication contract for that feature rather than turning RoomSnapshot into a generic gameplay state bag. Do not expose ResumeToken. Keep MatchPlayerId Host-scoped unless a separately approved replication contract proves that clients need it.
 
-## 8. Migration plan
+## 8. Current implementation mapping
 
-Implement incrementally. Preserve the existing elimination Match while moving ownership; do not replace the whole scene or Match/Round system in one change.
+The first Bomb implementation is on an unmerged stacked PR sequence. It must be read as candidate code, not as part of main:
 
-1. **Ruleset and result contracts.** Add immutable typed MatchRuleset and RoundResult/MatchResult contracts. Adapt RoomConfigurationData at successful Match start. Keep existing defaults and gameplay behavior. Tests: invalid configuration rejected; active Match is unaffected by later Lobby edits; TeamId/CombatRole/SpawnSide are not conflated.
-2. **Match Application extraction.** Move score, first-to-target evaluation and physical side rotation behind MatchRuntime. MatchRoster identity/PeerId rebind/Forfeit semantics remain unchanged. Tests cover one-time result consumption, Draw scoring, side rotation and immediate Match completion.
-3. **Round Application extraction.** Move phase, Round clock, participant state and result commit behind RoundRuntime. Replace immediate result decisions with a queued Host-step transaction. Tests cover duplicate/stale events, mutual elimination in one step, timeout and idempotent Prepare/reset.
-4. **Life continuation boundary.** Preserve current behavior by mapping Player depletion to terminal Round participation under the existing one-life policy. Do not add revive/respawn mechanics in this step. Add the typed continuation query so a future Life/Ability implementation can replace the current adapter without rewriting Bomb or OutcomeEvaluator.
-5. **Bomb Domain/Application.** Add pure C# BombObjectiveState/BombObjectiveRuntime with injected settings and typed events. Test carrier selection, drop/pickup, invalid plant/defuse, cancellation, one plant, plant/defuse/fuse boundaries and reset.
-6. **Outcome policies and role assignment.** Implement the settled Team A/B ↔ CombatRole mapping, three-Round role/SpawnSide swap, pre-/post-plant outcome rules and Defender timeout outcome as typed policies. The current Life/Ability policy is applied before team-continuation evaluation; if a future ability introduces revive/respawn races, its own policy and boundary tests must define the same-step resolution before that ability ships.
-7. **Godot integration.** Add Interact and Arena site adapters, Host-side validation, objective presentation/replication including late Spectators, and two-process E2E. Keep Network/Room/Player public contracts unchanged unless separately approved.
+- **PR #50 — Bomb domain/application:** pure C# Bomb objective state/rules/runtime and deterministic tests.
+- **PR #51 — Bomb Site authoring:** site-area scene/map authoring and validation.
+- **PR #52 — Host integration:** BombModeController, BombNetwork, Interact input, objective snapshots and RoundResult wiring.
+- **PR #53 — Layering cleanup:** BombModeRuleset, BombRoundRuntime and BombRoundOutcomeEvaluator are moved under the Bomb package; shared MatchRuleset, MatchController, RoundResult and RoundController no longer depend on concrete Bomb types.
+- **PR #49 — Architecture documentation:** records the contracts and project status. All PRs remain Draft/open until reviewed and explicitly integrated.
 
-Reuse the existing tests/NetworkSessionLifecycleTest.cs harness for deterministic pure C# assertions and tests/NetworkPeerIntegrationTest.cs for separate-process Host/Client behavior. Do not introduce another test framework by default. Build/CI does not replace manual playtest for actual planting, defusing, controls, visual feedback and network behavior.
+The code PRs require CI on their exact current heads. CI verifies deterministic tests/build/import/smoke, but it does not replace two-instance manual acceptance of carrier selection, drop/pickup, plant, cancel, defuse, detonation, late-join snapshots or game feel. Keep Issues #21/#22 open until those manual acceptance criteria are recorded.
 
 ## 9. Existing code facts and migration risks
 
-Verified at the baseline commit:
+The following records the starting state at the original baseline commit; it is historical context, not a claim about the current candidate PR stack:
 
 - Player Domain/Application separation is documented in [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md). [PlayerState.cs](../scripts/player/domain/PlayerState.cs) owns HP/IsAlive; [PlayerRuntime.cs](../scripts/player/application/PlayerRuntime.cs) owns Player use cases and a Tick(deltaSeconds) loop through IPlayerMotor.
 - [RoundController.cs](../scripts/round/RoundController.cs) currently owns phase/timer wiring, RoundParticipantState, living-player counting, and calls RoundOutcome to choose winner.
@@ -296,7 +285,7 @@ Verified at the baseline commit:
 - [Main.cs](../scripts/Main.cs) currently routes Player elimination directly to RoundController.TryMarkEliminated and records score in OnRoundResolved. It also builds MatchRoster and passes RoomLobby.RoundTimeSeconds to RoundController at Match start.
 - [RoomParticipant.cs](../scripts/lobby/RoomParticipant.cs) contains RoomConfigurationData. Its RoundTimeSeconds default is 120 and RoundCount default is 13. RoomConfiguration validates the editable Room settings; the complete immutable MatchRuleset does not exist yet.
 - [SideRotation.cs](../scripts/match/SideRotation.cs) rotates physical spawn sides after three played Rounds. It does not assign Attacker/Defender roles.
-- docs/PROJECT-STATUS.md records that Bomb objective work is not integrated; Section 10 below is the settled role/outcome baseline that the implementation must follow. The current code does not yet implement CombatRole.
+- At the original baseline, docs/PROJECT-STATUS.md recorded Bomb as not integrated and the source did not implement CombatRole. The current candidate implementation is described by PRs #50–#53; main remains unchanged until an authorized merge. Section 10 below remains the settled role/outcome baseline.
 
 Important migration risks and implementation constraints:
 
