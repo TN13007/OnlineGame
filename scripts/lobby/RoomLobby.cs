@@ -382,11 +382,6 @@ public partial class RoomLobby : CanvasLayer
         return _membership.GetPlayerPeerIds();
     }
 
-    public List<int> GetLivingTeammatePeerIds(int peerId)
-    {
-        return _membership.GetLivingTeammatePeerIds(peerId);
-    }
-
     public void ShowSpectatorTarget(int peerId)
     {
         _statusLabel.Text = $"Spectating Peer {peerId}.";

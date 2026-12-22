@@ -20,6 +20,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertEliminatedSpectatorCamera();
             AssertPlayerReservations();
             AssertMatchRoundSystems();
+            AssertRoundParticipantState();
             AssertMatchRosterIdentity();
 
             PackedScene mainScene = GD.Load<PackedScene>("res://scenes/main.tscn")
@@ -493,6 +494,38 @@ public partial class NetworkSessionLifecycleTest : Node
         }
     }
 
+    private static void AssertRoundParticipantState()
+    {
+        RoundParticipantState state = new(17);
+        if (state.MatchPlayerId != 17
+            || state.IsEliminated
+            || !state.TryEliminate()
+            || !state.IsEliminated
+            || state.TryEliminate()
+            || !state.ResetForPrepare()
+            || state.IsEliminated
+            || state.ResetForPrepare())
+        {
+            throw new InvalidOperationException(
+                "RoundParticipantState did not enforce idempotent elimination and Prepare reset.");
+        }
+
+        bool invalidIdentityRejected = false;
+        try
+        {
+            _ = new RoundParticipantState(0);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            invalidIdentityRejected = true;
+        }
+
+        if (!invalidIdentityRejected)
+        {
+            throw new InvalidOperationException("RoundParticipantState accepted a non-positive MatchPlayerId.");
+        }
+    }
+
     private static void AssertMatchRosterIdentity()
     {
         RoomMembership membership = new();
@@ -618,7 +651,11 @@ public partial class NetworkSessionLifecycleTest : Node
                 "An expired reservation reclaimed a Player or changed its Match identity binding.");
         }
 
-        if (matchController.TryRebindPeerId(601, 505)
+        if (!matchController.TryMarkForfeited(teammateMatchPlayerId)
+            || !matchController.IsForfeited(teammateMatchPlayerId)
+            || matchController.TryMarkForfeited(teammateMatchPlayerId)
+            || matchController.TryMarkForfeited(999)
+            || matchController.TryRebindPeerId(601, 505)
             || matchController.TryRebindPeerId(999, 700)
             || matchController.TryRebindPeerId(601, 0)
             || !matchController.TryGetPeerId(hostMatchPlayerId, out currentPeerId)
@@ -652,6 +689,16 @@ public partial class NetworkSessionLifecycleTest : Node
         string snapshotPayload = new RoomReplication().SerializeSnapshot(new RoomSnapshot
         {
             Participants = membership.GetSnapshot()
+                .Select(participant => new RoomParticipantSnapshot
+                {
+                    PeerId = participant.PeerId,
+                    Role = participant.Role,
+                    Team = participant.Team,
+                    Slot = participant.Slot,
+                    IsConnected = participant.IsConnected,
+                    IsEliminated = !participant.IsConnected
+                })
+                .ToList()
         });
         if (snapshotPayload.Contains("matchPlayerId", StringComparison.OrdinalIgnoreCase)
             || snapshotPayload.Contains("resumeToken", StringComparison.OrdinalIgnoreCase))
@@ -757,6 +804,16 @@ public partial class NetworkSessionLifecycleTest : Node
             Configuration = configuration.Current,
             LineupLocked = membership.LineupLocked,
             Participants = membership.GetSnapshot()
+                .Select(participant => new RoomParticipantSnapshot
+                {
+                    PeerId = participant.PeerId,
+                    Role = participant.Role,
+                    Team = participant.Team,
+                    Slot = participant.Slot,
+                    IsConnected = participant.IsConnected,
+                    IsEliminated = !participant.IsConnected
+                })
+                .ToList()
         };
         string payload = replication.SerializeSnapshot(snapshot);
         if (!replication.TryDeserializeSnapshot(payload, out RoomSnapshot? restored)
@@ -779,7 +836,11 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("Could not create Players for eliminated spectating tests.");
         }
 
-        List<int> initialTargets = membership.GetLivingTeammatePeerIds(1);
+        Dictionary<int, bool> eliminationPresentation = new();
+        List<int> initialTargets = RoomParticipantPresentation.GetLivingTeammatePeerIds(
+            membership.GetPlayerSnapshot(),
+            eliminationPresentation,
+            1);
         if (!initialTargets.SequenceEqual(new[] { 3 }))
         {
             throw new InvalidOperationException(
@@ -792,21 +853,30 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("Could not add a second teammate for spectating tests.");
         }
 
-        List<int> multipleTargets = membership.GetLivingTeammatePeerIds(1);
+        List<int> multipleTargets = RoomParticipantPresentation.GetLivingTeammatePeerIds(
+            membership.GetPlayerSnapshot(),
+            eliminationPresentation,
+            1);
         if (!multipleTargets.SequenceEqual(new[] { 3, 5 }))
         {
             throw new InvalidOperationException(
                 $"Expected sorted living teammates [3, 5], got [{string.Join(", ", multipleTargets)}].");
         }
 
-        if (!membership.TryMarkEliminated(3)
-            || !membership.GetLivingTeammatePeerIds(1).SequenceEqual(new[] { 5 }))
+        eliminationPresentation[3] = true;
+        if (!RoomParticipantPresentation.GetLivingTeammatePeerIds(
+                membership.GetPlayerSnapshot(),
+                eliminationPresentation,
+                1).SequenceEqual(new[] { 5 }))
         {
             throw new InvalidOperationException("An eliminated teammate remained an eligible spectate target.");
         }
 
         if (!membership.TryReserveDisconnectedPlayer(5, 1_000, 30_000)
-            || membership.GetLivingTeammatePeerIds(1).Count != 0)
+            || RoomParticipantPresentation.GetLivingTeammatePeerIds(
+                membership.GetPlayerSnapshot(),
+                eliminationPresentation,
+                1).Count != 0)
         {
             throw new InvalidOperationException("A disconnected teammate remained an eligible spectate target.");
         }
@@ -817,7 +887,7 @@ public partial class NetworkSessionLifecycleTest : Node
             || owner.Team != 0
             || owner.Slot != 0)
         {
-            throw new InvalidOperationException("Spectate target selection changed the eliminated Player's identity or slot.");
+            throw new InvalidOperationException("Spectate target selection changed the Player's identity or slot.");
         }
 
         membership.Replace(new[]
@@ -825,13 +895,23 @@ public partial class NetworkSessionLifecycleTest : Node
             new RoomParticipant { PeerId = 1, Role = RoomRoles.Player, Team = 0, Slot = 0 },
             new RoomParticipant { PeerId = 5, Role = RoomRoles.Player, Team = 0, Slot = 2 }
         }, false);
-        if (!membership.GetLivingTeammatePeerIds(1).SequenceEqual(new[] { 5 }))
+        eliminationPresentation.Clear();
+        if (!RoomParticipantPresentation.GetLivingTeammatePeerIds(
+                membership.GetPlayerSnapshot(),
+                eliminationPresentation,
+                1).SequenceEqual(new[] { 5 }))
         {
             throw new InvalidOperationException("A teammate who became eligible again was not restored as a spectate target.");
         }
 
-        if (membership.GetLivingTeammatePeerIds(999).Count != 0
-            || membership.GetLivingTeammatePeerIds(2).Count != 0)
+        if (RoomParticipantPresentation.GetLivingTeammatePeerIds(
+                membership.GetPlayerSnapshot(),
+                eliminationPresentation,
+                999).Count != 0
+            || RoomParticipantPresentation.GetLivingTeammatePeerIds(
+                membership.GetPlayerSnapshot(),
+                eliminationPresentation,
+                2).Count != 0)
         {
             throw new InvalidOperationException("Invalid or enemy-team participants received teammate spectate targets.");
         }
@@ -875,7 +955,6 @@ public partial class NetworkSessionLifecycleTest : Node
         if (!membership.TryAddHost(1)
             || !membership.TryAddPlayer(2, 2, out _)
             || !membership.TrySetResumeToken(2, "resume-token-1")
-            || !membership.TryMarkEliminated(2)
             || !membership.TryReserveDisconnectedPlayer(2, 1_000, 30_000))
         {
             throw new InvalidOperationException("RoomMembership could not create a disconnected Player reservation.");
@@ -883,25 +962,25 @@ public partial class NetworkSessionLifecycleTest : Node
 
         if (!membership.TryGetParticipant(2, out RoomParticipant? disconnected)
             || disconnected is null
-            || disconnected.IsConnected
-            || !disconnected.IsEliminated)
+            || disconnected.IsConnected)
         {
-            throw new InvalidOperationException("A disconnected reservation did not preserve connection and elimination state.");
-        }
-
-        if (membership.ResetRoundEliminations()
-            || !membership.TryGetParticipant(2, out RoomParticipant? stillDisconnected)
-            || stillDisconnected is null
-            || !stillDisconnected.IsEliminated)
-        {
-            throw new InvalidOperationException(
-                "Prepare cleared an eliminated reservation while its Player was disconnected.");
+            throw new InvalidOperationException("RoomMembership did not preserve the disconnected reservation.");
         }
 
         RoomReplication replication = new();
         string reservationSnapshot = replication.SerializeSnapshot(new RoomSnapshot
         {
             Participants = membership.GetSnapshot()
+                .Select(participant => new RoomParticipantSnapshot
+                {
+                    PeerId = participant.PeerId,
+                    Role = participant.Role,
+                    Team = participant.Team,
+                    Slot = participant.Slot,
+                    IsConnected = participant.IsConnected,
+                    IsEliminated = !participant.IsConnected
+                })
+                .ToList()
         });
         if (!reservationSnapshot.Contains("\"isConnected\":false")
             || !reservationSnapshot.Contains("\"isEliminated\":true")
@@ -923,19 +1002,9 @@ public partial class NetworkSessionLifecycleTest : Node
             || resumed.PeerId != 20
             || resumed.Team != originalTeam
             || resumed.Slot != originalSlot
-            || !resumed.IsConnected
-            || !resumed.IsEliminated)
+            || !resumed.IsConnected)
         {
             throw new InvalidOperationException("A Player could not resume after 5 seconds with the same identity, Team, Slot and eliminated state.");
-        }
-
-        if (!membership.ResetRoundEliminations()
-            || !membership.TryGetParticipant(20, out RoomParticipant? resetResumed)
-            || resetResumed is null
-            || resetResumed.IsEliminated)
-        {
-            throw new InvalidOperationException(
-                "Prepare did not restore an eliminated Player after they reconnected.");
         }
 
         if (membership.TryResumePlayer(
