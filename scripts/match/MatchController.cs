@@ -8,15 +8,19 @@ public partial class MatchController : Node
 {
     private MatchRoster? _roster;
     private MatchRuntime? _runtime;
+    private int _lastTeamAScore;
+    private int _lastTeamBScore;
+    private int _lastPlayedRounds;
+    private int? _lastWinningTeamId;
 
     [Export(PropertyHint.Enum, "Team A,Team B")]
     public int StartingAttackerTeamId { get; set; } = 0;
 
-    public int TeamAScore => _runtime?.TeamAScore ?? 0;
-    public int TeamBScore => _runtime?.TeamBScore ?? 0;
-    public int PlayedRounds => _runtime?.PlayedRounds ?? 0;
-    public int? WinningTeamId => _runtime?.WinningTeamId;
-    public bool IsComplete => _runtime?.IsComplete ?? false;
+    public int TeamAScore => _runtime?.TeamAScore ?? _lastTeamAScore;
+    public int TeamBScore => _runtime?.TeamBScore ?? _lastTeamBScore;
+    public int PlayedRounds => _runtime?.PlayedRounds ?? _lastPlayedRounds;
+    public int? WinningTeamId => _runtime?.WinningTeamId ?? _lastWinningTeamId;
+    public bool IsComplete => _runtime?.IsComplete ?? _lastWinningTeamId is not null;
     public bool HasRoster => _roster is not null;
     public int MatchPlayerCount => _roster?.Count ?? 0;
     public MatchRoster? Roster => _roster;
@@ -29,6 +33,11 @@ public partial class MatchController : Node
         {
             return false;
         }
+
+        _lastTeamAScore = 0;
+        _lastTeamBScore = 0;
+        _lastPlayedRounds = 0;
+        _lastWinningTeamId = null;
 
         MatchRuleset resolvedRuleset = ruleset
             ?? MatchRuleset.CreateBombPreset("test_arena", StartingAttackerTeamId);
@@ -49,6 +58,16 @@ public partial class MatchController : Node
 
     public void EndMatch()
     {
+        if (_runtime is not null)
+        {
+            // Preserve the completed scoreboard for post-match UI, logs and acceptance checks.
+            // Runtime and roster ownership still end here; no active Match remains.
+            _lastTeamAScore = _runtime.TeamAScore;
+            _lastTeamBScore = _runtime.TeamBScore;
+            _lastPlayedRounds = _runtime.PlayedRounds;
+            _lastWinningTeamId = _runtime.WinningTeamId;
+        }
+
         _roster = null;
         _runtime = null;
     }
@@ -56,6 +75,10 @@ public partial class MatchController : Node
     public void ResetSession()
     {
         EndMatch();
+        _lastTeamAScore = 0;
+        _lastTeamBScore = 0;
+        _lastPlayedRounds = 0;
+        _lastWinningTeamId = null;
     }
 
     public bool TryMarkForfeited(int matchPlayerId)
