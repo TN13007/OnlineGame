@@ -298,8 +298,8 @@ public partial class Main : Node2D
             return;
         }
 
-        bool controllable = !_roundController.IsEliminated(matchPlayerId);
-        if (!_avatarManager.TryRebind(matchPlayerId, newPeerId, controllable))
+        // A resumed peer is connected even when its Player is eliminated; Domain life state blocks gameplay actions.
+        if (!_avatarManager.TryRebind(matchPlayerId, newPeerId, ownerConnected: true))
         {
             GD.PushError(
                 $"[Match][Host] MatchPlayerId {matchPlayerId} could not rebind its existing Avatar to PeerId {newPeerId}.");
