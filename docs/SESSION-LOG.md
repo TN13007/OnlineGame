@@ -16,15 +16,15 @@ This file is the short index of unresolved findings and owner decisions. Read it
 
 - **Recorded:** 2026-12-22
 - **Tracking:** [Issue #39](https://github.com/TN13007/OnlineGame/issues/39).
-- **Status:** [PR #40](https://github.com/TN13007/OnlineGame/pull/40) is open and ready for review. Push CI [#51069286203](https://github.com/TN13007/OnlineGame/actions/runs/51069286203) **Passed** on code commit `944c07bb08e0734c7a4551f89432b54b31340b12`, including repository validation, C# build, the headless lifecycle test containing the new registry regression, two-process Match/Round E2E and rendered UI smoke. This does not include PR #38's six-process eliminated-spectator reconnect test; this finding remains open and is not manually verified.
+- **Status:** [PR #40](https://github.com/TN13007/OnlineGame/pull/40) merged on 2026-12-22 as `5c6b6e980fbde33f6ce6f3c1911afc058c40eb97`. Push CI [#51069690085](https://github.com/TN13007/OnlineGame/actions/runs/51069690085) and PR CI [#51069700109](https://github.com/TN13007/OnlineGame/actions/runs/51069700109) **Passed** on exact head `27a8f6bc88e4776c5d232fe560f5e38d938389a0`. This fixes the per-process Player registry reindex on OwnerPeerId changes. PR #38's six-process eliminated-spectator reconnect scenario still needs to be rerun with the fix integrated; manual two-machine reconnect remains outstanding.
 - **Confirmed source facts:**
   - `PlayerController.OwnerPeerId` emits `OwnerPeerIdChanged` whenever the property changes.
   - Before this fix, `Main.RegisterPlayer` subscribed to that event for PeerId 0, but removed the subscription after registering a positive PeerId.
   - The host handles `RoomLobby.PlayerResumed(previousPeerId, newPeerId)` and manually reindexes its server Player. A remote client does not receive that host-local event.
   - PR #38's failing helper `GetPlayer(newPeerId)` reads `Main._playersByPeer`; it does not independently enumerate `SpawnedPlayers` or the SceneTree. Therefore its timeout proves a registry lookup failure, not by itself that the replica node is absent.
 - **Observed external failure:** PR #38 head `b56d0025bf4b7990c7cce6e3a11672c52d478e6b`, CI run [#51053206841](https://github.com/TN13007/OnlineGame/actions/runs/51053206841), failed the six-process eliminated-Player spectating step while waiting to resolve the reconnected teammate through the Player lookup.
-- **Hypothesis, not yet independently proven by that run:** the new client receives the retained Avatar and later applies its changed OwnerPeerId, but its registry remains under the old PeerId because the owner-change handler was detached. A direct SceneTree-node assertion alongside the registry assertion is required to distinguish this from a genuinely missing replica.
-- **Implementation direction:** keep OwnerPeerIdChanged subscribed until UnregisterPlayer; on each change remove all registry keys that point to that exact Player instance, forget old combat lookup state and index the current positive PeerId. PeerId 0 must have no peer lookup entry.
+- **Resolution:** PR #40 keeps OwnerPeerIdChanged subscribed for the registered Player lifetime, removes stale keys for the exact replica and registers its current positive PeerId. The old hypothesis is no longer the current implementation direction; PR #38's separate SceneTree-node and registry assertions remain useful when its six-process scenario is rerun.
+- **Integrated fix:** PR #40 keeps OwnerPeerIdChanged subscribed until UnregisterPlayer; on each change it removes all registry keys that point to that exact Player instance, forgets old combat lookup state and indexes the current positive PeerId. PeerId 0 has no peer lookup entry.
 - **Identity decision:** RoomMembership currently reuses the same server-side RoomParticipant object during valid resume while moving its PeerId key. ParticipantId is not required for this defect and is not added here. ResumeToken remains the reconnect authorization credential, not an identifier.
 - **Acceptance still required:** the lifecycle regression and two-process Match/Round checks passed on the code commit above. PR #38's six-process E2E still needs to be rerun with this fix integrated; it must assert SceneTree replica existence separately from registry resolution. Manual two-machine reconnect remains outside CI evidence.
 
@@ -99,6 +99,18 @@ This file is the short index of unresolved findings and owner decisions. Read it
 - **Boundary:** these are inspection snapshots, not golden-image diffs. They do not validate game feel, controls, real combat, animation/audio quality, visual acceptance across target GPUs/resolutions or physical-machine multiplayer. Do not mark visual/manual acceptance complete from these artifacts alone.
 - **Initial CI failure:** push run #50882890016 reached C# build and failed because `Environment` was ambiguous between `Godot.Environment` and `System.Environment` in the new harness. The environment lookup is now explicitly qualified as `System.Environment`; the initial run did not reach screenshot capture and uploaded no artifact.
 - **Verification on exact harness commit:** `9ad58f1652aca58173cf70d8fc64274f04cedcca` — push CI [#50883085919](https://github.com/TN13007/OnlineGame/actions/runs/50883085919) and PR CI [#50883095648](https://github.com/TN13007/OnlineGame/actions/runs/50883095648) both **Passed**. Both runs captured `01-main-disconnected.png` and `02-host-room-lobby.png` at 1280×720, logged `VISUAL_SMOKE_PASS`, and uploaded the artifact successfully. Push artifact [#17472408384](https://github.com/TN13007/OnlineGame/actions/runs/50883085919) expires 2027-01-04. The ZIP was downloaded and both PNG files were verified as valid 1280×720 images. Initial compile failure on intermediate commit `6ce6c99` (run #50882890016) was corrected by qualifying `System.Environment`; the corrected commit is the one tested above.
+
+
+
+### MATCH-IDENTITY-01 — Match-scoped identity and PeerId rebind
+
+- **Recorded:** 2026-12-22
+- **Tracking:** [Issue #42](https://github.com/TN13007/OnlineGame/issues/42); branch `refactor/42-matchplayerid-roster`.
+- **Approved contract:** [PR #41](https://github.com/TN13007/OnlineGame/pull/41), owner-approved 2026-12-22.
+- **Implementation:** MatchController owns a frozen MatchRoster with one positive match-local MatchPlayerId per Player. Team/Slot are immutable copies. Current PeerId is stored in two one-to-one indexes and changes only after RoomLobby reports a successful ResumeToken/reservation claim.
+- **Transaction boundary:** candidate roster is created before spawn but remains uncommitted. Main resets Match score/side rotation before spawn, rolls back all created Player nodes on failure, and commits the roster only after every Player has spawned.
+- **Compatibility:** RoomMembership and RoomSnapshot remain unchanged; ResumeToken is not read by MatchController or exposed to snapshots. Room-owned IsEliminated and all current Round rules remain unchanged in Issue #42.
+- **Verification:** push CI [#51084032816](https://github.com/TN13007/OnlineGame/actions/runs/51084032816) **Passed** on initial implementation commit `e9bda33586b06943dd6d0ffc9f94d240c34f3204`, including the separate-process Host/Client reconnect scenario. Follow-up invalid/expired-claim regression coverage is being checked on the latest branch head. CI does not prove physical-machine/manual reconnect acceptance.
 
 
 ## Historical records

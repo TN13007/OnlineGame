@@ -100,6 +100,16 @@ public partial class NetworkPeerIntegrationTest : Node
             "client confirmation of replicated Players and Prepare phase");
 
         MatchController matchController = main.GetNode<MatchController>("MatchController");
+        RoomParticipant initialTeamBParticipant = GetParticipantForTeam(roomLobby, teamId: 1);
+        if (!matchController.HasRoster
+            || matchController.MatchPlayerCount != 2
+            || !matchController.TryGetMatchPlayerId(
+                initialTeamBParticipant.PeerId,
+                out int teamBMatchPlayerId))
+        {
+            throw new InvalidOperationException(
+                "The committed MatchRoster did not contain both Players and a stable Team B MatchPlayerId.");
+        }
 
         for (int round = 1; round <= WinningScore; round++)
         {
@@ -144,6 +154,7 @@ public partial class NetworkPeerIntegrationTest : Node
                     () => !roomLobby.IsMatchActive
                         && roundController.CurrentPhase == GameState.RoundPhase.Inactive
                         && spawnedPlayers.GetChildCount() == 0
+                        && !matchController.HasRoster
                         && matchController.TeamBScore == WinningScore,
                     "first-to-7 Match completion and Player cleanup");
                 AssertBarrierState(main, combatOpen: false, "host after Match completion");
@@ -194,7 +205,13 @@ public partial class NetworkPeerIntegrationTest : Node
                     || resumedPlayer.GetInstanceId() != reservedInstanceId
                     || resumedPlayer.OwnerPeerId != afterReconnect.PeerId
                     || !resumedPlayer.IsControllable
-                    || !resumedPlayer.IsAlive)
+                    || !resumedPlayer.IsAlive
+                    || !matchController.TryGetMatchPlayerId(afterReconnect.PeerId, out int reboundMatchPlayerId)
+                    || reboundMatchPlayerId != teamBMatchPlayerId
+                    || !matchController.TryGetPeerId(teamBMatchPlayerId, out int mappedPeerId)
+                    || mappedPeerId != afterReconnect.PeerId
+                    || (afterReconnect.PeerId != previousPeerId
+                        && matchController.TryGetMatchPlayerId(previousPeerId, out _)))
                 {
                     throw new InvalidOperationException(
                         "Reconnect did not restore the same living Player with its original Team/Slot.");

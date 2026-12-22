@@ -20,6 +20,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertEliminatedSpectatorCamera();
             AssertPlayerReservations();
             AssertMatchRoundSystems();
+            AssertMatchRosterIdentity();
 
             PackedScene mainScene = GD.Load<PackedScene>("res://scenes/main.tscn")
                 ?? throw new InvalidOperationException("Could not load the main scene.");
@@ -131,6 +132,45 @@ public partial class NetworkSessionLifecycleTest : Node
                 {
                     throw new InvalidOperationException(
                         $"Unexpected default room configuration: {status.Text}");
+                }
+
+                if (attempt == 1)
+                {
+                    MethodInfo startMatchHandler = typeof(Main).GetMethod(
+                        "OnMatchStartRequested",
+                        BindingFlags.Instance | BindingFlags.NonPublic)
+                        ?? throw new InvalidOperationException("Could not locate Main's Match-start handler.");
+
+                    List<RoomParticipant> partialSpawnLineup = new()
+                    {
+                        new RoomParticipant
+                        {
+                            PeerId = main.Multiplayer.GetUniqueId(),
+                            Role = RoomRoles.Player,
+                            Team = 0,
+                            Slot = 0
+                        },
+                        new RoomParticipant
+                        {
+                            PeerId = main.Multiplayer.GetUniqueId() + 1,
+                            Role = RoomRoles.Player,
+                            Team = 1,
+                            Slot = 6
+                        }
+                    };
+                    startMatchHandler.Invoke(main, new object[] { partialSpawnLineup });
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+                    MatchController failedStartMatch = main.GetNode<MatchController>("MatchController");
+                    if (spawnedPlayers.GetChildCount() != 0
+                        || failedStartMatch.HasRoster
+                        || failedStartMatch.MatchPlayerCount != 0
+                        || roomLobby.IsMatchActive
+                        || roundController.CurrentPhase != GameState.RoundPhase.Inactive)
+                    {
+                        throw new InvalidOperationException(
+                            "A failed second Player spawn left a Player node, committed MatchRoster or active Match/Round state.");
+                    }
                 }
 
                 startMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -451,6 +491,181 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             throw new InvalidOperationException("MatchResult did not end the match at seven points or score draws incorrectly.");
         }
+    }
+
+    private static void AssertMatchRosterIdentity()
+    {
+        RoomMembership membership = new();
+        if (!membership.TryAddHost(101)
+            || !membership.TryAddPlayer(202, 2, out _)
+            || !membership.TryAddSpectator(303, 2, out _))
+        {
+            throw new InvalidOperationException("Could not create Room participants for MatchRoster tests.");
+        }
+
+        List<RoomParticipant> playerSnapshot = membership.GetPlayerSnapshot();
+        List<MatchPlayerSeed> seeds = playerSnapshot
+            .Select(participant => new MatchPlayerSeed(
+                participant.PeerId,
+                participant.Team,
+                participant.Slot))
+            .ToList();
+        MatchRoster candidate = MatchRoster.CreateCandidate(seeds);
+
+        if (candidate.Count != 2
+            || !candidate.TryGetMatchPlayerId(101, out int hostMatchPlayerId)
+            || !candidate.TryGetMatchPlayerId(202, out int teammateMatchPlayerId)
+            || hostMatchPlayerId == teammateMatchPlayerId
+            || candidate.TryGetMatchPlayerId(303, out _))
+        {
+            throw new InvalidOperationException(
+                "MatchRoster did not create exactly one unique identity per Player and exclude the Room Spectator.");
+        }
+
+        MatchPlayer hostPlayer = candidate.Players.Single(player =>
+            player.MatchPlayerId == hostMatchPlayerId);
+        int frozenTeam = hostPlayer.Team;
+        int frozenSlot = hostPlayer.Slot;
+        RoomParticipant hostSnapshot = playerSnapshot.Single(participant => participant.PeerId == 101);
+        hostSnapshot.Team = 1;
+        hostSnapshot.Slot = 1;
+        if (hostPlayer.Team != frozenTeam || hostPlayer.Slot != frozenSlot || frozenTeam != 0 || frozenSlot != 0)
+        {
+            throw new InvalidOperationException("MatchRoster did not preserve immutable Team/Slot copies.");
+        }
+
+        MatchController matchController = new();
+        if (!matchController.PrepareMatchStart()
+            || matchController.HasRoster
+            || !matchController.CommitMatchStart(candidate)
+            || !matchController.HasRoster
+            || matchController.MatchPlayerCount != 2
+            || !matchController.TryGetMatchPlayerId(101, out int committedId)
+            || committedId != hostMatchPlayerId)
+        {
+            throw new InvalidOperationException("MatchController did not commit the completed candidate roster.");
+        }
+
+        if (!matchController.TryRebindPeerId(101, 501)
+            || !matchController.TryRebindPeerId(501, 601)
+            || !matchController.TryGetMatchPlayerId(601, out int reboundId)
+            || reboundId != hostMatchPlayerId
+            || !matchController.TryGetPeerId(hostMatchPlayerId, out int currentPeerId)
+            || currentPeerId != 601
+            || matchController.TryGetMatchPlayerId(101, out _)
+            || matchController.TryGetMatchPlayerId(501, out _))
+        {
+            throw new InvalidOperationException(
+                "Repeated PeerId rebind did not preserve MatchPlayerId and remove stale bindings.");
+        }
+
+        const string resumeToken = "match-roster-resume-token";
+        if (!membership.TrySetResumeToken(202, resumeToken)
+            || !membership.TryReserveDisconnectedPlayer(202, 1_000, 30_000)
+            || !membership.TryResumePlayer(
+                404,
+                resumeToken,
+                6_000,
+                out int firstPreviousPeerId,
+                out _)
+            || firstPreviousPeerId != 202
+            || !matchController.TryRebindPeerId(firstPreviousPeerId, 404)
+            || !matchController.TryGetMatchPlayerId(404, out int firstResumedId)
+            || firstResumedId != teammateMatchPlayerId)
+        {
+            throw new InvalidOperationException(
+                "A Room-validated reservation claim did not preserve the existing MatchPlayerId.");
+        }
+
+        if (membership.TryResumePlayer(405, resumeToken, 7_000, out _, out _)
+            || !matchController.TryGetPeerId(teammateMatchPlayerId, out int peerAfterDuplicateClaim)
+            || peerAfterDuplicateClaim != 404)
+        {
+            throw new InvalidOperationException(
+                "A duplicate claim while the Room participant was connected changed its Match binding.");
+        }
+
+        if (!membership.TryReserveDisconnectedPlayer(404, 7_000, 30_000)
+            || membership.TryResumePlayer(405, "invalid-resume-token", 8_000, out _, out _)
+            || !matchController.TryGetPeerId(teammateMatchPlayerId, out int peerAfterInvalidToken)
+            || peerAfterInvalidToken != 404)
+        {
+            throw new InvalidOperationException(
+                "An invalid ResumeToken changed the MatchPlayerId-to-PeerId mapping.");
+        }
+
+        if (!membership.TryResumePlayer(
+                505,
+                resumeToken,
+                9_000,
+                out int secondPreviousPeerId,
+                out _)
+            || secondPreviousPeerId != 404
+            || !matchController.TryRebindPeerId(secondPreviousPeerId, 505)
+            || !matchController.TryGetMatchPlayerId(505, out int secondResumedId)
+            || secondResumedId != teammateMatchPlayerId)
+        {
+            throw new InvalidOperationException(
+                "A second Room-validated reconnect did not retain the same MatchPlayerId.");
+        }
+
+        if (!membership.TryReserveDisconnectedPlayer(505, 10_000, 30_000)
+            || membership.TryResumePlayer(606, resumeToken, 40_000, out _, out _)
+            || !matchController.TryGetPeerId(teammateMatchPlayerId, out int peerAfterExpiry)
+            || peerAfterExpiry != 505)
+        {
+            throw new InvalidOperationException(
+                "An expired reservation reclaimed a Player or changed its Match identity binding.");
+        }
+
+        if (matchController.TryRebindPeerId(601, 505)
+            || matchController.TryRebindPeerId(999, 700)
+            || matchController.TryRebindPeerId(601, 0)
+            || !matchController.TryGetPeerId(hostMatchPlayerId, out currentPeerId)
+            || currentPeerId != 601
+            || !matchController.TryGetMatchPlayerId(505, out int unchangedTeammateId)
+            || unchangedTeammateId != teammateMatchPlayerId)
+        {
+            throw new InvalidOperationException(
+                "An invalid or duplicate PeerId binding changed an existing MatchRoster entry.");
+        }
+
+        bool duplicatePeerRejected = false;
+        try
+        {
+            MatchRoster.CreateCandidate(new[]
+            {
+                new MatchPlayerSeed(1, 0, 0),
+                new MatchPlayerSeed(1, 1, 0)
+            });
+        }
+        catch (ArgumentException)
+        {
+            duplicatePeerRejected = true;
+        }
+
+        if (!duplicatePeerRejected)
+        {
+            throw new InvalidOperationException("MatchRoster accepted duplicate PeerId seeds.");
+        }
+
+        string snapshotPayload = new RoomReplication().SerializeSnapshot(new RoomSnapshot
+        {
+            Participants = membership.GetSnapshot()
+        });
+        if (snapshotPayload.Contains("matchPlayerId", StringComparison.OrdinalIgnoreCase)
+            || snapshotPayload.Contains("resumeToken", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("RoomSnapshot exposed MatchPlayerId or ResumeToken.");
+        }
+
+        matchController.EndMatch();
+        if (matchController.HasRoster || matchController.MatchPlayerCount != 0)
+        {
+            throw new InvalidOperationException("MatchController retained MatchPlayerId state after Match end.");
+        }
+
+        matchController.ResetSession();
     }
 
     private static void AssertRoomSubsystems()
