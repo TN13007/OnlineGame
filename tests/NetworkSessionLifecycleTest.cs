@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Godot;
 
 public partial class NetworkSessionLifecycleTest : Node
@@ -198,6 +199,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 PlayerController playerBeforeReset = GetOnlyPlayer(spawnedPlayers);
+                AssertPlayerRegistryReindexesOnOwnerPeerIdChanged(main, playerBeforeReset);
                 playerBeforeReset.GetNode<PlayerHealth>("Health").CurrentHealth = 1;
                 playerBeforeReset.Position = new Vector2(123.0f, 456.0f);
                 ulong firstPrepareStartedAt = gameState.PhaseStartedAtTicks;
@@ -803,6 +805,69 @@ public partial class NetworkSessionLifecycleTest : Node
     {
         return status.StartsWith("Connection attempt failed.")
             || status.StartsWith("Connection attempt timed out.");
+    }
+
+    private static void AssertPlayerRegistryReindexesOnOwnerPeerIdChanged(
+        Node mainNode,
+        PlayerController player)
+    {
+        if (mainNode is not Main)
+        {
+            throw new InvalidOperationException("The Player registry test requires the Main scene.");
+        }
+
+        FieldInfo registryField = typeof(Main).GetField(
+            "_playersByPeer",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Could not access Main's Player registry.");
+
+        Dictionary<int, PlayerController> registry =
+            (Dictionary<int, PlayerController>)registryField.GetValue(mainNode)!;
+        int originalPeerId = player.OwnerPeerId;
+        int reboundPeerId = originalPeerId + 1_000;
+
+        try
+        {
+            if (!registry.TryGetValue(originalPeerId, out PlayerController? initialPlayer)
+                || initialPlayer != player)
+            {
+                throw new InvalidOperationException(
+                    "The hosted Player was not registered under its initial PeerId.");
+            }
+
+            player.OwnerPeerId = reboundPeerId;
+            if (registry.ContainsKey(originalPeerId)
+                || !registry.TryGetValue(reboundPeerId, out PlayerController? reboundPlayer)
+                || reboundPlayer != player
+                || registry.Count(entry => entry.Value == player) != 1)
+            {
+                throw new InvalidOperationException(
+                    "Changing OwnerPeerId did not replace the old registry key with exactly one new key.");
+            }
+
+            player.OwnerPeerId = 0;
+            if (registry.Any(entry => entry.Value == player))
+            {
+                throw new InvalidOperationException(
+                    "An unowned Player remained addressable through the PeerId registry.");
+            }
+
+            player.OwnerPeerId = originalPeerId;
+            if (!registry.TryGetValue(originalPeerId, out PlayerController? restoredPlayer)
+                || restoredPlayer != player
+                || registry.Count(entry => entry.Value == player) != 1)
+            {
+                throw new InvalidOperationException(
+                    "Changing an unowned Player back to a positive PeerId did not restore one registry entry.");
+            }
+        }
+        finally
+        {
+            if (GodotObject.IsInstanceValid(player) && player.OwnerPeerId != originalPeerId)
+            {
+                player.OwnerPeerId = originalPeerId;
+            }
+        }
     }
 
     private static PlayerController GetOnlyPlayer(Node spawnedPlayers)

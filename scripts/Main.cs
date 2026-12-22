@@ -332,10 +332,16 @@ public partial class Main : Node2D
 
     private void RegisterPlayer(PlayerController player)
     {
+        // PeerId is a changing transport binding. Keep this subscription until the Player
+        // is unregistered so replicated owner changes can update this process's local index.
+        player.OwnerPeerIdChanged -= OnPlayerOwnerPeerIdChanged;
+        player.OwnerPeerIdChanged += OnPlayerOwnerPeerIdChanged;
+
         if (player.OwnerPeerId <= 0)
         {
-            player.OwnerPeerIdChanged -= OnPlayerOwnerPeerIdChanged;
-            player.OwnerPeerIdChanged += OnPlayerOwnerPeerIdChanged;
+            player.InputUpdated -= OnPlayerInputUpdated;
+            player.ShotRequested -= OnPlayerShotRequested;
+            player.Eliminated -= OnPlayerEliminated;
             return;
         }
 
@@ -350,7 +356,6 @@ public partial class Main : Node2D
         }
 
         _playersByPeer[player.OwnerPeerId] = player;
-        player.OwnerPeerIdChanged -= OnPlayerOwnerPeerIdChanged;
         player.InputUpdated -= OnPlayerInputUpdated;
         player.InputUpdated += OnPlayerInputUpdated;
         player.ShotRequested -= OnPlayerShotRequested;
@@ -365,6 +370,23 @@ public partial class Main : Node2D
 
     private void OnPlayerOwnerPeerIdChanged(PlayerController player)
     {
+        // Remove every old key for this exact replica before indexing its current PeerId.
+        // This also handles the unowned (PeerId 0) state without leaving stale RPC lookups.
+        List<int> previousPeerIds = new();
+        foreach (KeyValuePair<int, PlayerController> entry in _playersByPeer)
+        {
+            if (entry.Value == player)
+            {
+                previousPeerIds.Add(entry.Key);
+            }
+        }
+
+        foreach (int previousPeerId in previousPeerIds)
+        {
+            _playersByPeer.Remove(previousPeerId);
+            _combatNetwork?.ForgetPlayer(previousPeerId);
+        }
+
         RegisterPlayer(player);
     }
 
