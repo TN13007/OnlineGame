@@ -91,8 +91,7 @@ public partial class MatchController : Node
     public bool RecordRoundResult(RoundResult result)
     {
         return _runtime is not null
-            && _runtime.TryCommitRoundResult(result)
-            && _runtime.IsComplete;
+            && _runtime.TryCommitRoundResult(result);
     }
 
     /// <summary>
@@ -110,7 +109,7 @@ public partial class MatchController : Node
         RoundResult result = winnerTeam is 0 or 1
             ? RoundResult.TeamWin(roundIndex, winnerTeam, RoundOutcomeReason.TeamCannotContinue)
             : RoundResult.Draw(roundIndex, RoundOutcomeReason.BothTeamsCannotContinue);
-        return RecordRoundResult(result);
+        return RecordRoundResult(result) && IsComplete;
     }
 
     public int GetSpawnSide(int teamId)
