@@ -22,6 +22,8 @@ public partial class CombatNetwork : Node
     {
         if (!_sessionActive
             || _resolvePlayer is null
+            || !Multiplayer.HasMultiplayerPeer()
+            || !player.ControlBinding.IsLocalOwner
             || !player.ControlBinding.IsOwnerConnected
             || !player.IsAlive
             || shotId <= 0
