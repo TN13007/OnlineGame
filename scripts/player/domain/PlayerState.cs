@@ -4,6 +4,7 @@ public sealed class PlayerState
 {
     private readonly PlayerConfiguration _configuration;
 
+    public PlayerConfiguration Configuration => _configuration;
     public int CurrentHealth { get; private set; }
     public int MaximumHealth => _configuration.MaximumHealth;
     public bool IsAlive => CurrentHealth > 0;
