@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/PlayerController.cs" id="1_controller"]
 [ext_resource type="Script" path="res://scripts/player/PlayerMovement.cs" id="2_movement"]
@@ -7,6 +7,11 @@
 [ext_resource type="Script" path="res://scripts/player/PlayerHealth.cs" id="5_health"]
 [ext_resource type="Script" path="res://scripts/player/PlayerVfx.cs" id="6_vfx"]
 [ext_resource type="PackedScene" path="res://scenes/items/pistol.tscn" id="7_pistol"]
+[ext_resource type="Script" path="res://scripts/player/adapters/PlayerControlBinding.cs" id="8_binding"]
+[ext_resource type="Script" path="res://scripts/player/adapters/PlayerInputAdapter.cs" id="9_input"]
+[ext_resource type="Script" path="res://scripts/player/adapters/PlayerLocalViewAdapter.cs" id="10_local_view"]
+[ext_resource type="Script" path="res://scripts/player/adapters/PlayerPresentation.cs" id="11_presentation"]
+[ext_resource type="Script" path="res://scripts/player/adapters/PlayerSimulationAdapter.cs" id="12_simulation"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_player"]
 radius = 16.0
@@ -18,7 +23,7 @@ properties/0/replication_mode = 1
 properties/1/path = NodePath(".:rotation")
 properties/1/spawn = true
 properties/1/replication_mode = 1
-properties/2/path = NodePath(".:OwnerPeerId")
+properties/2/path = NodePath("ControlBinding:OwnerPeerId")
 properties/2/spawn = true
 properties/2/replication_mode = 2
 properties/3/path = NodePath(".:BodyColor")
@@ -30,7 +35,7 @@ properties/4/replication_mode = 2
 properties/5/path = NodePath(".:TeamId")
 properties/5/spawn = true
 properties/5/replication_mode = 2
-properties/6/path = NodePath(".:IsControllable")
+properties/6/path = NodePath("ControlBinding:IsCommandBindingActive")
 properties/6/spawn = true
 properties/6/replication_mode = 2
 
@@ -38,11 +43,23 @@ properties/6/replication_mode = 2
 motion_mode = 1
 script = ExtResource("1_controller")
 
-[node name="PlayerCamera" type="Camera2D" parent="."]
+[node name="ControlBinding" type="Node" parent="."]
+script = ExtResource("8_binding")
+
+[node name="LocalView" type="Node2D" parent="."]
+script = ExtResource("10_local_view")
+
+[node name="PlayerCamera" type="Camera2D" parent="LocalView"]
 enabled = false
 position = Vector2(0, -180)
 ignore_rotation = false
 position_smoothing_enabled = false
+
+[node name="PlayerInput" type="Node" parent="."]
+script = ExtResource("9_input")
+
+[node name="Simulation" type="Node" parent="."]
+script = ExtResource("12_simulation")
 
 [node name="Movement" type="Node" parent="."]
 script = ExtResource("2_movement")
@@ -58,7 +75,10 @@ script = ExtResource("4_aim")
 [node name="Health" type="Node" parent="."]
 script = ExtResource("5_health")
 
-[node name="HealthLabel" type="Label" parent="."]
+[node name="Presentation" type="Node2D" parent="."]
+script = ExtResource("11_presentation")
+
+[node name="HealthLabel" type="Label" parent="Presentation"]
 offset_left = -28.0
 offset_top = -42.0
 offset_right = 28.0
@@ -67,10 +87,10 @@ z_index = 2
 horizontal_alignment = 1
 text = "HP 3"
 
-[node name="Vfx" type="Node2D" parent="."]
+[node name="Vfx" type="Node2D" parent="Presentation"]
 script = ExtResource("6_vfx")
 
-[node name="Body" type="Polygon2D" parent="Vfx"]
+[node name="Body" type="Polygon2D" parent="Presentation/Vfx"]
 polygon = PackedVector2Array(0, -16, 6.1, -14.8, 11.3, -11.3, 14.8, -6.1, 16, 0, 14.8, 6.1, 11.3, 11.3, 6.1, 14.8, 0, 16, -6.1, 14.8, -11.3, 11.3, -14.8, 6.1, -16, 0, -14.8, -6.1, -11.3, -11.3, -6.1, -14.8)
 z_index = 1
 
