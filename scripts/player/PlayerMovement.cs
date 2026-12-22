@@ -7,6 +7,8 @@ public partial class PlayerMovement : Node, IPlayerMotor
 {
     private CharacterBody2D? _body;
 
+    public float CurrentRotation => _body?.Rotation ?? 0.0f;
+
     public void Initialize(CharacterBody2D body)
     {
         _body = body;
