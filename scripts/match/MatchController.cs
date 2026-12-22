@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 /// <summary>
@@ -27,8 +28,9 @@ public partial class MatchController : Node
     public MatchRuntime? Runtime => _runtime;
     public MatchRuleset? Ruleset => _runtime?.Ruleset;
 
-    public bool PrepareMatchStart(MatchRuleset? ruleset = null)
+    public bool PrepareMatchStart(MatchRuleset ruleset)
     {
+        ArgumentNullException.ThrowIfNull(ruleset);
         if (_roster is not null || _runtime is not null)
         {
             return false;
@@ -39,9 +41,7 @@ public partial class MatchController : Node
         _lastPlayedRounds = 0;
         _lastWinningTeamId = null;
 
-        MatchRuleset resolvedRuleset = ruleset
-            ?? MatchRuleset.CreateBombPreset("test_arena", StartingAttackerTeamId);
-        _runtime = new MatchRuntime(resolvedRuleset);
+        _runtime = new MatchRuntime(ruleset);
         return true;
     }
 

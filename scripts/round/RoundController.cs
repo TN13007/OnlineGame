@@ -34,7 +34,7 @@ public partial class RoundController : Node
     private MatchRoster? _matchRoster;
     private bool _matchActive;
     private bool _isServer;
-    private bool _bombModeOwnsCombatResolution;
+    private bool _combatResolutionOwnedExternally;
     private int _completedRounds;
 
     public int CompletedRounds => _completedRounds;
@@ -128,9 +128,38 @@ public partial class RoundController : Node
         }
     }
 
-    public void SetBombModeOwnsCombatResolution(bool enabled)
+    /// <summary>
+    /// Applies the frozen Match timing snapshot before the Match becomes active.
+    /// Main composes Match settings and passes scalar values to avoid a Round -> Match dependency.
+    /// </summary>
+    public void ConfigureMatchTiming(
+        double prepareDurationSeconds,
+        double combatDurationSeconds,
+        double resultDurationSeconds)
     {
-        _bombModeOwnsCombatResolution = enabled;
+        if (_matchActive)
+        {
+            throw new InvalidOperationException("Match timing cannot change after the Match becomes active.");
+        }
+
+        PrepareDurationSeconds = RequirePositiveDuration(prepareDurationSeconds, nameof(prepareDurationSeconds));
+        CombatDurationSeconds = RequirePositiveDuration(combatDurationSeconds, nameof(combatDurationSeconds));
+        ResultDurationSeconds = RequirePositiveDuration(resultDurationSeconds, nameof(resultDurationSeconds));
+    }
+
+    private static double RequirePositiveDuration(double value, string parameterName)
+    {
+        if (!double.IsFinite(value) || value <= 0.0)
+        {
+            throw new ArgumentOutOfRangeException(parameterName, "Duration must be finite and greater than zero.");
+        }
+
+        return value;
+    }
+
+    public void SetCombatResolutionOwnedExternally(bool enabled)
+    {
+        _combatResolutionOwnedExternally = enabled;
         if (enabled && CurrentPhase == GameState.RoundPhase.Combat)
         {
             _roundTimer?.Stop();
@@ -141,7 +170,7 @@ public partial class RoundController : Node
     {
         _matchActive = false;
         _isServer = false;
-        _bombModeOwnsCombatResolution = false;
+        _combatResolutionOwnedExternally = false;
         _completedRounds = 0;
         _matchRoster = null;
         _participantStates.Clear();
@@ -168,7 +197,7 @@ public partial class RoundController : Node
 
         // Preserve elimination throughout every active Match phase. Only Combat may
         // immediately resolve an outcome; Prepare/Result deaths are still Round state.
-        if (!_bombModeOwnsCombatResolution
+        if (!_combatResolutionOwnedExternally
             && CurrentPhase == GameState.RoundPhase.Combat
             && HasTeamWithoutLivingPlayers())
         {
@@ -180,7 +209,7 @@ public partial class RoundController : Node
 
     public bool ResolveCurrentRound()
     {
-        if (_bombModeOwnsCombatResolution
+        if (_combatResolutionOwnedExternally
             || !HasServerAuthority()
             || CurrentPhase != GameState.RoundPhase.Combat
             || _matchRoster is null)
@@ -336,7 +365,7 @@ public partial class RoundController : Node
         }
         else if (CurrentPhase == GameState.RoundPhase.Combat)
         {
-            if (!_bombModeOwnsCombatResolution)
+            if (!_combatResolutionOwnedExternally)
             {
                 ResolveCurrentRound();
             }
@@ -412,7 +441,7 @@ public partial class RoundController : Node
         double duration = currentPhase switch
         {
             GameState.RoundPhase.Prepare => PrepareDurationSeconds,
-            GameState.RoundPhase.Combat => _bombModeOwnsCombatResolution ? 0.0 : CombatDurationSeconds,
+            GameState.RoundPhase.Combat => _combatResolutionOwnedExternally ? 0.0 : CombatDurationSeconds,
             GameState.RoundPhase.Result => ResultDurationSeconds,
             _ => 0.0
         };
@@ -423,7 +452,7 @@ public partial class RoundController : Node
         // Notify after local phase effects and timer setup. A listener may immediately
         // resolve Combat and transition to Result; nothing from this phase may run afterward.
         PhaseChanged?.Invoke(currentPhase);
-        if (!_bombModeOwnsCombatResolution
+        if (!_combatResolutionOwnedExternally
             && currentPhase == GameState.RoundPhase.Combat
             && CurrentPhase == GameState.RoundPhase.Combat
             && HasTeamWithoutLivingPlayers())

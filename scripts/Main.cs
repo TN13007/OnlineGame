@@ -445,19 +445,20 @@ public partial class Main : Node2D
             return;
         }
 
-        MatchRuleset ruleset = MatchRuleset.CreateBombPreset(
+        BombModeRuleset bombModeRuleset = BombModeRuleset.CreatePreset(
             mapId: "test_arena",
             startingAttackerTeamId: _matchController.StartingAttackerTeamId,
-            roomRoundTimeSeconds: Math.Max(1, _roomLobby.RoundTimeSeconds));
+            roomRoundTimeSeconds: Math.Max(1, _roomLobby.RoundTimeSeconds),
+            prepareDurationSeconds: _roundController.PrepareDurationSeconds,
+            resultDurationSeconds: _roundController.ResultDurationSeconds);
 
-        if (!_matchController.PrepareMatchStart(ruleset))
+        if (!_matchController.PrepareMatchStart(bombModeRuleset.MatchRules))
         {
             GD.PushError("[Match][Host] A MatchRuntime or MatchRoster is already active during Match start.");
             _roomLobby.CompleteMatchStart(false);
             return;
         }
 
-        _roundController.CombatDurationSeconds = ruleset.Timing.RoundDurationSeconds;
         bool avatarsCreated = _avatarManager.CreateForMatch(
             candidateRoster,
             participants,
@@ -477,6 +478,13 @@ public partial class Main : Node2D
             _roomLobby.CompleteMatchStart(false);
             return;
         }
+
+        MatchTimingRules timing = bombModeRuleset.MatchRules.Timing;
+        _roundController.ConfigureMatchTiming(
+            timing.PrepareDurationSeconds,
+            timing.RoundDurationSeconds,
+            timing.ResultDurationSeconds);
+        _bombModeController.ConfigureMatchRules(bombModeRuleset);
 
         _roomLobby.CompleteMatchStart(true);
     }
@@ -579,7 +587,7 @@ public partial class Main : Node2D
         _bombModeController.SetMatchActive(active);
         _bombNetwork.SetSessionActive(active);
         _bombNetwork.SetMatchActive(active);
-        _roundController.SetBombModeOwnsCombatResolution(active);
+        _roundController.SetCombatResolutionOwnedExternally(active);
         _roundController.SetMatchActive(
             active,
             active && _networkConnection.IsServer ? _matchController.Roster : null);

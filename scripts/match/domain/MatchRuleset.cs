@@ -7,8 +7,6 @@ using System.Collections.Generic;
 /// </summary>
 public sealed class MatchRuleset
 {
-    public const string BombGameModeId = "bomb";
-
     public string GameModeId { get; }
     public string MapId { get; }
     public MatchTimingRules Timing { get; }
@@ -16,7 +14,6 @@ public sealed class MatchRuleset
     public AbilityRules Abilities { get; }
     public MatchScoringRules Scoring { get; }
     public RoleAssignmentRules RoleAssignment { get; }
-    public BombObjectiveRules? Bomb { get; }
 
     public MatchRuleset(
         string gameModeId,
@@ -25,8 +22,7 @@ public sealed class MatchRuleset
         PlayerLifeRules life,
         AbilityRules abilities,
         MatchScoringRules scoring,
-        RoleAssignmentRules roleAssignment,
-        BombObjectiveRules? bomb = null)
+        RoleAssignmentRules roleAssignment)
     {
         if (string.IsNullOrWhiteSpace(gameModeId))
         {
@@ -53,46 +49,8 @@ public sealed class MatchRuleset
                 nameof(roleAssignment));
         }
 
-        if (string.Equals(GameModeId, BombGameModeId, StringComparison.Ordinal)
-            && bomb is null)
-        {
-            throw new ArgumentException("The Bomb Game Mode requires Bomb objective settings.", nameof(bomb));
-        }
-
-        Bomb = bomb;
     }
 
-    /// <summary>
-    /// Creates the first Bomb preset. A Room-level round-time value overrides the 100-second
-    /// Bomb preset; pass null only when no Room override is present.
-    /// </summary>
-    public static MatchRuleset CreateBombPreset(
-        string mapId,
-        int startingAttackerTeamId,
-        int? roomRoundTimeSeconds = null,
-        PlayerLifeRules? life = null,
-        AbilityRules? abilities = null)
-    {
-        int resolvedRoundSeconds = roomRoundTimeSeconds ?? 100;
-        MatchTimingRules timing = new(
-            prepareDurationSeconds: 20,
-            roundDurationSeconds: resolvedRoundSeconds,
-            resultDurationSeconds: 2);
-
-        return new MatchRuleset(
-            BombGameModeId,
-            mapId,
-            timing,
-            life ?? new PlayerLifeRules(livesPerRound: 1, allowRespawn: false, allowRevive: false),
-            abilities ?? AbilityRules.Empty,
-            new MatchScoringRules(
-                winningScore: 7,
-                pointsPerWin: 1,
-                pointsPerDraw: 0,
-                roundsPerSideSwitch: 3),
-            new RoleAssignmentRules(startingAttackerTeamId, roundsPerSwitch: 3),
-            BombObjectiveRules.Default);
-    }
 }
 
 public sealed class MatchTimingRules
@@ -152,7 +110,7 @@ public enum AbilityUseWindow
 
 /// <summary>
 /// A Match-level ability policy. Its allowed windows are configured outside Game Mode:
-/// Bomb cannot silently disable or narrow an ability enabled by the Match ruleset.
+/// Mode-specific code cannot silently disable or narrow an ability enabled by the Match ruleset.
 /// </summary>
 public sealed class AbilityRule
 {
