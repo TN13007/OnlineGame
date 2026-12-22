@@ -560,7 +560,10 @@ public partial class NetworkSessionLifecycleTest : Node
             livesPerRound: 2,
             allowRespawn: true,
             allowRevive: true);
-        AbilityRules abilityRules = new(new[] { "revive" });
+        AbilityRules abilityRules = new(new[]
+        {
+            new AbilityRule("revive", AbilityUseWindow.Prepare)
+        });
         MatchRuleset ruleset = MatchRuleset.CreateBombPreset(
             mapId: "test_arena",
             startingAttackerTeamId: 1,
@@ -578,6 +581,8 @@ public partial class NetworkSessionLifecycleTest : Node
             || !ruleset.Life.AllowRespawn
             || !ruleset.Life.AllowRevive
             || !ruleset.Abilities.IsEnabled("revive")
+            || !ruleset.Abilities.CanUseIn("revive", AbilityUseWindow.Prepare)
+            || ruleset.Abilities.CanUseIn("revive", AbilityUseWindow.Combat)
             || ruleset.Abilities.IsEnabled("not-enabled"))
         {
             throw new InvalidOperationException(
@@ -590,6 +595,40 @@ public partial class NetworkSessionLifecycleTest : Node
         if (presetWithoutRoomOverride.Timing.RoundDurationSeconds != 100)
         {
             throw new InvalidOperationException("Bomb preset did not use its 100-second Round clock when no Room override exists.");
+        }
+
+        bool mismatchedRotationRejected = false;
+        try
+        {
+            _ = new MatchRuleset(
+                MatchRuleset.BombGameModeId,
+                "test_arena",
+                ruleset.Timing,
+                ruleset.Life,
+                ruleset.Abilities,
+                new MatchScoringRules(7, 1, 0, roundsPerSideSwitch: 3),
+                new RoleAssignmentRules(1, roundsPerSwitch: 2),
+                BombObjectiveRules.Default);
+        }
+        catch (ArgumentException)
+        {
+            mismatchedRotationRejected = true;
+        }
+
+        bool invalidDrawReasonRejected = false;
+        try
+        {
+            _ = RoundResult.Draw(1, RoundOutcomeReason.BombDetonated);
+        }
+        catch (ArgumentException)
+        {
+            invalidDrawReasonRejected = true;
+        }
+
+        if (!mismatchedRotationRejected || !invalidDrawReasonRejected)
+        {
+            throw new InvalidOperationException(
+                "MatchRuleset accepted mismatched role/side rotations or RoundResult accepted a Draw reason for a Team win.");
         }
 
         MatchRuntime runtime = new(ruleset);
