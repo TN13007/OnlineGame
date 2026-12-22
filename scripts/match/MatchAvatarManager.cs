@@ -110,10 +110,10 @@ public partial class MatchAvatarManager : Node
 
             PlayerController player = _playerScene!.Instantiate<PlayerController>();
             player.Name = $"Player_{matchPlayer.MatchPlayerId}";
-            player.OwnerPeerId = peerId;
+            player.ControlBinding.OwnerPeerId = peerId;
             player.TeamId = matchPlayer.Team;
             player.Position = resolveSpawnPosition(matchPlayer.Team, matchPlayer.Slot);
-            player.IsControllable = participant.IsConnected;
+            player.ControlBinding.IsOwnerConnected = participant.IsConnected;
 
             if (!RegisterAvatar(player, matchPlayer.MatchPlayerId))
             {
@@ -144,7 +144,7 @@ public partial class MatchAvatarManager : Node
         player = null;
         if (!_avatarsByPeerId.TryGetValue(peerId, out PlayerController? candidate)
             || !GodotObject.IsInstanceValid(candidate)
-            || candidate.OwnerPeerId != peerId)
+            || candidate.ControlBinding.OwnerPeerId != peerId)
         {
             _avatarsByPeerId.Remove(peerId);
             return false;
@@ -177,7 +177,7 @@ public partial class MatchAvatarManager : Node
     {
         return TryGetByPeerId(peerId, out PlayerController? player)
             && player is not null
-            && player.IsControllable
+            && player.ControlBinding.IsOwnerConnected
             && player.IsAlive
                 ? player
                 : null;
@@ -190,11 +190,12 @@ public partial class MatchAvatarManager : Node
             return false;
         }
 
-        player.IsControllable = false;
+        player.ControlBinding.IsOwnerConnected = false;
+        player.ClearMovementCommand();
         return true;
     }
 
-    public bool TryRebind(int matchPlayerId, int newPeerId, bool controllable)
+    public bool TryRebind(int matchPlayerId, int newPeerId, bool ownerConnected)
     {
         if (newPeerId <= 0
             || !TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
@@ -205,19 +206,20 @@ public partial class MatchAvatarManager : Node
             return false;
         }
 
-        player.OwnerPeerId = newPeerId;
-        player.IsControllable = controllable;
+        player.ControlBinding.OwnerPeerId = newPeerId;
+        player.ControlBinding.IsOwnerConnected = ownerConnected;
         return true;
     }
 
-    public bool ResetForRound(int matchPlayerId, int teamId, Vector2 spawnPosition, bool controllable)
+    public bool ResetForRound(int matchPlayerId, int teamId, Vector2 spawnPosition, bool ownerConnected)
     {
         if (!TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player) || player is null)
         {
             return false;
         }
 
-        player.ResetForRound(teamId, spawnPosition, controllable);
+        player.ControlBinding.IsOwnerConnected = ownerConnected;
+        player.ResetForRound(teamId, spawnPosition);
         return true;
     }
 
@@ -297,18 +299,18 @@ public partial class MatchAvatarManager : Node
             return false;
         }
 
-        if (player.OwnerPeerId > 0
-            && _avatarsByPeerId.TryGetValue(player.OwnerPeerId, out PlayerController? currentPeerAvatar)
+        if (player.ControlBinding.OwnerPeerId > 0
+            && _avatarsByPeerId.TryGetValue(player.ControlBinding.OwnerPeerId, out PlayerController? currentPeerAvatar)
             && currentPeerAvatar != player)
         {
-            GD.PushError($"[Avatar] PeerId {player.OwnerPeerId} already maps to another Avatar.");
+            GD.PushError($"[Avatar] PeerId {player.ControlBinding.OwnerPeerId} already maps to another Avatar.");
             return false;
         }
 
         bool added = _avatars.Add(player);
         if (added)
         {
-            player.OwnerPeerIdChanged += OnOwnerPeerIdChanged;
+            player.ControlBinding.OwnerPeerIdChanged += OnOwnerPeerIdChanged;
             player.InputUpdated += OnPlayerInputUpdated;
             player.ShotRequested += OnPlayerShotRequested;
             player.Eliminated += OnPlayerDepleted;
@@ -320,9 +322,9 @@ public partial class MatchAvatarManager : Node
             _matchPlayerIdsByAvatar[player] = matchPlayerId;
         }
 
-        if (player.OwnerPeerId > 0)
+        if (player.ControlBinding.OwnerPeerId > 0)
         {
-            _avatarsByPeerId[player.OwnerPeerId] = player;
+            _avatarsByPeerId[player.ControlBinding.OwnerPeerId] = player;
         }
 
         if (added)
@@ -359,7 +361,7 @@ public partial class MatchAvatarManager : Node
 
         if (removed)
         {
-            player.OwnerPeerIdChanged -= OnOwnerPeerIdChanged;
+            player.ControlBinding.OwnerPeerIdChanged -= OnOwnerPeerIdChanged;
             player.InputUpdated -= OnPlayerInputUpdated;
             player.ShotRequested -= OnPlayerShotRequested;
             player.Eliminated -= OnPlayerDepleted;
@@ -379,7 +381,8 @@ public partial class MatchAvatarManager : Node
         }
 
         player.StopSessionProcessing();
-        player.OwnerPeerId = 0;
+        player.ControlBinding.IsOwnerConnected = false;
+        player.ControlBinding.OwnerPeerId = 0;
         if (player.IsInsideTree())
         {
             player.QueueFree();
@@ -414,8 +417,9 @@ public partial class MatchAvatarManager : Node
         }
     }
 
-    private void OnOwnerPeerIdChanged(PlayerController player)
+    private void OnOwnerPeerIdChanged(PlayerControlBinding binding)
     {
+        PlayerController player = binding.GetParent<PlayerController>();
         List<int> oldPeerIds = new();
         foreach (KeyValuePair<int, PlayerController> entry in _avatarsByPeerId)
         {
@@ -430,20 +434,20 @@ public partial class MatchAvatarManager : Node
             _avatarsByPeerId.Remove(peerId);
         }
 
-        if (player.OwnerPeerId <= 0)
+        if (binding.OwnerPeerId <= 0)
         {
             return;
         }
 
-        if (_avatarsByPeerId.TryGetValue(player.OwnerPeerId, out PlayerController? existing)
+        if (_avatarsByPeerId.TryGetValue(binding.OwnerPeerId, out PlayerController? existing)
             && existing != player)
         {
             GD.PushError(
-                $"[Avatar] Cannot index Player {player.Name}: PeerId {player.OwnerPeerId} already belongs to another Avatar.");
+                $"[Avatar] Cannot index Player {player.Name}: PeerId {binding.OwnerPeerId} already belongs to another Avatar.");
             return;
         }
 
-        _avatarsByPeerId[player.OwnerPeerId] = player;
+        _avatarsByPeerId[binding.OwnerPeerId] = player;
     }
 
     private void OnPlayerInputUpdated(PlayerController player, Vector2 direction, float rotation)

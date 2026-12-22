@@ -15,6 +15,8 @@ public partial class NetworkSessionLifecycleTest : Node
     {
         try
         {
+            AssertPlayerDomain();
+            AssertPlayerRuntime();
             AssertRoomSubsystems();
             AssertEliminatedSpectatingEligibility();
             AssertEliminatedSpectatorCamera();
@@ -365,8 +367,8 @@ public partial class NetworkSessionLifecycleTest : Node
                         || !GodotObject.IsInstanceValid(hostedPlayer)
                         || hostedPlayer.GetInstanceId() != avatarInstanceId
                         || hostedPlayer.IsAlive
-                        || hostedPlayer.IsControllable
-                        || hostedPlayer.GetNode<Node2D>("Vfx").Visible
+                        || !hostedPlayer.ControlBinding.IsOwnerConnected
+                        || hostedPlayer.GetNode<Node2D>("Presentation/Vfx").Visible
                         || !hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
                         || !avatarManager.TryGetMatchPlayerId(hostedPlayer, out int eliminatedMatchPlayerId)
                         || !roundController.IsEliminated(eliminatedMatchPlayerId))
@@ -378,7 +380,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     for (int frame = 0; frame < 60
                         && (roundController.CurrentPhase == GameState.RoundPhase.Result
                             || hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
-                            || !hostedPlayer.GetNode<Node2D>("Vfx").Visible);
+                            || !hostedPlayer.GetNode<Node2D>("Presentation/Vfx").Visible);
                         frame++)
                     {
                         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -388,8 +390,8 @@ public partial class NetworkSessionLifecycleTest : Node
                         || !GodotObject.IsInstanceValid(hostedPlayer)
                         || hostedPlayer.GetInstanceId() != avatarInstanceId
                         || !hostedPlayer.IsAlive
-                        || !hostedPlayer.IsControllable
-                        || !hostedPlayer.GetNode<Node2D>("Vfx").Visible
+                        || !hostedPlayer.ControlBinding.IsOwnerConnected
+                        || !hostedPlayer.GetNode<Node2D>("Presentation/Vfx").Visible
                         || hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
                         || roundController.IsEliminated(eliminatedMatchPlayerId))
                     {
@@ -986,24 +988,24 @@ public partial class NetworkSessionLifecycleTest : Node
             ?? throw new InvalidOperationException("Could not load the Player scene for spectating tests.");
 
         PlayerController player = playerScene.Instantiate<PlayerController>();
-        player.IsControllable = false;
         AddChild(player);
+        player.TakeDamage(new DamageInfo(3, player, player.GlobalPosition, Vector2.Zero));
 
-        Camera2D camera = player.GetNode<Camera2D>("PlayerCamera");
+        Camera2D camera = player.GetNode<Camera2D>("LocalView/PlayerCamera");
         if (camera.Enabled)
         {
             throw new InvalidOperationException("An eliminated Player camera was enabled before selecting a spectate target.");
         }
 
         player.SetSpectatorCameraActive(true);
-        if (!camera.Enabled || player.IsControllable)
+        if (!camera.Enabled || !player.ControlBinding.IsOwnerConnected || player.IsAlive)
         {
             throw new InvalidOperationException(
                 "Activating the spectator camera enabled neither the camera nor preserved eliminated input restrictions.");
         }
 
         player.SetSpectatorCameraActive(false);
-        if (camera.Enabled || player.IsControllable)
+        if (camera.Enabled || !player.ControlBinding.IsOwnerConnected || player.IsAlive)
         {
             throw new InvalidOperationException(
                 "Clearing the spectator camera left it enabled or changed the eliminated Player controllability.");
@@ -1159,7 +1161,7 @@ public partial class NetworkSessionLifecycleTest : Node
         PlayerController player)
     {
         MatchAvatarManager manager = mainNode.GetNode<MatchAvatarManager>("MatchAvatarManager");
-        int originalPeerId = player.OwnerPeerId;
+        int originalPeerId = player.ControlBinding.OwnerPeerId;
         int reboundPeerId = originalPeerId + 1_000;
 
         try
@@ -1170,7 +1172,17 @@ public partial class NetworkSessionLifecycleTest : Node
                 throw new InvalidOperationException("MatchAvatarManager did not index the initial PeerId.");
             }
 
-            player.OwnerPeerId = reboundPeerId;
+            player.ControlBinding.IsOwnerConnected = false;
+            if (!manager.TryGetByPeerId(originalPeerId, out PlayerController? reserved)
+                || reserved != player
+                || manager.ResolvePlayer(originalPeerId) is not null)
+            {
+                throw new InvalidOperationException(
+                    "Disconnecting a Player must retain its identity lookup but reject active-peer gameplay routing.");
+            }
+            player.ControlBinding.IsOwnerConnected = true;
+
+            player.ControlBinding.OwnerPeerId = reboundPeerId;
             if (manager.TryGetByPeerId(originalPeerId, out _)
                 || !manager.TryGetByPeerId(reboundPeerId, out PlayerController? rebound)
                 || rebound != player)
@@ -1178,13 +1190,13 @@ public partial class NetworkSessionLifecycleTest : Node
                 throw new InvalidOperationException("OwnerPeerId change did not update the manager's derived PeerId index.");
             }
 
-            player.OwnerPeerId = 0;
+            player.ControlBinding.OwnerPeerId = 0;
             if (manager.TryGetByPeerId(reboundPeerId, out _))
             {
                 throw new InvalidOperationException("An unowned Avatar remained addressable by PeerId.");
             }
 
-            player.OwnerPeerId = originalPeerId;
+            player.ControlBinding.OwnerPeerId = originalPeerId;
             if (!manager.TryGetByPeerId(originalPeerId, out PlayerController? restored)
                 || restored != player)
             {
@@ -1193,9 +1205,9 @@ public partial class NetworkSessionLifecycleTest : Node
         }
         finally
         {
-            if (GodotObject.IsInstanceValid(player) && player.OwnerPeerId != originalPeerId)
+            if (GodotObject.IsInstanceValid(player) && player.ControlBinding.OwnerPeerId != originalPeerId)
             {
-                player.OwnerPeerId = originalPeerId;
+                player.ControlBinding.OwnerPeerId = originalPeerId;
             }
         }
     }
@@ -1214,10 +1226,200 @@ public partial class NetworkSessionLifecycleTest : Node
 
     private static void AssertPlayerProcessingStopped(PlayerController player)
     {
-        if (player.IsPhysicsProcessing() || player.IsProcessingUnhandledInput())
+        PlayerInputAdapter input = player.GetNode<PlayerInputAdapter>("PlayerInput");
+        PlayerSimulationAdapter simulation = player.GetNode<PlayerSimulationAdapter>("Simulation");
+        if (input.IsPhysicsProcessing() || input.IsProcessingUnhandledInput()
+            || simulation.IsPhysicsProcessing())
         {
             throw new InvalidOperationException(
-                "Player still processes physics or unhandled input after session teardown begins.");
+                "Player adapters still process physics or unhandled input after session teardown begins.");
+        }
+    }
+
+    private static void AssertPlayerDomain()
+    {
+        bool rejectedInvalidConfiguration = false;
+        try
+        {
+            _ = new PlayerConfiguration(0);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            rejectedInvalidConfiguration = true;
+        }
+
+        bool rejectedInvalidMoveSpeed = false;
+        try
+        {
+            _ = new PlayerConfiguration(3, float.NaN);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            rejectedInvalidMoveSpeed = true;
+        }
+
+        if (!rejectedInvalidConfiguration || !rejectedInvalidMoveSpeed)
+        {
+            throw new InvalidOperationException("PlayerConfiguration accepted invalid health or movement configuration.");
+        }
+
+        PlayerState state = new(new PlayerConfiguration(3, 180.0f));
+        if (state.CurrentHealth != 3 || state.MaximumHealth != 3 || !state.IsAlive)
+        {
+            throw new InvalidOperationException("PlayerState did not initialize from its configuration.");
+        }
+
+        PlayerDamageResult partialDamage = state.ApplyDamage(2);
+        if (partialDamage.PreviousHealth != 3
+            || partialDamage.CurrentHealth != 1
+            || partialDamage.DamageApplied != 2
+            || partialDamage.WasDepleted
+            || !state.IsAlive)
+        {
+            throw new InvalidOperationException("PlayerState did not apply valid non-lethal damage.");
+        }
+
+        PlayerDamageResult ignoredDamage = state.ApplyDamage(0);
+        if (ignoredDamage.Changed || state.CurrentHealth != 1)
+        {
+            throw new InvalidOperationException("PlayerState mutated for non-positive damage.");
+        }
+
+        PlayerDamageResult lethalDamage = state.ApplyDamage(10);
+        if (lethalDamage.PreviousHealth != 1
+            || lethalDamage.CurrentHealth != 0
+            || lethalDamage.DamageApplied != 1
+            || !lethalDamage.WasDepleted
+            || state.IsAlive)
+        {
+            throw new InvalidOperationException("PlayerState did not clamp lethal/overkill damage to zero.");
+        }
+
+        PlayerDamageResult afterDeath = state.ApplyDamage(1);
+        if (afterDeath.Changed || afterDeath.WasDepleted || state.CurrentHealth != 0)
+        {
+            throw new InvalidOperationException("PlayerState accepted damage after depletion.");
+        }
+
+        state.Restore();
+        state.Restore();
+        if (state.CurrentHealth != state.MaximumHealth || !state.IsAlive)
+        {
+            throw new InvalidOperationException("PlayerState Restore was not idempotent.");
+        }
+
+        state.ApplyDamage(1);
+        if (!state.SetCurrentHealth(99)
+            || state.CurrentHealth != state.MaximumHealth
+            || !state.SetCurrentHealth(-5)
+            || state.CurrentHealth != 0)
+        {
+            throw new InvalidOperationException("PlayerState did not clamp replicated health snapshots.");
+        }
+    }
+
+    private static void AssertPlayerRuntime()
+    {
+        PlayerState state = new(new PlayerConfiguration(3, 180.0f));
+        FakePlayerMotor motor = new();
+        PlayerRuntime runtime = new(state, motor);
+
+        if (!runtime.ReceiveMovement(new PlayerMovementCommand(2.0f, 0.0f, MathF.PI / 2.0f)))
+        {
+            throw new InvalidOperationException("PlayerRuntime rejected a finite movement command.");
+        }
+
+        runtime.Tick(0.016f);
+        if (MathF.Abs(motor.DirectionX - 1.0f) > 0.001f
+            || MathF.Abs(motor.DirectionY) > 0.001f
+            || MathF.Abs(motor.TargetRotation - MathF.PI / 2.0f) > 0.001f
+            || MathF.Abs(motor.MoveSpeed - 180.0f) > 0.001f)
+        {
+            throw new InvalidOperationException("PlayerRuntime did not normalize and forward movement intent.");
+        }
+
+        runtime.Tick(0.31f);
+        if (MathF.Abs(motor.DirectionX) > 0.001f || MathF.Abs(motor.DirectionY) > 0.001f)
+        {
+            throw new InvalidOperationException("PlayerRuntime did not neutralize stale movement input.");
+        }
+
+        motor.SetCurrentRotationForTest(MathF.PI / 3.0f);
+        runtime.ClearMovement();
+        runtime.Tick(0.016f);
+        if (MathF.Abs(motor.TargetRotation - MathF.PI / 3.0f) > 0.001f
+            || MathF.Abs(motor.DirectionX) > 0.001f
+            || MathF.Abs(motor.DirectionY) > 0.001f)
+        {
+            throw new InvalidOperationException("Clearing Player movement did not preserve the current facing.");
+        }
+
+        if (runtime.ReceiveMovement(new PlayerMovementCommand(float.NaN, 0.0f, 0.0f)))
+        {
+            throw new InvalidOperationException("PlayerRuntime accepted a non-finite movement command.");
+        }
+
+        runtime.ApplyDamage(3);
+        if (runtime.ReceiveMovement(new PlayerMovementCommand(1.0f, 0.0f, 0.0f)))
+        {
+            throw new InvalidOperationException("PlayerRuntime accepted movement after Player depletion.");
+        }
+
+        int movementCountBeforeDeathTick = motor.MoveCount;
+        runtime.Tick(0.016f);
+        if (motor.MoveCount != movementCountBeforeDeathTick
+            || MathF.Abs(motor.DirectionX) > 0.001f
+            || MathF.Abs(motor.DirectionY) > 0.001f)
+        {
+            throw new InvalidOperationException("PlayerRuntime continued simulating movement while depleted.");
+        }
+
+        runtime.ReceiveMovement(new PlayerMovementCommand(0.0f, 1.0f, MathF.PI / 2.0f));
+        // PlayerController resets CharacterBody2D.Rotation before resetting PlayerRuntime.
+        motor.SetCurrentRotationForTest(0.0f);
+        runtime.ResetMovement(0.0f);
+        runtime.Restore();
+        runtime.Tick(0.016f);
+        if (!runtime.State.IsAlive
+            || runtime.State.CurrentHealth != 3
+            || MathF.Abs(motor.DirectionX) > 0.001f
+            || MathF.Abs(motor.DirectionY) > 0.001f
+            || MathF.Abs(motor.TargetRotation) > 0.001f)
+        {
+            throw new InvalidOperationException(
+                "PlayerRuntime did not restore health and reset movement/rotation state for a new Round.");
+        }
+    }
+
+    private sealed class FakePlayerMotor : IPlayerMotor
+    {
+        public float DirectionX { get; private set; }
+        public float DirectionY { get; private set; }
+        public float TargetRotation { get; private set; }
+        public float CurrentRotation => TargetRotation;
+        public float MoveSpeed { get; private set; }
+        public int MoveCount { get; private set; }
+        public int StopCount { get; private set; }
+
+        public void Move(float directionX, float directionY, float targetRotation, float moveSpeed)
+        {
+            DirectionX = directionX;
+            DirectionY = directionY;
+            TargetRotation = targetRotation;
+            MoveSpeed = moveSpeed;
+            MoveCount++;
+        }
+
+        public void SetCurrentRotationForTest(float rotation)
+        {
+            TargetRotation = rotation;
+        }
+
+        public void Stop()
+        {
+            DirectionX = 0.0f;
+            DirectionY = 0.0f;
+            StopCount++;
         }
     }
 

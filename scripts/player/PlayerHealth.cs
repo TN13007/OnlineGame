@@ -2,12 +2,13 @@ using System;
 using Godot;
 
 /// <summary>
-/// Owns authoritative player health and emits changes for presentation and elimination.
+/// Godot replication adapter for the engine-independent Player health state.
+/// It mirrors authoritative values and forwards replicated snapshots into PlayerRuntime.
 /// </summary>
 public partial class PlayerHealth : Node
 {
-    private const int StartingHealth = 3;
-    private int _currentHealth = StartingHealth;
+    private PlayerController? _owner;
+    private int _currentHealth = PlayerConfiguration.DefaultMaximumHealth;
 
     [Signal]
     public delegate void HealthChangedEventHandler(int currentHealth, int maximumHealth);
@@ -15,48 +16,80 @@ public partial class PlayerHealth : Node
     [Signal]
     public delegate void DepletedEventHandler();
 
+    public event Action<int, int>? HealthValueChanged;
     public event Action<DamageInfo>? DamageReceived;
 
     [Export]
     public int CurrentHealth
     {
         get => _currentHealth;
-        set
-        {
-            int nextHealth = Mathf.Clamp(value, 0, MaximumHealth);
-            if (_currentHealth == nextHealth)
-            {
-                return;
-            }
-
-            bool wasAlive = _currentHealth > 0;
-            _currentHealth = nextHealth;
-            EmitSignal(SignalName.HealthChanged, _currentHealth, MaximumHealth);
-
-            if (wasAlive && _currentHealth == 0)
-            {
-                EmitSignal(SignalName.Depleted);
-            }
-        }
+        set => SetReplicatedHealth(value);
     }
 
-    public int MaximumHealth => StartingHealth;
+    public int MaximumHealth =>
+        _owner?.MaximumHealth ?? PlayerConfiguration.DefaultMaximumHealth;
 
-    public void Restore()
+    public override void _Ready()
     {
-        CurrentHealth = MaximumHealth;
+        _owner = GetParent<PlayerController>();
     }
 
-    public void TakeDamage(DamageInfo damageInfo)
+    public void Initialize(PlayerController owner)
     {
-        if (!Multiplayer.IsServer()
-            || damageInfo.Amount <= 0
-            || CurrentHealth <= 0)
+        _owner = owner ?? throw new ArgumentNullException(nameof(owner));
+        _owner.ApplyReplicatedHealth(_currentHealth);
+    }
+
+    public void PublishFromRuntime(int currentHealth, int maximumHealth)
+    {
+        int nextHealth = Mathf.Clamp(currentHealth, 0, Math.Max(maximumHealth, 1));
+        if (_currentHealth == nextHealth)
         {
             return;
         }
 
+        int previousHealth = _currentHealth;
+        _currentHealth = nextHealth;
+        NotifyHealthValueChanged(previousHealth);
+    }
+
+    public void Restore()
+    {
+        _owner?.RestoreHealth();
+    }
+
+    public void TakeDamage(DamageInfo damageInfo)
+    {
+        _owner?.TakeDamage(damageInfo);
+    }
+
+    public void ReportDamageReceived(DamageInfo damageInfo)
+    {
         DamageReceived?.Invoke(damageInfo);
-        CurrentHealth -= damageInfo.Amount;
+    }
+
+    private void SetReplicatedHealth(int currentHealth)
+    {
+        int nextHealth = Mathf.Clamp(currentHealth, 0, Math.Max(MaximumHealth, 1));
+        if (_currentHealth == nextHealth)
+        {
+            return;
+        }
+
+        int previousHealth = _currentHealth;
+        _currentHealth = nextHealth;
+        _owner?.ApplyReplicatedHealth(_currentHealth);
+        NotifyHealthValueChanged(previousHealth);
+    }
+
+    private void NotifyHealthValueChanged(int previousHealth)
+    {
+        EmitSignal(SignalName.HealthChanged, _currentHealth, MaximumHealth);
+        HealthValueChanged?.Invoke(_currentHealth, MaximumHealth);
+
+        if (previousHealth > 0 && _currentHealth == 0)
+        {
+            EmitSignal(SignalName.Depleted);
+        }
     }
 }

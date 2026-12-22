@@ -22,7 +22,10 @@ public partial class CombatNetwork : Node
     {
         if (!_sessionActive
             || _resolvePlayer is null
-            || !player.IsControllable
+            || !Multiplayer.HasMultiplayerPeer()
+            || !player.ControlBinding.IsLocalOwner
+            || !player.ControlBinding.IsOwnerConnected
+            || !player.IsAlive
             || shotId <= 0
             || !float.IsFinite(aimRotation))
         {
@@ -31,7 +34,7 @@ public partial class CombatNetwork : Node
 
         if (Multiplayer.IsServer())
         {
-            ProcessShot(player.OwnerPeerId, shotId, aimRotation);
+            ProcessShot(player.ControlBinding.OwnerPeerId, shotId, aimRotation);
             return;
         }
 
@@ -106,7 +109,7 @@ public partial class CombatNetwork : Node
 
         _lastShotIds[senderPeerId] = shotId;
 
-        if (player.OwnerPeerId != senderPeerId || !player.IsAlive || !player.IsControllable)
+        if (player.ControlBinding.OwnerPeerId != senderPeerId || !player.IsAlive || !player.ControlBinding.IsOwnerConnected)
         {
             RejectShot(senderPeerId, player, shotId);
             return;
