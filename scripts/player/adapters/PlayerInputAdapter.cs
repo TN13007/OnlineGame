@@ -16,6 +16,7 @@ public partial class PlayerInputAdapter : Node
     private PlayerEquipment? _equipment;
     private bool _playerAlive = true;
     private bool _captureRequested;
+    private bool _ownsLocalInput;
     private bool _stopping;
     private float _requestedRotation;
     private long _nextShotId;
@@ -148,8 +149,12 @@ public partial class PlayerInputAdapter : Node
         _stopping = true;
         SetPhysicsProcess(false);
         SetProcessUnhandledInput(false);
-        _captureRequested = false;
-        ApplyMouseCapture();
+        if (_ownsLocalInput)
+        {
+            _ownsLocalInput = false;
+            _captureRequested = false;
+            ApplyMouseCapture();
+        }
     }
 
     public override void _ExitTree()
@@ -159,8 +164,12 @@ public partial class PlayerInputAdapter : Node
             _binding.BindingChanged -= OnBindingChanged;
         }
 
-        _captureRequested = false;
-        Input.MouseMode = Input.MouseModeEnum.Visible;
+        if (_ownsLocalInput)
+        {
+            _ownsLocalInput = false;
+            _captureRequested = false;
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
     }
 
     private bool CanReadLocalInput()
@@ -186,7 +195,13 @@ public partial class PlayerInputAdapter : Node
             && _player.IsAlive
             && _binding?.IsLocalOwner == true;
 
-        if (shouldOwnInput)
+        if (shouldOwnInput == _ownsLocalInput)
+        {
+            return;
+        }
+
+        _ownsLocalInput = shouldOwnInput;
+        if (_ownsLocalInput)
         {
             _requestedRotation = _player!.Rotation;
             _captureRequested = true;
