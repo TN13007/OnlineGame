@@ -192,7 +192,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public void ApplyReplicatedHealth(int currentHealth)
     {
-        _runtime?.SynchronizeHealth(currentHealth);
+        _runtime?.SetCurrentHealth(currentHealth);
     }
 
     public void RestoreHealth()
