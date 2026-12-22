@@ -46,6 +46,13 @@ public sealed class MatchRuleset
         Scoring = scoring ?? throw new ArgumentNullException(nameof(scoring));
         RoleAssignment = roleAssignment ?? throw new ArgumentNullException(nameof(roleAssignment));
 
+        if (Scoring.RoundsPerSideSwitch != RoleAssignment.RoundsPerSwitch)
+        {
+            throw new ArgumentException(
+                "CombatRole and physical SpawnSide must use the same side-switch interval.",
+                nameof(roleAssignment));
+        }
+
         if (string.Equals(GameModeId, BombGameModeId, StringComparison.Ordinal)
             && bomb is null)
         {
@@ -134,41 +141,94 @@ public sealed class PlayerLifeRules
     }
 }
 
+[Flags]
+public enum AbilityUseWindow
+{
+    None = 0,
+    Prepare = 1,
+    Combat = 2,
+    Result = 4
+}
+
 /// <summary>
-/// Match-level ability allow-list. It deliberately contains no Game Mode-specific restrictions:
-/// Bomb cannot silently disable an ability that the Match ruleset enables.
+/// A Match-level ability policy. Its allowed windows are configured outside Game Mode:
+/// Bomb cannot silently disable or narrow an ability enabled by the Match ruleset.
+/// </summary>
+public sealed class AbilityRule
+{
+    public string AbilityId { get; }
+    public AbilityUseWindow AllowedWindows { get; }
+
+    public AbilityRule(string abilityId, AbilityUseWindow allowedWindows)
+    {
+        if (string.IsNullOrWhiteSpace(abilityId))
+        {
+            throw new ArgumentException("AbilityId is required.", nameof(abilityId));
+        }
+
+        const AbilityUseWindow validWindows =
+            AbilityUseWindow.Prepare | AbilityUseWindow.Combat | AbilityUseWindow.Result;
+
+        if (allowedWindows == AbilityUseWindow.None
+            || (allowedWindows & ~validWindows) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(allowedWindows));
+        }
+
+        AbilityId = abilityId;
+        AllowedWindows = allowedWindows;
+    }
+
+    public bool IsAllowedIn(AbilityUseWindow window)
+    {
+        return window != AbilityUseWindow.None
+            && (window & (window - 1)) == 0
+            && (AllowedWindows & window) != 0;
+    }
+}
+
+/// <summary>
+/// Immutable allow-list of Match abilities and their allowed lifecycle windows.
 /// </summary>
 public sealed class AbilityRules
 {
-    private readonly HashSet<string> _enabledAbilityIds;
+    private readonly Dictionary<string, AbilityRule> _rulesById;
 
-    public static AbilityRules Empty => new(Array.Empty<string>());
+    public static AbilityRules Empty => new(Array.Empty<AbilityRule>());
 
-    public AbilityRules(IEnumerable<string> enabledAbilityIds)
+    public AbilityRules(IEnumerable<AbilityRule> rules)
     {
-        ArgumentNullException.ThrowIfNull(enabledAbilityIds);
-        _enabledAbilityIds = new HashSet<string>(StringComparer.Ordinal);
+        ArgumentNullException.ThrowIfNull(rules);
+        _rulesById = new Dictionary<string, AbilityRule>(StringComparer.Ordinal);
 
-        foreach (string abilityId in enabledAbilityIds)
+        foreach (AbilityRule rule in rules)
         {
-            if (string.IsNullOrWhiteSpace(abilityId))
+            ArgumentNullException.ThrowIfNull(rule);
+            if (!_rulesById.TryAdd(rule.AbilityId, rule))
             {
-                throw new ArgumentException("Ability IDs must be non-empty.", nameof(enabledAbilityIds));
+                throw new ArgumentException(
+                    $"Duplicate ability rule '{rule.AbilityId}'.",
+                    nameof(rules));
             }
-
-            _enabledAbilityIds.Add(abilityId);
         }
     }
 
     public bool IsEnabled(string abilityId)
     {
         return !string.IsNullOrWhiteSpace(abilityId)
-            && _enabledAbilityIds.Contains(abilityId);
+            && _rulesById.ContainsKey(abilityId);
     }
 
-    public IReadOnlyCollection<string> GetEnabledAbilityIds()
+    public bool CanUseIn(string abilityId, AbilityUseWindow window)
     {
-        return Array.AsReadOnly(new List<string>(_enabledAbilityIds).ToArray());
+        return !string.IsNullOrWhiteSpace(abilityId)
+            && _rulesById.TryGetValue(abilityId, out AbilityRule? rule)
+            && rule.IsAllowedIn(window);
+    }
+
+    public IReadOnlyCollection<AbilityRule> GetRules()
+    {
+        return Array.AsReadOnly(new List<AbilityRule>(_rulesById.Values).ToArray());
     }
 }
 
