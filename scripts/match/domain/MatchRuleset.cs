@@ -181,9 +181,11 @@ public sealed class AbilityRule
 
     public bool IsAllowedIn(AbilityUseWindow window)
     {
-        return window != AbilityUseWindow.None
-            && (window & (window - 1)) == 0
-            && (AllowedWindows & window) != 0;
+        int windowValue = (int)window;
+        int allowedValue = (int)AllowedWindows;
+        return windowValue != 0
+            && (windowValue & (windowValue - 1)) == 0
+            && (allowedValue & windowValue) != 0;
     }
 }
 
