@@ -3,7 +3,7 @@ using System;
 /// <summary>
 /// Engine-independent Round application runtime for the Bomb ruleset. Life/Ability supplies
 /// team-continuation facts after its own resolution; this runtime owns outcome ordering and
-/// the single active Round clock.
+/// the single active Round clock. One instance represents exactly one Round.
 /// </summary>
 public sealed class RoundRuntime
 {
@@ -12,7 +12,6 @@ public sealed class RoundRuntime
     private readonly RoleAssignmentRules _roleAssignment;
     private readonly BombObjectiveRuntime _bombObjective;
     private readonly RoundOutcomeEvaluator _outcomeEvaluator;
-    private readonly double _roundDurationSeconds;
     private double _roundRemainingSeconds;
 
     public RoundRuntime(
@@ -43,7 +42,6 @@ public sealed class RoundRuntime
         _roleAssignment = roleAssignment ?? throw new ArgumentNullException(nameof(roleAssignment));
         _bombObjective = bombObjective ?? throw new ArgumentNullException(nameof(bombObjective));
         _outcomeEvaluator = outcomeEvaluator ?? new RoundOutcomeEvaluator();
-        _roundDurationSeconds = roundDurationSeconds;
         _roundRemainingSeconds = roundDurationSeconds;
     }
 
@@ -141,17 +139,10 @@ public sealed class RoundRuntime
         return null;
     }
 
-    public void ResetForRound()
-    {
-        _bombObjective.ResetForRound();
-        _roundRemainingSeconds = _roundDurationSeconds;
-        Result = null;
-    }
-
     private RoundResult Commit(RoundResult result)
     {
         Result ??= result;
-        return Result;
+        return Result!;
     }
 
     private bool IsBombPlanted =>
