@@ -120,7 +120,8 @@ public partial class BombNetwork : Node
     {
         _sessionActive = false;
         _matchActive = false;
-        _matchEpoch = 0;
+        // Keep the Host epoch monotonic across reconnects and Match restarts so a delayed
+        // snapshot from an earlier Match can never look current again.
         _lastReceivedMatchEpoch = 0;
         _lastReceivedRoundIndex = 0;
         _lastInteractPacketTicks.Clear();
@@ -150,11 +151,24 @@ public partial class BombNetwork : Node
             || _avatarManager is null
             || _matchController is null
             || _bombModeController is null
-            || _avatarManager.ResolvePlayer(senderPeerId) is not PlayerController player
+            || !_matchController.TryGetMatchPlayerId(senderPeerId, out int matchPlayerId))
+        {
+            return;
+        }
+
+        // Always accept release. Rate limiting a release can leave an Interact state held
+        // until heartbeat expiry, especially when a key is tapped quickly.
+        if (!isHoldingInteract)
+        {
+            _bombModeController.SetInteractionHeld(matchPlayerId, false);
+            _lastInteractPacketTicks.Remove(senderPeerId);
+            return;
+        }
+
+        if (_avatarManager.ResolvePlayer(senderPeerId) is not PlayerController player
             || player.ControlBinding.OwnerPeerId != senderPeerId
             || !player.ControlBinding.IsOwnerConnected
-            || !player.IsAlive
-            || !_matchController.TryGetMatchPlayerId(senderPeerId, out int matchPlayerId))
+            || !player.IsAlive)
         {
             return;
         }
@@ -168,7 +182,7 @@ public partial class BombNetwork : Node
         }
 
         _lastInteractPacketTicks[senderPeerId] = now;
-        _bombModeController.SetInteractionHeld(matchPlayerId, isHoldingInteract);
+        _bombModeController.SetInteractionHeld(matchPlayerId, true);
     }
 
     [Rpc(
