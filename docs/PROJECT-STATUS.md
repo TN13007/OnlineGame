@@ -23,7 +23,7 @@ Canonical ownership: [FEATURE-CATALOG.md](FEATURE-CATALOG.md) tracks feature IDs
 
 ## Current focus
 
-The elimination-based Match/Round loop is accepted for the tested 1v1 Host/Client scope. The next gameplay increment is the Bomb Objective. The gameplay rules are settled; Issues #21 and #22 remain open for implementation and verification, not owner decisions. The Bomb ruleset starts Team A as Attacker and Team B as Defender, switches CombatRole and physical SpawnSide after every three played Rounds, awards an unplanted Round timeout to Defenders, and uses the independent Life/Ability/Timing/Outcome configuration described in MATCH-ROUND-MODE-ARCHITECTURE.md.
+The elimination-based Match/Round loop is accepted for the tested 1v1 Host/Client scope. The next gameplay increment is the Bomb Objective. The gameplay rules are settled; Issues #21 and #22 remain open for implementation and verification, not owner decisions. The opening TeamId → CombatRole assignment is supplied by RoleAssignmentRules; CombatRole and physical SpawnSide switch after every three played Rounds. An unplanted Round timeout awards Defenders. Life/Ability/Timing/Outcome remain independent configuration described in MATCH-ROUND-MODE-ARCHITECTURE.md.
 
 ## Outstanding acceptance
 
@@ -38,7 +38,7 @@ The elimination-based Match/Round loop is accepted for the tested 1v1 Host/Clien
 
 | Rule | Settled value / behavior | Implementation state |
 |---|---|---|
-| Initial Bomb roles | Team A = Attacker; Team B = Defender | Not implemented |
+| Initial Bomb roles | Frozen TeamId → CombatRole assignment from RoleAssignmentRules | Not implemented |
 | Role and physical side rotation | Teams exchange CombatRole and SpawnSide every 3 played Rounds; Draws count | Physical SpawnSide rotation exists; CombatRole rotation not implemented |
 | Pre-plant elimination | If one Team cannot continue, the opposing CombatRole wins; mutual inability to continue is a Draw | Current elimination-only policy is implemented for the no-return baseline; Bomb-aware evaluator not implemented |
 | After plant | Elimination alone cannot resolve; Bomb defuse/detonation decides | Not implemented |
