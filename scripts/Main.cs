@@ -20,6 +20,8 @@ public partial class Main : Node2D
     private MatchController _matchController = null!;
     private NetworkConnection _networkConnection = null!;
     private PlayerMovementNetwork _movementNetwork = null!;
+    private BombNetwork _bombNetwork = null!;
+    private BombModeController _bombModeController = null!;
     private int _spectatorTargetPeerId;
     private Marker2D[] _teamASpawnPoints = new Marker2D[MaximumPlayersPerTeam];
     private Marker2D[] _teamBSpawnPoints = new Marker2D[MaximumPlayersPerTeam];
@@ -65,12 +67,14 @@ public partial class Main : Node2D
         _matchController = GetNode<MatchController>("MatchController");
         _networkConnection = GetNode<NetworkConnection>("NetworkConnection");
         _movementNetwork = GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
+        _bombNetwork = GetNode<BombNetwork>("BombNetwork");
+        _bombModeController = GetNode<BombModeController>("BombModeController");
         _roundController.Initialize(
             _gameState,
             GetNode<StaticBody2D>("TestArena/TeamABarrier"),
             GetNode<StaticBody2D>("TestArena/TeamBBarrier"));
         _roundController.PhaseChanged += OnRoundPhaseChanged;
-        _roundController.RoundResolved += OnRoundResolved;
+        _roundController.RoundResultCommitted += OnRoundResolved;
         _roomLobby.Initialize(_teamASpawnPoints.Length, _teamBSpawnPoints.Length);
         _roomLobby.SetEliminationPresentationResolver(IsPlayerEliminatedForPresentation);
 
@@ -86,9 +90,33 @@ public partial class Main : Node2D
         _avatarManager.AvatarChanged += OnAvatarChanged;
         _avatarManager.PlayerInputUpdated += OnPlayerInputUpdated;
         _avatarManager.PlayerShotRequested += OnPlayerShotRequested;
+        _avatarManager.PlayerInteractUpdated += OnPlayerInteractUpdated;
         _avatarManager.PlayerEliminated += OnPlayerEliminated;
         _combatNetwork.Initialize(_avatarManager.ResolvePlayer);
         _movementNetwork.Initialize(_avatarManager.ResolvePlayer);
+
+        List<BombSiteArea> bombSites = new();
+        foreach (Node child in GetNode<Node2D>("TestArena/BombSites").GetChildren())
+        {
+            if (child is BombSiteArea site)
+            {
+                bombSites.Add(site);
+            }
+        }
+
+        bool bombMapValid = _bombModeController.Initialize(
+            _matchController,
+            _roundController,
+            _avatarManager,
+            bombSites,
+            GetNode<BombObjectivePresentation>("TestArena/BombObjectivePresentation"));
+        if (!bombMapValid)
+        {
+            GD.PushError("[Bomb] TestArena has no valid Bomb Sites; Match start will be rejected.");
+        }
+
+        _bombNetwork.Initialize(_avatarManager, _matchController, _bombModeController);
+        _bombModeController.SnapshotReady += _bombNetwork.BroadcastSnapshot;
 
         _hostButton.Pressed += OnHostPressed;
         _joinButton.Pressed += OnJoinPressed;
@@ -123,7 +151,7 @@ public partial class Main : Node2D
         if (_roundController is not null)
         {
             _roundController.PhaseChanged -= OnRoundPhaseChanged;
-            _roundController.RoundResolved -= OnRoundResolved;
+            _roundController.RoundResultCommitted -= OnRoundResolved;
         }
 
         if (_avatarManager is not null)
@@ -131,6 +159,7 @@ public partial class Main : Node2D
             _avatarManager.AvatarChanged -= OnAvatarChanged;
             _avatarManager.PlayerInputUpdated -= OnPlayerInputUpdated;
             _avatarManager.PlayerShotRequested -= OnPlayerShotRequested;
+            _avatarManager.PlayerInteractUpdated -= OnPlayerInteractUpdated;
             _avatarManager.PlayerEliminated -= OnPlayerEliminated;
         }
 
@@ -143,6 +172,11 @@ public partial class Main : Node2D
             _roomLobby.PlayerResumed -= OnPlayerResumed;
             _roomLobby.PlayerReservationExpired -= OnPlayerReservationExpired;
             _roomLobby.RoomChanged -= OnRoomChanged;
+        }
+
+        if (_bombModeController is not null)
+        {
+            _bombModeController.SnapshotReady -= _bombNetwork.BroadcastSnapshot;
         }
 
         ResetLocalSession();
