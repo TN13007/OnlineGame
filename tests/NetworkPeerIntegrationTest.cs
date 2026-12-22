@@ -499,13 +499,19 @@ public partial class NetworkPeerIntegrationTest : Node
             "client observing connected-death Result");
         AssertBarrierState(main, combatOpen: false, "client P1 connected-death Result");
         PlayerController connectedDeadReplica = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        await WaitUntil(
+            () => !connectedDeadReplica.IsAlive
+                && !connectedDeadReplica.IsControllable
+                && !connectedDeadReplica.GetNode<Node2D>("Vfx").Visible
+                && connectedDeadReplica.GetNode<CollisionShape2D>("CollisionShape2D").Disabled,
+            "client replica receiving health depletion and deferred collision/presentation state");
         if (connectedDeadReplica.IsAlive
             || connectedDeadReplica.IsControllable
             || connectedDeadReplica.GetNode<Node2D>("Vfx").Visible
             || !connectedDeadReplica.GetNode<CollisionShape2D>("CollisionShape2D").Disabled)
         {
             throw new InvalidOperationException(
-                "The connected-death replica was not hidden, uncontrollable and non-collidable.");
+                "The connected-death replica was not hidden, uncontrollable and non-collidable after replication settled.");
         }
 
         WriteMarker(readyFile, "client-p1-result");
