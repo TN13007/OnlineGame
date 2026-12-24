@@ -75,7 +75,7 @@ public partial class PlayerInventory : Node2D
 
         foreach (Node child in weapons.GetChildren())
         {
-            if (child is not Node2D || child is not IUsableItem weapon)
+            if (child is not Node2D weaponNode || child is not IUsableItem weapon)
             {
                 continue;
             }
@@ -99,7 +99,6 @@ public partial class PlayerInventory : Node2D
         {
             Entry? firstWeapon = FindFirstWeapon();
             SelectedItemId = firstWeapon?.ItemId ?? (_items.Count > 0 ? _items[0].ItemId : string.Empty);
-        }
         }
     }
 
