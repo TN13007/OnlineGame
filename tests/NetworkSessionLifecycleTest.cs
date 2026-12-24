@@ -155,11 +155,12 @@ public partial class NetworkSessionLifecycleTest : Node
                 Button startMatchButton = main.GetNode<Button>(
                     "RoomLobby/LobbyPanel/Layout/Actions/HostActions/MatchActions/StartMatchButton");
 
-                if (!status.Text.Contains("1/4 Players")
-                    || !status.Text.Contains("0/6 Spectators"))
+                string roomSummary = roomLobby.GetSummary();
+                if (!roomSummary.Contains("1/4 Players")
+                    || !roomSummary.Contains("0/6 Spectators"))
                 {
                     throw new InvalidOperationException(
-                        $"Unexpected default room configuration: {status.Text}");
+                        $"Unexpected default room configuration: {roomSummary}");
                 }
 
                 if (attempt == 1)
