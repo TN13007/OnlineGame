@@ -602,10 +602,10 @@ public partial class NetworkPeerIntegrationTest : Node
         PlayerController target = GetPlayerForTeam(spawnedPlayers, teamId: 0);
         Vector2 observerPosition = observer.GlobalPosition;
         Vector2 targetPosition = target.GlobalPosition;
-        float observerRotation = observer.Rotation;
+        float observerAimRotation = observer.Aim.Rotation;
 
         observer.GlobalPosition = new Vector2(100.0f, 0.0f);
-        observer.Rotation = 0.0f;
+        observer.Aim.Rotation = 0.0f;
         target.GlobalPosition = new Vector2(100.0f, 200.0f);
         WriteMarker(readyFile, "visibility-test-start");
 
@@ -613,7 +613,7 @@ public partial class NetworkPeerIntegrationTest : Node
             () => File.Exists(Marker(readyFile, "visibility-hidden")),
             "client confirming an enemy behind its facing direction is not spawned");
 
-        observer.Rotation = Mathf.Pi;
+        observer.Aim.Rotation = Mathf.Pi;
         target.GlobalPosition = new Vector2(300.0f, 200.0f);
         WriteMarker(readyFile, "allow-visibility-occlusion");
         await WaitUntil(
@@ -627,7 +627,7 @@ public partial class NetworkPeerIntegrationTest : Node
             "client receiving the current enemy state after visibility is restored");
 
         observer.GlobalPosition = observerPosition;
-        observer.Rotation = observerRotation;
+        observer.Aim.Rotation = observerAimRotation;
         target.GlobalPosition = targetPosition;
         GD.Print("E2E_HOST_VISIBILITY_PASS fov_hidden=true wall_occlusion=true current_state_on_reveal=true.");
     }
