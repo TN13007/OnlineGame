@@ -210,22 +210,17 @@ public partial class HostPlayerVisibilityCoordinator : Node
         IReadOnlyList<Vector2> occluderVertices = _occluderSource.GetWorldVertices(
             _profile.OccluderCollisionMask);
         PhysicsDirectSpaceState2D spaceState = _mapRoot.GetWorld2D().DirectSpaceState;
-        Dictionary<PlayerController, VisionFrame?> framesByObserver = new(
-            ReferenceEqualityComparer.Instance);
-
         UpdateRemoteVisibility(
             avatars,
             participants,
             connectedPeerIds,
             spaceState,
-            occluderVertices,
-            framesByObserver);
+            occluderVertices);
         UpdateHostLocalVisibility(
             avatars,
             participants,
             spaceState,
-            occluderVertices,
-            framesByObserver);
+            occluderVertices);
     }
 
     private List<PlayerController> GetActiveAvatars()
@@ -246,7 +241,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
         HashSet<int> connectedPeerIds,
         PhysicsDirectSpaceState2D spaceState,
         IReadOnlyList<Vector2> occluderVertices,
-        Dictionary<PlayerController, VisionFrame?> framesByObserver)
+        IReadOnlyList<Vector2> occluderVertices)
     {
         int hostPeerId = Multiplayer.GetUniqueId();
         HashSet<int> currentRecipientPeerIds = participants
@@ -279,7 +274,6 @@ public partial class HostPlayerVisibilityCoordinator : Node
                     participants,
                     spaceState,
                     occluderVertices,
-                    framesByObserver,
                     isHostLocalView: false);
             }
         }
@@ -290,7 +284,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
         IReadOnlyList<RoomParticipant> participants,
         PhysicsDirectSpaceState2D spaceState,
         IReadOnlyList<Vector2> occluderVertices,
-        Dictionary<PlayerController, VisionFrame?> framesByObserver)
+        IReadOnlyList<Vector2> occluderVertices)
     {
         int hostPeerId = Multiplayer.GetUniqueId();
         RoomParticipant? host = participants.FirstOrDefault(participant =>
@@ -309,7 +303,6 @@ public partial class HostPlayerVisibilityCoordinator : Node
             participants,
             spaceState,
             occluderVertices,
-            framesByObserver,
             isHostLocalView: true);
     }
 
@@ -320,7 +313,6 @@ public partial class HostPlayerVisibilityCoordinator : Node
         IReadOnlyList<RoomParticipant> participants,
         PhysicsDirectSpaceState2D spaceState,
         IReadOnlyList<Vector2> occluderVertices,
-        Dictionary<PlayerController, VisionFrame?> framesByObserver,
         bool isHostLocalView)
     {
         PlayerController? observer = ResolveObserver(recipient, participants);
