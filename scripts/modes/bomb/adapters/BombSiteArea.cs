@@ -2,7 +2,7 @@ using Godot;
 
 /// <summary>
 /// Editor-authored Bomb planting region. Maps place this scene under their BombSites container.
-/// Only the Host should use ContainsPlayer to produce the authoritative IsInsideBombSite fact.
+/// This component reports geometry only; Bomb Mode derives role and eligibility separately.
 /// </summary>
 [Tool]
 [GlobalClass]
@@ -52,16 +52,16 @@ public partial class BombSiteArea : Area2D
     }
 
     /// <summary>
-    /// Returns the current physics overlap for a Player body.
+    /// Returns the current physics overlap for a physics body.
     /// Call from the authoritative Host after the physics step; this is not client input.
     /// </summary>
-    public bool ContainsPlayer(PlayerController? player)
+    public bool ContainsBody(PhysicsBody2D? body)
     {
-        return player is not null
-            && GodotObject.IsInstanceValid(player)
+        return body is not null
+            && GodotObject.IsInstanceValid(body)
             && IsInsideTree()
-            && player.IsInsideTree()
+            && body.IsInsideTree()
             && Monitoring
-            && OverlapsBody(player);
+            && OverlapsBody(body);
     }
 }

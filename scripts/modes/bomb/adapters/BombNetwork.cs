@@ -89,6 +89,30 @@ public partial class BombNetwork : Node
             isHoldingInteract);
     }
 
+    public void SubmitEquipmentSlot(PlayerController player, int slot)
+    {
+        if (!CanSubmitPlayerIntent(player)) return;
+        int peerId = player.ControlBinding.OwnerPeerId;
+        if (Multiplayer.IsServer())
+        {
+            ProcessEquipmentSlot(peerId, _matchEpoch, _bombModeController?.CurrentRoundIndex ?? 0, slot);
+            return;
+        }
+        RpcId(ServerPeerId, MethodName.ReceiveEquipmentSlotRequest, _lastReceivedMatchEpoch, _lastReceivedRoundIndex, slot);
+    }
+
+    public void SubmitDropBomb(PlayerController player)
+    {
+        if (!CanSubmitPlayerIntent(player)) return;
+        int peerId = player.ControlBinding.OwnerPeerId;
+        if (Multiplayer.IsServer())
+        {
+            ProcessDropBomb(peerId, _matchEpoch, _bombModeController?.CurrentRoundIndex ?? 0);
+            return;
+        }
+        RpcId(ServerPeerId, MethodName.ReceiveDropBombRequest, _lastReceivedMatchEpoch, _lastReceivedRoundIndex);
+    }
+
     public void ForgetPeer(int peerId)
     {
         _lastInteractPacketTicks.Remove(peerId);
@@ -202,6 +226,57 @@ public partial class BombNetwork : Node
 
         _lastInteractPacketTicks[senderPeerId] = now;
         _bombModeController.SetInteractionHeld(matchPlayerId, true);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false,
+        TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void ReceiveEquipmentSlotRequest(int matchEpoch, int roundIndex, int slot)
+    {
+        if (!_sessionActive || !_matchActive || !IsServer()) return;
+        ProcessEquipmentSlot((int)Multiplayer.GetRemoteSenderId(), matchEpoch, roundIndex, slot);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false,
+        TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void ReceiveDropBombRequest(int matchEpoch, int roundIndex)
+    {
+        if (!_sessionActive || !_matchActive || !IsServer()) return;
+        ProcessDropBomb((int)Multiplayer.GetRemoteSenderId(), matchEpoch, roundIndex);
+    }
+
+    private void ProcessEquipmentSlot(int senderPeerId, int matchEpoch, int roundIndex, int slot)
+    {
+        if (!IsCurrentPlayerRequest(senderPeerId, matchEpoch, roundIndex, out int matchPlayerId)) return;
+        if (_avatarManager!.ResolvePlayer(senderPeerId) is not PlayerController player
+            || player.ControlBinding.OwnerPeerId != senderPeerId
+            || !player.ControlBinding.IsOwnerConnected || !player.IsAlive) return;
+        _bombModeController!.TrySelectEquipmentSlot(matchPlayerId, slot);
+    }
+
+    private void ProcessDropBomb(int senderPeerId, int matchEpoch, int roundIndex)
+    {
+        if (!IsCurrentPlayerRequest(senderPeerId, matchEpoch, roundIndex, out int matchPlayerId)) return;
+        if (_avatarManager!.ResolvePlayer(senderPeerId) is not PlayerController player
+            || player.ControlBinding.OwnerPeerId != senderPeerId
+            || !player.ControlBinding.IsOwnerConnected || !player.IsAlive) return;
+        _bombModeController!.TryDropBomb(matchPlayerId);
+    }
+
+    private bool IsCurrentPlayerRequest(int senderPeerId, int matchEpoch, int roundIndex, out int matchPlayerId)
+    {
+        matchPlayerId = 0;
+        return _sessionActive && _matchActive && IsServer() && senderPeerId > 0
+            && _avatarManager is not null && _matchController is not null && _bombModeController is not null
+            && matchEpoch == _matchEpoch && roundIndex > 0
+            && roundIndex == _bombModeController.CurrentRoundIndex
+            && _matchController.TryGetMatchPlayerId(senderPeerId, out matchPlayerId);
+    }
+
+    private bool CanSubmitPlayerIntent(PlayerController player)
+    {
+        return _sessionActive && _matchActive && Multiplayer.HasMultiplayerPeer()
+            && GodotObject.IsInstanceValid(player) && player.ControlBinding.IsLocalOwner
+            && player.ControlBinding.IsOwnerConnected && player.IsAlive;
     }
 
     [Rpc(

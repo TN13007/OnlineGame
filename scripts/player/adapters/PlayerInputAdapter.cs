@@ -27,6 +27,8 @@ public partial class PlayerInputAdapter : Node
     public event Action<Vector2, float>? MovementUpdated;
     public event Action<long, float>? ShotRequested;
     public event Action<bool>? InteractUpdated;
+    public event Action<int>? EquipmentSlotRequested;
+    public event Action? DropItemRequested;
 
     public override void _Ready()
     {
@@ -69,6 +71,27 @@ public partial class PlayerInputAdapter : Node
 
         if (!_captureRequested || Input.MouseMode != Input.MouseModeEnum.Captured)
         {
+            return;
+        }
+
+        if (@event.IsActionPressed("slot_primary"))
+        {
+            EquipmentSlotRequested?.Invoke(PlayerEquipment.PrimarySlot);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        if (@event.IsActionPressed("slot_bomb"))
+        {
+            EquipmentSlotRequested?.Invoke(PlayerEquipment.BombSlot);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        if (@event.IsActionPressed("drop_item"))
+        {
+            DropItemRequested?.Invoke();
+            GetViewport().SetInputAsHandled();
             return;
         }
 

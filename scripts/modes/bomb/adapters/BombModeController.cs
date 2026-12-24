@@ -10,12 +10,6 @@ using NumericsVector2 = System.Numerics.Vector2;
 /// </summary>
 public partial class BombModeController : Node
 {
-    [Export(PropertyHint.Range, "1,128,1")]
-    public float PickupRadiusPixels { get; set; } = 28.0f;
-
-    [Export(PropertyHint.Range, "1,256,1")]
-    public float DefuseRadiusPixels { get; set; } = 80.0f;
-
     [Export(PropertyHint.Range, "0,32,0.5")]
     public float StationarySpeedThreshold { get; set; } = 4.0f;
 
@@ -35,7 +29,8 @@ public partial class BombModeController : Node
     private RoundController? _roundController;
     private MatchAvatarManager? _avatarManager;
     private BombSiteArea[] _bombSites = Array.Empty<BombSiteArea>();
-    private BombObjectivePresentation? _presentation;
+    private Marker2D? _bombSpawnPoint;
+    private BombWorldObject? _worldObject;
     private BombObjectiveRuntime? _objective;
     private BombRoundRuntime? _roundRuntime;
     private BombModeRuleset? _modeRuleset;
@@ -54,7 +49,8 @@ public partial class BombModeController : Node
         RoundController roundController,
         MatchAvatarManager avatarManager,
         IEnumerable<BombSiteArea> bombSites,
-        BombObjectivePresentation presentation)
+        Marker2D? bombSpawnPoint,
+        BombWorldObject worldObject)
     {
         if (_matchController is not null)
         {
@@ -64,7 +60,9 @@ public partial class BombModeController : Node
         _matchController = matchController ?? throw new ArgumentNullException(nameof(matchController));
         _roundController = roundController ?? throw new ArgumentNullException(nameof(roundController));
         _avatarManager = avatarManager ?? throw new ArgumentNullException(nameof(avatarManager));
-        _presentation = presentation ?? throw new ArgumentNullException(nameof(presentation));
+        _bombSpawnPoint = bombSpawnPoint;
+        _worldObject = worldObject ?? throw new ArgumentNullException(nameof(worldObject));
+        _worldObject.PickupCandidateDetected += OnPickupCandidateDetected;
         _bombSites = (bombSites ?? throw new ArgumentNullException(nameof(bombSites)))
             .Where(site => site is not null && GodotObject.IsInstanceValid(site))
             .OrderBy(site => site.SiteId, StringComparer.Ordinal)
@@ -75,6 +73,12 @@ public partial class BombModeController : Node
 
     public bool ValidateMapSites(out string error)
     {
+        if (_bombSpawnPoint is null || !GodotObject.IsInstanceValid(_bombSpawnPoint))
+        {
+            error = "The active Bomb map must contain exactly one Marker2D named BombSpawnPoint.";
+            return false;
+        }
+
         if (_bombSites.Length == 0)
         {
             error = "The active map must contain at least one BombSiteArea under its BombSites container.";
@@ -120,6 +124,7 @@ public partial class BombModeController : Node
     public void SetMatchActive(bool active)
     {
         _matchActive = active;
+        _worldObject?.ConfigureAuthority(active && IsServer());
         if (!active)
         {
             ResetSession();
@@ -201,13 +206,17 @@ public partial class BombModeController : Node
             return;
         }
 
-        NumericsVector2 position = new(lastAuthoritativePosition.X, lastAuthoritativePosition.Y);
-        BombObjectiveEvent objectiveEvent =
-            _objective.NotifyParticipantUnavailable(matchPlayerId, position);
-        if (objectiveEvent != BombObjectiveEvent.None)
+        if (_objective.State.CarrierMatchPlayerId == matchPlayerId
+            && _avatarManager is not null
+            && _avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? carrier)
+            && carrier is not null)
         {
-            PublishSnapshot();
+            _worldObject?.SuppressPickupUntilExit(carrier);
+            carrier.Equipment.SetBombAvailable(false);
         }
+
+        NumericsVector2 position = new(lastAuthoritativePosition.X, lastAuthoritativePosition.Y);
+        _objective.NotifyParticipantUnavailable(matchPlayerId, position);
     }
 
     public BombModeSnapshot CreateSnapshot()
@@ -250,7 +259,7 @@ public partial class BombModeController : Node
     /// </summary>
     public void ApplyReplicatedSnapshot(BombModeSnapshot snapshot)
     {
-        _presentation?.ApplySnapshot(snapshot);
+        ApplySnapshot(snapshot);
     }
 
     public void ResetSession()
@@ -259,12 +268,20 @@ public partial class BombModeController : Node
         _roundEnded = false;
         _modeRuleset = null;
         SetPhysicsProcess(false);
-        _objective?.ResetForRound();
+        if (_objective is not null)
+        {
+            _objective.EventEmitted -= OnObjectiveEventEmitted;
+            _objective.ResetForRound();
+        }
+
         _objective = null;
         _roundRuntime = null;
         _interactionStates.Clear();
         _snapshotElapsedSeconds = 0.0;
-        _presentation?.ResetPresentation();
+        _worldObject?.ConfigureAuthority(false);
+        _worldObject?.ResetPickupRestrictions();
+        _worldObject?.ApplySnapshot(BombModeSnapshot.Inactive());
+        ClearAllBombSlots();
     }
 
     public override void _PhysicsProcess(double delta)
@@ -287,7 +304,6 @@ public partial class BombModeController : Node
             actors.ToDictionary(actor => actor.MatchPlayerId);
 
         CancelUnavailableParticipants(actorsById);
-        TryPickupDroppedBomb(actors);
 
         BombActorSnapshot? interactingActor = SelectInteractingActor(actorsById);
         RoundResult? result = _roundRuntime.TickBombRound(
@@ -303,6 +319,11 @@ public partial class BombModeController : Node
                 GD.PushError(
                     $"[Bomb][Host] Round {result.RoundIndex} resolved by Bomb runtime but RoundController rejected its result.");
             }
+        }
+
+        if (_objective is not null && _worldObject is not null)
+        {
+            _worldObject.GlobalPosition = new Vector2(_objective.State.BombPosition.X, _objective.State.BombPosition.Y);
         }
 
         _snapshotElapsedSeconds += delta;
@@ -339,20 +360,24 @@ public partial class BombModeController : Node
         ResetRoundObjective();
 
         _objective = new BombObjectiveRuntime(bombRules);
-        List<BombActorSnapshot> participants = BuildActorSnapshots();
-        if (!_objective.TryStartRound(participants))
-        {
-            GD.PushWarning(
-                "[Bomb][Host] No connected living Attacker could carry the Bomb at Round start; " +
-                "the unplanted Round clock remains active for the Defender timeout outcome.");
-        }
-
+        _objective.EventEmitted += OnObjectiveEventEmitted;
         _roundRuntime = new BombRoundRuntime(
             roundIndex: matchRuntime.PlayedRounds + 1,
             playedRoundsBeforeRound: matchRuntime.PlayedRounds,
             roleAssignment: matchRuntime.Ruleset.RoleAssignment,
             bombObjective: _objective,
             roundDurationSeconds: matchRuntime.Ruleset.Timing.RoundDurationSeconds);
+
+        Vector2 spawnPosition = _bombSpawnPoint!.GlobalPosition;
+        if (!_objective.SpawnAt(new NumericsVector2(spawnPosition.X, spawnPosition.Y)))
+        {
+            GD.PushError("[Bomb][Host] Could not spawn the Bomb at the map-authored BombSpawnPoint.");
+            _objective.EventEmitted -= OnObjectiveEventEmitted;
+            _objective = null;
+            _roundRuntime = null;
+            SetPhysicsProcess(false);
+            return;
+        }
 
         _snapshotElapsedSeconds = 0.0;
         SetPhysicsProcess(true);
@@ -362,10 +387,18 @@ public partial class BombModeController : Node
     private void ResetRoundObjective()
     {
         SetPhysicsProcess(false);
-        _objective?.ResetForRound();
+        if (_objective is not null)
+        {
+            _objective.EventEmitted -= OnObjectiveEventEmitted;
+            _objective.ResetForRound();
+        }
+
         _objective = null;
         _roundRuntime = null;
         ClearInteractionStates();
+        ClearAllBombSlots();
+        _worldObject?.ResetPickupRestrictions();
+        _worldObject?.ApplySnapshot(BombModeSnapshot.Inactive(CurrentRoundIndex));
         _snapshotElapsedSeconds = 0.0;
     }
 
@@ -384,7 +417,6 @@ public partial class BombModeController : Node
             return actors;
         }
 
-        BombObjectiveState? state = _objective?.State;
         foreach (MatchPlayer matchPlayer in roster.Players.OrderBy(player => player.MatchPlayerId))
         {
             int matchPlayerId = matchPlayer.MatchPlayerId;
@@ -396,14 +428,8 @@ public partial class BombModeController : Node
             }
 
             Vector2 worldPosition = player.GlobalPosition;
-            Vector2 bombPosition = state is null
-                ? Vector2.Zero
-                : new Vector2(state.BombPosition.X, state.BombPosition.Y);
-            bool nearBomb = state is not null
-                && (worldPosition - bombPosition).LengthSquared() <= DefuseRadiusPixels * DefuseRadiusPixels;
-            bool overDroppedBomb = state?.Phase == BombObjectivePhase.Dropped
-                && (worldPosition - bombPosition).LengthSquared() <= PickupRadiusPixels * PickupRadiusPixels;
-            bool insideSite = _bombSites.Any(site => site.ContainsPlayer(player));
+            bool nearBomb = _worldObject?.IsBodyInsideDefuseArea(player) == true;
+            bool insideSite = _bombSites.Any(site => site.ContainsBody(player));
             bool stationary = player.Velocity.LengthSquared()
                 <= StationarySpeedThreshold * StationarySpeedThreshold;
 
@@ -416,9 +442,7 @@ public partial class BombModeController : Node
                 stationary,
                 insideSite,
                 nearBomb,
-                overDroppedBomb,
-                IsInteractionHeld(matchPlayerId),
-                isSwitchingWeapon: false));
+                IsInteractionHeld(matchPlayerId)));
         }
 
         return actors;
@@ -469,18 +493,118 @@ public partial class BombModeController : Node
         }
     }
 
-    private void TryPickupDroppedBomb(IEnumerable<BombActorSnapshot> actors)
+    private void OnPickupCandidateDetected(Node2D body)
     {
-        if (_objective?.State.Phase != BombObjectivePhase.Dropped)
+        if (body is not PlayerController player
+            || !_matchActive
+            || !IsServer()
+            || _roundController?.CurrentPhase != GameState.RoundPhase.Combat
+            || _objective?.State.Phase != BombObjectivePhase.Dropped
+            || _avatarManager is null
+            || !_avatarManager.TryGetMatchPlayerId(player, out int matchPlayerId)
+            || !_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? registered)
+            || registered != player)
         {
             return;
         }
 
-        foreach (BombActorSnapshot actor in actors.OrderBy(item => item.MatchPlayerId))
+        foreach (BombActorSnapshot actor in BuildActorSnapshots())
         {
-            if (_objective.TryPickup(actor))
+            if (actor.MatchPlayerId == matchPlayerId && _objective.TryPickup(actor))
             {
-                break;
+                return;
+            }
+        }
+    }
+
+    public bool TrySelectEquipmentSlot(int matchPlayerId, int slot)
+    {
+        if (!_matchActive
+            || !IsServer()
+            || _roundController?.CurrentPhase != GameState.RoundPhase.Combat
+            || _matchController is null
+            || _avatarManager is null
+            || _matchController.IsForfeited(matchPlayerId)
+            || !_matchController.TryGetPeerId(matchPlayerId, out _)
+            || !_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
+            || player is null
+            || !player.IsAlive
+            || !player.ControlBinding.IsOwnerConnected)
+        {
+            return false;
+        }
+
+        if (slot == PlayerEquipment.BombSlot
+            && (_objective?.State.CarrierMatchPlayerId != matchPlayerId
+                || _objective.State.Phase is not (BombObjectivePhase.Carried or BombObjectivePhase.Planting)))
+        {
+            return false;
+        }
+
+        return player.Equipment.TrySelectSlot(slot);
+    }
+
+    public bool TryDropBomb(int matchPlayerId)
+    {
+        if (!_matchActive
+            || !IsServer()
+            || _roundController?.CurrentPhase != GameState.RoundPhase.Combat
+            || _objective is null
+            || _avatarManager is null
+            || _objective.State.CarrierMatchPlayerId != matchPlayerId
+            || !_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
+            || player is null
+            || !player.IsAlive
+            || !player.ControlBinding.IsOwnerConnected
+            || !player.Equipment.HasBomb
+            || player.Equipment.SelectedSlot != PlayerEquipment.BombSlot)
+        {
+            return false;
+        }
+
+        Vector2 position = player.GlobalPosition;
+        if (_objective.TryDrop(matchPlayerId, new NumericsVector2(position.X, position.Y))
+            != BombObjectiveEvent.BombDropped)
+        {
+            return false;
+        }
+
+        _worldObject?.SuppressPickupUntilExit(player);
+        player.Equipment.SetBombAvailable(false);
+        return true;
+    }
+
+    private void ApplySnapshot(BombModeSnapshot snapshot)
+    {
+        _worldObject?.ApplySnapshot(snapshot);
+        if (_avatarManager is null)
+        {
+            return;
+        }
+
+        foreach (PlayerController player in _avatarManager.Avatars)
+        {
+            if (GodotObject.IsInstanceValid(player))
+            {
+                bool carriesBomb = snapshot.CarrierPeerId > 0
+                    && player.ControlBinding.OwnerPeerId == snapshot.CarrierPeerId;
+                player.Equipment.SetBombAvailable(carriesBomb);
+            }
+        }
+    }
+
+    private void ClearAllBombSlots()
+    {
+        if (_avatarManager is null)
+        {
+            return;
+        }
+
+        foreach (PlayerController player in _avatarManager.Avatars)
+        {
+            if (GodotObject.IsInstanceValid(player))
+            {
+                player.Equipment.SetBombAvailable(false);
             }
         }
     }
@@ -506,6 +630,10 @@ public partial class BombModeController : Node
         {
             if (state.ActiveInteractorMatchPlayerId is int activeDefuserId
                 && actorsById.TryGetValue(activeDefuserId, out BombActorSnapshot activeDefuser)
+                && activeDefuser.Role == CombatRole.Defender
+                && activeDefuser.IsAlive
+                && activeDefuser.IsConnected
+                && activeDefuser.IsNearBomb
                 && activeDefuser.IsHoldingInteract)
             {
                 return activeDefuser;
@@ -572,11 +700,27 @@ public partial class BombModeController : Node
         _interactionStates.Clear();
     }
 
+    private void OnObjectiveEventEmitted(BombObjectiveEvent objectiveEvent)
+    {
+        if (_matchActive && IsServer() && objectiveEvent != BombObjectiveEvent.None)
+        {
+            PublishSnapshot();
+        }
+    }
+
     private void PublishSnapshot()
     {
         BombModeSnapshot snapshot = CreateSnapshot();
-        _presentation?.ApplySnapshot(snapshot);
+        ApplySnapshot(snapshot);
         SnapshotReady?.Invoke(snapshot);
+    }
+
+    public override void _ExitTree()
+    {
+        if (_worldObject is not null)
+        {
+            _worldObject.PickupCandidateDetected -= OnPickupCandidateDetected;
+        }
     }
 
     private bool IsServer()

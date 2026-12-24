@@ -1,32 +1,48 @@
 # Map Authoring
 
-This guide covers the reusable Bomb planting region. It is deliberately independent from art assets.
+This guide covers the map-authored pieces of Bomb Mode. Bomb gameplay rules live in the Bomb feature package; maps supply geometry and spawn placement.
 
-## Add a Bomb Site
+## Add Bomb Sites
 
-1. Open the map scene (for example, `scenes/arena/test_arena.tscn`).
-2. Keep site instances under the map's `BombSites` Node2D container.
-3. Drag `res://scenes/modes/bomb/bomb_site.tscn` from the FileSystem dock into `BombSites`.
-4. Select the instance root and set its `SiteId` to a unique, stable value such as `A` or `B`.
-5. Move the root to the desired location.
-6. Expand `SiteShape` in the Inspector and edit its shape resource to fit the area. The default is a 220 × 220 RectangleShape2D. The resource is local to each scene instance, so resizing one site does not resize the others.
+1. Open the arena scene (currently `scenes/arena/test_arena.tscn`).
+2. Keep every site instance under the arena's `BombSites` Node2D container.
+3. Instance `res://scenes/modes/bomb/bomb_site.tscn` under that container.
+4. Set a unique, non-empty `SiteId` such as `A` or `B`.
+5. Position the root and edit its `SiteShape` resource. The default is a 220 × 220 RectangleShape2D; each scene instance owns its local shape resource.
 
-The site can use any Godot `Shape2D` resource supported by `CollisionShape2D`; it is not restricted to a rectangle. Keep the `CollisionShape2D` child in place because the scene script binds `SiteShape` to it.
+`BombSiteArea` is an Area2D, not a wall. It does not block movement. Its collision mask must include the Player physics body's collision layer (layer 1 in the current Player scene). `ContainsBody` reports only the current physics overlap; Bomb Mode separately decides whether the body belongs to an eligible Attacker.
 
-## Runtime contract
+## Author the Bomb spawn and world object
 
-- The scene root is an `Area2D`, not a solid wall. It does not block Player movement.
-- Its collision mask detects the Player body's current collision layer (layer 1 in the existing Player scene). If the Player collision layer changes, update the Bomb Site scene mask with it.
-- `BombSiteArea.ContainsPlayer(player)` reports the current physics overlap. The Host's `BombModeController` uses that fact to populate `BombActorSnapshot.IsInsideBombSite`. Never accept a site ID or inside/outside flag from a client RPC.
-- `SiteId` is map/editor identity for authoring and diagnostics. IDs must be unique and non-empty within one map.
-- The Host resolves pickup overlap and defuse range using exported `PickupRadiusPixels` (default 28) and `DefuseRadiusPixels` (default 80) on `BombModeController`. Tune those separately from the visual art.
-- The objective marker under `BombObjectivePresentation` is a placeholder. Replace its child presentation nodes with sprites, meshes, VFX or audio later; do not couple those assets to the site detection shape.
+Every Bomb Mode arena must contain exactly one `Marker2D` named `BombSpawnPoint` directly under the arena root. At each Combat start the Host creates one unclaimed Bomb in Dropped state at that marker. There is no random initial carrier or fallback position.
 
-## Play controls
+Instance `res://scenes/modes/bomb/bomb_world_object.tscn` once under the arena root as `BombWorldObject`. The current scene contains the C4 Sprite, status Label, PickupArea and DefuseArea. Its CircleShape2D defaults are:
 
-- Hold **E** to Interact. The client sends only held/released intent; the Host resolves the Player, role, alive/connected state, site overlap and distance.
-- Planting requires the carrier to stand still inside any valid Bomb Site. Releasing E, moving, dying, disconnecting or leaving all valid sites cancels plant progress.
-- Defenders hold E near the planted marker to defuse. The Host only accepts one defuser at a time.
-- If an interaction packet stops arriving, the Host clears held state after the configurable `InteractionTimeoutSeconds` (default 0.35s). This avoids a lost release packet leaving the key logically held.
+- PickupArea radius: **28 px**.
+- DefuseArea radius: **80 px**.
 
-The Bomb objective is now connected to the Match/Round lifecycle and has an asset-free placeholder. Final art, manual Godot Editor map acceptance and multi-instance gameplay acceptance remain separate gates.
+These radii are authored on the CollisionShape2D resources in `bomb_world_object.tscn`, not exported properties on `BombModeController`. Change those scene resources when adjusting the shared defaults. Both Areas use collision mask 1 in the current Player setup.
+
+## Runtime ownership and authority
+
+- `BombSiteArea` and `BombWorldObject` report raw physics overlaps only. They do not resolve Team, role, Player identity or objective transitions.
+- `BombWorldObject.PickupCandidateDetected` emits a generic Node2D body candidate. `BombModeController` resolves it through `MatchAvatarManager` and checks current Match/Round, role, alive/connected state and forfeiture before the Bomb domain accepts pickup.
+- `BombObjectiveRuntime` owns the canonical Bomb phase, carrier, position, plant/defuse progress and fuse. There is no second mutable Bomb state in the scene adapter.
+- `BombModeController` is the Host-side mode coordinator. It builds trusted actor facts from Match roster, Player state and Area overlaps, drives the Bomb/Round runtimes, and applies the snapshot to the world object.
+- `BombNetwork` validates sender PeerId, Match epoch and Round index. Clients send only input intent; they never decide pickup, site occupancy, defuse range or winners.
+- Client Bomb scenes are presentation-only. Host PickupArea monitors only while Dropped; Host DefuseArea monitors only while Planted/Defusing. Both are inactive on clients.
+
+## Controls and gameplay
+
+- **E — Interact:** hold to plant or defuse.
+- **1 — Primary:** select the primary weapon.
+- **2 — Bomb:** select the Bomb slot while carrying it.
+- **G — Drop:** drop the carried Bomb at the Host-authoritative Player position, only while slot 2 is selected. There is no throw velocity.
+- Any living, connected, non-forfeited Attacker automatically picks up a Dropped Bomb by entering PickupArea. The previous carrier cannot immediately pick it up again until leaving the Area.
+- Planting requires the current Attacker carrier to stand still inside any valid Bomb Site and hold E for **3 seconds** by default. The selected slot does not matter and switching slots does not interrupt the plant. Movement, leaving all valid sites, releasing E, death or disconnect cancels and resets progress.
+- A living, connected Defender inside DefuseArea holds E for **5 seconds** by default. Only one Defender can own progress at a time. Releasing E, leaving range, death or disconnect cancels and resets progress to zero; another Defender starts from zero.
+- After a successful plant, the **40-second** default fuse runs and the Round clock stops. Defuse wins if it completes on the same simulation step as the fuse deadline.
+
+The default unplanted Round clock is **100 seconds**, unless the Room supplies an override. Plant, defuse and fuse durations are configurable in `BombObjectiveRules`; defaults are not hard-coded into the transition algorithm. The Host clears a stale held-Interact state after `InteractionTimeoutSeconds` (default **0.35 seconds**) if client heartbeats stop arriving.
+
+Weapon drop/throw, buy-economy implementation, final audio playback and visual polish are outside the current Bomb gameplay refactor.

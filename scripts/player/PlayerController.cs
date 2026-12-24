@@ -52,10 +52,13 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public bool IsAlive => _runtime?.State.IsAlive == true;
     public int MaximumHealth => _runtime?.State.MaximumHealth
         ?? PlayerConfiguration.DefaultMaximumHealth;
+    public PlayerEquipment Equipment => _equipment ?? GetNode<PlayerEquipment>("Equipment");
 
     public event Action<PlayerController, Vector2, float>? InputUpdated;
     public event Action<PlayerController, long, float>? ShotRequested;
     public event Action<PlayerController, bool>? InteractUpdated;
+    public event Action<PlayerController, int>? EquipmentSlotRequested;
+    public event Action<PlayerController>? DropItemRequested;
     public event Action<PlayerController>? Eliminated;
 
     public override void _Ready()
@@ -85,6 +88,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _inputAdapter.MovementUpdated += OnLocalMovementUpdated;
         _inputAdapter.ShotRequested += OnLocalShotRequested;
         _inputAdapter.InteractUpdated += OnLocalInteractUpdated;
+        _inputAdapter.EquipmentSlotRequested += OnLocalEquipmentSlotRequested;
+        _inputAdapter.DropItemRequested += OnLocalDropItemRequested;
 
         _presentation.SetBaseColor(BodyColor);
         OnHealthChanged(_health.CurrentHealth, _health.MaximumHealth);
@@ -148,6 +153,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         Rotation = 0.0f;
         Velocity = Vector2.Zero;
         _inputAdapter?.ResetAim(0.0f);
+        _equipment?.SetBombAvailable(false);
+        _equipment?.TrySelectSlot(PlayerEquipment.PrimarySlot);
         _runtime?.ResetMovement(0.0f);
         _runtime?.Restore();
     }
@@ -221,6 +228,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             _inputAdapter.MovementUpdated -= OnLocalMovementUpdated;
             _inputAdapter.ShotRequested -= OnLocalShotRequested;
             _inputAdapter.InteractUpdated -= OnLocalInteractUpdated;
+            _inputAdapter.EquipmentSlotRequested -= OnLocalEquipmentSlotRequested;
+            _inputAdapter.DropItemRequested -= OnLocalDropItemRequested;
         }
     }
 
@@ -254,6 +263,16 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private void OnLocalInteractUpdated(bool isHoldingInteract)
     {
         InteractUpdated?.Invoke(this, isHoldingInteract);
+    }
+
+    private void OnLocalEquipmentSlotRequested(int slot)
+    {
+        EquipmentSlotRequested?.Invoke(this, slot);
+    }
+
+    private void OnLocalDropItemRequested()
+    {
+        DropItemRequested?.Invoke(this);
     }
 
     private void OnPlayerDepleted()
