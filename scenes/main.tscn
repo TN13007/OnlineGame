@@ -126,6 +126,11 @@ horizontal_alignment = 1
 layout_mode = 2
 text = "Continue"
 
+[node name="EndMatchButton" type="Button" parent="CanvasLayer/EscapeMenu/Layout"]
+visible = false
+layout_mode = 2
+text = "End match"
+
 [node name="LeaveRoomButton" type="Button" parent="CanvasLayer/EscapeMenu/Layout"]
 layout_mode = 2
 text = "Leave room"
