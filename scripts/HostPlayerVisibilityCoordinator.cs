@@ -326,13 +326,16 @@ public partial class HostPlayerVisibilityCoordinator : Node
         PlayerController? observer = ResolveObserver(recipient, participants);
         int observerTeam = observer?.TeamId
             ?? (recipient.Role == RoomRoles.Player ? recipient.Team : NoTeamId);
-        VisionFrame? frame = observer is null
-            ? null
-            : GetOrCalculateFrame(framesByObserver, spaceState, observer, occluderVertices);
 
         foreach (PlayerController avatar in avatars)
         {
-            bool visible = IsAvatarVisible(recipientPeerId, observerTeam, avatar, frame);
+            bool visible = IsAvatarVisibleOptimized(
+                recipientPeerId,
+                observerTeam,
+                observer,
+                avatar,
+                spaceState,
+                occluderVertices);
             if (isHostLocalView)
             {
                 avatar.SetLocalPresentationVisible(visible);
@@ -363,6 +366,43 @@ public partial class HostPlayerVisibilityCoordinator : Node
         return frame?.IntersectsWorldCircle(
             avatar.GlobalPosition,
             avatar.VisibilityBoundsRadius) == true;
+    }
+
+    private bool IsAvatarVisibleOptimized(
+        int recipientPeerId,
+        int observerTeam,
+        PlayerController? observer,
+        PlayerController avatar,
+        PhysicsDirectSpaceState2D spaceState,
+        IReadOnlyList<Vector2> occluderVertices)
+    {
+        if (avatar.ControlBinding.OwnerPeerId == recipientPeerId)
+        {
+            return true;
+        }
+
+        if (observerTeam != NoTeamId && avatar.TeamId == observerTeam)
+        {
+            return true;
+        }
+
+        if (observer is null || _profile is null)
+        {
+            return false;
+        }
+
+        return VisibilityPolygonCalculator.IsWorldCircleVisible(
+            spaceState,
+            observer.Aim.GetOrigin(),
+            observer.Aim.GetDirection(),
+            _profile.VisionRadius,
+            _profile.FieldOfViewDegrees,
+            _profile.RayCount,
+            _profile.OccluderCollisionMask,
+            occluderVertices,
+            observer,
+            avatar.GlobalPosition,
+            avatar.VisibilityBoundsRadius);
     }
 
     private PlayerController? ResolveObserver(
