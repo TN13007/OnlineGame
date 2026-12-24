@@ -97,7 +97,8 @@ public partial class NetworkPeerIntegrationTest : Node
             "host Player spawning and Prepare phase");
         await WaitUntil(
             () => File.Exists(readyFile),
-            "client confirmation of replicated Players and Prepare phase");
+            "client confirmation of its Player and Prepare phase");
+        await RunHostVisibilityAcceptance(main, spawnedPlayers, readyFile);
 
         MatchController matchController = main.GetNode<MatchController>("MatchController");
         MatchAvatarManager avatarManager = main.GetNode<MatchAvatarManager>("MatchAvatarManager");
@@ -454,6 +455,7 @@ public partial class NetworkPeerIntegrationTest : Node
         AssertClientIsTeamB(main, roomLobby, spawnedPlayers);
         File.WriteAllText(readyFile, "client-ready");
         GD.Print("E2E_CLIENT_MATCH_READY team=1.");
+        await RunClientVisibilityAcceptance(main, spawnedPlayers, readyFile);
 
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Combat,
@@ -594,14 +596,99 @@ public partial class NetworkPeerIntegrationTest : Node
         GD.Print("E2E_CLIENT_DETECTED_HOST_LOSS");
     }
 
+    private async Task RunHostVisibilityAcceptance(Node main, Node spawnedPlayers, string readyFile)
+    {
+        PlayerController observer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        PlayerController target = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        Vector2 observerPosition = observer.GlobalPosition;
+        Vector2 targetPosition = target.GlobalPosition;
+        float observerRotation = observer.Rotation;
+
+        observer.GlobalPosition = new Vector2(100.0f, 0.0f);
+        observer.Rotation = 0.0f;
+        target.GlobalPosition = new Vector2(100.0f, 200.0f);
+        WriteMarker(readyFile, "visibility-test-start");
+
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "visibility-hidden")),
+            "client confirming an enemy behind its facing direction is not spawned");
+
+        observer.Rotation = Mathf.Pi;
+        target.GlobalPosition = new Vector2(300.0f, 200.0f);
+        WriteMarker(readyFile, "allow-visibility-occlusion");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "visibility-occluded")),
+            "client confirming a wall-occluded enemy remains unspawned");
+
+        target.GlobalPosition = new Vector2(200.0f, 200.0f);
+        WriteMarker(readyFile, "allow-visibility-visible");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "visibility-restored")),
+            "client receiving the current enemy state after visibility is restored");
+
+        observer.GlobalPosition = observerPosition;
+        observer.Rotation = observerRotation;
+        target.GlobalPosition = targetPosition;
+        GD.Print("E2E_HOST_VISIBILITY_PASS fov_hidden=true wall_occlusion=true current_state_on_reveal=true.");
+    }
+
+    private async Task RunClientVisibilityAcceptance(Node main, Node spawnedPlayers, string readyFile)
+    {
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "visibility-test-start")),
+            "Host starting authoritative visibility acceptance");
+
+        await WaitUntil(
+            () => spawnedPlayers.GetChildCount() == 1
+                && TryGetPlayerForTeam(spawnedPlayers, teamId: 0) is null,
+            "enemy Avatar hidden outside the observer forward field of view");
+        PlayerController localPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        if (localPlayer.ControlBinding.OwnerPeerId != main.Multiplayer.GetUniqueId())
+        {
+            throw new InvalidOperationException("Visibility filtering removed the local owner's own Player.");
+        }
+
+        WriteMarker(readyFile, "visibility-hidden");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "allow-visibility-occlusion")),
+            "Host placing the enemy behind a map wall");
+        await WaitUntil(
+            () => spawnedPlayers.GetChildCount() == 1
+                && TryGetPlayerForTeam(spawnedPlayers, teamId: 0) is null,
+            "enemy Avatar remaining hidden behind a map occluder");
+        WriteMarker(readyFile, "visibility-occluded");
+
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "allow-visibility-visible")),
+            "Host moving the enemy into an unobstructed visible position");
+        await WaitUntil(
+            () => TryGetPlayerForTeam(spawnedPlayers, teamId: 0) is not null,
+            "enemy Avatar being spawned when Host visibility is restored");
+        PlayerController revealedEnemy = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        if (revealedEnemy.GlobalPosition.DistanceTo(new Vector2(200.0f, 200.0f)) > 2.0f)
+        {
+            throw new InvalidOperationException(
+                $"Revealed enemy had stale position {revealedEnemy.GlobalPosition}; expected current Host position (200, 200).");
+        }
+
+        WriteMarker(readyFile, "visibility-restored");
+    }
+
     private static bool IsTwoPlayerMatchReady(
         RoomLobby roomLobby,
         RoundController roundController,
         Node spawnedPlayers)
     {
+        int localPeerId = roomLobby.Multiplayer.GetUniqueId();
+        bool localAvatarReady = spawnedPlayers.GetChildren().OfType<PlayerController>().Any(player =>
+            player.ControlBinding.OwnerPeerId == localPeerId && player.IsAlive);
+        bool avatarsReady = roomLobby.Multiplayer.IsServer()
+            ? spawnedPlayers.GetChildCount() == 2
+            : localAvatarReady;
+
         return roomLobby.IsMatchActive
             && roomLobby.GetPlayerPeerIds().Count == 2
-            && spawnedPlayers.GetChildCount() == 2
+            && avatarsReady
             && roundController.CurrentPhase == GameState.RoundPhase.Prepare;
     }
 
@@ -611,13 +698,17 @@ public partial class NetworkPeerIntegrationTest : Node
         Node spawnedPlayers)
     {
         if (!roomLobby.IsMatchActive
-            || roomLobby.GetPlayerPeerIds().Count != 2
-            || spawnedPlayers.GetChildCount() != 2)
+            || roomLobby.GetPlayerPeerIds().Count != 2)
         {
             return false;
         }
 
         int localPeerId = main.Multiplayer.GetUniqueId();
+        if (!spawnedPlayers.GetChildren().OfType<PlayerController>().Any(player =>
+            player.ControlBinding.OwnerPeerId == localPeerId))
+        {
+            return false;
+        }
         return roomLobby.GetPlayerSnapshot().Any(participant =>
                 participant.Role == RoomRoles.Player
                 && participant.Team == 1
