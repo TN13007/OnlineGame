@@ -1,0 +1,62 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
+[ext_resource type="Script" path="res://scripts/vision/VisionPrototypePlayer.cs" id="2_player"]
+[ext_resource type="Script" path="res://scripts/vision/VisibilityView.cs" id="3_visibility"]
+
+[sub_resource type="CircleShape2D" id="ObserverCollision"]
+radius = 14.0
+
+[node name="VisionPrototype" type="Node2D"]
+
+[node name="TestArena" parent="." instance=ExtResource("1_arena")]
+
+[node name="Observer" type="CharacterBody2D" parent="."]
+position = Vector2(-735, -140)
+z_index = 81
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("2_player")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Observer"]
+shape = SubResource("ObserverCollision")
+
+[node name="Body" type="Polygon2D" parent="Observer"]
+polygon = PackedVector2Array(-10, -12, 8, -12, 15, 0, 8, 12, -10, 12, -6, 0)
+color = Color(0.22, 0.78, 1, 1)
+
+[node name="Camera2D" type="Camera2D" parent="Observer"]
+enabled = true
+ignore_rotation = true
+position_smoothing_enabled = false
+zoom = Vector2(1, 1)
+
+[node name="Visibility" type="Node2D" parent="."]
+script = ExtResource("3_visibility")
+ObserverPath = NodePath("../Observer")
+OccluderRootPath = NodePath("../TestArena")
+VisionRadius = 650.0
+FieldOfViewDegrees = 180.0
+RayCount = 128
+OccluderCollisionMask = 1
+
+[node name="VisibleArea" type="Polygon2D" parent="Visibility"]
+color = Color(0.45, 0.72, 1, 0.07)
+antialiased = true
+
+[node name="Darkness" type="Polygon2D" parent="Visibility"]
+invert_enabled = true
+invert_border = 2600.0
+color = Color(0.015, 0.02, 0.04, 0.82)
+antialiased = true
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+
+[node name="Instructions" type="Label" parent="CanvasLayer"]
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 760.0
+offset_bottom = 78.0
+text = "WASD: move    Mouse: aim\nDefault FoV: 180 degrees   |   Vision radius: 650"
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 18
