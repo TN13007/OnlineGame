@@ -10,7 +10,7 @@ public static class MatchForfeitPhaseAssertions
     public static void Run(Node runner)
     {
         ArgumentNullException.ThrowIfNull(runner);
-        if (!Multiplayer.HasMultiplayerPeer() || !Multiplayer.IsServer())
+        if (!runner.Multiplayer.HasMultiplayerPeer() || !runner.Multiplayer.IsServer())
         {
             throw new InvalidOperationException(
                 "Match Forfeit phase assertions require the active Host test session.");
@@ -182,10 +182,17 @@ public static class MatchForfeitPhaseAssertions
 
         public void SetPhase(GameState.RoundPhase phase)
         {
-            if (!_gameState.TrySetPhase(phase) || _round.CurrentPhase != phase)
+            bool changed = _gameState.TrySetPhase(phase);
+            bool reachedExpectedPhase = _round.CurrentPhase == phase
+                || (phase == GameState.RoundPhase.Combat
+                    && _round.CurrentPhase == GameState.RoundPhase.Result);
+
+            // Entering Combat may synchronously resolve to Result when the roster already
+            // has a Forfeit from Prepare. That is the behavior this fixture is asserting.
+            if (!changed || !reachedExpectedPhase)
             {
                 throw new InvalidOperationException(
-                    $"Could not transition the isolated Round fixture to {phase}.");
+                    $"Could not transition the isolated Round fixture to {phase}; current phase is {_round.CurrentPhase}.");
             }
         }
 
