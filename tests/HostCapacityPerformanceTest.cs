@@ -348,11 +348,37 @@ public partial class HostCapacityPerformanceTest : Node
         int gen0Before = GC.CollectionCount(0);
 
         List<double> processFrameSamples = new(4096);
-        List<double> physicsFrameSamples = new(4096);
+        List<double> physicsFrameSamples = new(2048);
+        long physicsFramesAtStart = Engine.GetPhysicsFrames();
+        long lastSampledPhysicsFrame = physicsFramesAtStart;
+        long physicsFramesSkippedBetweenSamples = 0;
         Stopwatch stopwatch = Stopwatch.StartNew();
         ulong nextInputAt = Time.GetTicksUsec();
         ulong nextPeerCheckAt = Time.GetTicksUsec();
         float targetRotation = hostPlayer.Rotation;
+
+        void CaptureLatestPhysicsFrameSample()
+        {
+            long currentPhysicsFrame = Engine.GetPhysicsFrames();
+            if (currentPhysicsFrame <= lastSampledPhysicsFrame)
+            {
+                return;
+            }
+
+            long framesAdvanced = currentPhysicsFrame - lastSampledPhysicsFrame;
+            physicsFramesSkippedBetweenSamples += Math.Max(0, framesAdvanced - 1);
+
+            // TIME_PHYSICS_PROCESS describes the latest completed physics frame.
+            // Sample it once when the physics-frame counter advances, never once
+            // per rendered/process frame.
+            double physicsTimeMs = Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000.0;
+            if (double.IsFinite(physicsTimeMs) && physicsTimeMs >= 0.0)
+            {
+                physicsFrameSamples.Add(physicsTimeMs);
+            }
+
+            lastSampledPhysicsFrame = currentPhysicsFrame;
+        }
 
         while (stopwatch.Elapsed.TotalSeconds < MeasurementSeconds)
         {
@@ -371,19 +397,19 @@ public partial class HostCapacityPerformanceTest : Node
             SendMovementInput(movementNetwork, hostPlayer, ref nextInputAt, ref targetRotation);
 
             double processTimeMs = Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000.0;
-            double physicsTimeMs = Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000.0;
             if (double.IsFinite(processTimeMs) && processTimeMs >= 0.0)
             {
                 processFrameSamples.Add(processTimeMs);
             }
-            if (double.IsFinite(physicsTimeMs) && physicsTimeMs >= 0.0)
-            {
-                physicsFrameSamples.Add(physicsTimeMs);
-            }
 
+            CaptureLatestPhysicsFrameSample();
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
 
+        // Include a final physics frame that may have completed during the last
+        // rendered-frame wait, while keeping the measurement window bounded.
+        CaptureLatestPhysicsFrameSample();
+        long physicsFrameCount = Math.Max(0, Engine.GetPhysicsFrames() - physicsFramesAtStart);
         stopwatch.Stop();
         AssertRoomCounts(main, roomLobby, expectedConnectedPeers: _expectedRemoteClients);
         if (_disconnectedPeerIds.Count > 0)
@@ -391,13 +417,23 @@ public partial class HostCapacityPerformanceTest : Node
             throw new InvalidOperationException(
                 $"One or more ENet peers disconnected during measurement: {string.Join(",", _disconnectedPeerIds)}.");
         }
-        if (processFrameSamples.Count == 0 || physicsFrameSamples.Count == 0)
+        if (processFrameSamples.Count == 0 || physicsFrameSamples.Count == 0 || physicsFrameCount == 0)
         {
-            throw new InvalidOperationException("Godot did not provide process/physics performance samples.");
+            throw new InvalidOperationException("Godot did not provide process samples or unique physics-frame samples.");
         }
 
         TimeSpan cpuAfter = process.TotalProcessorTime;
         double elapsedSeconds = stopwatch.Elapsed.TotalSeconds;
+        int targetPhysicsTicksPerSecond = Engine.PhysicsTicksPerSecond;
+        double physicsFrameBudgetMs = targetPhysicsTicksPerSecond > 0
+            ? 1000.0 / targetPhysicsTicksPerSecond
+            : 0.0;
+        double actualPhysicsTicksPerSecond = physicsFrameCount / elapsedSeconds;
+        double physicsMonitorSampleCoveragePercent = physicsFrameCount > 0
+            ? physicsFrameSamples.Count / (double)physicsFrameCount * 100.0
+            : 0.0;
+        double physicsFrameTimeMeanMs = physicsFrameSamples.Average();
+        double physicsFrameTimeP95Ms = Percentile(physicsFrameSamples, 0.95);
         double cpuSeconds = Math.Max(0.0, (cpuAfter - cpuBefore).TotalSeconds);
         long allocatedBytes = Math.Max(0, GC.GetTotalAllocatedBytes(false) - allocatedBefore);
         int gen0Collections = Math.Max(0, GC.CollectionCount(0) - gen0Before);
@@ -412,14 +448,29 @@ public partial class HostCapacityPerformanceTest : Node
         {
             ["elapsedSeconds"] = elapsedSeconds,
             ["processFrameSampleCount"] = processFrameSamples.Count,
+            ["physicsFrameCount"] = physicsFrameCount,
             ["physicsFrameMonitorSampleCount"] = physicsFrameSamples.Count,
+            ["physicsFramesSkippedBetweenSamples"] = physicsFramesSkippedBetweenSamples,
+            ["physicsMonitorSampleCoveragePercent"] = physicsMonitorSampleCoveragePercent,
+            ["targetPhysicsTicksPerSecond"] = targetPhysicsTicksPerSecond,
+            ["actualPhysicsTicksPerSecond"] = actualPhysicsTicksPerSecond,
+            ["physicsTickRateOfTargetPercent"] = targetPhysicsTicksPerSecond > 0
+                ? actualPhysicsTicksPerSecond / targetPhysicsTicksPerSecond * 100.0
+                : 0.0,
+            ["physicsFrameBudgetMs"] = physicsFrameBudgetMs,
+            ["physicsFrameTimeMeanBudgetRatioPercent"] = physicsFrameBudgetMs > 0.0
+                ? physicsFrameTimeMeanMs / physicsFrameBudgetMs * 100.0
+                : 0.0,
+            ["physicsFrameTimeP95BudgetRatioPercent"] = physicsFrameBudgetMs > 0.0
+                ? physicsFrameTimeP95Ms / physicsFrameBudgetMs * 100.0
+                : 0.0,
             ["processFrameTimeMeanMs"] = processFrameSamples.Average(),
             ["processFrameTimeP50Ms"] = Percentile(processFrameSamples, 0.50),
             ["processFrameTimeP95Ms"] = Percentile(processFrameSamples, 0.95),
             ["processFrameTimeP99Ms"] = Percentile(processFrameSamples, 0.99),
-            ["physicsFrameTimeMeanMs"] = physicsFrameSamples.Average(),
+            ["physicsFrameTimeMeanMs"] = physicsFrameTimeMeanMs,
             ["physicsFrameTimeP50Ms"] = Percentile(physicsFrameSamples, 0.50),
-            ["physicsFrameTimeP95Ms"] = Percentile(physicsFrameSamples, 0.95),
+            ["physicsFrameTimeP95Ms"] = physicsFrameTimeP95Ms,
             ["physicsFrameTimeP99Ms"] = Percentile(physicsFrameSamples, 0.99),
             ["hostProcessCpuSeconds"] = cpuSeconds,
             ["hostProcessCpuPercentOfOneLogicalCpu"] = cpuSeconds / elapsedSeconds * 100.0,
