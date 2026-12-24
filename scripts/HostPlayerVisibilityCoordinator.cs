@@ -210,22 +210,17 @@ public partial class HostPlayerVisibilityCoordinator : Node
         IReadOnlyList<Vector2> occluderVertices = _occluderSource.GetWorldVertices(
             _profile.OccluderCollisionMask);
         PhysicsDirectSpaceState2D spaceState = _mapRoot.GetWorld2D().DirectSpaceState;
-        Dictionary<PlayerController, VisionFrame?> framesByObserver = new(
-            ReferenceEqualityComparer.Instance);
-
         UpdateRemoteVisibility(
             avatars,
             participants,
             connectedPeerIds,
             spaceState,
-            occluderVertices,
-            framesByObserver);
+            occluderVertices);
         UpdateHostLocalVisibility(
             avatars,
             participants,
             spaceState,
-            occluderVertices,
-            framesByObserver);
+            occluderVertices);
     }
 
     private List<PlayerController> GetActiveAvatars()
@@ -245,8 +240,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
         IReadOnlyList<RoomParticipant> participants,
         HashSet<int> connectedPeerIds,
         PhysicsDirectSpaceState2D spaceState,
-        IReadOnlyList<Vector2> occluderVertices,
-        Dictionary<PlayerController, VisionFrame?> framesByObserver)
+        IReadOnlyList<Vector2> occluderVertices)
     {
         int hostPeerId = Multiplayer.GetUniqueId();
         HashSet<int> currentRecipientPeerIds = participants
@@ -279,7 +273,6 @@ public partial class HostPlayerVisibilityCoordinator : Node
                     participants,
                     spaceState,
                     occluderVertices,
-                    framesByObserver,
                     isHostLocalView: false);
             }
         }
@@ -289,8 +282,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
         IReadOnlyList<PlayerController> avatars,
         IReadOnlyList<RoomParticipant> participants,
         PhysicsDirectSpaceState2D spaceState,
-        IReadOnlyList<Vector2> occluderVertices,
-        Dictionary<PlayerController, VisionFrame?> framesByObserver)
+        IReadOnlyList<Vector2> occluderVertices)
     {
         int hostPeerId = Multiplayer.GetUniqueId();
         RoomParticipant? host = participants.FirstOrDefault(participant =>
@@ -309,7 +301,6 @@ public partial class HostPlayerVisibilityCoordinator : Node
             participants,
             spaceState,
             occluderVertices,
-            framesByObserver,
             isHostLocalView: true);
     }
 
@@ -320,19 +311,21 @@ public partial class HostPlayerVisibilityCoordinator : Node
         IReadOnlyList<RoomParticipant> participants,
         PhysicsDirectSpaceState2D spaceState,
         IReadOnlyList<Vector2> occluderVertices,
-        Dictionary<PlayerController, VisionFrame?> framesByObserver,
         bool isHostLocalView)
     {
         PlayerController? observer = ResolveObserver(recipient, participants);
         int observerTeam = observer?.TeamId
             ?? (recipient.Role == RoomRoles.Player ? recipient.Team : NoTeamId);
-        VisionFrame? frame = observer is null
-            ? null
-            : GetOrCalculateFrame(framesByObserver, spaceState, observer, occluderVertices);
 
         foreach (PlayerController avatar in avatars)
         {
-            bool visible = IsAvatarVisible(recipientPeerId, observerTeam, avatar, frame);
+            bool visible = IsAvatarVisibleOptimized(
+                recipientPeerId,
+                observerTeam,
+                observer,
+                avatar,
+                spaceState,
+                occluderVertices);
             if (isHostLocalView)
             {
                 avatar.SetLocalPresentationVisible(visible);
@@ -363,6 +356,43 @@ public partial class HostPlayerVisibilityCoordinator : Node
         return frame?.IntersectsWorldCircle(
             avatar.GlobalPosition,
             avatar.VisibilityBoundsRadius) == true;
+    }
+
+    private bool IsAvatarVisibleOptimized(
+        int recipientPeerId,
+        int observerTeam,
+        PlayerController? observer,
+        PlayerController avatar,
+        PhysicsDirectSpaceState2D spaceState,
+        IReadOnlyList<Vector2> occluderVertices)
+    {
+        if (avatar.ControlBinding.OwnerPeerId == recipientPeerId)
+        {
+            return true;
+        }
+
+        if (observerTeam != NoTeamId && avatar.TeamId == observerTeam)
+        {
+            return true;
+        }
+
+        if (observer is null || _profile is null)
+        {
+            return false;
+        }
+
+        return VisibilityPolygonCalculator.IsWorldCircleVisible(
+            spaceState,
+            observer.Aim.GetOrigin(),
+            observer.Aim.GetDirection(),
+            _profile.VisionRadius,
+            _profile.FieldOfViewDegrees,
+            _profile.RayCount,
+            _profile.OccluderCollisionMask,
+            occluderVertices,
+            observer,
+            avatar.GlobalPosition,
+            avatar.VisibilityBoundsRadius);
     }
 
     private PlayerController? ResolveObserver(
