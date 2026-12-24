@@ -923,29 +923,6 @@ public partial class HostVisibilityPipelineProfileTest : Node
         return frameSnapshotsCompared;
     }
 
-        if (expected.GetLength(0) != actual.GetLength(0)
-            || expected.GetLength(1) != actual.GetLength(1))
-        {
-            throw new InvalidOperationException(
-                "Frame-cache A/B replay changed the visibility matrix dimensions.");
-        }
-
-        for (int recipientIndex = 0; recipientIndex < expected.GetLength(0); recipientIndex++)
-        {
-            for (int avatarIndex = 0; avatarIndex < expected.GetLength(1); avatarIndex++)
-            {
-                if (expected[recipientIndex, avatarIndex] != actual[recipientIndex, avatarIndex])
-                {
-                    throw new InvalidOperationException(
-                        $"Frame-cache A/B replay changed visibility at refresh {refreshIndex}, " +
-                        $"recipient index {recipientIndex}, Avatar index {avatarIndex}: " +
-                        $"baseline={expected[recipientIndex, avatarIndex]}, " +
-                        $"cached={actual[recipientIndex, avatarIndex]}.");
-                }
-            }
-        }
-    }
-
     private void ReplayRecipientStages(
         IReadOnlyList<PlayerController> avatars,
         IReadOnlyList<RoomParticipant> recipients,
