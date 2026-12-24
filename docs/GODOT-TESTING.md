@@ -23,6 +23,22 @@ The maximum case has the real Host plus 17 synthetic remote PeerIds (11 remote P
 
 The diagnostic replay runs a paired A/B experiment in both workloads: baseline recalculates a `VisionFrame` for every recipient; the candidate calls the exact production `GetOrCalculateFrame` helper with a cache scoped to one recipient pass. Both paths use the same production observer resolution, visibility checks and setters. Every warm-up and measured pair compares the full recipient-by-Avatar visibility matrix and each recipient's exact `VisionFrame` origin, facing direction and polygon vertices; it fails on any mismatch. Sample order alternates to reduce first/second-run bias. The 1v1 workload measures dictionary overhead when there are no duplicate observers, while the 12 Player + 6 Spectator workload exercises shared spectator targets. A/B timings include diagnostic replay and cache/matrix/frame allocations; they are separate from, and not additive to, the full production-stage profile.
 
+## Real ENet Host capacity performance profile
+
+Run `python tools/run_host_capacity_profile.py --scenario all --output /tmp/host-capacity-profile.json` after Godot import and the C# Release build. The dedicated GitHub Actions workflow **Host capacity profile** is manual-only; its `run_profile` checkbox defaults to false, and no push/PR event starts the resource-heavy test.
+
+The runner starts a real Host Godot process and one separate Godot process for every remote participant. It runs two independent loopback ENet sessions:
+- 1v1: Host Player + one remote Player.
+- Maximum room: Host Player + 11 remote Players + 6 remote Spectators (18 participants and 17 actual connected remote ENet peers).
+
+The Host applies the room's 6 Player slots/team and 6 Spectator capacity through the existing Lobby UI, admits every client through the normal Join/role flow, locks the lineup and starts a production Match. During warm-up and sampling, each Player process submits zero-direction rotation input at 20 Hz through the existing `PlayerMovementNetwork.SubmitInput` path. This exercises the real RPC validation, Host Player simulation, MultiplayerSynchronizer replication, Spectator targets and Host visibility coordinator without walking Players out of the authored arena. Client processes are capped at 60 rendered FPS; the Host is not frame-capped.
+
+Each workload warms for 10 seconds and measures for 30 seconds. Host samples include Godot `Performance.TIME_PROCESS` and `TIME_PHYSICS_PROCESS` monitors (p50/p95/p99), Host process CPU time from `.NET Process.TotalProcessorTime`, managed allocated bytes, Gen0 collections, and ENet bytes/UDP packets sent and received. ENet counters are drained after warm-up and read at the end through `ENetConnection.PopStatistic`, which returns and resets the Host-wide counters. The runner attempts to pin the Host to one available logical CPU and distribute Client processes over the remaining CPUs; actual affinity is recorded in the JSON artifact.
+
+The report records exact commit, OS/runner characteristics, CPU affinity, actual peer/Player/Spectator counts, warm-up/sample durations and sample counts. ENet totals are aggregated across all peers; they are not per-peer traffic or complete Ethernet/IP wire bytes. Monitor timings are sampled once per Host rendered frame. Managed allocations include the small measurement harness and exclude native Godot allocations.
+
+This is a genuine multi-process ENet load test, but all processes run on one CI machine over loopback. It does not establish Radmin/two-machine performance, NAT behavior, physical-network latency, packet loss or the full public Internet experience. Manual physical-network acceptance remains separate.
+
 ## Separate-process multiplayer integration
 
 The loopback scenario uses two actual Godot processes and verifies that:

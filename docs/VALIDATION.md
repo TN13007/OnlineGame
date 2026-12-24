@@ -44,6 +44,12 @@ Run the separate-process host/client integration test:
 
     python tools/run_multiplayer_e2e.py
 
+Run the opt-in real ENet Host capacity profile after import/build:
+
+    python tools/run_host_capacity_profile.py --scenario all --output /tmp/host-capacity-profile.json
+
+The dedicated GitHub Actions workflow **Host capacity profile** is triggered manually only. Set `run_profile=true` to execute it and select `all`, `1v1` or `max`; its default is false, so regular push/PR CI never starts 17 Client processes. The workflow uploads the versioned JSON report as a 30-day artifact. The profile uses a separate process for each real ENet peer and records Host process/physics monitors, process CPU time, managed allocations/Gen0, and Host-wide ENet byte/UDP-packet counters. Read docs/GODOT-TESTING.md for workload details and loopback limitations.
+
 Run the rendered UI smoke screenshot test on Linux with Xvfb and Mesa software OpenGL:
 
     mkdir -p /tmp/visual-smoke
