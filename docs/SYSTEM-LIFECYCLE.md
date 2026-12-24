@@ -344,38 +344,73 @@ Automated lifecycle tests and separate-process E2E exercise these ownership and 
 
 ## Bomb objective and world-object lifecycle
 
-The Bomb has one canonical gameplay state owner and a separate Godot world adapter.
+Bomb gameplay is a feature-owned subsystem. Its canonical state is engine-independent; Godot scenes provide spatial facts and presentation; Match/Round integration is confined to the Bomb mode adapter and the application composition root.
 
-| Responsibility | Owner | Notes |
+### Responsibility and ownership
+
+| Responsibility | Owner | Boundary |
 |---|---|---|
-| Bomb phase, carrier MatchPlayerId, position, plant/defuse progress and fuse | `BombObjectiveRuntime` | Engine-independent; only Host Bomb Mode invokes state transitions |
-| Initial position | Map `BombSpawnPoint` Marker2D | Exactly one marker is required; missing marker blocks Match start |
-| Pickup/defuse overlap geometry | `BombWorldObject` | PickupArea monitors only while Dropped; DefuseArea monitors only while Planted/Defusing, Host-only; clients never infer overlaps |
-| Objective coordination/outcomes | `BombModeController` / `BombRoundRuntime` | Validates Host actor facts, consumes domain events and feeds generic Round result |
-| Input and equipment slot | Player Input Adapter / `PlayerEquipment` | Host validates replicated SelectedSlot; it controls Bomb presentation and G drop, while held-E planting is slot-independent |
-| Transport and presentation replication | `BombNetwork` | Requests carry Match epoch and Round index; snapshots expose PeerIds, never MatchPlayerIds |
+| Bomb phase, carrier MatchPlayerId, position, interaction progress and fuse | `BombObjectiveRuntime` + `BombObjectiveState` | One canonical mutable objective state per Round; no Godot or network types |
+| Configurable plant/defuse/fuse durations | `BombObjectiveRules` | Bomb-owned policy; defaults 3s / 5s / 40s |
+| Bomb Round ordering and terminal result | `BombRoundRuntime` + `BombRoundOutcomeEvaluator` | Bomb-specific evaluation returns shared `RoundResult`; it does not own Match scoring |
+| Authored spawn and site geometry | Map `BombSpawnPoint` + `BombSiteArea` | Map owns placement/shape; site adapter reports physics overlap only |
+| Pickup/defuse area overlap and Bomb presentation | `BombWorldObject` | Generic body candidates and scene visuals; no Player, Match or Round dependency |
+| Match-mode actor validation and orchestration | `BombModeController` | The sole Host adapter that joins Bomb rules to Match roster, Player state, Round phase/result and map facts |
+| Input RPC validation and snapshot transport | `BombNetwork` | Validates sender PeerId, Match epoch and Round index; never owns objective state |
+| Composition and cross-subsystem lifecycle wiring | `Main` | Resolves nodes, supplies dependencies and connects events; no Bomb rules |
 
-### Event and authority contract
+### Dependency direction
 
-- `BombWorldObject.PickupRequested` means only that a Player body overlaps the Host pickup Area2D. It is a candidate, not successful ownership.
-- `BombObjectiveRuntime.EventEmitted` reports completed transitions such as BombSpawned, BombPickedUp, BombDropped, BombPlanted, BombDefused and BombDetonated. Bomb Mode consumes those events and publishes the authoritative snapshot.
-- Domain state is never copied into a second mutable state machine inside the Node. The world object derives visibility, pickup availability, position and shader animation from snapshots.
-- Clients instantiate the same authored scene but disable Area2D monitoring. The Host enables PickupArea only while Dropped and DefuseArea only while Planted/Defusing. Clients apply Host snapshots only; no client can infer range or decide an outcome.
-- Slot selection and drop requests are Host-validated against sender PeerId, MatchPlayerId mapping, Match epoch, current Round, life/connection, carrier and selected slot. Stale Round requests are ignored.
+```text
+Main (composition root)
+├── BombModeController (Host mode adapter)
+│   ├── BombObjectiveRuntime ── BombObjectiveRules / BombObjectiveState
+│   ├── BombRoundRuntime ────── BombRoundOutcomeEvaluator ── shared RoundResult
+│   ├── MatchController / MatchRoster
+│   ├── MatchAvatarManager ──── PlayerController facts
+│   ├── RoundController ─────── phase, team viability, result commit
+│   └── BombSiteArea / BombWorldObject (map-authored physics facts)
+├── BombNetwork
+│   ├── MatchController / MatchAvatarManager (sender identity validation)
+│   └── BombModeController (validated intents and snapshots)
+└── Player input and equipment events
+    └── BombNetwork (Interact, slot selection, drop intent)
+```
+
+The concrete Match/Round/Avatar references in `BombModeController` and `BombNetwork` are intentional adapter dependencies: those classes must validate authoritative Match identity and commit a generic Round result. Do not add interfaces or another global GameMode manager merely to hide these references. Shared `MatchController` and `RoundController` do not reference Bomb classes or Bomb phases.
+
+### Body and identity boundary
+
+- `BombWorldObject.PickupCandidateDetected` emits a generic `Node2D` body candidate. It does not cast to `PlayerController` or decide eligibility.
+- `BombSiteArea.ContainsBody` reports whether a physics body overlaps its authored Area2D. It does not decide Team, role or whether planting is allowed.
+- `BombModeController` is responsible for resolving a candidate through `MatchAvatarManager`, confirming it is the registered Player for a current MatchPlayerId, and deriving role, life, connection, forfeiture and input facts.
+- `BombActorSnapshot` is a source-neutral value passed into the engine-independent objective runtime. It contains the trusted facts required by the rules, not Godot Nodes or PeerIds.
+- `PlayerEquipment` intentionally exposes only the current prototype's Primary/Bomb slots. This is not a general inventory system; general weapon pickup/drop remains separate.
+
+### Event, network and authority contract
+
+- A body-overlap event is only a candidate. The objective accepts pickup only while Dropped and only from an eligible living, connected Attacker.
+- `BombObjectiveRuntime.EventEmitted` reports domain transitions. The Host mode adapter publishes the resulting immutable snapshot; it does not keep a duplicate mutable objective state.
+- `BombNetwork` accepts client intent only after checking the authenticated sender, Match epoch, current Round and Player availability. A snapshot exposes process-local PeerIds for presentation, never MatchPlayerIds.
+- Clients never calculate pickup eligibility, site membership, defuse range, role or round outcome. They render Host snapshots only.
+- The FOV/Visibility Polygon prototype is an independent visibility subsystem. Bomb domain/application code must not depend on its polygon algorithm; neither an Area2D overlap nor a Bomb sprite is an occlusion rule.
 
 ### Lifecycle
 
-1. Scene Ready resolves Sprite, Status, PickupArea and DefuseArea; the object is hidden and non-authoritative until Match activation.
-2. Match activation enables only the Host's relevant Area2D. Prepare resets the objective and clears pickup suppression.
-3. Combat creates the Round runtime and spawns one unclaimed Bomb at BombSpawnPoint. A valid pickup candidate triggers the domain transition and event.
-4. Carried position follows Host Player simulation. Manual drop, death or disconnect returns the Bomb to Dropped; the former carrier is suppressed until exiting PickupArea.
-5. Plant/defuse/fuse progression remains in the domain/runtime. Defuse requires a living, connected Defender inside DefuseArea while holding E; one active defuser owns progress. Releasing E, leaving range, death or disconnect cancels and resets progress. Planted visual flash and status prompt are presentation driven by replicated state, not gameplay timing.
-6. Result, Prepare, Match end and session teardown stop objective processing, clear Player Bomb-slot availability and hide/reset the world object. Event subscriptions are detached before the objective is discarded.
+1. `Main` resolves the map-authored BombWorldObject, Bomb Sites and BombSpawnPoint, injects them into `BombModeController`, initializes `BombNetwork`, and connects snapshot publication.
+2. Session/Match activation configures Host authority. Prepare resets the objective, clears held-interaction and pickup-suppression state, and hides the world object.
+3. Combat creates one objective and one Round runtime, then spawns the unclaimed Bomb at the map marker.
+4. The Host world object's PickupArea emits body candidates. The mode adapter resolves Player identity and trusted facts; the objective runtime alone commits pickup.
+5. The carrier's position and life/connectivity are sampled by the Host. Manual drop, death or disconnect drops the Bomb at the last authoritative position; the former carrier is suppressed until exiting PickupArea.
+6. Plant/defuse/fuse progression happens only in the objective runtime. Plant is slot-independent; Defuse is Defender-only and requires continuous valid range/held input. Invalid interaction cancels progress to zero.
+7. Bomb Round outcome evaluation returns one shared `RoundResult`. The mode adapter asks RoundController to commit it. The Match runtime remains the owner of score, side rotation and Match completion.
+8. Result, Prepare, Match end and session teardown stop objective processing, detach events, clear Bomb slot availability and hide/reset the world object.
 
 ### Failure behavior and verification
 
-- Missing/invalid BombSpawnPoint or no valid Bomb Sites rejects Match start.
-- Duplicate/late overlap requests are idempotent because the domain accepts pickup only from Dropped and allows one carrier.
-- Failed/invalid slot or drop requests leave domain state unchanged.
-- DefuseArea is unavailable before plant and after terminal resolution; the Host overlap query is covered by the scene integration test.
-- Two-process multiplayer and owner manual pickup/slot/drop/plant/defuse acceptance remain required; headless tests and CI do not establish visual quality or physical-network acceptance.
+- Missing/invalid BombSpawnPoint or no valid Bomb Sites rejects Match start; duplicate/empty SiteIds reject the map.
+- Stale or duplicate pickup candidates cannot create a second carrier because only the Dropped phase accepts pickup.
+- Invalid slot/drop requests leave objective state unchanged. A stale held-Interact heartbeat expires rather than leaving plant/defuse stuck.
+- DefuseArea is unavailable before plant and after terminal resolution; clients never enable its monitoring.
+- Domain tests cover pickup eligibility, plant/defuse cancellation, single-defuser handoff, fuse/defuse boundary and Round outcomes. Scene integration tests cover real Area2D overlap and Host/client authority behavior.
+- The current CI's separate-process test covers the existing Match/session lifecycle; it is not a dedicated Bomb-input/Defuse E2E. Owner reported the Bomb gameplay broadly successful on 2026-12-24, but a case-by-case multiplayer acceptance matrix was not recorded here. Do not equate CI with Radmin/two-machine or visual/game-feel acceptance.

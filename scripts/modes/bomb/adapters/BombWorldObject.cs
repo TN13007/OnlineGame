@@ -10,15 +10,16 @@ public partial class BombWorldObject : Node2D
     private Sprite2D? _sprite;
     private Label? _status;
     private ShaderMaterial? _flashMaterial;
-    private readonly HashSet<PlayerController> _attemptedPickupPlayers = new();
-    private readonly HashSet<PlayerController> _suppressedUntilExit = new();
+    private readonly HashSet<Node2D> _attemptedPickupBodies = new();
+    private readonly HashSet<Node2D> _suppressedUntilExitBodies = new();
     private bool _isAuthority;
     private bool _pickupAvailable;
     private bool _isPlanted;
     private double _blinkElapsed;
     private float _fuseRemainingSeconds;
 
-    public event Action<PlayerController>? PickupRequested;
+    /// <summary>Reports a raw Area2D body candidate; the mode controller validates Player identity and eligibility.</summary>
+    public event Action<Node2D>? PickupCandidateDetected;
 
     public override void _Ready()
     {
@@ -50,7 +51,7 @@ public partial class BombWorldObject : Node2D
             _pickupArea.BodyExited -= OnPickupBodyExited;
         }
 
-        PickupRequested = null;
+        PickupCandidateDetected = null;
         ResetPickupRestrictions();
     }
 
@@ -70,7 +71,7 @@ public partial class BombWorldObject : Node2D
         bool isPlanted = snapshot.Phase is BombObjectivePhase.Planted or BombObjectivePhase.Defusing;
         if (_pickupAvailable && !pickupAvailable)
         {
-            _attemptedPickupPlayers.Clear();
+            _attemptedPickupBodies.Clear();
         }
 
         _pickupAvailable = pickupAvailable;
@@ -113,17 +114,17 @@ public partial class BombWorldObject : Node2D
         }
     }
 
-    public bool IsPlayerInsideDefuseArea(PlayerController player)
+    public bool IsBodyInsideDefuseArea(Node2D body)
     {
         if (!_isAuthority || !_isPlanted || _defuseArea is null
-            || !_defuseArea.Monitoring || !GodotObject.IsInstanceValid(player))
+            || !_defuseArea.Monitoring || !GodotObject.IsInstanceValid(body))
         {
             return false;
         }
 
-        foreach (Node2D body in _defuseArea.GetOverlappingBodies())
+        foreach (Node2D overlappingBody in _defuseArea.GetOverlappingBodies())
         {
-            if (body == player)
+            if (overlappingBody == body)
             {
                 return true;
             }
@@ -132,21 +133,21 @@ public partial class BombWorldObject : Node2D
         return false;
     }
 
-    public void SuppressPickupUntilExit(PlayerController player)
+    public void SuppressPickupUntilExit(Node2D body)
     {
-        if (!GodotObject.IsInstanceValid(player))
+        if (!GodotObject.IsInstanceValid(body))
         {
             return;
         }
 
-        _suppressedUntilExit.Add(player);
-        _attemptedPickupPlayers.Add(player);
+        _suppressedUntilExitBodies.Add(body);
+        _attemptedPickupBodies.Add(body);
     }
 
     public void ResetPickupRestrictions()
     {
-        _attemptedPickupPlayers.Clear();
-        _suppressedUntilExit.Clear();
+        _attemptedPickupBodies.Clear();
+        _suppressedUntilExitBodies.Clear();
     }
 
     public override void _PhysicsProcess(double delta)
@@ -159,15 +160,14 @@ public partial class BombWorldObject : Node2D
 
         foreach (Node2D body in _pickupArea.GetOverlappingBodies())
         {
-            if (body is not PlayerController player
-                || !GodotObject.IsInstanceValid(player)
-                || _suppressedUntilExit.Contains(player)
-                || !_attemptedPickupPlayers.Add(player))
+            if (!GodotObject.IsInstanceValid(body)
+                || _suppressedUntilExitBodies.Contains(body)
+                || !_attemptedPickupBodies.Add(body))
             {
                 continue;
             }
 
-            PickupRequested?.Invoke(player);
+            PickupCandidateDetected?.Invoke(body);
         }
     }
 
@@ -187,11 +187,8 @@ public partial class BombWorldObject : Node2D
 
     private void OnPickupBodyExited(Node2D body)
     {
-        if (body is PlayerController player)
-        {
-            _attemptedPickupPlayers.Remove(player);
-            _suppressedUntilExit.Remove(player);
-        }
+        _attemptedPickupBodies.Remove(body);
+        _suppressedUntilExitBodies.Remove(body);
     }
 
     private void ApplyAuthority()

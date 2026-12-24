@@ -2,7 +2,7 @@
 
 - **Status:** Draft — product direction confirmed; detailed rules and tuning remain exploratory
 - **Owner:** Project owner
-- **Last updated:** 2026-12-18
+- **Last updated:** 2026-12-24
 - **Genre direction:** 2D online multiplayer tactical shooter, inspired by Counter-Strike
 - **Engine:** Godot 4.7.2 .NET / C#
 
@@ -66,11 +66,12 @@ The first mode uses two teams of two:
 Round resolution:
 - If all attackers are eliminated before the bomb is planted, defenders win.
 - If all defenders are eliminated before the bomb is planted, attackers win.
-- Once the bomb is planted, eliminating the opposing team alone does not end the round; the bomb must be defused or detonate.
+- If both teams are eliminated before the bomb is planted, the Round is a draw.
+- Once planted, if no Defender can continue, Attackers win immediately. If at least one Defender can continue, eliminating all Attackers alone does not end the Round; the objective remains active.
 - Attackers win if the bomb detonates before a successful defuse.
 - Defenders win if they successfully defuse the bomb.
 
-The exact buy economy, valid plant area, plant and defuse durations, bomb timer and later weapon/equipment drop rules remain open. Bomb carrier selection is resolved by the map-authored BombSpawnPoint and proximity pickup rule.
+The Bomb Site is map-authored. Planting requires the living, connected Attacker carrier to hold E while stationary inside a valid site; the selected equipment slot does not matter. Configurable defaults are 3 seconds to plant, 5 seconds to defuse and 40 seconds for the fuse. Defuse requires a living, connected Defender inside the planted Bomb's defuse area; release, leaving range, death or disconnect resets progress. Slot 2 is Bomb, and G drops it only while slot 2 is selected. Buy-economy tuning and weapon drop/throw rules remain open.
 
 ## Inspiration and boundaries
 
@@ -163,10 +164,9 @@ This is an intermediate local test increment. It does not implement the intended
 - Weapon handling, recoil, spread, reload, ADS tuning, hip-fire spread, and equipment depth. Initial weapon groups are confirmed as pistol, dagger, light rifle, heavy rifle, and sniper; detailed stats and balance are deferred.
 - Movement speeds, movement-noise levels and hearing ranges.
 - Lean controls, weapon offset, slight camera shift, and interaction with cover, visibility, projectile origin and hit detection.
-- Drop/throw rules for weapons and bomb, including eligible items and throw behavior.
-- BombSpawnPoint placement is map-authored; carrier selection is automatic proximity pickup. Valid plant area and plant interaction details remain configurable.
-- Plant/defuse durations and bomb countdown.
-- Round count, side switching and match victory condition.
+- Weapon drop/throw rules, including eligible weapons, throw behavior and pickup rules. Bomb drop is already defined: G while slot 2 is selected; it has no throw velocity.
+- BombSpawnPoint and Bomb Sites are map-authored. The current Bomb defaults are configurable: plant 3 seconds, defuse 5 seconds, fuse 40 seconds and an unplanted Round clock of 100 seconds (Room may override the Round clock).
+- Match progression is defined: first to 7 Round wins, side switch after every 3 played Rounds, and continue beyond 12 Rounds if neither Team has reached 7.
 - Exact day/night field-of-view angles and vision radii, fog-of-war presentation, and detailed visibility/lighting implementation.
 - Online session flow, connection method and networking authority model.
 - Browser build vs downloadable desktop build for itch.io.
@@ -196,13 +196,12 @@ Specific metrics and acceptance thresholds will be defined after the first playa
 
 These decisions materially affect the first slice and must not be silently assumed:
 
-1. **Combat controls:** what exact inputs should control movement, ADS, firing, leaning, dropping/throwing items, weapon purchase, bomb planting, defusing and reload?
+1. **Combat controls:** what exact inputs should control movement, ADS, firing, leaning, weapon drop/throw, weapon purchase and reload? Bomb interactions are set: E plants/defuses; G drops the Bomb only while slot 2 is selected.
 2. **Combat feel:** what movement speeds and sound/hearing ranges should apply to fast/slow movement; how much should ADS slow movement and improve accuracy; what hip-fire spread, weapon behavior and time-to-kill should the first weapon use?
 3. **Buy economy values:** what starting budget, weapon prices, round rewards, kill rewards, objective rewards and loss-bonus progression should be used?
-4. **Bomb rules:** where should each map author its BombSpawnPoint and Bomb Sites, and what are the plant, defuse and detonation durations? Weapon dropping and throw physics remain later decisions.
-5. **Match structure:** how many rounds are played, when do teams switch sides, and what wins the match?
-6. **Visibility tuning and presentation:** what field-of-view angles and vision radii should apply by map lighting profile, and how should unseen areas be displayed?
-7. **Connection flow:** how should players join a session (for example, room code, lobby browser or direct invite)?
-8. **itch.io delivery:** browser build or downloadable desktop build first?
+4. **Weapon drops:** should non-Bomb weapons be droppable or throwable, and how should those items be picked up?
+5. **Visibility tuning and presentation:** what field-of-view angles and vision radii should apply by map lighting profile, and how should unseen areas be displayed?
+6. **Connection flow:** how should players join a session (for example, room code, lobby browser or direct invite)?
+7. **itch.io delivery:** browser build or downloadable desktop build first?
 
 Record accepted answers in this document or a decision record, then update the feature catalog and relevant Issues.

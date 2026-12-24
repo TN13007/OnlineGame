@@ -62,7 +62,7 @@ public partial class BombModeController : Node
         _avatarManager = avatarManager ?? throw new ArgumentNullException(nameof(avatarManager));
         _bombSpawnPoint = bombSpawnPoint;
         _worldObject = worldObject ?? throw new ArgumentNullException(nameof(worldObject));
-        _worldObject.PickupRequested += OnPickupRequested;
+        _worldObject.PickupCandidateDetected += OnPickupCandidateDetected;
         _bombSites = (bombSites ?? throw new ArgumentNullException(nameof(bombSites)))
             .Where(site => site is not null && GodotObject.IsInstanceValid(site))
             .OrderBy(site => site.SiteId, StringComparer.Ordinal)
@@ -428,8 +428,8 @@ public partial class BombModeController : Node
             }
 
             Vector2 worldPosition = player.GlobalPosition;
-            bool nearBomb = _worldObject?.IsPlayerInsideDefuseArea(player) == true;
-            bool insideSite = _bombSites.Any(site => site.ContainsPlayer(player));
+            bool nearBomb = _worldObject?.IsBodyInsideDefuseArea(player) == true;
+            bool insideSite = _bombSites.Any(site => site.ContainsBody(player));
             bool stationary = player.Velocity.LengthSquared()
                 <= StationarySpeedThreshold * StationarySpeedThreshold;
 
@@ -493,9 +493,10 @@ public partial class BombModeController : Node
         }
     }
 
-    private void OnPickupRequested(PlayerController player)
+    private void OnPickupCandidateDetected(Node2D body)
     {
-        if (!_matchActive
+        if (body is not PlayerController player
+            || !_matchActive
             || !IsServer()
             || _roundController?.CurrentPhase != GameState.RoundPhase.Combat
             || _objective?.State.Phase != BombObjectivePhase.Dropped
@@ -718,7 +719,7 @@ public partial class BombModeController : Node
     {
         if (_worldObject is not null)
         {
-            _worldObject.PickupRequested -= OnPickupRequested;
+            _worldObject.PickupCandidateDetected -= OnPickupCandidateDetected;
         }
     }
 
