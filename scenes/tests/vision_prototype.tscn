@@ -22,7 +22,7 @@ script = ExtResource("2_player")
 shape = SubResource("ObserverCollision")
 
 [node name="Body" type="Polygon2D" parent="Observer"]
-polygon = PackedVector2Array(-10, -12, 8, -12, 15, 0, 8, 12, -10, 12, -6, 0)
+polygon = PackedVector2Array(0, -15, 10, -4, 5, -4, 5, 12, -5, 12, -5, -4, -10, -4)
 color = Color(0.22, 0.78, 1, 1)
 
 [node name="Camera2D" type="Camera2D" parent="Observer"]
