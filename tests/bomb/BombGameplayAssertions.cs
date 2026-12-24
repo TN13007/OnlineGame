@@ -4,9 +4,18 @@ using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 
-/// <summary>Bomb objective domain, scene and Round integration assertions.</summary>
-public partial class NetworkSessionLifecycleTest
+/// <summary>Isolated Bomb objective domain, scene and Round integration assertions.</summary>
+public static class BombGameplayAssertions
 {
+    public static async Task RunAsync(Node runner)
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+
+        AssertBombRoundOutcomeEvaluator();
+        AssertBombObjectiveRuntime();
+        AssertBombRoundRuntimeOrdering();
+        await AssertBombSiteScene(runner);
+    }
 private static void AssertBombRoundOutcomeEvaluator()
     {
         BombRoundOutcomeEvaluator evaluator = new();
@@ -322,12 +331,12 @@ private static bool SpawnAndPickUp(BombObjectiveRuntime runtime, BombActorSnapsh
         return runtime.SpawnAt(System.Numerics.Vector2.Zero) && runtime.TryPickup(carrier);
     }
 
-private async Task AssertBombSiteScene()
+private static async Task AssertBombSiteScene(Node runner)
     {
         PackedScene arenaScene = GD.Load<PackedScene>("res://scenes/arena/test_arena.tscn")
             ?? throw new InvalidOperationException("Could not load the test arena scene.");
         Node2D arena = arenaScene.Instantiate<Node2D>();
-        AddChild(arena);
+        runner.AddChild(arena);
 
         try
         {
@@ -374,8 +383,8 @@ private async Task AssertBombSiteScene()
             arena.GetNode<Node2D>("SpawnedPlayers").AddChild(player);
 
             player.GlobalPosition = siteA.GlobalPosition;
-            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
-            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
+            await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
             if (!siteA.ContainsBody(player))
             {
                 throw new InvalidOperationException(
@@ -383,8 +392,8 @@ private async Task AssertBombSiteScene()
             }
 
             player.GlobalPosition = Vector2.Zero;
-            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
-            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
+            await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
             if (siteA.ContainsBody(player) || siteB.ContainsBody(player))
             {
                 throw new InvalidOperationException(
@@ -403,7 +412,7 @@ private async Task AssertBombSiteScene()
                 0, 0, 0.0f, 0.0f, 0.0f, 100.0f));
             for (int frame = 0; frame < 4; frame++)
             {
-                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+                await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
             }
 
             if (pickupRequests != 1)
@@ -418,7 +427,7 @@ private async Task AssertBombSiteScene()
                 0, 0, 0.0f, 0.0f, 0.0f, 100.0f));
             for (int frame = 0; frame < 3; frame++)
             {
-                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+                await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
             }
 
             if (pickupRequests != 1)
@@ -429,13 +438,13 @@ private async Task AssertBombSiteScene()
             player.GlobalPosition = bombSpawnPoint.GlobalPosition + new Vector2(120.0f, 0.0f);
             for (int frame = 0; frame < 3; frame++)
             {
-                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+                await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
             }
 
             player.GlobalPosition = bombSpawnPoint.GlobalPosition;
             for (int frame = 0; frame < 4; frame++)
             {
-                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+                await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
             }
 
             if (pickupRequests != 2)
@@ -453,7 +462,7 @@ private async Task AssertBombSiteScene()
             bombObject.ConfigureAuthority(false);
             for (int frame = 0; frame < 3; frame++)
             {
-                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+                await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
             }
 
             player.GlobalPosition = bombObject.GlobalPosition;
@@ -462,7 +471,7 @@ private async Task AssertBombSiteScene()
                 0, 0, 0.0f, 0.0f, 40.0f, 0.0f));
             for (int frame = 0; frame < 3; frame++)
             {
-                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+                await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
             }
 
             if (defuseArea.Monitoring || bombObject.IsBodyInsideDefuseArea(player)
@@ -475,7 +484,7 @@ private async Task AssertBombSiteScene()
             bombObject.ConfigureAuthority(true);
             for (int frame = 0; frame < 3; frame++)
             {
-                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+                await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
             }
 
             if (!defuseArea.Monitoring || !bombObject.IsBodyInsideDefuseArea(player))
@@ -486,7 +495,7 @@ private async Task AssertBombSiteScene()
             player.GlobalPosition = bombObject.GlobalPosition + new Vector2(120.0f, 0.0f);
             for (int frame = 0; frame < 3; frame++)
             {
-                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+                await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
             }
 
             if (bombObject.IsBodyInsideDefuseArea(player))
@@ -497,7 +506,7 @@ private async Task AssertBombSiteScene()
             player.GlobalPosition = bombObject.GlobalPosition;
             for (int frame = 0; frame < 3; frame++)
             {
-                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+                await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
             }
 
             if (!bombObject.IsBodyInsideDefuseArea(player))
@@ -510,7 +519,7 @@ private async Task AssertBombSiteScene()
                 0, 0, 0.0f, 0.0f, 0.0f, 0.0f));
             for (int frame = 0; frame < 3; frame++)
             {
-                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+                await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
             }
 
             if (defuseArea.Monitoring || bombObject.IsBodyInsideDefuseArea(player))
@@ -521,8 +530,8 @@ private async Task AssertBombSiteScene()
             bombObject.ConfigureAuthority(false);
 
             player.GlobalPosition = siteB.GlobalPosition;
-            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
-            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
+            await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);
             if (!siteB.ContainsBody(player) || siteA.ContainsBody(player))
             {
                 throw new InvalidOperationException(
@@ -532,7 +541,7 @@ private async Task AssertBombSiteScene()
         finally
         {
             arena.QueueFree();
-            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.ProcessFrame);
         }
     }
 

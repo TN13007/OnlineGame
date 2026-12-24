@@ -24,10 +24,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertPlayerReservations();
             AssertMatchRoundSystems();
             AssertMatchRulesetAndRuntime();
-            AssertBombRoundOutcomeEvaluator();
-            AssertBombObjectiveRuntime();
-            AssertBombRoundRuntimeOrdering();
-            await AssertBombSiteScene();
+            await BombGameplayAssertions.RunAsync(this);
             AssertRoundParticipantState();
             AssertMatchRosterIdentity();
 
