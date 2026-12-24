@@ -37,15 +37,13 @@ public partial class HostVisibilityPipelineProfileTest : Node
         IReadOnlyList<RoomParticipant> participants,
         HashSet<int> connectedPeerIds,
         PhysicsDirectSpaceState2D spaceState,
-        IReadOnlyList<Vector2> occluderVertices,
-        Dictionary<PlayerController, VisionFrame?> framesByObserver);
+        IReadOnlyList<Vector2> occluderVertices);
 
     private delegate void UpdateHostLocalVisibilityHandler(
         IReadOnlyList<PlayerController> avatars,
         IReadOnlyList<RoomParticipant> participants,
         PhysicsDirectSpaceState2D spaceState,
-        IReadOnlyList<Vector2> occluderVertices,
-        Dictionary<PlayerController, VisionFrame?> framesByObserver);
+        IReadOnlyList<Vector2> occluderVertices);
 
     private delegate VisionFrame? GetOrCalculateFrameHandler(
         Dictionary<PlayerController, VisionFrame?> framesByObserver,
@@ -401,7 +399,6 @@ public partial class HostVisibilityPipelineProfileTest : Node
         StageSamples connectedPeerSet = new(MeasuredRefreshes);
         StageSamples occluderGeometry = new(MeasuredRefreshes);
         StageSamples physicsSpaceState = new(MeasuredRefreshes);
-        StageSamples observerFrameCacheSetup = new(MeasuredRefreshes);
         StageSamples remoteVisibility = new(MeasuredRefreshes);
         StageSamples hostLocalVisibility = new(MeasuredRefreshes);
 
@@ -460,22 +457,13 @@ public partial class HostVisibilityPipelineProfileTest : Node
 
             allocationStart = GC.GetAllocatedBytesForCurrentThread();
             timerStart = Stopwatch.GetTimestamp();
-            Dictionary<PlayerController, VisionFrame?> framesByObserver = new(
-                ReferenceEqualityComparer.Instance);
-            observerFrameCacheSetup.Record(
-                refresh,
-                Stopwatch.GetElapsedTime(timerStart).TotalMilliseconds,
-                GC.GetAllocatedBytesForCurrentThread() - allocationStart);
-
-            allocationStart = GC.GetAllocatedBytesForCurrentThread();
             timerStart = Stopwatch.GetTimestamp();
             _updateRemoteVisibility(
                 avatars,
                 participants,
                 connectedPeerIds,
                 spaceState,
-                occluderVertices,
-                framesByObserver);
+                occluderVertices);
             remoteVisibility.Record(
                 refresh,
                 Stopwatch.GetElapsedTime(timerStart).TotalMilliseconds,
@@ -487,8 +475,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
                 avatars,
                 participants,
                 spaceState,
-                occluderVertices,
-                framesByObserver);
+                occluderVertices);
             hostLocalVisibility.Record(
                 refresh,
                 Stopwatch.GetElapsedTime(timerStart).TotalMilliseconds,
@@ -527,7 +514,6 @@ public partial class HostVisibilityPipelineProfileTest : Node
             ConnectedPeerSet = connectedPeerSet.ToSummary(),
             OccluderGeometry = occluderGeometry.ToSummary(),
             PhysicsSpaceState = physicsSpaceState.ToSummary(),
-            ObserverFrameCacheSetup = observerFrameCacheSetup.ToSummary(),
             RemoteVisibility = remoteVisibility.ToSummary(),
             HostLocalVisibility = hostLocalVisibility.ToSummary(),
             ManagedGen0Collections = gen0Collections,
@@ -545,13 +531,10 @@ public partial class HostVisibilityPipelineProfileTest : Node
         IReadOnlyList<Vector2> vertices = _occluderSource.GetWorldVertices(
             _profile.OccluderCollisionMask);
         PhysicsDirectSpaceState2D spaceState = _arenaRoot.GetWorld2D().DirectSpaceState;
-        Dictionary<PlayerController, VisionFrame?> framesByObserver = new(
-            ReferenceEqualityComparer.Instance);
-
         _updateRemoteVisibility(
-            avatars, participants, connectedPeerIds, spaceState, vertices, framesByObserver);
+            avatars, participants, connectedPeerIds, spaceState, vertices);
         _updateHostLocalVisibility(
-            avatars, participants, spaceState, vertices, framesByObserver);
+            avatars, participants, spaceState, vertices);
     }
 
     private RecipientBreakdown MeasureRecipientBreakdown(
@@ -1143,12 +1126,11 @@ public partial class HostVisibilityPipelineProfileTest : Node
                 "Uses the production Main scene and local ENet Host, actual RoomMembership snapshots, MatchAvatarManager, Player scenes, HostPlayerVisibilityCoordinator private stages, TestArena and VisionProfile.",
                 "The 1v1 scenario has one synthetic remote Player recipient plus the real local Host view. The maximum scenario has 17 synthetic remote recipient PeerIds plus the real local Host view (12 Players + 6 Spectators total). Synthetic recipients are not connected ENet clients.",
                 "The full pass measures active Avatar filtering, RoomParticipant snapshot creation, synthetic connected-peer HashSet creation, occluder vertex projection, DirectSpaceState acquisition, the exact production UpdateRemoteVisibility method and exact production UpdateHostLocalVisibility method.",
-                "Reflection is used by this test harness only to invoke the current private production stages and helpers. The production coordinator shares one reference-keyed VisionFrame cache across remote and Host-local recipient processing for one UpdateVisibility call; visibility policy, authority and network behavior remain unchanged.",
-                "RecipientBreakdown replays the same ResolveObserver, CalculateFrame, IsAvatarVisible and setter methods to isolate diagnostic stage costs. Those timings are diagnostic and are not additive to TotalRefresh.",
-                "FrameCacheExperiment compares direct per-recipient frame calculation with the exact production GetOrCalculateFrame helper, alternating measurement order and comparing the complete recipient-by-Avatar visibility matrix plus exact per-recipient VisionFrame origin, facing and polygon points after every warm-up and measured pair.",
-                "The production cache is keyed by PlayerController reference identity and is created locally once per UpdateVisibility call, then shared by remote recipients and the Host-local view. It caches null frame results as well as valid VisionFrames and is discarded when that refresh ends.",
-                "A/B replay time includes observer resolution, production frame-cache lookup/calculation, visibility checks, presentation/replication setters, matrix/frame capture and candidate dictionary allocation. It is diagnostic and is not additive to TotalRefresh.",
-                "The full coordinator profile invokes the actual production remote and Host-local stages with one shared per-refresh cache. ObserverFrameCacheSetup records cache construction separately while TotalRefresh includes it.",
+                "Reflection is used by this test harness only to invoke the current private production stages and helpers. Production Host visibility evaluates target-specific sectors and does not construct a full VisionFrame per observer; owner/team visibility policy and network behavior remain unchanged.",
+                "RecipientBreakdown deliberately replays the original full-polygon ResolveObserver, CalculateFrame, IsAvatarVisible and setter methods as a reference baseline. Those timings are diagnostic and are not additive to TotalRefresh.",
+                "FrameCacheExperiment is retained as a legacy reference-path experiment only. It compares direct per-recipient frame calculation with GetOrCalculateFrame and does not measure or represent the optimized production path.",
+                "A/B replay time includes legacy observer resolution, full-polygon frame calculation, visibility checks, presentation/replication setters, matrix/frame capture and candidate dictionary allocation. It is diagnostic and is not additive to TotalRefresh.",
+                "The full coordinator profile invokes the actual production remote and Host-local stages with target-sector visibility queries; no per-observer polygon cache is created.";
                 "The maximum scenario alternates Player aim directions between measured refreshes to exercise visibility-state changes; the 1v1 scenario keeps aim fixed.",
                 "Managed allocation and Gen0 counts cover the measured coordinator pass on the Host thread. Native Godot allocations are not included.",
                 "SetReplicationVisibility is exercised using synthetic peer IDs against MultiplayerSynchronizer state. No remote clients are connected, so ENet serialization, network bytes/packets and network throughput are not measured.",
@@ -1311,7 +1293,6 @@ public partial class HostVisibilityPipelineProfileTest : Node
         public StageSummary ConnectedPeerSet { get; set; } = new();
         public StageSummary OccluderGeometry { get; set; } = new();
         public StageSummary PhysicsSpaceState { get; set; } = new();
-        public StageSummary ObserverFrameCacheSetup { get; set; } = new();
         public StageSummary RemoteVisibility { get; set; } = new();
         public StageSummary HostLocalVisibility { get; set; } = new();
         public int ManagedGen0Collections { get; set; }
