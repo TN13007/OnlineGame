@@ -13,6 +13,7 @@ radius = 14.0
 
 [node name="Observer" type="CharacterBody2D" parent="."]
 position = Vector2(-735, -140)
+rotation = 1.570796
 z_index = 81
 collision_layer = 2
 collision_mask = 1
