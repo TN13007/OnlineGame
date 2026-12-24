@@ -16,7 +16,6 @@ public partial class HostPlayerVisibilityCoordinator : Node
     public double RefreshIntervalSeconds { get; set; } = 0.1;
 
     private readonly VisionOccluderSource _occluderSource = new();
-    private readonly VisibilityPolygonScratch _calculatorScratch = new();
     private readonly Dictionary<int, int> _spectatorTargetsByPeerId = new();
     private readonly HashSet<int> _knownRecipientPeerIds = new();
 
@@ -456,9 +455,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
             _profile.RayCount,
             _profile.OccluderCollisionMask,
             occluderVertices,
-            observer,
-            _calculatorScratch,
-            out _);
+            observer);
 
         return polygon.Length >= 3
             ? new VisionFrame(origin, facing, polygon)
