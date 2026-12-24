@@ -11,6 +11,14 @@ Choose checks based on the changed boundary. Exact baseline commands and CI orde
 
 Keep extending these focused harnesses before introducing another test framework. A separate .NET test project is justified only if a meaningful engine-independent code boundary appears and the maintenance cost is lower than testing through the existing Godot project.
 
+## Host visibility pipeline performance profile
+
+Run `godot --headless --path . res://scenes/tests/host_visibility_pipeline_profile_test.tscn` to measure the complete Host visibility coordinator pass at 1v1 and 12 Players + 6 Spectators. The harness starts the real Main scene and a local ENet Host, creates real Room snapshots and Player Avatars through RoomMembership/MatchAvatarManager, and invokes the same private production stages used by `HostPlayerVisibilityCoordinator.UpdateVisibility`.
+
+Each scenario warms up for 10 refreshes and measures 100. The report separates Avatar filtering/snapshot, RoomParticipant snapshot, synthetic connected-recipient set construction, occluder corner projection, DirectSpaceState acquisition, remote-recipient visibility and Host-local visibility. A separate 30-refresh diagnostic replay measures observer resolution, polygon calculation, Avatar visibility/intersection and visibility setters; those diagnostic timings are not additive to the full refresh.
+
+The maximum case has the real Host plus 17 synthetic remote PeerIds (11 remote Players and 6 Spectators). Those IDs exercise the recipient filter and `MultiplayerSynchronizer` visibility state but are not connected ENet clients. Therefore this profile measures coordinator CPU and managed allocations, not network serialization, bytes/packets, actual network throughput or full Host frame/physics time. The benchmark does not alter production visibility policy or instrument production source. CI uploads the JSON artifact for each commit.
+
 ## Separate-process multiplayer integration
 
 The loopback scenario uses two actual Godot processes and verifies that:
