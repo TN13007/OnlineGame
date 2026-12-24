@@ -56,7 +56,6 @@ public partial class PlayerInventory : Node2D
     public bool HasBombItem => _itemsById.ContainsKey(BombItemId);
     public bool IsBombSelected => string.Equals(SelectedItemId, BombItemId, StringComparison.Ordinal);
     public bool IsSelectedAutomatic => GetSelectedEntry()?.Weapon?.IsAutomatic == true;
-    public string SelectedItemDisplayName => GetSelectedEntry()?.DisplayName ?? string.Empty;
 
     public void Initialize(CharacterBody2D owner)
     {
@@ -118,9 +117,10 @@ public partial class PlayerInventory : Node2D
             return false;
         }
 
-        if (_itemsById.ContainsKey(itemId))
+        if (_itemsById.TryGetValue(itemId, out Entry? existing))
         {
-            return true;
+            return ReferenceEquals(existing.Weapon, weapon)
+                && string.Equals(existing.DisplayName, displayName, StringComparison.Ordinal);
         }
 
         Entry entry = new(itemId, displayName, weapon);
@@ -244,7 +244,7 @@ public partial class PlayerInventory : Node2D
     public bool PredictShot(long shotId, Vector2 origin, Vector2 direction)
     {
         IUsableItem? weapon = GetSelectedEntry()?.Weapon;
-        if (weapon is null || !_itemsById.ContainsKey(SelectedItemId))
+        if (weapon is null)
         {
             return false;
         }

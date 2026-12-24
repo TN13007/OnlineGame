@@ -542,8 +542,8 @@ public partial class BombModeController : Node
             return false;
         }
 
+        // TryDrop emits synchronously; its snapshot projects the updated Inventory.
         _worldObject?.SuppressPickupUntilExit(player);
-        player.Inventory.RemoveBombItem();
         return true;
     }
 

@@ -1586,9 +1586,13 @@ public partial class NetworkSessionLifecycleTest : Node
 
         PlayerInventory inventory = new();
         if (!inventory.TryAddItem("pistol", "Pistol")
+            || !inventory.TryAddItem("pistol", "Pistol")
+            || inventory.TryAddItem("pistol", "Duplicate Pistol")
+            || inventory.ItemCount != 1
             || inventory.TrySelectItem(PlayerInventory.BombItemId))
         {
-            throw new InvalidOperationException("An unavailable item was selectable before Bomb pickup.");
+            throw new InvalidOperationException(
+                "Inventory must keep identical additions idempotent and reject conflicting duplicate item IDs.");
         }
 
         if (!inventory.AddBombItem()
