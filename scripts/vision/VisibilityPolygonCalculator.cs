@@ -3,6 +3,18 @@ using System.Collections.Generic;
 using Godot;
 
 /// <summary>
+/// Reusable temporary storage for synchronous visibility calculations.
+/// One instance belongs to a single Vision pipeline and must not be shared by overlapping calls.
+/// The returned polygon is still copied to a new array so published VisionFrames remain immutable.
+/// </summary>
+internal sealed class VisibilityPolygonScratch
+{
+    internal List<float> AngleOffsets { get; } = new();
+    internal List<float> UniqueAngles { get; } = new();
+    internal List<Vector2> Polygon { get; } = new();
+}
+
+/// <summary>
 /// Calculates a forward visibility polygon from physics raycasts and map corner samples.
 /// It does not know about Player, Map ownership, configuration resources or rendering.
 /// </summary>
@@ -42,8 +54,8 @@ public static class VisibilityPolygonCalculator
     }
 
     /// <summary>
-    /// Executes the same calculation while exposing the number of actual physics ray queries
-    /// for the in-repository performance baseline. The returned count is the unique-angle count.
+    /// Executes the original allocating calculation path while exposing the number of
+    /// actual physics ray queries for the in-repository A/B performance benchmark.
     /// </summary>
     internal static Vector2[] Calculate(
         PhysicsDirectSpaceState2D spaceState,
@@ -55,6 +67,69 @@ public static class VisibilityPolygonCalculator
         uint collisionMask,
         IReadOnlyList<Vector2> occluderVertices,
         CollisionObject2D? excludedBody,
+        out int rayQueryCount)
+    {
+        return CalculateCore(
+            spaceState,
+            origin,
+            facingDirection,
+            visionRadius,
+            fieldOfViewDegrees,
+            rayCount,
+            collisionMask,
+            occluderVertices,
+            excludedBody,
+            scratch: null,
+            out rayQueryCount);
+    }
+
+    /// <summary>
+    /// Executes the same calculation using caller-owned temporary lists.
+    /// The output array remains independently owned by the returned VisionFrame.
+    /// </summary>
+    internal static Vector2[] Calculate(
+        PhysicsDirectSpaceState2D spaceState,
+        Vector2 origin,
+        Vector2 facingDirection,
+        float visionRadius,
+        float fieldOfViewDegrees,
+        int rayCount,
+        uint collisionMask,
+        IReadOnlyList<Vector2> occluderVertices,
+        CollisionObject2D? excludedBody,
+        VisibilityPolygonScratch scratch,
+        out int rayQueryCount)
+    {
+        if (scratch is null)
+        {
+            throw new ArgumentNullException(nameof(scratch));
+        }
+
+        return CalculateCore(
+            spaceState,
+            origin,
+            facingDirection,
+            visionRadius,
+            fieldOfViewDegrees,
+            rayCount,
+            collisionMask,
+            occluderVertices,
+            excludedBody,
+            scratch,
+            out rayQueryCount);
+    }
+
+    private static Vector2[] CalculateCore(
+        PhysicsDirectSpaceState2D spaceState,
+        Vector2 origin,
+        Vector2 facingDirection,
+        float visionRadius,
+        float fieldOfViewDegrees,
+        int rayCount,
+        uint collisionMask,
+        IReadOnlyList<Vector2> occluderVertices,
+        CollisionObject2D? excludedBody,
+        VisibilityPolygonScratch? scratch,
         out int rayQueryCount)
     {
         rayQueryCount = 0;
@@ -79,7 +154,10 @@ public static class VisibilityPolygonCalculator
         float halfFieldOfView = fieldOfView * 0.5f;
         int samples = Math.Clamp(rayCount, 8, 512);
 
-        List<float> angleOffsets = new(samples + occluderVertices.Count * 3);
+        List<float> angleOffsets = scratch?.AngleOffsets
+            ?? new List<float>(samples + occluderVertices.Count * 3);
+        angleOffsets.Clear();
+
         for (int index = 0; index <= samples; index++)
         {
             float progress = (float)index / samples;
@@ -110,7 +188,9 @@ public static class VisibilityPolygonCalculator
 
         angleOffsets.Sort();
 
-        List<float> uniqueAngles = new(angleOffsets.Count);
+        List<float> uniqueAngles = scratch?.UniqueAngles
+            ?? new List<float>(angleOffsets.Count);
+        uniqueAngles.Clear();
         foreach (float angle in angleOffsets)
         {
             if (uniqueAngles.Count == 0
@@ -126,9 +206,12 @@ public static class VisibilityPolygonCalculator
             exclusions.Add(excludedBody.GetRid());
         }
 
-        List<Vector2> polygon = new(uniqueAngles.Count + 1) { origin };
+        List<Vector2> polygon = scratch?.Polygon
+            ?? new List<Vector2>(uniqueAngles.Count + 1);
+        polygon.Clear();
+        polygon.Add(origin);
 
-        // Reuse one native query object for all rays in this frame. Physics ray queries are
+        // Reuse one native query object for all rays in this calculation. Physics ray queries are
         // Godot RefCounted objects; a per-ray allocation creates many wrappers each frame.
         using PhysicsRayQueryParameters2D query = PhysicsRayQueryParameters2D.Create(
             origin,
@@ -157,6 +240,7 @@ public static class VisibilityPolygonCalculator
             }
         }
 
+        // Do not return the reusable scratch list: callers retain this polygon in VisionFrame.
         return polygon.ToArray();
     }
 
