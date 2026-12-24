@@ -68,7 +68,7 @@ offset_bottom = 300.0
 
 [node name="SessionStatus" type="Label" parent="CanvasLayer/SessionPanel/Layout"]
 layout_mode = 2
-text = "Disconnected. Host a room or join by IP."
+text = "Not connected."
 
 [node name="AddressInput" type="LineEdit" parent="CanvasLayer/SessionPanel/Layout"]
 layout_mode = 2
@@ -87,11 +87,11 @@ popup/item_1/id = 1
 
 [node name="HostButton" type="Button" parent="CanvasLayer/SessionPanel/Layout"]
 layout_mode = 2
-text = "Host (UDP 7000)"
+text = "Host room"
 
 [node name="JoinButton" type="Button" parent="CanvasLayer/SessionPanel/Layout"]
 layout_mode = 2
-text = "Join"
+text = "Join room"
 
 [node name="DisconnectButton" type="Button" parent="CanvasLayer/SessionPanel/Layout"]
 layout_mode = 2
