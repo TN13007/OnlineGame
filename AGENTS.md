@@ -20,7 +20,9 @@
 - Branch/commit/PR: [CONTRIBUTING](CONTRIBUTING.md).
 - Network setup/behavior/tests: [NETWORKING](docs/NETWORKING.md).
 - Ownership/lifecycle: [SYSTEM-LIFECYCLE](docs/SYSTEM-LIFECYCLE.md).
-- Architecture classification, decision criteria, and system patterns: [ARCHITECTURE-MAP](docs/ARCHITECTURE-MAP.md).
+- New/changed subsystem: start with [System Design Template](docs/templates/system-design.md); use [System Composition Template](docs/templates/system-composition.md) only when systems interact or share execution/output.
+- Architecture classification: [ARCHITECTURE-MAP](docs/ARCHITECTURE-MAP.md), read only when the design choice is unclear.
+- Existing implementation evidence: [ARCHITECTURE-INVENTORY](docs/ARCHITECTURE-INVENTORY.md), optional; read only for the related existing system/flow.
 - Open findings/history: [SESSION-LOG](docs/SESSION-LOG.md); [archive](docs/history/2026-12.md) chỉ đọc theo truy vấn.
 - Godot/C#, testing, commands: [GODOT-DEVELOPMENT](docs/GODOT-DEVELOPMENT.md), [GODOT-TESTING](docs/GODOT-TESTING.md), [VALIDATION](docs/VALIDATION.md).
 
