@@ -77,7 +77,7 @@ public partial class VisibilityRenderer : Node2D
             return;
         }
 
-        Vector2[] worldPolygon = frame.CopyWorldPolygon();
+        ReadOnlyMemory<Vector2> worldPolygon = frame.WorldPolygon;
         if (worldPolygon.Length < 4)
         {
             Clear();
@@ -86,9 +86,10 @@ public partial class VisibilityRenderer : Node2D
 
         Transform2D worldToLocal = GlobalTransform.AffineInverse();
         Vector2[] localPolygon = new Vector2[worldPolygon.Length];
-        for (int index = 0; index < worldPolygon.Length; index++)
+        ReadOnlySpan<Vector2> worldPoints = worldPolygon.Span;
+        for (int index = 0; index < worldPoints.Length; index++)
         {
-            localPolygon[index] = worldToLocal * worldPolygon[index];
+            localPolygon[index] = worldToLocal * worldPoints[index];
         }
 
         _visibleArea.Polygon = localPolygon;
