@@ -2,7 +2,7 @@ using Godot;
 
 /// <summary>
 /// Host-authoritative inventory selection. The selected item itself is replicated
-/// through PlayerInventory.SelectedItemId; clients send only an item-selection intent.
+/// through PlayerInventory.SelectedItemInstanceId; clients send only an item-selection intent.
 /// </summary>
 public partial class PlayerInventoryNetwork : Node
 {
@@ -42,7 +42,7 @@ public partial class PlayerInventoryNetwork : Node
         }
     }
 
-    public void SubmitSelection(PlayerController player, string itemId)
+    public void SubmitSelection(PlayerController player, string instanceId)
     {
         if (!_matchActive
             || _avatarManager is null
@@ -52,7 +52,7 @@ public partial class PlayerInventoryNetwork : Node
             || !player.ControlBinding.IsLocalOwner
             || !player.ControlBinding.IsOwnerConnected
             || !player.IsAlive
-            || string.IsNullOrWhiteSpace(itemId))
+            || string.IsNullOrWhiteSpace(instanceId))
         {
             return;
         }
@@ -60,13 +60,13 @@ public partial class PlayerInventoryNetwork : Node
         int peerId = player.ControlBinding.OwnerPeerId;
         if (Multiplayer.IsServer())
         {
-            ProcessSelection(peerId, _matchEpoch, itemId);
+            ProcessSelection(peerId, _matchEpoch, instanceId);
             return;
         }
 
         if (_matchEpoch > 0)
         {
-            RpcId(ServerPeerId, MethodName.ReceiveSelectionRequest, _matchEpoch, itemId);
+            RpcId(ServerPeerId, MethodName.ReceiveSelectionRequest, _matchEpoch, instanceId);
         }
     }
 
@@ -79,17 +79,17 @@ public partial class PlayerInventoryNetwork : Node
         MultiplayerApi.RpcMode.AnyPeer,
         CallLocal = false,
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void ReceiveSelectionRequest(int matchEpoch, string itemId)
+    private void ReceiveSelectionRequest(int matchEpoch, string instanceId)
     {
         if (!_matchActive || !IsServer())
         {
             return;
         }
 
-        ProcessSelection((int)Multiplayer.GetRemoteSenderId(), matchEpoch, itemId);
+        ProcessSelection((int)Multiplayer.GetRemoteSenderId(), matchEpoch, instanceId);
     }
 
-    private void ProcessSelection(int senderPeerId, int matchEpoch, string itemId)
+    private void ProcessSelection(int senderPeerId, int matchEpoch, string instanceId)
     {
         if (!_matchActive
             || !IsServer()
@@ -106,7 +106,7 @@ public partial class PlayerInventoryNetwork : Node
 
         // Inventory validates membership. A forged or stale item ID cannot add an item
         // or select a weapon that the authoritative Player does not currently carry.
-        player.Inventory.TrySelectItem(itemId);
+        player.Inventory.TrySelectItem(instanceId);
     }
 
     [Rpc(

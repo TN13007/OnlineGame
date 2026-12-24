@@ -9,6 +9,10 @@ public partial class HitscanWeapon : Node2D, IUsableItem
     [Export]
     public WeaponDefinition? Definition { get; set; }
 
+    [Export]
+    public string InstanceId { get; set; } = string.Empty;
+
+    public InventoryItemDefinition ItemDefinition => Definition!;
     public string ItemId => Definition?.ItemId ?? string.Empty;
     public string DisplayName => Definition?.DisplayName ?? string.Empty;
     public bool IsAutomatic => Definition?.IsAutomatic == true;
@@ -31,6 +35,12 @@ public partial class HitscanWeapon : Node2D, IUsableItem
         _presentation = GetNode<WeaponPresentation>("Presentation");
         _weaponRay.Enabled = false;
         _rng.Randomize();
+
+        if (string.IsNullOrWhiteSpace(InstanceId))
+        {
+            GD.PushError($"HitscanWeapon at {GetPath()} requires a stable InstanceId.");
+            return;
+        }
 
         if (Definition is null)
         {

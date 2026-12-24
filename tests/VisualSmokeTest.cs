@@ -190,7 +190,7 @@ public partial class VisualSmokeTest : Node
             if (!roomLobby.IsMatchActive || sessionPanel.Visible || lobbyPanel.Visible
                 || !matchHud.Visible || !matchHealth.Text.StartsWith("HP ", StringComparison.Ordinal)
                 || !inventoryBar.Visible
-                || localPlayer.Inventory.ItemCount != 3
+                || localPlayer.Inventory.UsedSlots != 3
                 || !inventoryLabel.Text.Contains("Pistol", StringComparison.Ordinal)
                 || !inventoryLabel.Text.Contains("Light Rifle", StringComparison.Ordinal)
                 || !inventoryLabel.Text.Contains("Sniper", StringComparison.Ordinal)
@@ -204,9 +204,9 @@ public partial class VisualSmokeTest : Node
             CaptureScreenshot("06-match-minimal-hud");
 
             main.GetNode<PlayerInventoryNetwork>("PlayerInventoryNetwork")
-                .SubmitSelection(localPlayer, "light_rifle");
+                .SubmitSelection(localPlayer, "starting_light_rifle");
             await WaitForFrames(2);
-            if (localPlayer.Inventory.SelectedItemId != "light_rifle"
+            if (localPlayer.Inventory.SelectedItemInstanceId != "starting_light_rifle"
                 || !inventoryLabel.Text.Contains("▶ [2] Light Rifle", StringComparison.Ordinal)
                 || !localPlayer.Inventory.IsSelectedAutomatic)
             {
