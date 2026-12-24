@@ -38,7 +38,7 @@ Run the Host visibility pipeline performance profile:
 
     godot --headless --path . res://scenes/tests/host_visibility_pipeline_profile_test.tscn
 
-Set `ONLINEGAME_PROFILE_COMMIT` and `ONLINEGAME_HOST_VISIBILITY_PROFILE_OUTPUT` to tag and persist the JSON report. The maximum scenario uses synthetic remote PeerIds: it measures the production Host coordinator and synchronizer visibility state, not ENet throughput or total Host frame time.
+Set `ONLINEGAME_PROFILE_COMMIT` and `ONLINEGAME_HOST_VISIBILITY_PROFILE_OUTPUT` to tag and persist the JSON report. The maximum scenario uses synthetic remote PeerIds: it measures the production Host coordinator and synchronizer visibility state, not ENet throughput or total Host frame time. The report also contains a test-only paired A/B replay comparing per-recipient `VisionFrame` calculation with a reference-keyed cache scoped to one full visibility refresh. It asserts identical recipient-by-Avatar visibility matrices for every warm-up and measured pair, and reports timing/allocation separately from the full production-stage profile. No production code is changed.
 
 Run the separate-process host/client integration test:
 
