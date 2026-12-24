@@ -751,8 +751,7 @@ public partial class Main : Node2D
             return;
         }
 
-        string role = _networkConnection.IsServer ? "Hosting" : "Connected";
-        SetStatus($"{role} · {_roomLobby.GetSummary()}.");
+        SetStatus(_networkConnection.IsServer ? "Hosting." : "Connected.");
     }
 
     private void CloseSession(string status)
