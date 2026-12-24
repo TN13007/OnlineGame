@@ -152,6 +152,10 @@ public partial class HostCapacityPerformanceTest : Node
 
             Dictionary<string, object> hostMetrics = await MeasureHost(main, movementNetwork, hostPlayer, roomLobby, connection, enetHost);
             string commit = System.Environment.GetEnvironmentVariable("ONLINEGAME_PROFILE_COMMIT") ?? "unknown";
+            List<RoomParticipant> actualParticipants = roomLobby.GetParticipantSnapshot();
+            int[] actualPeerIds = main.Multiplayer.GetPeers()
+                .OrderBy(peerId => peerId)
+                .ToArray();
             var report = new
             {
                 schemaVersion = 1,
@@ -163,6 +167,15 @@ public partial class HostCapacityPerformanceTest : Node
                     connectedRemotePeers = _expectedRemoteClients,
                     players = _expectedPlayers,
                     spectators = _expectedSpectators
+                },
+                actual = new
+                {
+                    totalParticipants = actualParticipants.Count,
+                    connectedRemotePeers = actualPeerIds.Length,
+                    connectedRemotePeerIds = actualPeerIds,
+                    players = actualParticipants.Count(participant => participant.Role == RoomRoles.Player),
+                    spectators = actualParticipants.Count(participant => participant.Role == RoomRoles.Spectator),
+                    spawnedPlayerAvatars = spawnedPlayers.GetChildren().OfType<PlayerController>().Count()
                 },
                 runtime = new
                 {
