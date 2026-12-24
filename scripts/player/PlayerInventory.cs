@@ -291,9 +291,15 @@ public partial class PlayerInventory : Node2D
             return false;
         }
 
-        if (!definition.TryValidate(out string error) || definition.MaxStack != 1)
+        if (!definition.TryValidate(out string error))
         {
             GD.PushError($"PlayerInventory at {GetPath()} has an invalid BombDefinition: {error}");
+            return false;
+        }
+
+        if (definition.MaxStack != 1)
+        {
+            GD.PushError($"PlayerInventory at {GetPath()} requires BombDefinition.MaxStack to be 1.");
             return false;
         }
 
