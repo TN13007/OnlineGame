@@ -154,12 +154,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "Start match"
 
-[node name="EndMatchButton" type="Button" parent="LobbyPanel/Layout/Actions/HostActions/MatchActions"]
-visible = false
-layout_mode = 2
-size_flags_horizontal = 3
-text = "End match"
-
 [node name="Teams" type="HBoxContainer" parent="LobbyPanel/Layout"]
 layout_mode = 2
 size_flags_vertical = 3
