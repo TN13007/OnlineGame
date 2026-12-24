@@ -342,6 +342,7 @@ def run_scenario(
                     "godotExecutable": godot,
                     "commit": commit,
                     "transport": "loopback ENet over 127.0.0.1; one independent Godot process per remote peer",
+                    "targetPlayerMovementInputRateHz": 20,
                 },
             }
         except Exception as error:
@@ -425,6 +426,12 @@ def main() -> int:
                 f"received={host['enetBytesReceivedPerSecond']:.0f} B/s "
                 f"host_input={host['hostMovementInputRateHz']:.1f} Hz"
             )
+            for client in result["clientMovementInputs"]:
+                print(
+                    f"  client {client['clientId']} role={client['role']} "
+                    f"movement_inputs={client['movementInputCount']} "
+                    f"rate={client['movementInputRateHz']:.1f} Hz"
+                )
         return 0
     except Exception as error:
         print(f"FAIL: Host capacity profile: {error}", file=sys.stderr)
