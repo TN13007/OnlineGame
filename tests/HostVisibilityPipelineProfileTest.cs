@@ -1115,7 +1115,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
     {
         object report = new
         {
-            SchemaVersion = 2,
+            SchemaVersion = 3,
             Commit = OS.GetEnvironment(CommitEnvironmentVariable),
             Platform = OS.GetName(),
             ProcessorCount = OS.GetProcessorCount(),
@@ -1143,11 +1143,12 @@ public partial class HostVisibilityPipelineProfileTest : Node
                 "Uses the production Main scene and local ENet Host, actual RoomMembership snapshots, MatchAvatarManager, Player scenes, HostPlayerVisibilityCoordinator private stages, TestArena and VisionProfile.",
                 "The 1v1 scenario has one synthetic remote Player recipient plus the real local Host view. The maximum scenario has 17 synthetic remote recipient PeerIds plus the real local Host view (12 Players + 6 Spectators total). Synthetic recipients are not connected ENet clients.",
                 "The full pass measures active Avatar filtering, RoomParticipant snapshot creation, synthetic connected-peer HashSet creation, occluder vertex projection, DirectSpaceState acquisition, the exact production UpdateRemoteVisibility method and exact production UpdateHostLocalVisibility method.",
-                "Reflection is used by this test harness only to invoke the current private production stages and helpers. No production source, authority policy or visibility behavior is changed.",
+                "Reflection is used by this test harness only to invoke the current private production stages and helpers. The production coordinator shares one reference-keyed VisionFrame cache across remote and Host-local recipient processing for one UpdateVisibility call; visibility policy, authority and network behavior remain unchanged.",
                 "RecipientBreakdown replays the same ResolveObserver, CalculateFrame, IsAvatarVisible and setter methods to isolate diagnostic stage costs. Those timings are diagnostic and are not additive to TotalRefresh.",
-                "FrameCacheExperiment runs paired baseline and test-only per-refresh-cache replays, alternating measurement order and comparing the complete recipient-by-Avatar visibility matrix plus exact per-recipient VisionFrame origin, facing and polygon points after every warm-up and measured pair.",
-                "The cache candidate is keyed by PlayerController reference identity and lives only for one full recipient pass, including remote recipients and Host-local presentation. It caches null frame results as well as valid VisionFrames. No frame is reused across refreshes and no production source is changed.",
-                "A/B replay time includes observer resolution, frame calculations, visibility checks, presentation/replication setters, matrix capture and candidate dictionary allocation. It is a diagnostic comparison, not additive to TotalRefresh or a production performance claim.",
+                "FrameCacheExperiment compares direct per-recipient frame calculation with the exact production GetOrCalculateFrame helper, alternating measurement order and comparing the complete recipient-by-Avatar visibility matrix plus exact per-recipient VisionFrame origin, facing and polygon points after every warm-up and measured pair.",
+                "The production cache is keyed by PlayerController reference identity and is created locally once per UpdateVisibility call, then shared by remote recipients and the Host-local view. It caches null frame results as well as valid VisionFrames and is discarded when that refresh ends.",
+                "A/B replay time includes observer resolution, production frame-cache lookup/calculation, visibility checks, presentation/replication setters, matrix/frame capture and candidate dictionary allocation. It is diagnostic and is not additive to TotalRefresh.",
+                "The full coordinator profile invokes the actual production remote and Host-local stages with one shared per-refresh cache. ObserverFrameCacheSetup records cache construction separately while TotalRefresh includes it.",
                 "The maximum scenario alternates Player aim directions between measured refreshes to exercise visibility-state changes; the 1v1 scenario keeps aim fixed.",
                 "Managed allocation and Gen0 counts cover the measured coordinator pass on the Host thread. Native Godot allocations are not included.",
                 "SetReplicationVisibility is exercised using synthetic peer IDs against MultiplayerSynchronizer state. No remote clients are connected, so ENet serialization, network bytes/packets and network throughput are not measured.",
