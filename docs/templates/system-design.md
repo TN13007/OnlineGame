@@ -1,70 +1,48 @@
-# System Template — <system name>
+# System Design Template — <system>
 
-Dùng cho subsystem có state, workflow hoặc boundary riêng. Chỉ điền mục áp dụng; không tạo class/hook chỉ để khớp mẫu.
+Dùng khi tạo hoặc thay đổi một subsystem có state, workflow hoặc boundary riêng. Đây là mẫu thiết kế; không phải interface/base class bắt buộc.
 
-Quy tắc nền đã có nguồn riêng: [Architecture Map](../ARCHITECTURE-MAP.md), [System Lifecycle](../SYSTEM-LIFECYCLE.md), [Networking](../NETWORKING.md), [Godot Development](../GODOT-DEVELOPMENT.md).
+## 1. Responsibility
 
-## 1. Identity
-
-- **Purpose:** một trách nhiệm duy nhất.
+- **Purpose:** hệ thống làm một việc gì?
 - **Role:** Domain / Runtime / Inbound Adapter / Outbound Adapter / Resource Owner / Presentation / Composition.
-- **State owned:** state mà hệ thống này là writer.
-- **Dependencies borrowed:** state/service chỉ được đọc hoặc gọi.
-- **Authority / lifetime:** ai được phép chạy và state sống đến đâu.
-- **Non-goals:**
+- **State owned:** state hệ thống này là writer.
+- **Dependencies:** hệ thống/dữ liệu chỉ được mượn hoặc gọi.
+- **Entry point:** caller bắt đầu use case bằng method nào?
 
 ## 2. Public contract
 
-Liệt kê method/event/snapshot thực sự được caller khác sử dụng. Không liệt kê private helper.
+Chỉ ghi member mà caller bên ngoài thực sự cần.
 
-| Member | Caller | Input | Output / event | State thay đổi |
+| Member | Caller | Input | Output / event | State changed |
 |---|---|---|---|---|
 | | | | | |
 
-## 3. Chọn method theo vai trò
+### Method shapes by role
 
-Đây là hình dạng thường gặp, không phải interface bắt buộc:
-
-| Role | Method thường cần | Chỉ thêm khi |
+| Role | Method thường dùng | Chỉ thêm khi |
 |---|---|---|
-| **Domain / Rule** | `TryApply(Command) -> Result` hoặc method theo nghiệp vụ như `ApplyDamage(amount) -> DamageResult` | Cần đọc xuyên boundary: expose property/snapshot chỉ đọc. Không tách `CanX()` và `DoX()` nếu kiểm tra rồi thực hiện có thể bị lệch state. |
-| **Application / Runtime** | `Handle(Command) -> Result`; `Tick(deltaSeconds)`; `event Action<SomethingHappenedEvent> SomethingHappened` | Có workflow/thời gian cần điều phối; chỉ thêm event khi consumer cần nhận thông báo. Chỉ một owner được gọi Tick và thứ tự phải rõ. |
-| **Inbound Adapter** | Method callback của boundary, ví dụ `OnInput...`, RPC handler, `OnBodyEntered(...)` | Khi phải nhận input/RPC/physics callback. Validate boundary, chuẩn hóa rồi gọi owner; không tự quyết định domain outcome. |
-| **Outbound Adapter / Port** | Method theo tác vụ, ví dụ `Apply(snapshot)`, `Move(result)`, `Publish(snapshot)` | Khi cần chiếu kết quả sang Godot, physics, replication hoặc transport. |
-| **Presentation** | `Present(snapshot)`; `PlayEffect(...)` / `StopEffect(...)` | Có output hình/âm thanh/UI hoặc hiệu ứng tạm. Chỉ sở hữu tài nguyên trình diễn của mình. |
-| **Resource Owner** | `Initialize(...)`, `Start()`, `Stop()` hoặc cleanup tương đương | Thực sự tạo/đăng ký timer, node, subscription, task, peer hoặc registry. Stop/cleanup phải an toàn khi gọi lặp nếu lifecycle có thể gọi lặp. |
-| **Composition Root** | Constructor/wiring, `_Ready()`, `_ExitTree()` khi dùng Godot lifecycle | Chỉ tạo dependency và nối contract; không chứa gameplay rule. |
-| **Configuration** | Không cần runtime method; expose dữ liệu đã validate | Khi có authored/validated values dùng chung. |
+| **Domain / Rule** | `TryX(command) -> Result`; read-only property hoặc `GetSnapshot()` | Có state transition hoặc consumer cần đọc state |
+| **Application / Runtime** | `Handle(command) -> Result`; `Tick(delta)` | Có workflow/thời gian cần điều phối; chỉ định một Tick caller |
+| **Inbound Adapter** | `OnInput...`, RPC handler, physics callback | Nhận dữ liệu từ boundary; validate/normalize rồi chuyển command |
+| **Outbound Adapter** | `Apply(result)`, `Publish(snapshot)` | Chiếu kết quả sang engine/network/transport |
+| **Presentation** | `Present(snapshot)`, `PlayEffect()`, `StopEffect()` | Có output hình/âm thanh/UI; chỉ dọn hiệu ứng do nó sở hữu |
+| **Resource Owner** | `Initialize()`, `Start()`, `Stop()` | Thật sự sở hữu resource có lifecycle |
+| **Composition Root** | Constructor/wiring, engine lifecycle callback | Tạo dependency và nối contract; không chứa gameplay rule |
+| **Configuration** | Data, không cần runtime method | Chỉ chứa giá trị đã validate |
 
-Không mặc định mọi hệ thống phải có `Initialize`, `Tick`, `Reset`, `Stop` hoặc event. Mỗi method phải có caller, mục đích và boundary rõ ràng.
+Không mặc định thêm `Tick`, `Reset`, `Initialize`, `Stop`, event hoặc snapshot. Mỗi method phải có caller và trách nhiệm cụ thể. Không tách `CanX()` và `DoX()` nếu state có thể đổi giữa hai lần gọi; ưu tiên một `TryX()` trả Result.
 
-## 4. Execution contract
+## 3. Execution
 
-- **Entry point:** ai gọi method nào để bắt đầu use case?
-- **Order:** các bước nào phải theo thứ tự?
-- **Result:** caller nhận kết quả đồng bộ hay một event/snapshot sau đó?
-- **Rejection:** lỗi nào trả về Result, lỗi nào được log/propagate?
-- **Time:** ai sở hữu clock/delta và ai gọi Tick?
-- **Reset:** sự kiện nào reset state? Reset khác Dispose ở điểm nào?
+- **Order:** bước nào phải chạy trước?
+- **Time owner:** ai cấp delta/clock và gọi Tick?
+- **Result path:** kết quả trả trực tiếp hay phát event?
+- **Reject/late input:** caller nhận kết quả gì? State có được giữ nguyên không?
+- **Reset boundary:** sự kiện nào reset state?
 
-## 5. Lifecycle / failure
+## 4. Relevant verification
 
-Chỉ ghi khác biệt riêng của hệ thống; phần lifecycle chung dùng [system-lifecycle.md](system-lifecycle.md).
+Liệt kê test cho contract của chính hệ thống này: transition hợp lệ/từ chối, boundary, duplicate/late input, hoặc adapter/lifecycle nếu có. Dùng [Godot Testing](../GODOT-TESTING.md) khi cần chọn cách kiểm thử engine hoặc multiplayer.
 
-- Dependencies valid từ lúc nào?
-- Late/duplicate command hoặc callback được xử lý thế nào?
-- Partial initialization rollback ra sao?
-- Callback/subscription/timer nào cần ngắt?
-- Cleanup do owner nào thực hiện?
-
-## 6. Verification
-
-| Test | Điều cần chứng minh |
-|---|---|
-| Rule / state transition | Valid, rejected, duplicate, boundary; reject không mutate |
-| Runtime | Ordering, time boundary, repeated/late command |
-| Adapter | Input normalization và boundary validation |
-| Lifecycle | Partial failure, repeated cleanup, không còn callback/resource mồ côi |
-| Integration | Hợp đồng với dependency thật |
-
-Chỉ liệt kê loại test có áp dụng; ghi rõ test/manual nào chưa chạy.
+Nếu hệ thống sở hữu resource/callback có lifecycle riêng, dùng [System Lifecycle Template](system-lifecycle.md). Không chép lại quy tắc lifecycle/network ở đây.
