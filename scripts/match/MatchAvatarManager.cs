@@ -374,11 +374,8 @@ public partial class MatchAvatarManager : Node
 
         if (removed)
         {
-            if (player.IsCameraActive)
-            {
-                PlayerCameraActiveChanged?.Invoke(player, false);
-            }
-
+            // Revoke this Avatar as a possible local Vision observer before dropping subscriptions.
+            PlayerCameraActiveChanged?.Invoke(player, false);
             player.ControlBinding.OwnerPeerIdChanged -= OnOwnerPeerIdChanged;
             player.CameraActiveChanged -= OnPlayerCameraActiveChanged;
             player.InputUpdated -= OnPlayerInputUpdated;
