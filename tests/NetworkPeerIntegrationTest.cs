@@ -98,6 +98,7 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(readyFile),
             "client confirmation of its Player and Prepare phase");
+        await RunHostVisibilityAcceptance(main, spawnedPlayers, readyFile);
 
         PlayerController hostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
         PlayerController remoteInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
@@ -126,7 +127,6 @@ public partial class NetworkPeerIntegrationTest : Node
         }
 
         GD.Print("E2E_INVENTORY_SELECTION_PASS host_to_client=true client_to_host=true invalid_item_rejected=true.");
-        await RunHostVisibilityAcceptance(main, spawnedPlayers, readyFile);
 
         MatchController matchController = main.GetNode<MatchController>("MatchController");
         MatchAvatarManager avatarManager = main.GetNode<MatchAvatarManager>("MatchAvatarManager");
@@ -508,6 +508,7 @@ public partial class NetworkPeerIntegrationTest : Node
             "room snapshot, replicated Players and Prepare phase");
         AssertClientIsTeamB(main, roomLobby, spawnedPlayers);
         File.WriteAllText(readyFile, "client-ready");
+        await RunClientVisibilityAcceptance(main, spawnedPlayers, readyFile);
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "host-selected-light-rifle")),
             "Host selecting its Light Rifle");
@@ -534,7 +535,6 @@ public partial class NetworkPeerIntegrationTest : Node
         WriteMarker(readyFile, "client-invalid-selection-requested");
         GD.Print("E2E_CLIENT_INVENTORY_SELECTION_PASS host_replication=true client_selection=true invalid_item_rejected=true.");
         GD.Print("E2E_CLIENT_MATCH_READY team=1.");
-        await RunClientVisibilityAcceptance(main, spawnedPlayers, readyFile);
 
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Combat,
