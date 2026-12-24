@@ -629,6 +629,10 @@ public partial class BombModeController : Node
         {
             if (state.ActiveInteractorMatchPlayerId is int activeDefuserId
                 && actorsById.TryGetValue(activeDefuserId, out BombActorSnapshot activeDefuser)
+                && activeDefuser.Role == CombatRole.Defender
+                && activeDefuser.IsAlive
+                && activeDefuser.IsConnected
+                && activeDefuser.IsNearBomb
                 && activeDefuser.IsHoldingInteract)
             {
                 return activeDefuser;

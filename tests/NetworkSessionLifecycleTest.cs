@@ -945,6 +945,52 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("Invalid defuse conditions did not cancel and reset defuse progress.");
         }
 
+        BombObjectiveRuntime attackerCannotDefuseRuntime = new(rules);
+        if (!SpawnAndPickUp(attackerCannotDefuseRuntime, deadlineCarrier)
+            || attackerCannotDefuseRuntime.Tick(deadlineCarrier, 3.0) != BombObjectiveEvent.BombPlanted
+            || attackerCannotDefuseRuntime.Tick(attackerA, 0.25) != BombObjectiveEvent.None
+            || attackerCannotDefuseRuntime.State.Phase != BombObjectivePhase.Planted
+            || attackerCannotDefuseRuntime.State.ActiveInteractorMatchPlayerId is not null
+            || attackerCannotDefuseRuntime.State.DefuseProgressSeconds != 0.0)
+        {
+            throw new InvalidOperationException("An Attacker was allowed to interact with the Defuse objective.");
+        }
+
+        BombActorSnapshot firstDefender = CreateBombActor(3, CombatRole.Defender);
+        BombActorSnapshot secondDefender = CreateBombActor(4, CombatRole.Defender);
+        BombObjectiveRuntime handedOffDefuseRuntime = new(rules);
+        if (!SpawnAndPickUp(handedOffDefuseRuntime, deadlineCarrier)
+            || handedOffDefuseRuntime.Tick(deadlineCarrier, 3.0) != BombObjectiveEvent.BombPlanted
+            || handedOffDefuseRuntime.Tick(firstDefender, 2.0) != BombObjectiveEvent.DefuseProgressed
+            || handedOffDefuseRuntime.State.ActiveInteractorMatchPlayerId != 3
+            || Math.Abs(handedOffDefuseRuntime.State.DefuseProgressSeconds - 2.0) > 0.001
+            || handedOffDefuseRuntime.Tick(
+                CreateBombActor(3, CombatRole.Defender, isHoldingInteract: false),
+                0.1) != BombObjectiveEvent.DefuseCancelled
+            || handedOffDefuseRuntime.State.ActiveInteractorMatchPlayerId is not null
+            || handedOffDefuseRuntime.State.DefuseProgressSeconds != 0.0
+            || handedOffDefuseRuntime.Tick(secondDefender, 2.0) != BombObjectiveEvent.DefuseProgressed
+            || handedOffDefuseRuntime.State.ActiveInteractorMatchPlayerId != 4
+            || Math.Abs(handedOffDefuseRuntime.State.DefuseProgressSeconds - 2.0) > 0.001
+            || handedOffDefuseRuntime.Tick(secondDefender, 3.0) != BombObjectiveEvent.BombDefused)
+        {
+            throw new InvalidOperationException(
+                "Defuse release did not cancel/reset the first Defender or let the next Defender finish from zero.");
+        }
+
+        BombObjectiveRuntime unavailableDefuserRuntime = new(rules);
+        if (!SpawnAndPickUp(unavailableDefuserRuntime, deadlineCarrier)
+            || unavailableDefuserRuntime.Tick(deadlineCarrier, 3.0) != BombObjectiveEvent.BombPlanted
+            || unavailableDefuserRuntime.Tick(firstDefender, 2.0) != BombObjectiveEvent.DefuseProgressed
+            || unavailableDefuserRuntime.NotifyParticipantUnavailable(
+                3, new System.Numerics.Vector2(10.0f, 20.0f)) != BombObjectiveEvent.DefuseCancelled
+            || unavailableDefuserRuntime.State.Phase != BombObjectivePhase.Planted
+            || unavailableDefuserRuntime.State.ActiveInteractorMatchPlayerId is not null
+            || unavailableDefuserRuntime.State.DefuseProgressSeconds != 0.0)
+        {
+            throw new InvalidOperationException("An unavailable active Defender did not cancel and reset their defuse.");
+        }
+
         BombObjectiveRuntime disconnectedPlanterRuntime = new(rules);
         if (!SpawnAndPickUp(disconnectedPlanterRuntime, deadlineCarrier)
             || disconnectedPlanterRuntime.Tick(deadlineCarrier, 1.0) != BombObjectiveEvent.PlantProgressed
@@ -1114,7 +1160,75 @@ public partial class NetworkSessionLifecycleTest : Node
                 throw new InvalidOperationException("The previous carrier could not repick the Bomb after leaving and re-entering its Area2D.");
             }
 
+            Area2D defuseArea = bombObject.GetNode<Area2D>("DefuseArea");
+            if (defuseArea.Monitoring)
+            {
+                throw new InvalidOperationException("DefuseArea must not monitor Players while the Bomb is only Dropped.");
+            }
+
             bombObject.PickupRequested -= pickupHandler;
+            player.GlobalPosition = bombObject.GlobalPosition;
+            bombObject.ApplySnapshot(new BombModeSnapshot(
+                1, BombObjectivePhase.Planted, bombObject.GlobalPosition,
+                0, 0, 0.0f, 0.0f, 40.0f, 0.0f));
+            for (int frame = 0; frame < 3; frame++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            }
+
+            if (defuseArea.Monitoring || bombObject.IsPlayerInsideDefuseArea(player)
+                || !bombObject.GetNode<Label>("Status").Text.Contains("HOLD E TO DEFUSE", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "A client-side Bomb replica enabled DefuseArea or failed to present the defuse interaction prompt.");
+            }
+
+            bombObject.ConfigureAuthority(true);
+            for (int frame = 0; frame < 3; frame++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            }
+
+            if (!defuseArea.Monitoring || !bombObject.IsPlayerInsideDefuseArea(player))
+            {
+                throw new InvalidOperationException("Host DefuseArea did not detect a Player standing inside its authored radius.");
+            }
+
+            player.GlobalPosition = bombObject.GlobalPosition + new Vector2(120.0f, 0.0f);
+            for (int frame = 0; frame < 3; frame++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            }
+
+            if (bombObject.IsPlayerInsideDefuseArea(player))
+            {
+                throw new InvalidOperationException("DefuseArea continued detecting a Player after they left its radius.");
+            }
+
+            player.GlobalPosition = bombObject.GlobalPosition;
+            for (int frame = 0; frame < 3; frame++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            }
+
+            if (!bombObject.IsPlayerInsideDefuseArea(player))
+            {
+                throw new InvalidOperationException("A Player could not re-enter the DefuseArea after returning to the Bomb.");
+            }
+
+            bombObject.ApplySnapshot(new BombModeSnapshot(
+                1, BombObjectivePhase.Defused, bombObject.GlobalPosition,
+                0, 0, 0.0f, 0.0f, 0.0f, 0.0f));
+            for (int frame = 0; frame < 3; frame++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            }
+
+            if (defuseArea.Monitoring || bombObject.IsPlayerInsideDefuseArea(player))
+            {
+                throw new InvalidOperationException("DefuseArea remained active after the Bomb reached a terminal Defused state.");
+            }
+
             bombObject.ConfigureAuthority(false);
 
             player.GlobalPosition = siteB.GlobalPosition;
@@ -1165,6 +1279,43 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             throw new InvalidOperationException(
                 "Plant completion at the Round-clock boundary did not switch to BombPlanted before timeout advancement.");
+        }
+
+        BombObjectiveRuntime defuseWinBomb = new(boundaryRules);
+        if (!SpawnAndPickUp(defuseWinBomb, attacker))
+        {
+            throw new InvalidOperationException("Could not start Bomb objective for successful defuse Round test.");
+        }
+
+        BombRoundRuntime defuseWinRound = new(
+            roundIndex: 1,
+            playedRoundsBeforeRound: 0,
+            roleAssignment: roles,
+            bombObjective: defuseWinBomb,
+            roundDurationSeconds: 1);
+        if (defuseWinRound.TickBombRound(
+                1,
+                attacker,
+                teamACanContinue: true,
+                teamBCanContinue: true) is not null
+            || defuseWinBomb.State.Phase != BombObjectivePhase.Planted)
+        {
+            throw new InvalidOperationException("The Bomb did not enter Planted before the Defuse Round test.");
+        }
+
+        RoundResult? defuseResult = defuseWinRound.TickBombRound(
+            5,
+            defender,
+            teamACanContinue: true,
+            teamBCanContinue: true);
+        if (defuseResult?.WinningTeamId != 1
+            || defuseResult.Reason != RoundOutcomeReason.ObjectiveSecured
+            || defuseWinBomb.State.Phase != BombObjectivePhase.Defused
+            || defuseWinBomb.State.FuseRemainingSeconds != 0.0
+            || Math.Abs(defuseWinRound.RemainingRoundSeconds - 1.0) > 0.001)
+        {
+            throw new InvalidOperationException(
+                "A completed Defuse did not resolve the Round for Defenders while keeping the Round clock stopped.");
         }
 
         BombObjectiveRuntime eliminationAtPlantBomb = new(boundaryRules);

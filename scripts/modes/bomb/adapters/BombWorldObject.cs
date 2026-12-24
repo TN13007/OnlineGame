@@ -67,12 +67,15 @@ public partial class BombWorldObject : Node2D
             or BombObjectivePhase.Dropped or BombObjectivePhase.Planting
             or BombObjectivePhase.Planted or BombObjectivePhase.Defusing;
         bool pickupAvailable = snapshot.Phase == BombObjectivePhase.Dropped;
+        bool isPlanted = snapshot.Phase is BombObjectivePhase.Planted or BombObjectivePhase.Defusing;
         if (_pickupAvailable && !pickupAvailable)
         {
             _attemptedPickupPlayers.Clear();
         }
 
         _pickupAvailable = pickupAvailable;
+        _isPlanted = isPlanted;
+        ApplyAuthority();
         Visible = hasWorldBomb;
         if (!hasWorldBomb)
         {
@@ -86,14 +89,15 @@ public partial class BombWorldObject : Node2D
 
         GlobalPosition = snapshot.BombPosition;
         _fuseRemainingSeconds = snapshot.FuseRemainingSeconds;
-        _isPlanted = snapshot.Phase is BombObjectivePhase.Planted or BombObjectivePhase.Defusing;
         _status!.Text = snapshot.Phase switch
         {
             BombObjectivePhase.Carried => "BOMB",
             BombObjectivePhase.Dropped => "BOMB · PICK UP",
             BombObjectivePhase.Planting => $"PLANT {snapshot.PlantProgressSeconds:0.0}s",
-            BombObjectivePhase.Planted => $"BOMB {snapshot.FuseRemainingSeconds:0.0}s",
-            BombObjectivePhase.Defusing => $"DEFUSE {snapshot.DefuseProgressSeconds:0.0}s · {snapshot.FuseRemainingSeconds:0.0}s",
+            BombObjectivePhase.Planted =>
+                $"BOMB {snapshot.FuseRemainingSeconds:0.0}s\nHOLD E TO DEFUSE",
+            BombObjectivePhase.Defusing =>
+                $"DEFUSING {snapshot.DefuseProgressSeconds:0.0}s\nFUSE {snapshot.FuseRemainingSeconds:0.0}s",
             _ => "BOMB"
         };
 
@@ -111,7 +115,8 @@ public partial class BombWorldObject : Node2D
 
     public bool IsPlayerInsideDefuseArea(PlayerController player)
     {
-        if (!_isAuthority || _defuseArea is null || !GodotObject.IsInstanceValid(player))
+        if (!_isAuthority || !_isPlanted || _defuseArea is null
+            || !_defuseArea.Monitoring || !GodotObject.IsInstanceValid(player))
         {
             return false;
         }
@@ -195,9 +200,11 @@ public partial class BombWorldObject : Node2D
             return;
         }
 
-        _pickupArea.Monitoring = _isAuthority;
-        _defuseArea.Monitoring = _isAuthority;
-        SetPhysicsProcess(_isAuthority);
+        // Snapshots can be applied from objective events raised inside _PhysicsProcess.
+        // Defer Area2D monitoring changes so Godot never mutates overlap state while queries flush.
+        _pickupArea.SetDeferred("monitoring", _isAuthority && _pickupAvailable);
+        _defuseArea.SetDeferred("monitoring", _isAuthority && _isPlanted);
+        SetPhysicsProcess(_isAuthority && _pickupAvailable);
     }
 
     private void SetFlash(float value)
