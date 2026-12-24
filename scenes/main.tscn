@@ -126,6 +126,21 @@ horizontal_alignment = 1
 layout_mode = 2
 text = "Continue"
 
+[node name="SpectatorControls" type="HBoxContainer" parent="CanvasLayer/EscapeMenu/Layout"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PreviousButton" type="Button" parent="CanvasLayer/EscapeMenu/Layout/SpectatorControls"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Previous"
+
+[node name="NextButton" type="Button" parent="CanvasLayer/EscapeMenu/Layout/SpectatorControls"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Next"
+
 [node name="EndMatchButton" type="Button" parent="CanvasLayer/EscapeMenu/Layout"]
 visible = false
 layout_mode = 2
@@ -177,6 +192,3 @@ layout_mode = 2
 disabled = true
 text = "Disconnect"
 
-[node name="MouseHint" type="Label" parent="CanvasLayer/SessionPanel/Layout"]
-layout_mode = 2
-text = "Esc: release mouse · click: capture"
