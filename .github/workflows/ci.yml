@@ -78,6 +78,23 @@ jobs:
       - name: Test production Player Vision integration
         run: timeout 30s godot --headless --path . res://scenes/tests/player_vision_integration_test.tscn
 
+      - name: Profile complete Host visibility pipeline at representative and maximum recipient counts
+        env:
+          ONLINEGAME_PROFILE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          ONLINEGAME_HOST_VISIBILITY_PROFILE_OUTPUT: ${{ runner.temp }}/host-visibility-pipeline.json
+        run: |
+          mkdir -p "$RUNNER_TEMP"
+          timeout 120s godot --headless --path . res://scenes/tests/host_visibility_pipeline_profile_test.tscn
+
+      - name: Upload Host visibility pipeline profile
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: host-visibility-pipeline-${{ github.sha }}
+          path: ${{ runner.temp }}/host-visibility-pipeline.json
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Test multiplayer host shutdown and port reuse
         run: timeout 60s godot --headless --path . res://scenes/tests/network_session_lifecycle_test.tscn
 
