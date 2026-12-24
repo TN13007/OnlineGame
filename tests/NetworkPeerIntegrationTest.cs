@@ -97,7 +97,8 @@ public partial class NetworkPeerIntegrationTest : Node
             "host Player spawning and Prepare phase");
         await WaitUntil(
             () => File.Exists(readyFile),
-            "client confirmation of replicated Players and Prepare phase");
+            "client confirmation of its Player and Prepare phase");
+        await RunHostVisibilityAcceptance(main, spawnedPlayers, readyFile);
 
         PlayerController hostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
         PlayerController remoteInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
@@ -507,6 +508,7 @@ public partial class NetworkPeerIntegrationTest : Node
             "room snapshot, replicated Players and Prepare phase");
         AssertClientIsTeamB(main, roomLobby, spawnedPlayers);
         File.WriteAllText(readyFile, "client-ready");
+        await RunClientVisibilityAcceptance(main, spawnedPlayers, readyFile);
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "host-selected-light-rifle")),
             "Host selecting its Light Rifle");
@@ -669,14 +671,175 @@ public partial class NetworkPeerIntegrationTest : Node
         GD.Print("E2E_CLIENT_DETECTED_HOST_LOSS");
     }
 
+    private async Task RunHostVisibilityAcceptance(Node main, Node spawnedPlayers, string readyFile)
+    {
+        AssertVisionCircleIntersection();
+
+        PlayerController hostObserver = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        PlayerController hostEnemy = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        Vector2 originalHostObserverPosition = hostObserver.GlobalPosition;
+        Vector2 originalHostEnemyPosition = hostEnemy.GlobalPosition;
+        float originalHostAimRotation = hostObserver.Aim.Rotation;
+
+        hostObserver.GlobalPosition = new Vector2(100.0f, 0.0f);
+        hostObserver.Aim.Rotation = 0.0f;
+        if (hostEnemy.VisibilityBoundsRadius <= 0.0f)
+        {
+            throw new InvalidOperationException("Player visibility bounds were not derived from its collision shape.");
+        }
+
+        hostEnemy.GlobalPosition = new Vector2(100.0f, 50.0f);
+        await WaitUntil(
+            () => !hostEnemy.Visible,
+            "Host hiding an enemy behind its upward-facing Player");
+
+        hostEnemy.GlobalPosition = new Vector2(100.0f, -100.0f);
+        await WaitUntil(
+            () => hostEnemy.Visible,
+            "Host showing an enemy in front of its upward-facing Player");
+
+        if (!hostObserver.Visible)
+        {
+            throw new InvalidOperationException("Host visibility filtering hid the Host's own Player.");
+        }
+
+        hostObserver.GlobalPosition = originalHostObserverPosition;
+        hostObserver.Aim.Rotation = originalHostAimRotation;
+        hostEnemy.GlobalPosition = originalHostEnemyPosition;
+
+        PlayerController observer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        PlayerController target = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        Vector2 observerPosition = observer.GlobalPosition;
+        Vector2 targetPosition = target.GlobalPosition;
+        float observerAimRotation = observer.Aim.Rotation;
+
+        observer.GlobalPosition = new Vector2(100.0f, 0.0f);
+        observer.Aim.Rotation = 0.0f;
+        target.GlobalPosition = new Vector2(100.0f, 200.0f);
+        WriteMarker(readyFile, "visibility-test-start");
+
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "visibility-hidden")),
+            "client confirming an enemy behind its facing direction is not spawned");
+
+        observer.Aim.Rotation = Mathf.Pi;
+        target.GlobalPosition = new Vector2(300.0f, 200.0f);
+        WriteMarker(readyFile, "allow-visibility-occlusion");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "visibility-occluded")),
+            "client confirming a wall-occluded enemy remains unspawned");
+
+        target.GlobalPosition = new Vector2(200.0f, 200.0f);
+        WriteMarker(readyFile, "allow-visibility-visible");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "visibility-restored")),
+            "client receiving the current enemy state after visibility is restored");
+
+        observer.GlobalPosition = observerPosition;
+        observer.Aim.Rotation = observerAimRotation;
+        target.GlobalPosition = targetPosition;
+        GD.Print("E2E_HOST_VISIBILITY_PASS fov_hidden=true wall_occlusion=true current_state_on_reveal=true.");
+    }
+
+    private static void AssertVisionCircleIntersection()
+    {
+        Vector2[] polygon =
+        {
+            new(0.0f, -100.0f),
+            new(100.0f, -100.0f),
+            new(100.0f, 100.0f),
+            new(0.0f, 100.0f)
+        };
+        VisionFrame frame = new(Vector2.Zero, Vector2.Right, polygon);
+
+        if (!frame.IntersectsWorldCircle(new Vector2(-10.0f, 0.0f), 16.0f))
+        {
+            throw new InvalidOperationException("A Player hitbox overlapping the Vision boundary should be visible.");
+        }
+
+        if (!frame.IntersectsWorldCircle(new Vector2(-16.0f, 0.0f), 16.0f))
+        {
+            throw new InvalidOperationException("A Player hitbox tangent to the Vision boundary should be visible.");
+        }
+
+        if (frame.IntersectsWorldCircle(new Vector2(-20.0f, 0.0f), 16.0f))
+        {
+            throw new InvalidOperationException("A Player hitbox fully outside Vision should remain hidden.");
+        }
+
+        if (!frame.IntersectsWorldCircle(new Vector2(50.0f, 0.0f), 0.0f))
+        {
+            throw new InvalidOperationException("A point inside Vision should remain visible with a zero-radius query.");
+        }
+    }
+
+    private async Task RunClientVisibilityAcceptance(Node main, Node spawnedPlayers, string readyFile)
+    {
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "visibility-test-start")),
+            "Host starting authoritative visibility acceptance");
+        await WaitForVisibilityCadence();
+
+        await WaitUntil(
+            () => spawnedPlayers.GetChildCount() == 1
+                && TryGetPlayerForTeam(spawnedPlayers, teamId: 0) is null,
+            "enemy Avatar hidden outside the observer forward field of view");
+        PlayerController localPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        if (localPlayer.ControlBinding.OwnerPeerId != main.Multiplayer.GetUniqueId())
+        {
+            throw new InvalidOperationException("Visibility filtering removed the local owner's own Player.");
+        }
+
+        WriteMarker(readyFile, "visibility-hidden");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "allow-visibility-occlusion")),
+            "Host placing the enemy behind a map wall");
+        await WaitForVisibilityCadence();
+        await WaitUntil(
+            () => spawnedPlayers.GetChildCount() == 1
+                && TryGetPlayerForTeam(spawnedPlayers, teamId: 0) is null,
+            "enemy Avatar remaining hidden behind a map occluder");
+        WriteMarker(readyFile, "visibility-occluded");
+
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "allow-visibility-visible")),
+            "Host moving the enemy into an unobstructed visible position");
+        await WaitUntil(
+            () => TryGetPlayerForTeam(spawnedPlayers, teamId: 0) is not null,
+            "enemy Avatar being spawned when Host visibility is restored");
+        PlayerController revealedEnemy = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        if (revealedEnemy.GlobalPosition.DistanceTo(new Vector2(200.0f, 200.0f)) > 2.0f)
+        {
+            throw new InvalidOperationException(
+                $"Revealed enemy had stale position {revealedEnemy.GlobalPosition}; expected current Host position (200, 200).");
+        }
+
+        WriteMarker(readyFile, "visibility-restored");
+    }
+
+    private async Task WaitForVisibilityCadence()
+    {
+        ulong deadline = Time.GetTicksMsec() + 350;
+        await WaitUntil(
+            () => Time.GetTicksMsec() >= deadline,
+            "Host visibility coordinator cadence");
+    }
+
     private static bool IsTwoPlayerMatchReady(
         RoomLobby roomLobby,
         RoundController roundController,
         Node spawnedPlayers)
     {
+        int localPeerId = roomLobby.Multiplayer.GetUniqueId();
+        bool localAvatarReady = spawnedPlayers.GetChildren().OfType<PlayerController>().Any(player =>
+            player.ControlBinding.OwnerPeerId == localPeerId && player.IsAlive);
+        bool avatarsReady = roomLobby.Multiplayer.IsServer()
+            ? spawnedPlayers.GetChildCount() == 2
+            : localAvatarReady;
+
         return roomLobby.IsMatchActive
             && roomLobby.GetPlayerPeerIds().Count == 2
-            && spawnedPlayers.GetChildCount() == 2
+            && avatarsReady
             && roundController.CurrentPhase == GameState.RoundPhase.Prepare;
     }
 
@@ -686,13 +849,17 @@ public partial class NetworkPeerIntegrationTest : Node
         Node spawnedPlayers)
     {
         if (!roomLobby.IsMatchActive
-            || roomLobby.GetPlayerPeerIds().Count != 2
-            || spawnedPlayers.GetChildCount() != 2)
+            || roomLobby.GetPlayerPeerIds().Count != 2)
         {
             return false;
         }
 
         int localPeerId = main.Multiplayer.GetUniqueId();
+        if (!spawnedPlayers.GetChildren().OfType<PlayerController>().Any(player =>
+            player.ControlBinding.OwnerPeerId == localPeerId))
+        {
+            return false;
+        }
         return roomLobby.GetPlayerSnapshot().Any(participant =>
                 participant.Role == RoomRoles.Player
                 && participant.Team == 1

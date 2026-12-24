@@ -1,8 +1,10 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://scripts/arena/ArenaGrid.cs" id="1_grid"]
 [ext_resource type="PackedScene" path="res://scenes/modes/bomb/bomb_site.tscn" id="2_bomb_site"]
 [ext_resource type="PackedScene" path="res://scenes/modes/bomb/bomb_world_object.tscn" id="3_bomb_object"]
+[ext_resource type="Script" path="res://scripts/vision/VisionMapSettings.cs" id="4_vision_settings"]
+[ext_resource type="Resource" path="res://resources/vision/default.tres" id="5_vision_profile"]
 
 [sub_resource type="RectangleShape2D" id="boundary_horizontal"]
 size = Vector2(1640, 40)
@@ -59,6 +61,10 @@ size = Vector2(48, 180)
 size = Vector2(120, 40)
 
 [node name="TestArena" type="Node2D"]
+
+[node name="VisionSettings" type="Node" parent="."]
+script = ExtResource("4_vision_settings")
+Profile = ExtResource("5_vision_profile")
 
 [node name="Floor" type="Polygon2D" parent="."]
 z_index = -10
@@ -175,6 +181,7 @@ theme_override_colors/font_color = Color(0.96, 0.76, 0.76, 1)
 theme_override_font_sizes/font_size = 24
 
 [node name="BoundaryTop" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(0, -520)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="BoundaryTop"]
@@ -185,6 +192,7 @@ polygon = PackedVector2Array(-820, -20, 820, -20, 820, 20, -820, 20)
 color = Color(0.28, 0.33, 0.4, 1)
 
 [node name="BoundaryBottom" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(0, 520)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="BoundaryBottom"]
@@ -195,6 +203,7 @@ polygon = PackedVector2Array(-820, -20, 820, -20, 820, 20, -820, 20)
 color = Color(0.28, 0.33, 0.4, 1)
 
 [node name="BoundaryLeft" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(-820, 0)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="BoundaryLeft"]
@@ -205,6 +214,7 @@ polygon = PackedVector2Array(-20, -520, 20, -520, 20, 520, -20, 520)
 color = Color(0.28, 0.33, 0.4, 1)
 
 [node name="BoundaryRight" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(820, 0)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="BoundaryRight"]
@@ -215,6 +225,7 @@ polygon = PackedVector2Array(-20, -520, 20, -520, 20, 520, -20, 520)
 color = Color(0.28, 0.33, 0.4, 1)
 
 [node name="TeamAUpperWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(-650, -240)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="TeamAUpperWall"]
@@ -225,6 +236,7 @@ polygon = PackedVector2Array(-150, -12, 150, -12, 150, 12, -150, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="TeamALowerWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(-650, 240)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="TeamALowerWall"]
@@ -235,6 +247,7 @@ polygon = PackedVector2Array(-150, -12, 150, -12, 150, 12, -150, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="TeamAWestWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(-800, 0)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="TeamAWestWall"]
@@ -245,6 +258,7 @@ polygon = PackedVector2Array(-12, -240, 12, -240, 12, 240, -12, 240)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="TeamAEastUpperWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(-500, -160)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="TeamAEastUpperWall"]
@@ -255,6 +269,7 @@ polygon = PackedVector2Array(-12, -80, 12, -80, 12, 80, -12, 80)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="TeamAEastLowerWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(-500, 160)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="TeamAEastLowerWall"]
@@ -265,6 +280,7 @@ polygon = PackedVector2Array(-12, -80, 12, -80, 12, 80, -12, 80)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="MidNorthWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(-125, -300)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="MidNorthWall"]
@@ -275,6 +291,7 @@ polygon = PackedVector2Array(-175, -12, 175, -12, 175, 12, -175, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="MidSouthWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(-125, 300)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="MidSouthWall"]
@@ -285,6 +302,7 @@ polygon = PackedVector2Array(-175, -12, 175, -12, 175, 12, -175, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="MidWestUpperWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(-300, -190)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="MidWestUpperWall"]
@@ -295,6 +313,7 @@ polygon = PackedVector2Array(-12, -110, 12, -110, 12, 110, -12, 110)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="MidWestLowerWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(-300, 190)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="MidWestLowerWall"]
@@ -305,6 +324,7 @@ polygon = PackedVector2Array(-12, -110, 12, -110, 12, 110, -12, 110)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="MidEastNorthEndWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(50, -280)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="MidEastNorthEndWall"]
@@ -315,6 +335,7 @@ polygon = PackedVector2Array(-12, -20, 12, -20, 12, 20, -12, 20)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="MidEastUpperWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(50, -120)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="MidEastUpperWall"]
@@ -325,6 +346,7 @@ polygon = PackedVector2Array(-12, -60, 12, -60, 12, 60, -12, 60)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="MidEastLowerWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(50, 120)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="MidEastLowerWall"]
@@ -335,6 +357,7 @@ polygon = PackedVector2Array(-12, -60, 12, -60, 12, 60, -12, 60)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="MidEastSouthEndWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(50, 280)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="MidEastSouthEndWall"]
@@ -345,6 +368,7 @@ polygon = PackedVector2Array(-12, -20, 12, -20, 12, 20, -12, 20)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="SiteTeamAUpperWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(370, -440)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="SiteTeamAUpperWall"]
@@ -355,6 +379,7 @@ polygon = PackedVector2Array(-140, -12, 140, -12, 140, 12, -140, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="SiteTeamALowerWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(370, -160)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="SiteTeamALowerWall"]
@@ -365,6 +390,7 @@ polygon = PackedVector2Array(-140, -12, 140, -12, 140, 12, -140, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="SiteAWestWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(230, -350)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="SiteAWestWall"]
@@ -375,6 +401,7 @@ polygon = PackedVector2Array(-12, -90, 12, -90, 12, 90, -12, 90)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="SiteAEastWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(510, -340)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="SiteAEastWall"]
@@ -385,6 +412,7 @@ polygon = PackedVector2Array(-12, -100, 12, -100, 12, 100, -12, 100)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="SiteBSouthWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(370, 440)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="SiteBSouthWall"]
@@ -395,6 +423,7 @@ polygon = PackedVector2Array(-140, -12, 140, -12, 140, 12, -140, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="SiteBNorthWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(370, 160)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="SiteBNorthWall"]
@@ -405,6 +434,7 @@ polygon = PackedVector2Array(-140, -12, 140, -12, 140, 12, -140, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="SiteBWestWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(230, 350)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="SiteBWestWall"]
@@ -415,6 +445,7 @@ polygon = PackedVector2Array(-12, -90, 12, -90, 12, 90, -12, 90)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="SiteBEastWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(510, 340)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="SiteBEastWall"]
@@ -425,6 +456,7 @@ polygon = PackedVector2Array(-12, -100, 12, -100, 12, 100, -12, 100)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="TeamBNorthWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(670, -240)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="TeamBNorthWall"]
@@ -435,6 +467,7 @@ polygon = PackedVector2Array(-130, -12, 130, -12, 130, 12, -130, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="TeamBSouthWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(670, 240)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="TeamBSouthWall"]
@@ -445,6 +478,7 @@ polygon = PackedVector2Array(-130, -12, 130, -12, 130, 12, -130, 12)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="TeamBEastWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(800, 0)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="TeamBEastWall"]
@@ -455,6 +489,7 @@ polygon = PackedVector2Array(-12, -240, 12, -240, 12, 240, -12, 240)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="TeamBWestUpperWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(540, -110)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="TeamBWestUpperWall"]
@@ -465,6 +500,7 @@ polygon = PackedVector2Array(-12, -50, 12, -50, 12, 50, -12, 50)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="TeamBWestLowerWall" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(540, 110)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="TeamBWestLowerWall"]
@@ -475,6 +511,7 @@ polygon = PackedVector2Array(-12, -50, 12, -50, 12, 50, -12, 50)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="TeamABarrier" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(-500, 0)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="TeamABarrier"]
@@ -485,6 +522,7 @@ polygon = PackedVector2Array(-12, -80, 12, -80, 12, 80, -12, 80)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="TeamBBarrier" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(540, 0)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="TeamBBarrier"]
@@ -495,6 +533,7 @@ polygon = PackedVector2Array(-12, -70, 12, -70, 12, 70, -12, 70)
 color = Color(0.32, 0.38, 0.44, 1)
 
 [node name="CoverMid" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(-150, 20)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="CoverMid"]
@@ -505,6 +544,7 @@ polygon = PackedVector2Array(-90, -24, 90, -24, 90, 24, -90, 24)
 color = Color(0.36, 0.4, 0.46, 1)
 
 [node name="CoverSiteA" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(370, -300)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="CoverSiteA"]
@@ -515,6 +555,7 @@ polygon = PackedVector2Array(-24, -90, 24, -90, 24, 90, -24, 90)
 color = Color(0.36, 0.4, 0.46, 1)
 
 [node name="CoverSiteB" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(370, 300)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="CoverSiteB"]
@@ -525,6 +566,7 @@ polygon = PackedVector2Array(-24, -90, 24, -90, 24, 90, -24, 90)
 color = Color(0.36, 0.4, 0.46, 1)
 
 [node name="CoverMainLane" type="StaticBody2D" parent="."]
+collision_layer = 3
 position = Vector2(300, 0)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="CoverMainLane"]

@@ -1,7 +1,7 @@
 # Feature Catalog — OnlineGame
 
 - **Status:** Active catalog — confirmed product direction with draft, ready and implemented features
-- **Last updated:** 2026-12-22
+- **Last updated:** 2026-12-24
 - **Product source:** docs/PROJECT-VISION.md
 - **Implementation truth:** current default-branch code, scenes, resources and recorded verification
 
@@ -46,7 +46,7 @@ Priority is provisional and must not be interpreted as a committed delivery road
 | PLAYER-06 | Player | Spectate living teammates after elimination | Lets an eliminated Player remain engaged with their Team until the next round | Must candidate | Implemented | PR #30 is merged: retains Player role, Team and Slot; target eligibility uses authoritative same-Team, connected and not-eliminated participant state; deterministic PeerId ordering. Two-instance camera/switching acceptance remains pending. |
 | WORLD-01 | Arena | Compact tactical arena | Creates cover, sightlines and positioning decisions | Must candidate | Implemented | Issue #14 / PR #15 integrated the five-zone map: two waiting rooms, Mid, A/B sites and connecting corridors. Owner visual/pathing acceptance remains pending |
 | WORLD-02 | Arena | Physical cover and projectile obstruction | Allows players to use space tactically and blocks shots where intended | Must candidate | Implemented | PR #6 is merged; existing solid arena geometry blocks the local hitscan ray. Keep projectile obstruction separate from vision occlusion. |
-| VISION-01 | Visibility | Forward field of view with obstacle-based occlusion | Limits information to the area in front of each player and hides targets behind obstacles | Must candidate | Draft | Bright maps use a 180-degree forward semicircle; dark maps reduce both the angle and vision radius (VISION-02); exact day/night values and unseen-area presentation open |
+| VISION-01 | Visibility | Forward field of view with obstacle-based occlusion | Limits information to the area in front of each player and hides targets behind obstacles | Must candidate | In Progress | Issue #55 / PR #56 separates observer input, map occluder reading, profile data, calculation, result publication and rendering. Dedicated VisionOccluder physics layer; host/network visibility authority and manual acceptance remain open |
 | VISION-02 | Visibility | Day/night field-of-view profile | Makes dark maps more restrictive by narrowing each player's forward field of view | Should candidate | Draft | Bright/outdoor maps use a 180-degree forward semicircle; dark/night maps use both a narrower angle and shorter vision radius; exact day/night values are open; visual lighting is separate |
 | TEAM-01 | Teams | Team assignment and sides | Gives Players clear team membership and supports the first mode's two sides | Must candidate | Implemented | Issue #12 / PR #13 implements Team A/B slot assignment. Owner confirmed physical spawn-side switching in the 1v1 Match/Round playtest; Team A/B to Attacker/Defender mapping and Bomb-mode rules remain open. |
 | MODE-01 | Game mode | Bomb objective and round victory rules | Gives teams opposing goals and a clear way to win a round | Must candidate | Ready | Core outcomes confirmed: elimination before plant; detonation or successful defuse after plant; timers/interactions remain open. No objective logic is part of Issue #14 |

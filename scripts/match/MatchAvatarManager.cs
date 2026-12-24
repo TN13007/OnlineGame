@@ -21,6 +21,7 @@ public partial class MatchAvatarManager : Node
     private readonly Dictionary<PlayerController, int> _matchPlayerIdsByAvatar = new();
 
     public event Action? AvatarChanged;
+    public event Action<PlayerController, bool>? PlayerCameraActiveChanged;
     public event Action<PlayerController, Vector2, float>? PlayerInputUpdated;
     public event Action<PlayerController, long, float>? PlayerShotRequested;
     public event Action<PlayerController, bool>? PlayerInteractUpdated;
@@ -118,6 +119,7 @@ public partial class MatchAvatarManager : Node
             player.TeamId = matchPlayer.Team;
             player.Position = resolveSpawnPosition(matchPlayer.Team, matchPlayer.Slot);
             player.ControlBinding.IsOwnerConnected = participant.IsConnected;
+            player.SetReplicationVisibility(peerId, true);
 
             if (!RegisterAvatar(player, matchPlayer.MatchPlayerId))
             {
@@ -210,8 +212,18 @@ public partial class MatchAvatarManager : Node
             return false;
         }
 
+        int previousPeerId = player.ControlBinding.OwnerPeerId;
+        if (previousPeerId > 0
+            && previousPeerId != newPeerId
+            && Multiplayer.HasMultiplayerPeer()
+            && Array.IndexOf(Multiplayer.GetPeers(), previousPeerId) >= 0)
+        {
+            player.SetReplicationVisibility(previousPeerId, false);
+        }
+
         player.ControlBinding.OwnerPeerId = newPeerId;
         player.ControlBinding.IsOwnerConnected = ownerConnected;
+        player.SetReplicationVisibility(newPeerId, true);
         return true;
     }
 
@@ -315,6 +327,7 @@ public partial class MatchAvatarManager : Node
         if (added)
         {
             player.ControlBinding.OwnerPeerIdChanged += OnOwnerPeerIdChanged;
+            player.CameraActiveChanged += OnPlayerCameraActiveChanged;
             player.InputUpdated += OnPlayerInputUpdated;
             player.ShotRequested += OnPlayerShotRequested;
             player.InteractUpdated += OnPlayerInteractUpdated;
@@ -337,6 +350,11 @@ public partial class MatchAvatarManager : Node
 
         if (added)
         {
+            if (player.IsCameraActive)
+            {
+                PlayerCameraActiveChanged?.Invoke(player, true);
+            }
+
             AvatarChanged?.Invoke();
         }
 
@@ -369,7 +387,10 @@ public partial class MatchAvatarManager : Node
 
         if (removed)
         {
+            // Revoke this Avatar as a possible local Vision observer before dropping subscriptions.
+            PlayerCameraActiveChanged?.Invoke(player, false);
             player.ControlBinding.OwnerPeerIdChanged -= OnOwnerPeerIdChanged;
+            player.CameraActiveChanged -= OnPlayerCameraActiveChanged;
             player.InputUpdated -= OnPlayerInputUpdated;
             player.ShotRequested -= OnPlayerShotRequested;
             player.InteractUpdated -= OnPlayerInteractUpdated;
@@ -460,6 +481,11 @@ public partial class MatchAvatarManager : Node
         }
 
         _avatarsByPeerId[binding.OwnerPeerId] = player;
+    }
+
+    private void OnPlayerCameraActiveChanged(PlayerController player, bool active)
+    {
+        PlayerCameraActiveChanged?.Invoke(player, active);
     }
 
     private void OnPlayerInputUpdated(PlayerController player, Vector2 direction, float rotation)

@@ -1,0 +1,40 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://tests/VisionModuleIntegrationTest.cs" id="1_test"]
+[ext_resource type="Script" path="res://scripts/vision/VisionController.cs" id="2_controller"]
+[ext_resource type="Script" path="res://scripts/vision/VisibilityRenderer.cs" id="3_renderer"]
+
+[sub_resource type="RectangleShape2D" id="VisionWall"]
+size = Vector2(20, 80)
+
+[node name="VisionModuleIntegrationTest" type="Node2D"]
+script = ExtResource("1_test")
+
+[node name="MapRoot" type="Node2D" parent="."]
+position = Vector2(200, 100)
+
+[node name="Wall" type="StaticBody2D" parent="MapRoot"]
+position = Vector2(100, 0)
+collision_layer = 2
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MapRoot/Wall"]
+shape = SubResource("VisionWall")
+
+[node name="VisionController" type="Node2D" parent="."]
+script = ExtResource("2_controller")
+
+[node name="VisibilityRenderer" type="Node2D" parent="."]
+position = Vector2(25, 40)
+script = ExtResource("3_renderer")
+
+[node name="VisibleArea" type="Polygon2D" parent="VisibilityRenderer"]
+z_index = 79
+color = Color(0.45, 0.72, 1, 0.07)
+antialiased = true
+
+[node name="Darkness" type="Polygon2D" parent="VisibilityRenderer"]
+z_index = 80
+invert_enabled = true
+invert_border = 2600.0
+color = Color(0.015, 0.02, 0.04, 0.82)
+antialiased = true

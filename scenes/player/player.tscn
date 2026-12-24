@@ -110,4 +110,5 @@ shape = SubResource("CircleShape2D_player")
 
 [node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="."]
 root_path = NodePath("..")
+public_visibility = false
 replication_config = SubResource("SceneReplicationConfig_player")

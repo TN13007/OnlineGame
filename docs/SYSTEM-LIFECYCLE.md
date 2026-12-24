@@ -417,3 +417,47 @@ The concrete Match/Round/Avatar references in `BombModeController` and `BombNetw
 - DefuseArea is unavailable before plant and after terminal resolution; clients never enable its monitoring.
 - Domain tests cover pickup eligibility, plant/defuse cancellation, single-defuser handoff, fuse/defuse boundary and Round outcomes. Scene integration tests cover real Area2D overlap and Host/client authority behavior.
 - The current CI's separate-process test covers the existing Match/session lifecycle; it is not a dedicated Bomb-input/Defuse E2E. Owner reported the Bomb gameplay broadly successful on 2026-12-24, but a case-by-case multiplayer acceptance matrix was not recorded here. Do not equate CI with Radmin/two-machine or visual/game-feel acceptance.
+
+
+## Vision module — ownership and data contracts
+
+### Ownership
+
+| Responsibility | Owner | Boundary |
+|---|---|---|
+| Map collision geometry | Map scene / map composition owner | Authors and changes existing PhysicsBody2D + CollisionShape2D nodes. Vision borrows these nodes; it does not create or mutate them. |
+| Observer position and facing | Existing actor aim adapter wired by the scene composition root; for Player this is `PlayerController/Equipment/AimOrigin : PlayerAim` | Supplies `VisionObserverState` from `PlayerAim.GetOrigin()` / `GetDirection()`; Vision does not derive a duplicate aim direction or locate/own Player/Bot actors. |
+| Vision profile | Resource asset selected by the composition root | Holds tunable radius, field of view, ray count, occluder mask and presentation colors. |
+| Map geometry read/cache | VisionOccluderSource, owned by VisionController | Reads supported CollisionShape2D geometry and current transforms; refreshes membership/shape data only when the map owner requests it. |
+| Visibility calculation | VisibilityPolygonCalculator | Accepts observer/configuration/geometry data and returns a world-space polygon; physics raycasts decide actual obstruction. |
+| Current result and coordination | VisionController | Owns the current VisionFrame, calls the source/calculator and publishes the result. |
+| Visual projection | VisibilityRenderer | Converts world-space points into its local coordinates and updates only its own Polygon2D nodes. |
+| Scene wiring / lifetime | The scene root that composes the observer, map, VisionController and renderer | Initializes dependencies, forwards observer data, connects/disconnects events and asks Vision to refresh after map geometry changes. |
+
+### Input and output contracts
+
+- The composition root supplies `VisionObserverState(Position, FacingDirection, ExcludedBody)`; position and direction are world-space. For Player, resolve the existing `PlayerAim` at `Equipment/AimOrigin` relative to the `PlayerController` actor root, call `GetOrigin()` / `GetDirection()`, and pass the actor root as the optional borrowed exclusion body.
+- The composition root supplies the existing map root and a `VisionProfile` during initialization. Vision does not search the global scene tree or use hard-coded paths to find external systems.
+- VisionOccluderSource reads existing map collision shapes selected by the profile's physics layer mask. It caches local corner data for supported shapes, then applies each shape's current GlobalTransform when producing world-space corners.
+- PhysicsDirectSpaceState2D raycasts determine the nearest actual hit. Corner samples improve polygon edge fidelity; they do not replace collision queries.
+- VisionController publishes `FrameUpdated(VisionFrame)` once per physics update when observer input is available. Consumers may subscribe to this event or query `CurrentFrame` / `IsPointVisible(worldPosition)`. These APIs share one calculation; consumers must not recalculate visibility independently.
+- VisionFrame polygon coordinates are always world-space. VisibilityRenderer owns the conversion into its own local-space Polygon2D coordinates.
+- FrameUpdated is a synchronous local C# event, not a network message or global event bus. Consumers own their subscriptions and must unsubscribe before their lifetime ends.
+
+### Map refresh and lifecycle
+
+- Initialize only after the map and Vision nodes are inside the scene tree and share a World2D. Failed initialization returns an error and does not start processing.
+- Existing collider movement/rotation and collision-layer changes are read live. Add/remove operations and changes to shape dimensions/type require the map owner to call `RefreshMapGeometry()`; no parallel map database or automatic polling system is introduced.
+- On map/scene teardown, Vision stops processing, clears its current frame, releases borrowed references and clears event subscriptions.
+- Unsupported shape types remain physical blockers through raycasts but contribute no corner samples. This limitation is reported once until map geometry is refreshed.
+- Current implementation is local calculation/presentation only. It does not authorize gameplay visibility, filter replicated Player state or change the host-authoritative network protocol.
+
+## Local Vision runtime — Issue #62 / PR #64
+
+- `VisionMapSettings` is authored under the map root and selects the map's `VisionProfile`. The map owns its collider geometry; Vision borrows the map root and never changes its collision objects.
+- `Main` reads and validates the map profile before Match start, then initializes one `LocalVisionAdapter` for this process's game viewport. The adapter may apply a new profile for the same map on a later Match.
+- `PlayerLocalViewAdapter` remains the camera owner. It emits `CameraActiveChanged` only when its Camera2D toggles. PlayerController forwards the event; MatchAvatarManager subscribes/unsubscribes with Avatar registration and forwards the active Player camera to Main.
+- `LocalVisionAdapter` borrows the active PlayerAim, actor body and map root. It owns one VisionController/VisibilityRenderer pair for the viewport and updates the neutral `VisionObserverState` from PlayerAim. It does not own Player, camera, map, Avatar lookup or Avatar lifetime.
+- Because each process has one active game camera, there is one map-geometry cache and one visibility renderer per process, not one copy per replicated Avatar. Switching to a Spectator/eliminated-player target replaces the observer; camera deactivation clears the polygons, and MatchAvatarManager always revokes an Avatar as a possible observer before unregistering it. Late camera-off events from an old target cannot clear the new target.
+- MatchAvatarManager remains the only Avatar registry/lifetime owner. Main remains the composition root and only routes the manager's camera event into LocalVisionAdapter.
+- This runtime is local presentation only. MultiplayerSynchronizer continues replicating Player transforms to connected peers; the overlay is not server authority and does not hide replicated information. Host-side visibility filtering requires a separate network design and acceptance matrix.
