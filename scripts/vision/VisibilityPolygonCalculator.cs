@@ -148,9 +148,14 @@ public static class VisibilityPolygonCalculator
         Vector2 circleCenter,
         float circleRadius)
     {
-        if (!float.IsFinite(circleRadius) || circleRadius < 0.0f
+        if (!float.IsFinite(origin.X) || !float.IsFinite(origin.Y)
+            || !float.IsFinite(circleCenter.X) || !float.IsFinite(circleCenter.Y)
+            || !float.IsFinite(facingDirection.X) || !float.IsFinite(facingDirection.Y)
+            || !float.IsFinite(circleRadius) || circleRadius < 0.0f
             || !float.IsFinite(visionRadius) || visionRadius <= 0.0f
-            || facingDirection.LengthSquared() < 0.0001f)
+            || facingDirection.LengthSquared() < 0.0001f
+            || collisionMask == 0
+            || occluderVertices is null)
         {
             return false;
         }
@@ -185,7 +190,8 @@ public static class VisibilityPolygonCalculator
         // polygon. These uncommon cases avoid changing wraparound/tangent behavior.
         float minimumOffset = middleOffset - angularSpan;
         float maximumOffset = middleOffset + angularSpan;
-        if (distance <= circleRadius
+        if (circleRadius <= 0.0f
+            || distance <= circleRadius
             || angularSpan >= Mathf.Pi * 0.5f
             || minimumOffset < -halfFieldOfView
             || maximumOffset > halfFieldOfView)
@@ -198,15 +204,22 @@ public static class VisibilityPolygonCalculator
 
         bool centerInsideView = distance <= visionRadius
             && Mathf.Abs(middleOffset) <= halfFieldOfView;
+        int samples = Math.Clamp(rayCount, 8, 512);
+        float samplePosition = (middleOffset + halfFieldOfView)
+            / (halfFieldOfView * 2.0f) * samples;
+        float nearestSample = Mathf.Round(samplePosition);
+        bool matchesOriginalBaseRay = nearestSample >= 0.0f
+            && nearestSample <= samples
+            && Mathf.Abs(samplePosition - nearestSample) <= 0.0001f;
+
+        // A clear center ray is a safe shortcut only when it is one of the original
+        // polygon's sampled rays. Between samples, the old polygon's chord can still
+        // hide a geometrically clear point (for example, through a very narrow gap).
         if (centerInsideView
+            && matchesOriginalBaseRay
             && !IsRayBlocked(spaceState, origin, circleCenter, collisionMask, excludedBody))
         {
             return true;
-        }
-
-        if (circleRadius <= 0.0f)
-        {
-            return false;
         }
 
         Vector2[] sectorPolygon = CalculateSector(
