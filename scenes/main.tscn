@@ -35,6 +35,7 @@ script = ExtResource("14_local_vision")
 
 [node name="HostPlayerVisibility" type="Node" parent="."]
 script = ExtResource("17_host_visibility")
+RefreshIntervalSeconds = 0.1
 
 [node name="VisionController" type="Node2D" parent="LocalVision"]
 script = ExtResource("15_vision_controller")

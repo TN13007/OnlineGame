@@ -598,6 +598,35 @@ public partial class NetworkPeerIntegrationTest : Node
 
     private async Task RunHostVisibilityAcceptance(Node main, Node spawnedPlayers, string readyFile)
     {
+        AssertVisionCircleIntersection();
+
+        PlayerController hostObserver = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        PlayerController hostEnemy = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        Vector2 originalHostObserverPosition = hostObserver.GlobalPosition;
+        Vector2 originalHostEnemyPosition = hostEnemy.GlobalPosition;
+        float originalHostAimRotation = hostObserver.Aim.Rotation;
+
+        hostObserver.GlobalPosition = new Vector2(100.0f, 0.0f);
+        hostObserver.Aim.Rotation = 0.0f;
+        hostEnemy.GlobalPosition = new Vector2(50.0f, 0.0f);
+        await WaitUntil(
+            () => !hostEnemy.Visible,
+            "Host hiding an enemy outside its own forward Vision");
+
+        hostEnemy.GlobalPosition = new Vector2(200.0f, 0.0f);
+        await WaitUntil(
+            () => hostEnemy.Visible,
+            "Host showing an enemy inside its own forward Vision");
+
+        if (!hostObserver.Visible)
+        {
+            throw new InvalidOperationException("Host visibility filtering hid the Host's own Player.");
+        }
+
+        hostObserver.GlobalPosition = originalHostObserverPosition;
+        hostObserver.Aim.Rotation = originalHostAimRotation;
+        hostEnemy.GlobalPosition = originalHostEnemyPosition;
+
         PlayerController observer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
         PlayerController target = GetPlayerForTeam(spawnedPlayers, teamId: 0);
         Vector2 observerPosition = observer.GlobalPosition;
@@ -630,6 +659,38 @@ public partial class NetworkPeerIntegrationTest : Node
         observer.Aim.Rotation = observerAimRotation;
         target.GlobalPosition = targetPosition;
         GD.Print("E2E_HOST_VISIBILITY_PASS fov_hidden=true wall_occlusion=true current_state_on_reveal=true.");
+    }
+
+    private static void AssertVisionCircleIntersection()
+    {
+        Vector2[] polygon =
+        {
+            new(0.0f, -100.0f),
+            new(100.0f, -100.0f),
+            new(100.0f, 100.0f),
+            new(0.0f, 100.0f)
+        };
+        VisionFrame frame = new(Vector2.Zero, Vector2.Right, polygon);
+
+        if (!frame.IntersectsWorldCircle(new Vector2(-10.0f, 0.0f), 16.0f))
+        {
+            throw new InvalidOperationException("A Player hitbox overlapping the Vision boundary should be visible.");
+        }
+
+        if (!frame.IntersectsWorldCircle(new Vector2(-16.0f, 0.0f), 16.0f))
+        {
+            throw new InvalidOperationException("A Player hitbox tangent to the Vision boundary should be visible.");
+        }
+
+        if (frame.IntersectsWorldCircle(new Vector2(-20.0f, 0.0f), 16.0f))
+        {
+            throw new InvalidOperationException("A Player hitbox fully outside Vision should remain hidden.");
+        }
+
+        if (!frame.IntersectsWorldCircle(new Vector2(50.0f, 0.0f), 0.0f))
+        {
+            throw new InvalidOperationException("A point inside Vision should remain visible with a zero-radius query.");
+        }
     }
 
     private async Task RunClientVisibilityAcceptance(Node main, Node spawnedPlayers, string readyFile)

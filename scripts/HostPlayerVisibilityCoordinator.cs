@@ -4,12 +4,16 @@ using System.Linq;
 using Godot;
 
 /// <summary>
-/// Host-owned network policy that filters Player spawn/transform replication per recipient.
-/// It reuses map Vision geometry and the existing Player synchronizers; it owns no Avatars.
+/// Coordinates Host-authoritative Player visibility for remote peers and the local Host view.
+/// Map geometry and Player ownership remain with their existing systems.
 /// </summary>
 public partial class HostPlayerVisibilityCoordinator : Node
 {
-    private const double UpdateIntervalSeconds = 0.1;
+    private const int NoPeerId = 0;
+    private const int NoTeamId = -1;
+
+    [Export(PropertyHint.Range, "0.02, 1.0, 0.01")]
+    public double RefreshIntervalSeconds { get; set; } = 0.1;
 
     private readonly VisionOccluderSource _occluderSource = new();
     private readonly Dictionary<int, int> _spectatorTargetsByPeerId = new();
@@ -48,16 +52,17 @@ public partial class HostPlayerVisibilityCoordinator : Node
             || !GodotObject.IsInstanceValid(mapRoot)
             || !mapRoot.IsInsideTree())
         {
-            error = "Host visibility requires an Avatar manager, map root, valid profile and elimination resolver.";
+            error = "Host visibility requires an Avatar manager, Room lobby, map root, valid profile and elimination resolver.";
             return false;
         }
 
-        if (!profile.TryValidate(out error))
+        if (!double.IsFinite(RefreshIntervalSeconds) || RefreshIntervalSeconds <= 0.0)
         {
+            error = "RefreshIntervalSeconds must be a finite value greater than zero.";
             return false;
         }
 
-        if (!_occluderSource.Initialize(mapRoot, out error))
+        if (!profile.TryValidate(out error) || !_occluderSource.Initialize(mapRoot, out error))
         {
             return false;
         }
@@ -85,22 +90,23 @@ public partial class HostPlayerVisibilityCoordinator : Node
         if (!active)
         {
             _spectatorTargetsByPeerId.Clear();
+            ResetHostLocalVisibility();
             HideKnownRecipients();
         }
     }
 
     /// <summary>
     /// Applies a target already validated by Main against Room membership and spectator rules.
-    /// A zero target clears an explicit selection; the coordinator may then use the safe default.
+    /// Passing NoPeerId clears an explicit selection and restores the safe default target.
     /// </summary>
     public void SetSpectatorTarget(int observerPeerId, int targetPeerId)
     {
-        if (!_initialized || observerPeerId <= 0)
+        if (!_initialized || observerPeerId <= NoPeerId)
         {
             return;
         }
 
-        if (targetPeerId <= 0)
+        if (targetPeerId <= NoPeerId)
         {
             _spectatorTargetsByPeerId.Remove(observerPeerId);
             return;
@@ -111,7 +117,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
 
     public void RemovePeer(int peerId)
     {
-        if (peerId <= 0)
+        if (peerId <= NoPeerId)
         {
             return;
         }
@@ -120,21 +126,20 @@ public partial class HostPlayerVisibilityCoordinator : Node
         bool peerIsConnected = Multiplayer.HasMultiplayerPeer()
             && Multiplayer.IsServer()
             && Multiplayer.GetPeers().Contains(peerId);
-        if (peerIsConnected && _avatarManager is not null)
+
+        if (peerIsConnected)
         {
-            foreach (PlayerController avatar in _avatarManager.Avatars)
+            foreach (PlayerController avatar in GetActiveAvatars())
             {
-                if (GodotObject.IsInstanceValid(avatar) && avatar.IsInsideTree())
-                {
-                    SetVisibility(avatar, peerId, false);
-                }
+                avatar.SetReplicationVisibility(peerId, false);
             }
         }
 
-        foreach (int observerPeerId in _spectatorTargetsByPeerId
+        int[] observersUsingPeer = _spectatorTargetsByPeerId
             .Where(entry => entry.Value == peerId)
             .Select(entry => entry.Key)
-            .ToArray())
+            .ToArray();
+        foreach (int observerPeerId in observersUsingPeer)
         {
             _spectatorTargetsByPeerId.Remove(observerPeerId);
         }
@@ -144,25 +149,32 @@ public partial class HostPlayerVisibilityCoordinator : Node
 
     public override void _PhysicsProcess(double delta)
     {
-        if (!_initialized || !_matchActive || !Multiplayer.HasMultiplayerPeer() || !Multiplayer.IsServer())
+        if (!_initialized
+            || !_matchActive
+            || !Multiplayer.HasMultiplayerPeer()
+            || !Multiplayer.IsServer()
+            || !double.IsFinite(RefreshIntervalSeconds)
+            || RefreshIntervalSeconds <= 0.0)
         {
             return;
         }
 
         _elapsed += delta;
-        if (_elapsed < UpdateIntervalSeconds)
+        if (_elapsed < RefreshIntervalSeconds)
         {
             return;
         }
 
-        _elapsed %= UpdateIntervalSeconds;
+        _elapsed %= RefreshIntervalSeconds;
         UpdateVisibility();
     }
 
     public void Clear()
     {
-        _matchActive = false;
+        ResetHostLocalVisibility();
         HideKnownRecipients();
+
+        _matchActive = false;
         _spectatorTargetsByPeerId.Clear();
         _knownRecipientPeerIds.Clear();
         _occluderSource.Clear();
@@ -183,67 +195,161 @@ public partial class HostPlayerVisibilityCoordinator : Node
 
     private void UpdateVisibility()
     {
-        if (_avatarManager is null || _roomLobby is null || _profile is null || _mapRoot is null || _isEliminatedResolver is null)
+        if (_avatarManager is null
+            || _roomLobby is null
+            || _profile is null
+            || _mapRoot is null
+            || _isEliminatedResolver is null)
         {
             return;
         }
 
-        List<PlayerController> avatars = _avatarManager.Avatars
+        List<PlayerController> avatars = GetActiveAvatars();
+        List<RoomParticipant> participants = _roomLobby.GetParticipantSnapshot();
+        HashSet<int> connectedPeerIds = Multiplayer.GetPeers().ToHashSet();
+        IReadOnlyList<Vector2> occluderVertices = _occluderSource.GetWorldVertices(
+            _profile.OccluderCollisionMask);
+        PhysicsDirectSpaceState2D spaceState = _mapRoot.GetWorld2D().DirectSpaceState;
+
+        UpdateRemoteVisibility(
+            avatars,
+            participants,
+            connectedPeerIds,
+            spaceState,
+            occluderVertices);
+        UpdateHostLocalVisibility(avatars, participants, spaceState, occluderVertices);
+    }
+
+    private List<PlayerController> GetActiveAvatars()
+    {
+        if (_avatarManager is null)
+        {
+            return new List<PlayerController>();
+        }
+
+        return _avatarManager.Avatars
             .Where(player => GodotObject.IsInstanceValid(player) && player.IsInsideTree())
             .ToList();
-        List<RoomParticipant> participants = _roomLobby.GetParticipantSnapshot();
+    }
+
+    private void UpdateRemoteVisibility(
+        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<RoomParticipant> participants,
+        HashSet<int> connectedPeerIds,
+        PhysicsDirectSpaceState2D spaceState,
+        IReadOnlyList<Vector2> occluderVertices)
+    {
         int hostPeerId = Multiplayer.GetUniqueId();
-        HashSet<int> connectedPeerIds = Multiplayer.GetPeers().ToHashSet();
         HashSet<int> currentRecipientPeerIds = participants
             .Where(participant => participant.IsConnected
-                && participant.PeerId > 0
+                && participant.PeerId > NoPeerId
                 && participant.PeerId != hostPeerId
                 && connectedPeerIds.Contains(participant.PeerId))
             .Select(participant => participant.PeerId)
             .ToHashSet();
 
-        foreach (int stalePeerId in _knownRecipientPeerIds.Except(currentRecipientPeerIds).ToArray())
+        foreach (int stalePeerId in _knownRecipientPeerIds.Except(currentRecipientPeerIds))
         {
-            if (Multiplayer.GetPeers().Contains(stalePeerId))
+            if (connectedPeerIds.Contains(stalePeerId))
             {
-                SetVisibilityForPeer(avatars, stalePeerId, false);
+                SetPeerVisibility(avatars, stalePeerId, false);
             }
         }
 
         _knownRecipientPeerIds.Clear();
         _knownRecipientPeerIds.UnionWith(currentRecipientPeerIds);
 
-        IReadOnlyList<Vector2> occluderVertices = _occluderSource.GetWorldVertices(
-            _profile.OccluderCollisionMask);
-        PhysicsDirectSpaceState2D spaceState = _mapRoot.GetWorld2D().DirectSpaceState;
-
         foreach (RoomParticipant recipient in participants)
         {
-            if (!recipient.IsConnected
-                || recipient.PeerId <= 0
-                || recipient.PeerId == hostPeerId
-                || !connectedPeerIds.Contains(recipient.PeerId))
+            if (currentRecipientPeerIds.Contains(recipient.PeerId))
             {
-                continue;
-            }
-
-            PlayerController? observer = ResolveObserver(recipient, participants);
-            int observerTeam = observer?.TeamId
-                ?? (recipient.Role == RoomRoles.Player ? recipient.Team : -1);
-            VisionFrame? frame = observer is null
-                ? null
-                : CalculateFrame(spaceState, observer, occluderVertices);
-
-            foreach (PlayerController avatar in avatars)
-            {
-                int ownerPeerId = avatar.ControlBinding.OwnerPeerId;
-                bool visible = ownerPeerId == recipient.PeerId
-                    || (observerTeam >= 0 && avatar.TeamId == observerTeam)
-                    || (frame?.ContainsWorldPoint(avatar.GlobalPosition) == true);
-
-                SetVisibility(avatar, recipient.PeerId, visible);
+                ApplyRecipientVisibility(
+                    recipient,
+                    recipient.PeerId,
+                    avatars,
+                    participants,
+                    spaceState,
+                    occluderVertices,
+                    isHostLocalView: false);
             }
         }
+    }
+
+    private void UpdateHostLocalVisibility(
+        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<RoomParticipant> participants,
+        PhysicsDirectSpaceState2D spaceState,
+        IReadOnlyList<Vector2> occluderVertices)
+    {
+        int hostPeerId = Multiplayer.GetUniqueId();
+        RoomParticipant? host = participants.FirstOrDefault(participant =>
+            participant.PeerId == hostPeerId && participant.IsConnected);
+
+        if (host is null)
+        {
+            SetLocalVisibility(avatars, visible: true);
+            return;
+        }
+
+        ApplyRecipientVisibility(
+            host,
+            hostPeerId,
+            avatars,
+            participants,
+            spaceState,
+            occluderVertices,
+            isHostLocalView: true);
+    }
+
+    private void ApplyRecipientVisibility(
+        RoomParticipant recipient,
+        int recipientPeerId,
+        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<RoomParticipant> participants,
+        PhysicsDirectSpaceState2D spaceState,
+        IReadOnlyList<Vector2> occluderVertices,
+        bool isHostLocalView)
+    {
+        PlayerController? observer = ResolveObserver(recipient, participants);
+        int observerTeam = observer?.TeamId
+            ?? (recipient.Role == RoomRoles.Player ? recipient.Team : NoTeamId);
+        VisionFrame? frame = observer is null
+            ? null
+            : CalculateFrame(spaceState, observer, occluderVertices);
+
+        foreach (PlayerController avatar in avatars)
+        {
+            bool visible = IsAvatarVisible(recipientPeerId, observerTeam, avatar, frame);
+            if (isHostLocalView)
+            {
+                avatar.SetLocalPresentationVisible(visible);
+            }
+            else
+            {
+                avatar.SetReplicationVisibility(recipientPeerId, visible);
+            }
+        }
+    }
+
+    private static bool IsAvatarVisible(
+        int recipientPeerId,
+        int observerTeam,
+        PlayerController avatar,
+        VisionFrame? frame)
+    {
+        if (avatar.ControlBinding.OwnerPeerId == recipientPeerId)
+        {
+            return true;
+        }
+
+        if (observerTeam != NoTeamId && avatar.TeamId == observerTeam)
+        {
+            return true;
+        }
+
+        return frame?.IntersectsWorldCircle(
+            avatar.GlobalPosition,
+            avatar.VisibilityBoundsRadius) == true;
     }
 
     private PlayerController? ResolveObserver(
@@ -267,23 +373,21 @@ public partial class HostPlayerVisibilityCoordinator : Node
             return null;
         }
 
-        int targetPeerId = 0;
         if (_spectatorTargetsByPeerId.TryGetValue(recipient.PeerId, out int selectedPeerId)
             && IsAllowedTarget(recipient, selectedPeerId, participants))
         {
-            targetPeerId = selectedPeerId;
-        }
-        else
-        {
-            _spectatorTargetsByPeerId.Remove(recipient.PeerId);
-            targetPeerId = FindDefaultTarget(recipient, participants);
-            if (targetPeerId > 0)
-            {
-                _spectatorTargetsByPeerId[recipient.PeerId] = targetPeerId;
-            }
+            return _avatarManager.ResolvePlayer(selectedPeerId);
         }
 
-        return targetPeerId > 0 ? _avatarManager.ResolvePlayer(targetPeerId) : null;
+        _spectatorTargetsByPeerId.Remove(recipient.PeerId);
+        int defaultTargetPeerId = FindDefaultTarget(recipient, participants);
+        if (defaultTargetPeerId <= NoPeerId)
+        {
+            return null;
+        }
+
+        _spectatorTargetsByPeerId[recipient.PeerId] = defaultTargetPeerId;
+        return _avatarManager.ResolvePlayer(defaultTargetPeerId);
     }
 
     private int FindDefaultTarget(
@@ -298,7 +402,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
             }
         }
 
-        return 0;
+        return NoPeerId;
     }
 
     private bool IsAllowedTarget(
@@ -306,7 +410,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
         int targetPeerId,
         IReadOnlyList<RoomParticipant> participants)
     {
-        if (_avatarManager is null || targetPeerId <= 0)
+        if (_avatarManager is null || targetPeerId <= NoPeerId)
         {
             return false;
         }
@@ -353,59 +457,59 @@ public partial class HostPlayerVisibilityCoordinator : Node
             occluderVertices,
             observer);
 
-        return polygon.Length >= 4
+        return polygon.Length >= 3
             ? new VisionFrame(origin, facing, polygon)
             : null;
     }
 
-    private static void SetVisibilityForPeer(
+    private static void SetPeerVisibility(
         IReadOnlyList<PlayerController> avatars,
         int peerId,
         bool visible)
     {
         foreach (PlayerController avatar in avatars)
         {
-            SetVisibility(avatar, peerId, visible);
-        }
-    }
-
-    private static void SetVisibility(PlayerController avatar, int peerId, bool visible)
-    {
-        MultiplayerSynchronizer? synchronizer =
-            avatar.GetNodeOrNull<MultiplayerSynchronizer>("MultiplayerSynchronizer");
-        if (synchronizer is null || !GodotObject.IsInstanceValid(synchronizer))
-        {
-            return;
-        }
-
-        if (synchronizer.GetVisibilityFor(peerId) != visible)
-        {
-            synchronizer.SetVisibilityFor(peerId, visible);
+            avatar.SetReplicationVisibility(peerId, visible);
         }
     }
 
     private void HideKnownRecipients()
+    {
+        if (_avatarManager is null
+            || !Multiplayer.HasMultiplayerPeer()
+            || !Multiplayer.IsServer())
+        {
+            return;
+        }
+
+        HashSet<int> connectedPeerIds = Multiplayer.GetPeers().ToHashSet();
+        List<PlayerController> avatars = GetActiveAvatars();
+        foreach (int peerId in _knownRecipientPeerIds)
+        {
+            if (connectedPeerIds.Contains(peerId))
+            {
+                SetPeerVisibility(avatars, peerId, false);
+            }
+        }
+    }
+
+    private void ResetHostLocalVisibility()
     {
         if (_avatarManager is null)
         {
             return;
         }
 
-        if (!Multiplayer.HasMultiplayerPeer() || !Multiplayer.IsServer())
-        {
-            return;
-        }
+        SetLocalVisibility(GetActiveAvatars(), visible: true);
+    }
 
-        List<PlayerController> avatars = _avatarManager.Avatars
-            .Where(player => GodotObject.IsInstanceValid(player) && player.IsInsideTree())
-            .ToList();
-        HashSet<int> connectedPeerIds = Multiplayer.GetPeers().ToHashSet();
-        foreach (int peerId in _knownRecipientPeerIds)
+    private static void SetLocalVisibility(
+        IReadOnlyList<PlayerController> avatars,
+        bool visible)
+    {
+        foreach (PlayerController avatar in avatars)
         {
-            if (connectedPeerIds.Contains(peerId))
-            {
-                SetVisibilityForPeer(avatars, peerId, false);
-            }
+            avatar.SetLocalPresentationVisible(visible);
         }
     }
 }
