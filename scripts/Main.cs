@@ -21,6 +21,7 @@ public partial class Main : Node2D
     private NetworkConnection _networkConnection = null!;
     private PlayerMovementNetwork _movementNetwork = null!;
     private BombNetwork _bombNetwork = null!;
+    private PlayerInventoryNetwork _inventoryNetwork = null!;
     private BombModeController _bombModeController = null!;
     private int _spectatorTargetPeerId;
     private Marker2D[] _teamASpawnPoints = new Marker2D[MaximumPlayersPerTeam];
@@ -35,6 +36,8 @@ public partial class Main : Node2D
     private OptionButton _joinRoleOption = null!;
     private PanelContainer _matchHudPanel = null!;
     private Label _matchHealthLabel = null!;
+    private PanelContainer _inventoryBar = null!;
+    private Label _inventoryLabel = null!;
     private ColorRect _escapeBackdrop = null!;
     private PanelContainer _escapeMenuPanel = null!;
     private Button _resumeButton = null!;
@@ -59,6 +62,8 @@ public partial class Main : Node2D
         _joinRoleOption = GetNode<OptionButton>("CanvasLayer/SessionPanel/Layout/JoinRoleOption");
         _matchHudPanel = GetNode<PanelContainer>("CanvasLayer/MatchHud");
         _matchHealthLabel = GetNode<Label>("CanvasLayer/MatchHud/HealthLabel");
+        _inventoryBar = GetNode<PanelContainer>("CanvasLayer/InventoryBar");
+        _inventoryLabel = GetNode<Label>("CanvasLayer/InventoryBar/ItemsLabel");
         _escapeBackdrop = GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");
         _escapeMenuPanel = GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
         _resumeButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/ResumeButton");
@@ -96,6 +101,7 @@ public partial class Main : Node2D
         _networkConnection = GetNode<NetworkConnection>("NetworkConnection");
         _movementNetwork = GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
         _bombNetwork = GetNode<BombNetwork>("BombNetwork");
+        _inventoryNetwork = GetNode<PlayerInventoryNetwork>("PlayerInventoryNetwork");
         _bombModeController = GetNode<BombModeController>("BombModeController");
         _roundController.Initialize(
             _gameState,
@@ -119,10 +125,12 @@ public partial class Main : Node2D
         _avatarManager.PlayerInputUpdated += OnPlayerInputUpdated;
         _avatarManager.PlayerShotRequested += OnPlayerShotRequested;
         _avatarManager.PlayerInteractUpdated += OnPlayerInteractUpdated;
-        _avatarManager.PlayerEquipmentSlotRequested += OnPlayerEquipmentSlotRequested;
+        _avatarManager.PlayerInventoryItemSelectionRequested += OnPlayerInventoryItemSelectionRequested;
+        _avatarManager.PlayerInventoryChanged += OnPlayerInventoryChanged;
         _avatarManager.PlayerDropItemRequested += OnPlayerDropItemRequested;
         _avatarManager.PlayerEliminated += OnPlayerEliminated;
         _combatNetwork.Initialize(_avatarManager.ResolvePlayer);
+        _inventoryNetwork.Initialize(_avatarManager);
         _movementNetwork.Initialize(_avatarManager.ResolvePlayer);
 
         List<BombSiteArea> bombSites = new();
@@ -222,7 +230,8 @@ public partial class Main : Node2D
             _avatarManager.PlayerInputUpdated -= OnPlayerInputUpdated;
             _avatarManager.PlayerShotRequested -= OnPlayerShotRequested;
             _avatarManager.PlayerInteractUpdated -= OnPlayerInteractUpdated;
-            _avatarManager.PlayerEquipmentSlotRequested -= OnPlayerEquipmentSlotRequested;
+            _avatarManager.PlayerInventoryItemSelectionRequested -= OnPlayerInventoryItemSelectionRequested;
+            _avatarManager.PlayerInventoryChanged -= OnPlayerInventoryChanged;
             _avatarManager.PlayerDropItemRequested -= OnPlayerDropItemRequested;
             _avatarManager.PlayerEliminated -= OnPlayerEliminated;
         }
@@ -503,12 +512,24 @@ public partial class Main : Node2D
         _bombNetwork.SubmitInteractState(player, isHoldingInteract);
     }
 
-    private void OnPlayerEquipmentSlotRequested(PlayerController player, int slot)
+    private void OnPlayerInventoryItemSelectionRequested(PlayerController player, string itemId)
     {
         if (!_networkConnection.IsConnectionEstablished
             || !_roomLobby.IsMatchActive
-            || !player.ControlBinding.IsLocalOwner) return;
-        _bombNetwork.SubmitEquipmentSlot(player, slot);
+            || !player.ControlBinding.IsLocalOwner)
+        {
+            return;
+        }
+
+        _inventoryNetwork.SubmitSelection(player, itemId);
+    }
+
+    private void OnPlayerInventoryChanged(PlayerController player)
+    {
+        if (player == _localHudPlayer)
+        {
+            UpdateMatchHud();
+        }
     }
 
     private void OnPlayerDropItemRequested(PlayerController player)
@@ -694,6 +715,7 @@ public partial class Main : Node2D
         _bombModeController.SetMatchActive(active);
         _bombNetwork.SetSessionActive(active);
         _bombNetwork.SetMatchActive(active);
+        _inventoryNetwork.SetMatchActive(active);
         _roundController.SetCombatResolutionOwnedExternally(active);
         _roundController.SetMatchActive(
             active,
@@ -804,6 +826,7 @@ public partial class Main : Node2D
         {
             _roundController.BroadcastCurrentPhase();
             _bombNetwork.BroadcastCurrentSnapshot();
+            _inventoryNetwork.BroadcastCurrentMatchEpoch();
         }
 
         UpdateSessionStatus();
@@ -833,6 +856,7 @@ public partial class Main : Node2D
     {
         RunCleanupStep("BombModeController.ResetSession", () => _bombModeController?.ResetSession());
         RunCleanupStep("BombNetwork.ResetSession", () => _bombNetwork?.ResetSession());
+        RunCleanupStep("PlayerInventoryNetwork.ResetSession", () => _inventoryNetwork?.ResetSession());
         RunCleanupStep("MatchAvatarManager.ReleaseAll", () => _avatarManager?.ReleaseAll());
 
         RunCleanupStep(
@@ -920,10 +944,12 @@ public partial class Main : Node2D
             && GodotObject.IsInstanceValid(_localHudHealth);
 
         _matchHudPanel.Visible = showHealth;
+        _inventoryBar.Visible = showHealth;
         if (showHealth)
         {
             _matchHealthLabel.Text =
                 $"HP {_localHudHealth!.CurrentHealth}/{_localHudHealth.MaximumHealth}";
+            _inventoryLabel.Text = _localHudPlayer!.Inventory.GetHudText();
         }
     }
 

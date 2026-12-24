@@ -46,11 +46,13 @@ public partial class NetworkSessionLifecycleTest : Node
             main.GetNode<BombNetwork>("BombNetwork");
             BombModeController bombModeController = main.GetNode<BombModeController>("BombModeController");
             if (!InputMap.HasAction("interact")
-                || !InputMap.HasAction("slot_primary")
-                || !InputMap.HasAction("slot_bomb")
+                || !InputMap.HasAction("inventory_item_1")
+                || !InputMap.HasAction("inventory_item_2")
+                || !InputMap.HasAction("inventory_item_3")
+                || !InputMap.HasAction("inventory_item_4")
                 || !InputMap.HasAction("drop_item"))
             {
-                throw new InvalidOperationException("An Interact, equipment-slot or drop action is missing from the project InputMap.");
+                throw new InvalidOperationException("An Interact, inventory selection or drop action is missing from the project InputMap.");
             }
 
             if (!bombModeController.ValidateMapSites(out string bombMapError))
@@ -227,6 +229,89 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 PlayerController localPlayer = GetOnlyPlayer(spawnedPlayers);
+                HitscanWeapon pistol = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/Pistol");
+                HitscanWeapon lightRifle = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/LightRifle");
+                HitscanWeapon sniper = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/Sniper");
+                if (localPlayer.Inventory.ItemCount != 3
+                    || localPlayer.Inventory.GetItemIdAt(0) != "pistol"
+                    || localPlayer.Inventory.GetItemIdAt(1) != "light_rifle"
+                    || localPlayer.Inventory.GetItemIdAt(2) != "sniper"
+                    || pistol.IsAutomatic
+                    || !lightRifle.IsAutomatic
+                    || sniper.IsAutomatic
+                    || sniper.Damage <= pistol.Damage
+                    || sniper.Range <= lightRifle.Range
+                    || sniper.FireCooldown <= pistol.FireCooldown
+                    || !localPlayer.Inventory.TrySelectItem("light_rifle")
+                    || !localPlayer.Inventory.IsSelectedAutomatic
+                    || localPlayer.Inventory.TrySelectItem(PlayerInventory.BombItemId))
+                {
+                    throw new InvalidOperationException("The initial Inventory did not contain the three ordered firearms with distinct Pistol, automatic Light Rifle and long-range Sniper behavior.");
+                }
+
+                localPlayer.Inventory.TrySelectItem(PlayerInventory.DefaultWeaponItemId);
+
+                int localPeerId = main.Multiplayer.GetUniqueId();
+                bombModeController.ApplyReplicatedSnapshot(new BombModeSnapshot(
+                    1,
+                    BombObjectivePhase.Carried,
+                    localPlayer.GlobalPosition,
+                    localPeerId,
+                    0,
+                    0.0f,
+                    0.0f,
+                    40.0f,
+                    100.0f));
+                if (!localPlayer.Inventory.HasBombItem
+                    || localPlayer.Inventory.ItemCount != 4
+                    || !localPlayer.Inventory.TrySelectItem(PlayerInventory.BombItemId))
+                {
+                    throw new InvalidOperationException("The Host Bomb snapshot did not add a selectable Bomb entry to the carrier Inventory.");
+                }
+
+                bombModeController.ApplyReplicatedSnapshot(new BombModeSnapshot(
+                    1,
+                    BombObjectivePhase.Dropped,
+                    localPlayer.GlobalPosition,
+                    0,
+                    0,
+                    0.0f,
+                    0.0f,
+                    40.0f,
+                    100.0f));
+                if (localPlayer.Inventory.HasBombItem
+                    || localPlayer.Inventory.SelectedItemId != PlayerInventory.DefaultWeaponItemId
+                    || localPlayer.Inventory.ItemCount != 3)
+                {
+                    throw new InvalidOperationException("Dropping the Bomb did not remove its Inventory entry and restore a valid firearm selection.");
+                }
+
+                bombModeController.ApplyReplicatedSnapshot(new BombModeSnapshot(
+                    1,
+                    BombObjectivePhase.Carried,
+                    localPlayer.GlobalPosition,
+                    localPeerId,
+                    0,
+                    0.0f,
+                    0.0f,
+                    40.0f,
+                    100.0f));
+                bombModeController.ApplyReplicatedSnapshot(new BombModeSnapshot(
+                    1,
+                    BombObjectivePhase.Planted,
+                    localPlayer.GlobalPosition,
+                    0,
+                    0,
+                    0.0f,
+                    0.0f,
+                    40.0f,
+                    100.0f));
+                if (localPlayer.Inventory.HasBombItem || localPlayer.Inventory.ItemCount != 3)
+                {
+                    throw new InvalidOperationException("Planting did not remove Bomb from the carried Inventory.");
+                }
+
+                bombModeController.ApplyReplicatedSnapshot(BombModeSnapshot.Inactive(1));
                 Control lobbyPanel = roomLobby.GetNode<Control>("LobbyPanel");
                 if (!roomLobby.IsMatchActive || sessionPanel.Visible || lobbyPanel.Visible
                     || !matchHud.Visible || !matchHealth.Text.StartsWith("HP ", StringComparison.Ordinal)
@@ -1499,24 +1584,28 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("PlayerConfiguration accepted invalid health or movement configuration.");
         }
 
-        PlayerEquipment equipment = new();
-        if (!equipment.TrySelectSlot(PlayerEquipment.PrimarySlot)
-            || equipment.TrySelectSlot(PlayerEquipment.BombSlot))
+        PlayerInventory inventory = new();
+        if (!inventory.TryAddItem("pistol", "Pistol")
+            || inventory.TrySelectItem(PlayerInventory.BombItemId))
         {
-            throw new InvalidOperationException("A Player without the Bomb accepted the Bomb slot.");
+            throw new InvalidOperationException("An unavailable item was selectable before Bomb pickup.");
         }
 
-        equipment.SetBombAvailable(true);
-        if (!equipment.TrySelectSlot(PlayerEquipment.BombSlot)
-            || equipment.SelectedSlot != PlayerEquipment.BombSlot)
+        if (!inventory.AddBombItem()
+            || !inventory.AddBombItem()
+            || inventory.ItemCount != 2
+            || !inventory.TrySelectItem(PlayerInventory.BombItemId)
+            || !inventory.IsBombSelected)
         {
-            throw new InvalidOperationException("A Player carrying the Bomb could not select the Bomb slot.");
+            throw new InvalidOperationException("Adding the carried Bomb did not create one selectable Inventory entry.");
         }
 
-        equipment.SetBombAvailable(false);
-        if (equipment.HasBomb || equipment.SelectedSlot != PlayerEquipment.PrimarySlot)
+        if (!inventory.RemoveBombItem()
+            || inventory.HasBombItem
+            || inventory.SelectedItemId != "pistol"
+            || inventory.ItemCount != 1)
         {
-            throw new InvalidOperationException("Losing the Bomb did not restore the Primary slot.");
+            throw new InvalidOperationException("Removing the Bomb did not remove its entry and restore a valid selected item.");
         }
 
         PlayerState state = new(new PlayerConfiguration(3, 180.0f));

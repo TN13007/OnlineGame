@@ -24,7 +24,8 @@ public partial class MatchAvatarManager : Node
     public event Action<PlayerController, Vector2, float>? PlayerInputUpdated;
     public event Action<PlayerController, long, float>? PlayerShotRequested;
     public event Action<PlayerController, bool>? PlayerInteractUpdated;
-    public event Action<PlayerController, int>? PlayerEquipmentSlotRequested;
+    public event Action<PlayerController, string>? PlayerInventoryItemSelectionRequested;
+    public event Action<PlayerController>? PlayerInventoryChanged;
     public event Action<PlayerController>? PlayerDropItemRequested;
     public event Action<int, PlayerController>? PlayerEliminated;
 
@@ -317,7 +318,8 @@ public partial class MatchAvatarManager : Node
             player.InputUpdated += OnPlayerInputUpdated;
             player.ShotRequested += OnPlayerShotRequested;
             player.InteractUpdated += OnPlayerInteractUpdated;
-            player.EquipmentSlotRequested += OnPlayerEquipmentSlotRequested;
+            player.InventoryItemSelectionRequested += OnPlayerInventoryItemSelectionRequested;
+            player.InventoryChanged += OnPlayerInventoryChanged;
             player.DropItemRequested += OnPlayerDropItemRequested;
             player.Eliminated += OnPlayerDepleted;
         }
@@ -371,7 +373,8 @@ public partial class MatchAvatarManager : Node
             player.InputUpdated -= OnPlayerInputUpdated;
             player.ShotRequested -= OnPlayerShotRequested;
             player.InteractUpdated -= OnPlayerInteractUpdated;
-            player.EquipmentSlotRequested -= OnPlayerEquipmentSlotRequested;
+            player.InventoryItemSelectionRequested -= OnPlayerInventoryItemSelectionRequested;
+            player.InventoryChanged -= OnPlayerInventoryChanged;
             player.DropItemRequested -= OnPlayerDropItemRequested;
             player.Eliminated -= OnPlayerDepleted;
             if (!_isExitingTree)
@@ -474,9 +477,14 @@ public partial class MatchAvatarManager : Node
         PlayerInteractUpdated?.Invoke(player, isHoldingInteract);
     }
 
-    private void OnPlayerEquipmentSlotRequested(PlayerController player, int slot)
+    private void OnPlayerInventoryItemSelectionRequested(PlayerController player, string itemId)
     {
-        PlayerEquipmentSlotRequested?.Invoke(player, slot);
+        PlayerInventoryItemSelectionRequested?.Invoke(player, itemId);
+    }
+
+    private void OnPlayerInventoryChanged(PlayerController player)
+    {
+        PlayerInventoryChanged?.Invoke(player);
     }
 
     private void OnPlayerDropItemRequested(PlayerController player)

@@ -89,18 +89,6 @@ public partial class BombNetwork : Node
             isHoldingInteract);
     }
 
-    public void SubmitEquipmentSlot(PlayerController player, int slot)
-    {
-        if (!CanSubmitPlayerIntent(player)) return;
-        int peerId = player.ControlBinding.OwnerPeerId;
-        if (Multiplayer.IsServer())
-        {
-            ProcessEquipmentSlot(peerId, _matchEpoch, _bombModeController?.CurrentRoundIndex ?? 0, slot);
-            return;
-        }
-        RpcId(ServerPeerId, MethodName.ReceiveEquipmentSlotRequest, _lastReceivedMatchEpoch, _lastReceivedRoundIndex, slot);
-    }
-
     public void SubmitDropBomb(PlayerController player)
     {
         if (!CanSubmitPlayerIntent(player)) return;
@@ -230,27 +218,10 @@ public partial class BombNetwork : Node
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false,
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void ReceiveEquipmentSlotRequest(int matchEpoch, int roundIndex, int slot)
-    {
-        if (!_sessionActive || !_matchActive || !IsServer()) return;
-        ProcessEquipmentSlot((int)Multiplayer.GetRemoteSenderId(), matchEpoch, roundIndex, slot);
-    }
-
-    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false,
-        TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ReceiveDropBombRequest(int matchEpoch, int roundIndex)
     {
         if (!_sessionActive || !_matchActive || !IsServer()) return;
         ProcessDropBomb((int)Multiplayer.GetRemoteSenderId(), matchEpoch, roundIndex);
-    }
-
-    private void ProcessEquipmentSlot(int senderPeerId, int matchEpoch, int roundIndex, int slot)
-    {
-        if (!IsCurrentPlayerRequest(senderPeerId, matchEpoch, roundIndex, out int matchPlayerId)) return;
-        if (_avatarManager!.ResolvePlayer(senderPeerId) is not PlayerController player
-            || player.ControlBinding.OwnerPeerId != senderPeerId
-            || !player.ControlBinding.IsOwnerConnected || !player.IsAlive) return;
-        _bombModeController!.TrySelectEquipmentSlot(matchPlayerId, slot);
     }
 
     private void ProcessDropBomb(int senderPeerId, int matchEpoch, int roundIndex)

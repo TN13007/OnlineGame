@@ -57,7 +57,7 @@ The first mode uses two teams of two:
 - **Defenders** try to eliminate the attackers before the bomb is planted, or successfully defuse a planted bomb.
 - At the start of each Combat Round, the Bomb appears at the map-authored BombSpawnPoint. No Player is preselected as carrier.
 - Any living, connected Attacker can automatically pick up the Bomb by entering its pickup area. Defenders cannot carry it.
-- Slot 2 may be selected to display/use the carried Bomb, and G drops it only while slot 2 is selected. Planting needs no slot switch: the current Attacker carrier holds E inside a valid Bomb Site while either slot is selected. Throw physics and weapon dropping remain outside the first Bomb slice.
+- The carried Bomb appears as an entry in the same Player Inventory as firearms; G drops it only while the Bomb entry is selected. Planting needs no slot switch: the current Attacker carrier holds E inside a valid Bomb Site while either slot is selected. Throw physics and weapon dropping remain outside the first Bomb slice.
 - Players buy weapons before the round begins using money earned across the match.
 - The initial weapon groups are pistol, dagger, light rifle, heavy rifle, and sniper. Their detailed handling and balance are intentionally deferred. The economy follows a CS:GO-style reward model: round-result rewards, a loss-streak bonus, individual kill rewards that may vary by weapon, and objective rewards for planting/defusing.
 - Losing a round does not directly remove a player's existing money; the losing side receives a smaller round payout, with the loss bonus increasing across consecutive losses.
@@ -71,7 +71,7 @@ Round resolution:
 - Attackers win if the bomb detonates before a successful defuse.
 - Defenders win if they successfully defuse the bomb.
 
-The Bomb Site is map-authored. Planting requires the living, connected Attacker carrier to hold E while stationary inside a valid site; the selected equipment slot does not matter. Configurable defaults are 3 seconds to plant, 5 seconds to defuse and 40 seconds for the fuse. Defuse requires a living, connected Defender inside the planted Bomb's defuse area; release, leaving range, death or disconnect resets progress. Slot 2 is Bomb, and G drops it only while slot 2 is selected. Buy-economy tuning and weapon drop/throw rules remain open.
+The Bomb Site is map-authored. Planting requires the living, connected Attacker carrier to hold E while stationary inside a valid site; the selected equipment slot does not matter. Configurable defaults are 3 seconds to plant, 5 seconds to defuse and 40 seconds for the fuse. Defuse requires a living, connected Defender inside the planted Bomb's defuse area; release, leaving range, death or disconnect resets progress. Bomb is an entry in the shared Player Inventory, and G drops it only while that entry is selected. Buy-economy tuning and weapon drop/throw rules remain open.
 
 ## Inspiration and boundaries
 
@@ -164,7 +164,7 @@ This is an intermediate local test increment. It does not implement the intended
 - Weapon handling, recoil, spread, reload, ADS tuning, hip-fire spread, and equipment depth. Initial weapon groups are confirmed as pistol, dagger, light rifle, heavy rifle, and sniper; detailed stats and balance are deferred.
 - Movement speeds, movement-noise levels and hearing ranges.
 - Lean controls, weapon offset, slight camera shift, and interaction with cover, visibility, projectile origin and hit detection.
-- Weapon drop/throw rules, including eligible weapons, throw behavior and pickup rules. Bomb drop is already defined: G while slot 2 is selected; it has no throw velocity.
+- Weapon drop/throw rules, including eligible weapons, throw behavior and pickup rules. Bomb drop is already defined: G while the Bomb Inventory entry is selected; it has no throw velocity.
 - BombSpawnPoint and Bomb Sites are map-authored. The current Bomb defaults are configurable: plant 3 seconds, defuse 5 seconds, fuse 40 seconds and an unplanted Round clock of 100 seconds (Room may override the Round clock).
 - Match progression is defined: first to 7 Round wins, side switch after every 3 played Rounds, and continue beyond 12 Rounds if neither Team has reached 7.
 - Exact day/night field-of-view angles and vision radii, fog-of-war presentation, and detailed visibility/lighting implementation.
