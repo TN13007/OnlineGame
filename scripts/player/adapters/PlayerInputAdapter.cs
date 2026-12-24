@@ -39,6 +39,7 @@ public partial class PlayerInputAdapter : Node
         _binding = GetParent().GetNode<PlayerControlBinding>("ControlBinding");
         _aim = GetParent().GetNode<PlayerAim>("Equipment/AimOrigin");
         _equipment = GetParent().GetNode<PlayerEquipment>("Equipment");
+        _inputSuspended = _player.IsLocalInputSuspended;
         _requestedRotation = _player.Rotation;
         _binding.BindingChanged += OnBindingChanged;
         RefreshLocalInputOwnership();
