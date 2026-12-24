@@ -6,8 +6,8 @@ using System.Text.Json;
 using Godot;
 
 /// <summary>
-/// Measures the current Vision calculation against the authored TestArena geometry.
-/// This is a repeatable calculation-level baseline, not a full Host frame benchmark.
+/// Compares allocating and reused-scratch Vision calculations against the authored TestArena geometry.
+/// This is a repeatable calculation-level A/B benchmark, not a full Host frame benchmark.
 /// </summary>
 public partial class VisionPerformanceBaselineTest : Node2D
 {
@@ -76,7 +76,7 @@ public partial class VisionPerformanceBaselineTest : Node2D
 
         try
         {
-            RunBaseline();
+            RunBenchmark();
         }
         catch (Exception exception)
         {
@@ -89,7 +89,7 @@ public partial class VisionPerformanceBaselineTest : Node2D
         _occluderSource.Clear();
     }
 
-    private void RunBaseline()
+    private void RunBenchmark()
     {
         IReadOnlyList<Vector2> initialVertices = _occluderSource.GetWorldVertices(
             _profile.OccluderCollisionMask);
@@ -158,7 +158,7 @@ public partial class VisionPerformanceBaselineTest : Node2D
             WriteIndented = true
         });
 
-        GD.Print($"VISION_PERFORMANCE_BASELINE: {json}");
+        GD.Print($"VISION_PERFORMANCE_AB: {json}");
 
         string outputPath = OS.GetEnvironment("ONLINEGAME_VISION_PROFILE_OUTPUT");
         if (!string.IsNullOrWhiteSpace(outputPath))
