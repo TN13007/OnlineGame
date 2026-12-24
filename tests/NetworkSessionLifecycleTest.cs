@@ -389,7 +389,18 @@ public partial class NetworkSessionLifecycleTest : Node
                     int finalTeamBScore = match.TeamBScore;
                     int finalPlayedRounds = match.PlayedRounds;
                     Button endMatchButton = main.GetNode<Button>(
-                        "RoomLobby/LobbyPanel/Layout/Actions/HostActions/MatchActions/EndMatchButton");
+                        "CanvasLayer/EscapeMenu/Layout/EndMatchButton");
+                    mainController._UnhandledInput(new InputEventKey
+                    {
+                        Keycode = Key.Escape,
+                        Pressed = true
+                    });
+                    if (!endMatchButton.Visible)
+                    {
+                        throw new InvalidOperationException(
+                            "The Escape menu did not expose End match to the host.");
+                    }
+
                     endMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
