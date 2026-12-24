@@ -82,12 +82,12 @@ Ví dụ contract, không bắt buộc tạo từng class riêng:
 
 | Participant | Method contract gợi ý | Ý nghĩa |
 |---|---|---|
-| Dash | \`TryStart(DashCommand) -> Result\`, \`Advance(delta) -> DashContribution\`, \`Interrupt(reason)\` | Chủ sở hữu state/cooldown/hướng Dash; không ghi Player velocity |
-| Stun | \`Apply(StunCommand) -> Result\`, \`Advance(delta)\`, \`BlocksControl\` | Khóa input/action; không tự dừng knockback |
-| Knockback | \`Apply(KnockbackCommand) -> Result\`, \`Advance(delta) -> MotionContribution\` | Chủ sở hữu impulse/decay; không tự gọi motor |
-| Coordinator | \`Handle(command)\`, \`Tick(delta, normalIntent) -> MotionResult\` | Gọi effects theo thứ tự, thu thập contribution và yêu cầu resolver |
-| Resolver | \`Resolve(snapshot) -> MotionResult\` | Áp dụng conflict policy; không sở hữu timer/tween/physics body |
-| Motor adapter | \`Apply(MotionResult)\` | Writer duy nhất lên CharacterBody2D trong tick |
+| Dash | `TryStart(DashCommand) -> Result`, `Advance(delta) -> DashContribution`, `Interrupt(reason)` | Chủ sở hữu state/cooldown/hướng Dash; không ghi Player velocity |
+| Stun | `Apply(StunCommand) -> Result`, `Advance(delta)`, `BlocksControl` | Khóa input/action; không tự dừng knockback |
+| Knockback | `Apply(KnockbackCommand) -> Result`, `Advance(delta) -> MotionContribution` | Chủ sở hữu impulse/decay; không tự gọi motor |
+| Coordinator | `Handle(command)`, `Tick(delta, normalIntent) -> MotionResult` | Gọi effects theo thứ tự, thu thập contribution và yêu cầu resolver |
+| Resolver | `Resolve(snapshot) -> MotionResult` | Áp dụng conflict policy; không sở hữu timer/tween/physics body |
+| Motor adapter | `Apply(MotionResult)` | Writer duy nhất lên CharacterBody2D trong tick |
 
 Ví dụ policy:
 - Knockback thay thế Dash contribution; Dash chuyển Interrupted và chỉ xóa state của Dash.
