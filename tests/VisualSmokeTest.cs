@@ -31,6 +31,8 @@ public partial class VisualSmokeTest : Node
                 "CanvasLayer/SessionPanel/Layout/JoinRoleOption");
             Label sessionStatus = main.GetNode<Label>(
                 "CanvasLayer/SessionPanel/Layout/SessionStatus");
+            Label mouseHint = main.GetNode<Label>(
+                "CanvasLayer/SessionPanel/Layout/MouseHint");
             PanelContainer lobbyPanel = main.GetNode<PanelContainer>(
                 "RoomLobby/LobbyPanel");
             Label configurationSummary = main.GetNode<Label>(
@@ -57,7 +59,7 @@ public partial class VisualSmokeTest : Node
 
             await WaitForFrames(ScreenshotSettleFrames);
             if (addressInput.Visible || joinRoleOption.Visible || !hostButton.Visible
-                || !joinButton.Visible || backButton.Visible)
+                || !joinButton.Visible || backButton.Visible || mouseHint.Visible)
             {
                 throw new InvalidOperationException(
                     "Disconnected view must show Host/Join only; address, role and Back must be hidden.");
@@ -68,7 +70,8 @@ public partial class VisualSmokeTest : Node
             joinButton.EmitSignal(BaseButton.SignalName.Pressed);
             await WaitForFrames(1);
             if (!addressInput.Visible || !joinRoleOption.Visible || hostButton.Visible
-                || !backButton.Visible || joinButton.Text != "Connect" || backButton.Text != "Back")
+                || !backButton.Visible || mouseHint.Visible
+                || joinButton.Text != "Connect" || backButton.Text != "Back")
             {
                 throw new InvalidOperationException(
                     "Join view did not reveal only address, role, Connect and Back.");
@@ -102,6 +105,7 @@ public partial class VisualSmokeTest : Node
 
             if (!configurationSummary.Visible || configurationEditor.Visible
                 || !teams.Visible || !spectators.Visible || !editSettingsButton.Visible
+                || mouseHint.Visible
                 || applySettingsButton.Visible || cancelSettingsButton.Visible)
             {
                 throw new InvalidOperationException(
