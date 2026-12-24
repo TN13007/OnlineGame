@@ -1,11 +1,10 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/PlayerController.cs" id="1_controller"]
 [ext_resource type="Script" path="res://scripts/player/PlayerMovement.cs" id="2_movement"]
 [ext_resource type="Script" path="res://scripts/player/PlayerEquipment.cs" id="3_equipment"]
 [ext_resource type="Script" path="res://scripts/player/PlayerAim.cs" id="4_aim"]
 [ext_resource type="Script" path="res://scripts/player/PlayerHealth.cs" id="5_health"]
-[ext_resource type="Script" path="res://scripts/player/PlayerVfx.cs" id="6_vfx"]
 [ext_resource type="PackedScene" path="res://scenes/items/pistol.tscn" id="7_pistol"]
 [ext_resource type="Script" path="res://scripts/player/adapters/PlayerControlBinding.cs" id="8_binding"]
 [ext_resource type="Script" path="res://scripts/player/adapters/PlayerInputAdapter.cs" id="9_input"]
@@ -94,10 +93,7 @@ z_index = 2
 horizontal_alignment = 1
 text = "HP 3"
 
-[node name="Vfx" type="Node2D" parent="Presentation"]
-script = ExtResource("6_vfx")
-
-[node name="Body" type="Polygon2D" parent="Presentation/Vfx"]
+[node name="Body" type="Polygon2D" parent="Presentation"]
 polygon = PackedVector2Array(0, -16, 6.1, -14.8, 11.3, -11.3, 14.8, -6.1, 16, 0, 14.8, 6.1, 11.3, 11.3, 6.1, 14.8, 0, 16, -6.1, 14.8, -11.3, 11.3, -14.8, 6.1, -16, 0, -14.8, -6.1, -11.3, -11.3, -6.1, -14.8)
 z_index = 1
 

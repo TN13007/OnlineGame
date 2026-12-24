@@ -47,7 +47,7 @@ MatchAvatarManager (owns Avatar lifetime and indexes)
         +-- Health : PlayerHealth (replication adapter)
         +-- Presentation : PlayerPresentation
         |     +-- HealthLabel
-        |     +-- Vfx / Body
+        |     +-- Body
         +-- LocalView : PlayerLocalViewAdapter
         |     +-- PlayerCamera
         +-- Equipment : PlayerEquipment
