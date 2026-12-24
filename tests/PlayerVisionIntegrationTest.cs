@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading.Tasks;
 using Godot;
 
@@ -127,6 +128,8 @@ public partial class PlayerVisionIntegrationTest : Node2D
                 throw new InvalidOperationException("A point behind the Player should be outside the configured field of view.");
             }
 
+            CaptureScreenshot();
+
             _player.SetSpectatorCameraActive(false);
             await WaitForFrames(2);
 
@@ -166,6 +169,36 @@ public partial class PlayerVisionIntegrationTest : Node2D
         {
             throw new InvalidOperationException($"{context}: Vision observer did not follow the active camera.");
         }
+    }
+
+    private void CaptureScreenshot()
+    {
+        string outputDirectory = Environment.GetEnvironmentVariable(
+            "ONLINEGAME_SCREENSHOT_DIR") ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(outputDirectory))
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(outputDirectory);
+        Image image = GetViewport().GetTexture().GetImage();
+        if (image.IsEmpty() || image.GetWidth() < 640 || image.GetHeight() < 360)
+        {
+            throw new InvalidOperationException(
+                "Production Player Vision viewport screenshot is empty or smaller than 640x360.");
+        }
+
+        string screenshotPath = Path.Combine(
+            outputDirectory,
+            "player-vision-integration.png");
+        Error saveResult = image.SavePng(screenshotPath);
+        if (saveResult != Error.Ok)
+        {
+            throw new InvalidOperationException(
+                $"Could not save production Player Vision screenshot: {saveResult}.");
+        }
+
+        GD.Print($"PLAYER_VISION_SCREENSHOT: {screenshotPath}");
     }
 
     private async Task WaitForFrames(int frameCount)
