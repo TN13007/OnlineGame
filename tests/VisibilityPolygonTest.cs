@@ -151,6 +151,47 @@ public partial class VisibilityPolygonTest : Node2D
 
             AssertTargetSectorParity(spaceState, vertices, polygon);
 
+            // Add a second blocker with a one-pixel opening above the first wall.
+            // The old polygon remains the reference for visibility through that gap.
+            StaticBody2D narrowGapWall = CreateWall(
+                "NarrowGapWall",
+                new Vector2(100.0f, 50.0f),
+                new Vector2(20.0f, 18.0f),
+                collisionLayer: 2);
+            AddChild(narrowGapWall);
+            if (!_occluderSource.Refresh(out string narrowGapRefreshError))
+            {
+                throw new InvalidOperationException(narrowGapRefreshError);
+            }
+
+            IReadOnlyList<Vector2> narrowGapVertices = _occluderSource.GetWorldVertices(2);
+            Vector2[] narrowGapPolygon = VisibilityPolygonCalculator.Calculate(
+                spaceState,
+                Vector2.Zero,
+                Vector2.Right,
+                200.0f,
+                180.0f,
+                180,
+                2,
+                narrowGapVertices,
+                null);
+            VisionFrame narrowGapReference = new(
+                Vector2.Zero, Vector2.Right, narrowGapPolygon);
+            AssertVisibilityMatchesReference(
+                spaceState,
+                narrowGapVertices,
+                narrowGapReference,
+                new Vector2(150.0f, 40.5f),
+                8.0f,
+                "one-pixel wall gap");
+
+            RemoveChild(narrowGapWall);
+            if (!_occluderSource.Refresh(out string narrowGapCleanupError))
+            {
+                throw new InvalidOperationException(narrowGapCleanupError);
+            }
+            narrowGapWall.QueueFree();
+
             Vector2? blockedRay = null;
             Vector2? openRay = null;
             foreach (Vector2 point in polygon)
