@@ -293,7 +293,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     throw new InvalidOperationException("The initial Inventory did not contain the three ordered firearms with distinct Pistol, automatic Light Rifle and long-range Sniper behavior.");
                 }
 
-                localPlayer.Inventory.TrySelectItem(PlayerInventory.DefaultWeaponInstanceId);
+                localPlayer.Inventory.TrySelectItem(pistol.InstanceId);
 
                 int localPeerId = main.Multiplayer.GetUniqueId();
                 bombModeController.ApplyReplicatedSnapshot(new BombModeSnapshot(
@@ -1634,8 +1634,13 @@ public partial class NetworkSessionLifecycleTest : Node
             ?? throw new InvalidOperationException("Could not load the Light Rifle definition for Inventory tests.");
         WeaponDefinition sniperDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/sniper.tres")
             ?? throw new InvalidOperationException("Could not load the Sniper definition for Inventory tests.");
+        InventoryItemDefinition bombDefinition = GD.Load<InventoryItemDefinition>("res://resources/items/bomb.tres")
+            ?? throw new InvalidOperationException("Could not load the Bomb definition for Inventory tests.");
 
-        PlayerInventory inventory = new();
+        PlayerInventory inventory = new()
+        {
+            BombDefinition = bombDefinition
+        };
         if (!inventory.TryAddInstance(pistolDefinition, "test_pistol")
             || !inventory.TryAddInstance(pistolDefinition, "test_pistol_copy")
             || inventory.UsedSlots != 2
@@ -1691,6 +1696,19 @@ public partial class NetworkSessionLifecycleTest : Node
         }
 
         string firstStackId = stackInventory.GetInstanceIdAt(0);
+        InventoryItemDefinition conflictingStackDefinition = new()
+        {
+            ItemId = stackDefinition.ItemId,
+            DisplayName = "Conflicting Flash",
+            MaxStack = stackDefinition.MaxStack
+        };
+        if (stackInventory.TryAddQuantity(conflictingStackDefinition, 1, out int rejectedConflictQuantity)
+            || rejectedConflictQuantity != 0
+            || stackInventory.GetQuantity(firstStackId) != 2)
+        {
+            throw new InvalidOperationException("Inventory merged a stack from a conflicting Definition with the same ItemId.");
+        }
+
         if (!stackInventory.TryRemoveQuantity(firstStackId, 1)
             || stackInventory.UsedSlots != PlayerInventory.SlotCapacity
             || stackInventory.GetQuantity(firstStackId) != 1
