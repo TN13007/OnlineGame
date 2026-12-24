@@ -403,10 +403,10 @@ public partial class HostCapacityPerformanceTest : Node
         int gen0Collections = Math.Max(0, GC.CollectionCount(0) - gen0Before);
         int movementInputCount = _movementInputCount;
 
-        double bytesSent = PopStatistic(enetHost, "HostTotalSentData");
-        double packetsSent = PopStatistic(enetHost, "HostTotalSentPackets");
-        double bytesReceived = PopStatistic(enetHost, "HostTotalReceivedData");
-        double packetsReceived = PopStatistic(enetHost, "HostTotalReceivedPackets");
+        double bytesSent = PopStatistic(enetHost, 0);
+        double packetsSent = PopStatistic(enetHost, 1);
+        double bytesReceived = PopStatistic(enetHost, 2);
+        double packetsReceived = PopStatistic(enetHost, 3);
 
         return new Dictionary<string, object>
         {
@@ -436,7 +436,7 @@ public partial class HostCapacityPerformanceTest : Node
             ["enetBytesReceivedPerSecond"] = bytesReceived / elapsedSeconds,
             ["enetUdpPacketsReceived"] = packetsReceived,
             ["enetUdpPacketsReceivedPerSecond"] = packetsReceived / elapsedSeconds,
-            ["enetStatisticsScope"] = "Host ENetConnection total counters; aggregate across peers; PopStatistic resets counters; excludes non-ENet/IP link-layer overhead."
+            ["enetStatisticsScope"] = "Host ENetConnection aggregate counters: 0=total sent data, 1=total sent UDP packets, 2=total received data, 3=total received UDP packets; PopStatistic resets each counter; excludes non-ENet/IP link-layer overhead."
         };
     }
 
@@ -563,19 +563,19 @@ public partial class HostCapacityPerformanceTest : Node
 
     private static void DrainHostStatistics(ENetConnection connection)
     {
-        foreach (string statistic in new[] { "HostTotalSentData", "HostTotalSentPackets", "HostTotalReceivedData", "HostTotalReceivedPackets" })
+        for (int statisticValue = 0; statisticValue < 4; statisticValue++)
         {
-            PopStatistic(connection, statistic);
+            PopStatistic(connection, statisticValue);
         }
     }
 
-    private static double PopStatistic(ENetConnection connection, string statisticName)
+    private static double PopStatistic(ENetConnection connection, int statisticValue)
     {
         Type statisticType = typeof(ENetConnection).GetNestedType("HostStatistic")
             ?? throw new InvalidOperationException("Godot ENetConnection.HostStatistic enum was not found.");
         MethodInfo popMethod = typeof(ENetConnection).GetMethod("PopStatistic")
             ?? throw new InvalidOperationException("Godot ENetConnection.PopStatistic method was not found.");
-        object statistic = Enum.Parse(statisticType, statisticName, ignoreCase: false);
+        object statistic = Enum.ToObject(statisticType, statisticValue);
         return Convert.ToDouble(popMethod.Invoke(connection, new[] { statistic }));
     }
 
