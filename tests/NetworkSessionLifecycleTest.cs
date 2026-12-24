@@ -277,6 +277,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 if (localPlayer.Inventory.UsedSlots != 3
+                    || localPlayer.Inventory.SelectedItemInstanceId != pistol.InstanceId
                     || localPlayer.Inventory.GetInstanceIdAt(0) != "starting_pistol"
                     || localPlayer.Inventory.GetInstanceIdAt(1) != "starting_light_rifle"
                     || localPlayer.Inventory.GetInstanceIdAt(2) != "starting_sniper"
