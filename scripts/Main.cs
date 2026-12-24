@@ -39,6 +39,7 @@ public partial class Main : Node2D
     private ColorRect _escapeBackdrop = null!;
     private PanelContainer _escapeMenuPanel = null!;
     private Button _resumeButton = null!;
+    private Button _endMatchButton = null!;
     private Button _leaveRoomButton = null!;
     private PlayerController? _localHudPlayer;
     private PlayerHealth? _localHudHealth;
@@ -60,6 +61,7 @@ public partial class Main : Node2D
         _escapeBackdrop = GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");
         _escapeMenuPanel = GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
         _resumeButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/ResumeButton");
+        _endMatchButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/EndMatchButton");
         _leaveRoomButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/LeaveRoomButton");
 
         _matchHudPanel.Visible = false;
@@ -147,6 +149,7 @@ public partial class Main : Node2D
         _joinButton.Pressed += OnJoinPressed;
         _disconnectButton.Pressed += OnDisconnectPressed;
         _resumeButton.Pressed += OnResumePressed;
+        _endMatchButton.Pressed += OnEndMatchPressed;
         _leaveRoomButton.Pressed += OnLeaveRoomPressed;
         _roomLobby.MatchActiveChanged += OnMatchActiveChanged;
         _roomLobby.MatchStartRequested += OnMatchStartRequested;
@@ -191,6 +194,7 @@ public partial class Main : Node2D
             _joinButton.Pressed -= OnJoinPressed;
             _disconnectButton.Pressed -= OnDisconnectPressed;
             _resumeButton.Pressed -= OnResumePressed;
+            _endMatchButton.Pressed -= OnEndMatchPressed;
             _leaveRoomButton.Pressed -= OnLeaveRoomPressed;
         }
 
@@ -921,6 +925,7 @@ public partial class Main : Node2D
         _escapeMenuOpen = isOpen;
         _escapeBackdrop.Visible = isOpen;
         _escapeMenuPanel.Visible = isOpen;
+        _endMatchButton.Visible = isOpen && _networkConnection.IsServer;
         SetLocalGameplayInputSuspended(isOpen);
 
         if (isOpen)
@@ -941,6 +946,17 @@ public partial class Main : Node2D
     private void OnResumePressed()
     {
         SetEscapeMenuOpen(false);
+    }
+
+    private void OnEndMatchPressed()
+    {
+        if (!_roomLobby.IsMatchActive || !_networkConnection.IsServer)
+        {
+            return;
+        }
+
+        SetEscapeMenuOpen(false);
+        _roomLobby.RequestMatchEnd();
     }
 
     private void OnLeaveRoomPressed()
