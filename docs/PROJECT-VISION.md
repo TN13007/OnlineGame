@@ -40,6 +40,24 @@ The intended combat behavior takes inspiration from Counter-Strike and Delta For
 
 These are intended player-facing behaviors, not finalized numeric balance or implementation decisions.
 
+## Player Inventory and initial weapon behaviors
+
+Every Player starts a Match with one shared Inventory containing three firearms in this order:
+
+1. **Pistol:** semi-automatic balanced baseline.
+2. **Light Rifle:** automatic while Fire is held; faster follow-up shots with wider spread.
+3. **Sniper:** semi-automatic, long range, higher damage and a slower cadence.
+
+The initial numeric values are prototype tuning, not final balance. Inventory owns item membership and selected-item identity; weapon scenes own their firing behavior. The carried Bomb is another Inventory entry, added and removed only from the Host-authoritative Bomb objective snapshot. It is not a separate equipment slot or a second Bomb ownership authority.
+
+- Keys 1–4 select the corresponding current Inventory entry; the mouse wheel cycles through carried entries.
+- Fire uses the selected item only when it is a firearm. Holding Fire repeats for Light Rifle; Pistol and Sniper fire once per press.
+- G drops the Bomb only when its Inventory entry is selected.
+- E plant/defuse behavior is independent of selected Inventory entry. Changing items does not interrupt planting.
+- Ammunition, magazine, reserve ammo and reload are not implemented in this increment; the HUD must not invent ammo values.
+
+The first fixed loadout proves weapon identity and common item selection. Purchasing, economy, item pickup/drop for firearms and the remaining weapon families are separate increments.
+
 ## Visibility and map lighting
 
 - A player can only see within a forward-facing area centered on that player.
@@ -196,7 +214,7 @@ Specific metrics and acceptance thresholds will be defined after the first playa
 
 These decisions materially affect the first slice and must not be silently assumed:
 
-1. **Combat controls:** what exact inputs should control movement, ADS, firing, leaning, weapon drop/throw, weapon purchase and reload? Bomb interactions are set: E plants/defuses; G drops the Bomb only while slot 2 is selected.
+1. **Combat controls:** movement, Fire, Inventory selection and Bomb interactions are set for the first increment: 1–4 selects the Inventory entry, mouse wheel cycles, E plants/defuses regardless of selection, and G drops only the selected Bomb entry. ADS, leaning, weapon drop/throw, purchase and reload controls remain open.
 2. **Combat feel:** what movement speeds and sound/hearing ranges should apply to fast/slow movement; how much should ADS slow movement and improve accuracy; what hip-fire spread, weapon behavior and time-to-kill should the first weapon use?
 3. **Buy economy values:** what starting budget, weapon prices, round rewards, kill rewards, objective rewards and loss-bonus progression should be used?
 4. **Weapon drops:** should non-Bomb weapons be droppable or throwable, and how should those items be picked up?
