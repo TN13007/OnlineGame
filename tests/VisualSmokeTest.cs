@@ -42,6 +42,8 @@ public partial class VisualSmokeTest : Node
             Control roleControls = main.GetNode<Control>("RoomLobby/LobbyPanel/Layout/RoleControls");
             Button editSettingsButton = main.GetNode<Button>(
                 "RoomLobby/LobbyPanel/Layout/Actions/SettingsActions/EditConfigButton");
+            SpinBox roundTimeInput = main.GetNode<SpinBox>(
+                "RoomLobby/LobbyPanel/Layout/Configuration/Editor/RoundTimeInput");
             Button applySettingsButton = main.GetNode<Button>(
                 "RoomLobby/LobbyPanel/Layout/Actions/SettingsActions/ApplyConfigButton");
             Button cancelSettingsButton = main.GetNode<Button>(
@@ -123,14 +125,31 @@ public partial class VisualSmokeTest : Node
             await WaitForFrames(ScreenshotSettleFrames);
             CaptureScreenshot("04-host-settings-editor");
 
+            roundTimeInput.Value = 150;
             cancelSettingsButton.EmitSignal(BaseButton.SignalName.Pressed);
             await WaitForFrames(1);
             if (configurationEditor.Visible || !configurationSummary.Visible
-                || !teams.Visible || !spectators.Visible || !editSettingsButton.Visible)
+                || !teams.Visible || !spectators.Visible || !editSettingsButton.Visible
+                || roundTimeInput.Value != 120)
             {
                 throw new InvalidOperationException(
-                    "Cancel did not restore the lobby overview.");
+                    "Cancel did not restore the lobby overview and authoritative round time.");
             }
+
+            editSettingsButton.EmitSignal(BaseButton.SignalName.Pressed);
+            await WaitForFrames(1);
+            roundTimeInput.Value = 135;
+            applySettingsButton.EmitSignal(BaseButton.SignalName.Pressed);
+            await WaitForFrames(2);
+            if (configurationEditor.Visible || !configurationSummary.Visible
+                || !configurationSummary.Text.Contains("135s / round", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "A valid Apply did not close the editor and publish the updated room summary.");
+            }
+
+            await WaitForFrames(ScreenshotSettleFrames);
+            CaptureScreenshot("05-room-settings-applied");
 
             backButton.EmitSignal(BaseButton.SignalName.Pressed);
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
