@@ -102,7 +102,7 @@ public partial class NetworkPeerIntegrationTest : Node
 
         PlayerController hostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
         PlayerController remoteInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
-        if (!hostInventoryPlayer.Inventory.TrySelectItem("light_rifle"))
+        if (!hostInventoryPlayer.Inventory.TrySelectItem("starting_light_rifle"))
         {
             throw new InvalidOperationException("Host could not select its Light Rifle inventory item.");
         }
@@ -111,7 +111,7 @@ public partial class NetworkPeerIntegrationTest : Node
             () => File.Exists(Marker(readyFile, "client-selection-requested")),
             "client selecting Sniper through the authoritative Inventory RPC");
         await WaitUntil(
-            () => remoteInventoryPlayer.Inventory.SelectedItemId == "sniper",
+            () => remoteInventoryPlayer.Inventory.SelectedItemInstanceId == "starting_sniper",
             "Host observing the client's replicated Sniper selection");
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "client-invalid-selection-requested")),
@@ -121,7 +121,7 @@ public partial class NetworkPeerIntegrationTest : Node
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
-        if (remoteInventoryPlayer.Inventory.SelectedItemId != "sniper")
+        if (remoteInventoryPlayer.Inventory.SelectedItemInstanceId != "starting_sniper")
         {
             throw new InvalidOperationException("Host accepted a selection for an item the Player does not own.");
         }
@@ -516,11 +516,11 @@ public partial class NetworkPeerIntegrationTest : Node
         PlayerController localInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
         PlayerController remoteHostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
         await WaitUntil(
-            () => remoteHostInventoryPlayer.Inventory.SelectedItemId == "light_rifle",
+            () => remoteHostInventoryPlayer.Inventory.SelectedItemInstanceId == "starting_light_rifle",
             "client receiving the Host's selected Light Rifle");
-        inventoryNetwork.SubmitSelection(localInventoryPlayer, "sniper");
+        inventoryNetwork.SubmitSelection(localInventoryPlayer, "starting_sniper");
         await WaitUntil(
-            () => localInventoryPlayer.Inventory.SelectedItemId == "sniper",
+            () => localInventoryPlayer.Inventory.SelectedItemInstanceId == "starting_sniper",
             "client receiving its own Host-approved Sniper selection");
         WriteMarker(readyFile, "client-selection-requested");
         inventoryNetwork.SubmitSelection(localInventoryPlayer, "not-owned");
@@ -528,7 +528,7 @@ public partial class NetworkPeerIntegrationTest : Node
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
-        if (localInventoryPlayer.Inventory.SelectedItemId != "sniper")
+        if (localInventoryPlayer.Inventory.SelectedItemInstanceId != "starting_sniper")
         {
             throw new InvalidOperationException("Client changed its selection to an item it does not own.");
         }

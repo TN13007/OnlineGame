@@ -510,7 +510,9 @@ public partial class BombModeController : Node
 
         foreach (BombActorSnapshot actor in BuildActorSnapshots())
         {
-            if (actor.MatchPlayerId == matchPlayerId && _objective.TryPickup(actor))
+            if (actor.MatchPlayerId == matchPlayerId
+                && player.Inventory.HasFreeSlot
+                && _objective.TryPickup(actor))
             {
                 return;
             }
@@ -564,7 +566,10 @@ public partial class BombModeController : Node
                     && player.ControlBinding.OwnerPeerId == snapshot.CarrierPeerId;
                 if (carriesBomb)
                 {
-                    player.Inventory.AddBombItem();
+                    if (!player.Inventory.AddBombItem())
+                    {
+                        GD.PushError($"[Bomb] Snapshot assigns the Bomb to Player {player.GetPath()}, but its Inventory has no free slot.");
+                    }
                 }
                 else
                 {

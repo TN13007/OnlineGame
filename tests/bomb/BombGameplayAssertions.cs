@@ -161,8 +161,15 @@ private static void AssertBombObjectiveRuntime()
             throw new InvalidOperationException("A current Attacker carrier holding Interact did not accumulate plant progress.");
         }
 
-        PlayerInventory slotSelection = new();
-        if (!slotSelection.TryAddItem("pistol", "Pistol") || !slotSelection.AddBombItem())
+        WeaponDefinition pistolDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/pistol.tres")
+            ?? throw new InvalidOperationException("Could not load the Pistol definition for Bomb Inventory assertions.");
+        InventoryItemDefinition bombDefinition = GD.Load<InventoryItemDefinition>("res://resources/items/bomb.tres")
+            ?? throw new InvalidOperationException("Could not load the Bomb definition for Bomb Inventory assertions.");
+        PlayerInventory slotSelection = new()
+        {
+            BombDefinition = bombDefinition
+        };
+        if (!slotSelection.TryAddInstance(pistolDefinition, "test_pistol") || !slotSelection.AddBombItem())
         {
             throw new InvalidOperationException("Test Inventory could not be initialized with a firearm and Bomb.");
         }
@@ -170,11 +177,11 @@ private static void AssertBombObjectiveRuntime()
         BombObjectiveRuntime slotIndependentRuntime = new(rules);
         if (!slotIndependentRuntime.SpawnAt(System.Numerics.Vector2.Zero)
             || !slotIndependentRuntime.TryPickup(plantingCarrier)
-            || slotSelection.SelectedItemId != "pistol"
+            || slotSelection.SelectedItemInstanceId != "test_pistol"
             || slotIndependentRuntime.Tick(plantingCarrier, 1.0) != BombObjectiveEvent.PlantProgressed
-            || !slotSelection.TrySelectItem(PlayerInventory.BombItemId)
+            || !slotSelection.TrySelectItem(PlayerInventory.BombInstanceId)
             || slotIndependentRuntime.Tick(plantingCarrier, 1.0) != BombObjectiveEvent.PlantProgressed
-            || !slotSelection.TrySelectItem("pistol")
+            || !slotSelection.TrySelectItem("test_pistol")
             || slotIndependentRuntime.Tick(plantingCarrier, 1.0) != BombObjectiveEvent.BombPlanted
             || slotIndependentRuntime.State.Phase != BombObjectivePhase.Planted
             || slotIndependentRuntime.State.SuccessfulPlantCount != 1)
