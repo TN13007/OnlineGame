@@ -57,7 +57,6 @@ public partial class RoomLobby : CanvasLayer
     private Button _lineupLockButton = null!;
     private Button _configLockButton = null!;
     private Button _startMatchButton = null!;
-    private Button _endMatchButton = null!;
     private HBoxContainer _spectatorControls = null!;
     private Button _previousSpectatorButton = null!;
     private Button _nextSpectatorButton = null!;
@@ -118,7 +117,6 @@ public partial class RoomLobby : CanvasLayer
         _lineupLockButton = GetNode<Button>("LobbyPanel/Layout/Actions/HostActions/RoomActions/LineupLockButton");
         _configLockButton = GetNode<Button>("LobbyPanel/Layout/Actions/HostActions/RoomActions/ConfigLockButton");
         _startMatchButton = GetNode<Button>("LobbyPanel/Layout/Actions/HostActions/MatchActions/StartMatchButton");
-        _endMatchButton = GetNode<Button>("LobbyPanel/Layout/Actions/HostActions/MatchActions/EndMatchButton");
         _spectatorControls = GetNode<HBoxContainer>("LobbyPanel/Layout/SpectatorControls");
         _previousSpectatorButton = GetNode<Button>("LobbyPanel/Layout/SpectatorControls/PreviousButton");
         _nextSpectatorButton = GetNode<Button>("LobbyPanel/Layout/SpectatorControls/NextButton");
@@ -154,7 +152,6 @@ public partial class RoomLobby : CanvasLayer
         _lineupLockButton.Pressed += OnLineupLockPressed;
         _configLockButton.Pressed += OnConfigLockPressed;
         _startMatchButton.Pressed += OnStartMatchPressed;
-        _endMatchButton.Pressed += OnEndMatchPressed;
         _previousSpectatorButton.Pressed += OnPreviousSpectatorPressed;
         _nextSpectatorButton.Pressed += OnNextSpectatorPressed;
 
@@ -171,7 +168,6 @@ public partial class RoomLobby : CanvasLayer
         _lineupLockButton.Pressed -= OnLineupLockPressed;
         _configLockButton.Pressed -= OnConfigLockPressed;
         _startMatchButton.Pressed -= OnStartMatchPressed;
-        _endMatchButton.Pressed -= OnEndMatchPressed;
         _previousSpectatorButton.Pressed -= OnPreviousSpectatorPressed;
         _nextSpectatorButton.Pressed -= OnNextSpectatorPressed;
 
@@ -591,23 +587,6 @@ public partial class RoomLobby : CanvasLayer
         else
         {
             RpcId(1, MethodName.RequestStartMatch);
-        }
-    }
-
-    private void OnEndMatchPressed()
-    {
-        if (!_lifecycle.IsSessionActive)
-        {
-            return;
-        }
-
-        if (Multiplayer.IsServer())
-        {
-            HandleEndMatch(Multiplayer.GetUniqueId());
-        }
-        else
-        {
-            RpcId(1, MethodName.RequestEndMatch);
         }
     }
 
@@ -1407,7 +1386,6 @@ public partial class RoomLobby : CanvasLayer
             configuration.SlotsPerTeam,
             _teamASpawnCount,
             _teamBSpawnCount);
-        _endMatchButton.Visible = false;
 
         _roundTimeInput.Value = configuration.RoundTimeSeconds;
         _roundCountInput.Value = configuration.RoundCount;
