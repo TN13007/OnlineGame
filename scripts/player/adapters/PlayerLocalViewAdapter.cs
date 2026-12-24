@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 /// <summary>
@@ -11,6 +12,13 @@ public partial class PlayerLocalViewAdapter : Node
     private Camera2D? _camera;
     private bool _spectatorCameraActive;
     private bool _stopping;
+
+    /// <summary>
+    /// Raised when this process starts or stops using this Player's camera.
+    /// </summary>
+    public event Action<bool>? CameraActiveChanged;
+
+    public bool IsCameraActive => _camera?.Enabled == true;
 
     public override void _Ready()
     {
@@ -35,10 +43,7 @@ public partial class PlayerLocalViewAdapter : Node
     public void Stop()
     {
         _stopping = true;
-        if (_camera is not null)
-        {
-            _camera.Enabled = false;
-        }
+        SetCameraEnabled(false);
     }
 
     public override void _ExitTree()
@@ -68,15 +73,26 @@ public partial class PlayerLocalViewAdapter : Node
 
         if (!IsInsideTree() || !_camera.IsInsideTree())
         {
-            _camera.Enabled = false;
+            SetCameraEnabled(false);
             return;
         }
 
         bool isLocalAliveOwner = _player?.IsAlive == true && _binding?.IsLocalOwner == true;
-        _camera.Enabled = isLocalAliveOwner || _spectatorCameraActive;
+        SetCameraEnabled(isLocalAliveOwner || _spectatorCameraActive);
         if (_camera.Enabled)
         {
             _camera.MakeCurrent();
         }
+    }
+
+    private void SetCameraEnabled(bool enabled)
+    {
+        if (_camera is null || _camera.Enabled == enabled)
+        {
+            return;
+        }
+
+        _camera.Enabled = enabled;
+        CameraActiveChanged?.Invoke(enabled);
     }
 }

@@ -23,6 +23,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private PlayerSimulationAdapter? _simulation;
     private PlayerPhysicsAdapter? _physics;
     private PlayerControlBinding? _controlBinding;
+    private CollisionShape2D? _collisionShape;
+    private MultiplayerSynchronizer? _visibilitySynchronizer;
 
     [Export]
     public int TeamId
@@ -53,6 +55,32 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public int MaximumHealth => _runtime?.State.MaximumHealth
         ?? PlayerConfiguration.DefaultMaximumHealth;
     public PlayerEquipment Equipment => _equipment ?? GetNode<PlayerEquipment>("Equipment");
+    public PlayerAim Aim => _aim ?? GetNode<PlayerAim>("Equipment/AimOrigin");
+    public bool IsCameraActive => _localView?.IsCameraActive == true;
+
+    /// <summary>
+    /// Conservative world-space radius derived from the Player collision shape.
+    /// </summary>
+    public float VisibilityBoundsRadius
+    {
+        get
+        {
+            CollisionShape2D? collisionShape = ResolveCollisionShape();
+            if (collisionShape?.Shape is not Shape2D shape)
+            {
+                return 0.0f;
+            }
+
+            Vector2 scale = collisionShape.GlobalScale;
+            float maximumScale = Mathf.Max(Mathf.Abs(scale.X), Mathf.Abs(scale.Y));
+            if (shape is CircleShape2D circle)
+            {
+                return circle.Radius * maximumScale;
+            }
+
+            return shape.GetRect().Size.Length() * 0.5f * maximumScale;
+        }
+    }
 
     public event Action<PlayerController, Vector2, float>? InputUpdated;
     public event Action<PlayerController, long, float>? ShotRequested;
@@ -60,10 +88,13 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public event Action<PlayerController, int>? EquipmentSlotRequested;
     public event Action<PlayerController>? DropItemRequested;
     public event Action<PlayerController>? Eliminated;
+    public event Action<PlayerController, bool>? CameraActiveChanged;
 
     public override void _Ready()
     {
         _controlBinding = GetNode<PlayerControlBinding>("ControlBinding");
+        _collisionShape = ResolveCollisionShape();
+        _visibilitySynchronizer = ResolveVisibilitySynchronizer();
         _movement = GetNode<PlayerMovement>("Movement");
         _equipment = GetNode<PlayerEquipment>("Equipment");
         _aim = GetNode<PlayerAim>("Equipment/AimOrigin");
@@ -90,6 +121,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _inputAdapter.InteractUpdated += OnLocalInteractUpdated;
         _inputAdapter.EquipmentSlotRequested += OnLocalEquipmentSlotRequested;
         _inputAdapter.DropItemRequested += OnLocalDropItemRequested;
+        _localView.CameraActiveChanged += OnCameraActiveChanged;
+        OnCameraActiveChanged(_localView.IsCameraActive);
 
         _presentation.SetBaseColor(BodyColor);
         OnHealthChanged(_health.CurrentHealth, _health.MaximumHealth);
@@ -139,6 +172,36 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public void SetSpectatorCameraActive(bool active)
     {
         _localView?.SetSpectatorCameraActive(active);
+    }
+
+    /// <summary>
+    /// Changes only this process's rendered Player visibility; physics and replication are untouched.
+    /// </summary>
+    public void SetLocalPresentationVisible(bool visible)
+    {
+        if (Visible != visible)
+        {
+            Visible = visible;
+        }
+    }
+
+    /// <summary>
+    /// Changes MultiplayerSynchronizer visibility for one remote peer.
+    /// </summary>
+    public void SetReplicationVisibility(int peerId, bool visible)
+    {
+        if (peerId <= 0)
+        {
+            return;
+        }
+
+        MultiplayerSynchronizer? synchronizer = ResolveVisibilitySynchronizer();
+        if (synchronizer is null || synchronizer.GetVisibilityFor(peerId) == visible)
+        {
+            return;
+        }
+
+        synchronizer.SetVisibilityFor(peerId, visible);
     }
 
     public void ResetForRound(int teamId, Vector2 spawnPosition)
@@ -217,6 +280,11 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             _health.HealthValueChanged -= OnHealthChanged;
         }
 
+        if (_localView is not null)
+        {
+            _localView.CameraActiveChanged -= OnCameraActiveChanged;
+        }
+
         if (_runtime is not null)
         {
             _runtime.StateChanged -= OnRuntimeStateChanged;
@@ -231,6 +299,42 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             _inputAdapter.EquipmentSlotRequested -= OnLocalEquipmentSlotRequested;
             _inputAdapter.DropItemRequested -= OnLocalDropItemRequested;
         }
+    }
+
+    private CollisionShape2D? ResolveCollisionShape()
+    {
+        if (_collisionShape is not null && GodotObject.IsInstanceValid(_collisionShape))
+        {
+            return _collisionShape;
+        }
+
+        foreach (Node child in GetChildren())
+        {
+            if (child is CollisionShape2D collisionShape)
+            {
+                _collisionShape = collisionShape;
+                break;
+            }
+        }
+
+        return _collisionShape;
+    }
+
+    private MultiplayerSynchronizer? ResolveVisibilitySynchronizer()
+    {
+        if (_visibilitySynchronizer is not null
+            && GodotObject.IsInstanceValid(_visibilitySynchronizer))
+        {
+            return _visibilitySynchronizer;
+        }
+
+        _visibilitySynchronizer = GetNodeOrNull<MultiplayerSynchronizer>("MultiplayerSynchronizer");
+        return _visibilitySynchronizer;
+    }
+
+    private void OnCameraActiveChanged(bool active)
+    {
+        CameraActiveChanged?.Invoke(this, active);
     }
 
     private void OnRuntimeStateChanged(PlayerState state)

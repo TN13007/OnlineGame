@@ -75,6 +75,9 @@ jobs:
       - name: Test Vision module contracts and renderer composition
         run: timeout 30s godot --headless --path . res://scenes/tests/vision_module_integration_test.tscn
 
+      - name: Test production Player Vision integration
+        run: timeout 30s godot --headless --path . res://scenes/tests/player_vision_integration_test.tscn
+
       - name: Test multiplayer host shutdown and port reuse
         run: timeout 60s godot --headless --path . res://scenes/tests/network_session_lifecycle_test.tscn
 
@@ -111,6 +114,19 @@ jobs:
               --audio-driver Dummy \
               --resolution 1280x720 \
               res://scenes/tests/vision_visual_smoke_test.tscn
+
+      - name: Capture rendered production Player Vision integration
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          ONLINEGAME_SCREENSHOT_DIR: ${{ runner.temp }}/visual-smoke
+        run: |
+          mkdir -p "$ONLINEGAME_SCREENSHOT_DIR"
+          timeout 60s xvfb-run -a -s "-screen 0 1280x720x24" \
+            godot --path . \
+              --rendering-method gl_compatibility \
+              --audio-driver Dummy \
+              --resolution 1280x720 \
+              res://scenes/tests/player_vision_integration_test.tscn
 
       - name: Upload rendered UI smoke screenshots
         if: ${{ always() }}
