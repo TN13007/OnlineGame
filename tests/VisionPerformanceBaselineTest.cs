@@ -144,7 +144,7 @@ public partial class VisionPerformanceBaselineTest : Node2D
             MeasurementNotes = new[]
             {
                 "Each refresh reads cached map shape transforms, then calculates one polygon per simulated observer using the production calculator.",
-                "Baseline uses newly allocated temporary lists; ReusedScratch uses the production pipeline-owned scratch lists. Both variants use the same geometry, inputs and physics ray-query path.",
+                "Baseline uses newly allocated temporary lists; ReusedScratch uses benchmark-owned candidate scratch lists that are not wired into production. Both variants use the same geometry, inputs and physics ray-query path.",
                 "Before timing each scenario, every observer output is compared for matching polygon point count, point order/coordinates and ray-query count.",
                 "The returned polygon array is intentionally still allocated because VisionFrame retains it; this experiment reuses only temporary calculation lists.",
                 "The maximum scenario models 12 Player observers plus 6 Spectator observers; Spectators reuse six live Player target poses, matching the current observer-selection model.",
