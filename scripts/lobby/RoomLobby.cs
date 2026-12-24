@@ -1334,7 +1334,7 @@ public partial class RoomLobby : CanvasLayer
 
     private void RefreshUi()
     {
-        if (!_lifecycle.IsSessionActive)
+        if (!_lifecycle.IsSessionActive || _lifecycle.IsMatchActive)
         {
             _panel.Visible = false;
             _isEditingConfiguration = false;
@@ -1346,22 +1346,8 @@ public partial class RoomLobby : CanvasLayer
         RoomConfigurationData configuration = _configuration.Current;
         bool isHost = Multiplayer.IsServer();
         bool inLobby = _lifecycle.Phase == RoomLifecycle.LobbyPhase;
-        bool inMatch = _lifecycle.Phase == RoomLifecycle.MatchPhase;
-        bool localIsSpectator = localParticipant?.Role == RoomRoles.Spectator;
-        bool localIsEliminatedPlayer = localParticipant?.Role == RoomRoles.Player
-            && IsEliminatedForPresentation(localPeerId);
-        bool canSpectate = localIsSpectator || localIsEliminatedPlayer;
         bool canEditLineup = inLobby && !_membership.LineupLocked;
         bool canEditConfig = isHost && inLobby && !_configuration.IsLocked;
-
-        if (inMatch
-            && localParticipant?.Role == RoomRoles.Player
-            && !isHost
-            && !localIsEliminatedPlayer)
-        {
-            _panel.Visible = false;
-            return;
-        }
 
         _isEditingConfiguration = _isEditingConfiguration && canEditConfig;
         bool isEditingConfiguration = _isEditingConfiguration;
@@ -1370,12 +1356,10 @@ public partial class RoomLobby : CanvasLayer
         Vector2 viewportSize = GetViewport().GetVisibleRect().Size;
         _panel.AnchorLeft = 1.0f;
         _panel.AnchorRight = 1.0f;
-        _panel.AnchorTop = inMatch ? 1.0f : 0.0f;
+        _panel.AnchorTop = 0.0f;
         _panel.AnchorBottom = 1.0f;
-        _panel.OffsetLeft = inMatch
-            ? -376.0f
-            : -Mathf.Min(436.0f, viewportSize.X * 0.5f);
-        _panel.OffsetTop = inMatch ? -180.0f : 16.0f;
+        _panel.OffsetLeft = -Mathf.Min(436.0f, viewportSize.X * 0.5f);
+        _panel.OffsetTop = 16.0f;
         _panel.OffsetRight = -16.0f;
         _panel.OffsetBottom = -16.0f;
 
@@ -1397,7 +1381,7 @@ public partial class RoomLobby : CanvasLayer
             && !isEditingConfiguration;
         _teamsContainer.Visible = inLobby && !isEditingConfiguration;
         _spectatorsContainer.Visible = inLobby && !isEditingConfiguration;
-        _spectatorControls.Visible = inMatch && canSpectate;
+        _spectatorControls.Visible = false;
 
         _roundTimeInput.Editable = canEditConfig;
         _roundCountInput.Editable = canEditConfig;
@@ -1413,8 +1397,7 @@ public partial class RoomLobby : CanvasLayer
         _applyConfigButton.Disabled = !canEditConfig;
         _cancelConfigButton.Visible = isEditingConfiguration;
 
-        _hostActionsContainer.Visible = isHost
-            && ((inLobby && !isEditingConfiguration) || inMatch);
+        _hostActionsContainer.Visible = isHost && inLobby && !isEditingConfiguration;
         _lineupLockButton.Visible = isHost && inLobby;
         _lineupLockButton.Text = _membership.LineupLocked ? "Unlock lineup" : "Lock lineup";
         _configLockButton.Visible = isHost && inLobby;
@@ -1424,7 +1407,7 @@ public partial class RoomLobby : CanvasLayer
             configuration.SlotsPerTeam,
             _teamASpawnCount,
             _teamBSpawnCount);
-        _endMatchButton.Visible = isHost && inMatch;
+        _endMatchButton.Visible = false;
 
         _roundTimeInput.Value = configuration.RoundTimeSeconds;
         _roundCountInput.Value = configuration.RoundCount;
@@ -1446,15 +1429,7 @@ public partial class RoomLobby : CanvasLayer
         if (localParticipant is not null)
         {
             _roleOption.Select(localParticipant.Role == RoomRoles.Spectator ? 1 : 0);
-            if (inMatch)
-            {
-                _statusLabel.Text = canSpectate
-                    ? localIsEliminatedPlayer
-                        ? "Eliminated. Spectating a living teammate. Use Previous/Next to change target."
-                        : "Spectating an active Player. Use Previous/Next to change target."
-                    : "Match in progress. The host can end the match.";
-            }
-            else if (isEditingConfiguration)
+            if (isEditingConfiguration)
             {
                 _statusLabel.Text = "Edit room settings. Other lobby controls are hidden.";
             }
