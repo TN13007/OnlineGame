@@ -25,7 +25,7 @@ The diagnostic replay runs a paired A/B experiment in both workloads: baseline r
 
 ## Real ENet Host capacity performance profile
 
-Run `python tools/run_host_capacity_profile.py --scenario all --output /tmp/host-capacity-profile.json` after Godot import and the C# Release build. The dedicated GitHub Actions workflow **Host capacity profile** is manual-only; its `run_profile` checkbox defaults to false, and no push/PR event starts the resource-heavy test.
+Run `python tools/run_host_capacity_profile.py --scenario all --output /tmp/host-capacity-profile.json` after Godot import and the C# Release build. The dedicated GitHub Actions workflow **Host capacity profile** has a `workflow_dispatch` checkbox `run_profile` that defaults to false. Before the workflow is merged into the default branch, the PR branch can be profiled only by an explicit commit message containing `[run-host-capacity-profile]`; ordinary commits and PR updates skip the heavy job. After the workflow is integrated into the default branch, use Actions → Host capacity profile → Run workflow, select the profile branch and set `run_profile=true`.
 
 The runner starts a real Host Godot process and one separate Godot process for every remote participant. It runs two independent loopback ENet sessions:
 - 1v1: Host Player + one remote Player.

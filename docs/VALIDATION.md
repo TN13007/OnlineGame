@@ -48,7 +48,7 @@ Run the opt-in real ENet Host capacity profile after import/build:
 
     python tools/run_host_capacity_profile.py --scenario all --output /tmp/host-capacity-profile.json
 
-The dedicated GitHub Actions workflow **Host capacity profile** is triggered manually only. Set `run_profile=true` to execute it and select `all`, `1v1` or `max`; its default is false, so regular push/PR CI never starts 17 Client processes. The workflow uploads the versioned JSON report as a 30-day artifact. The profile uses a separate process for each real ENet peer and records Host process/physics monitors, process CPU time, managed allocations/Gen0, and Host-wide ENet byte/UDP-packet counters. Read docs/GODOT-TESTING.md for workload details and loopback limitations.
+The dedicated GitHub Actions workflow **Host capacity profile** exposes `workflow_dispatch`; set `run_profile=true` and select `all`, `1v1` or `max`. The default is false. Before its file is on the default branch, the dedicated PR branch can run it only with an explicit commit message containing `[run-host-capacity-profile]`; ordinary commits and PR updates skip the job. Once integrated into the default branch, it can be started from Actions with the profile branch selected. Regular push/PR CI never starts 17 Client processes. The workflow uploads the versioned JSON report as a 30-day artifact. The profile uses a separate process for each real ENet peer and records Host process/physics monitors, process CPU time, managed allocations/Gen0, and Host-wide ENet byte/UDP-packet counters. Read docs/GODOT-TESTING.md for workload details and loopback limitations.
 
 Run the rendered UI smoke screenshot test on Linux with Xvfb and Mesa software OpenGL:
 
