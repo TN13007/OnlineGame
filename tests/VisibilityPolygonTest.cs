@@ -55,26 +55,56 @@ public partial class VisibilityPolygonTest : Node2D
                     $"Expected four Vision-layer rectangle corners; got {vertices.Count}.");
             }
 
-            // Moving a cached body must update its world-space corner samples without a rescan.
+            // Moving and rotating a cached body must update world-space corners without a rescan.
             _visionWall.Position = new Vector2(100.0f, 20.0f);
             IReadOnlyList<Vector2> movedVertices = _occluderSource.GetWorldVertices(2);
-            bool followsTransform = false;
-            foreach (Vector2 point in movedVertices)
-            {
-                if (Mathf.Abs(point.Y - (-20.0f)) < 0.1f)
-                {
-                    followsTransform = true;
-                    break;
-                }
-            }
-
-            if (!followsTransform)
+            if (!HasVertex(movedVertices, new Vector2(90.0f, -20.0f)))
             {
                 throw new InvalidOperationException(
-                    "Cached map geometry did not follow the current CollisionShape2D transform.");
+                    "Cached map geometry did not follow the current body position.");
             }
 
             _visionWall.Position = new Vector2(100.0f, 0.0f);
+            _visionWall.Rotation = Mathf.Pi * 0.5f;
+            IReadOnlyList<Vector2> rotatedVertices = _occluderSource.GetWorldVertices(2);
+            if (!HasVertex(rotatedVertices, new Vector2(60.0f, -10.0f)))
+            {
+                throw new InvalidOperationException(
+                    "Cached map geometry did not follow the current body rotation.");
+            }
+
+            _visionWall.Rotation = 0.0f;
+
+            // Shape dimensions stay cached until the map owner explicitly refreshes geometry.
+            RectangleShape2D visionWallShape =
+                (RectangleShape2D)_visionWall.GetNode<CollisionShape2D>("CollisionShape2D").Shape;
+            visionWallShape.Size = new Vector2(40.0f, 80.0f);
+            IReadOnlyList<Vector2> cachedVertices = _occluderSource.GetWorldVertices(2);
+            if (!HasVertex(cachedVertices, new Vector2(90.0f, -40.0f))
+                || HasVertex(cachedVertices, new Vector2(80.0f, -40.0f)))
+            {
+                throw new InvalidOperationException(
+                    "Changing shape dimensions must not silently mutate the cached map geometry.");
+            }
+
+            if (!_occluderSource.Refresh(out string resizeError))
+            {
+                throw new InvalidOperationException(resizeError);
+            }
+
+            vertices = _occluderSource.GetWorldVertices(2);
+            if (!HasVertex(vertices, new Vector2(80.0f, -40.0f))
+                || HasVertex(vertices, new Vector2(90.0f, -40.0f)))
+            {
+                throw new InvalidOperationException(
+                    "Refreshing map geometry did not apply the updated shape dimensions.");
+            }
+
+            visionWallShape.Size = new Vector2(20.0f, 80.0f);
+            if (!_occluderSource.Refresh(out string restoreError))
+            {
+                throw new InvalidOperationException(restoreError);
+            }
 
             // New map geometry is only incorporated after the map owner requests Refresh.
             StaticBody2D addedWall = CreateWall(
@@ -90,9 +120,9 @@ public partial class VisibilityPolygonTest : Node2D
                     "New map geometry was included without an explicit Refresh call.");
             }
 
-            if (!_occluderSource.Refresh(out string refreshError))
+            if (!_occluderSource.Refresh(out string addError))
             {
-                throw new InvalidOperationException(refreshError);
+                throw new InvalidOperationException(addError);
             }
 
             vertices = _occluderSource.GetWorldVertices(2);
@@ -159,8 +189,24 @@ public partial class VisibilityPolygonTest : Node2D
                     $"Obstacle corner rays were not added to the base samples; polygon had {polygon.Length} points.");
             }
 
+            // Removing a map-owned collider and refreshing must release it from the cache.
+            RemoveChild(addedWall);
+            if (!_occluderSource.Refresh(out string removeError))
+            {
+                throw new InvalidOperationException(removeError);
+            }
+
+            vertices = _occluderSource.GetWorldVertices(2);
+            if (vertices.Count != 4)
+            {
+                throw new InvalidOperationException(
+                    $"Refresh should remove deleted map geometry; got {vertices.Count} corners.");
+            }
+
+            addedWall.QueueFree();
+
             GD.Print(
-                $"VISION_POLYGON_TEST_PASS: blocked at x={blockedRay.Value.X:0.0}; open distance={openRay.Value.Length():0.0}; map corners={vertices.Count}; points={polygon.Length}.");
+                $"VISION_POLYGON_TEST_PASS: blocked at x={blockedRay.Value.X:0.0}; open distance={openRay.Value.Length():0.0}; map corners after removal={vertices.Count}; points={polygon.Length}.");
             GetTree().Quit();
         }
         catch (Exception exception)
@@ -168,6 +214,22 @@ public partial class VisibilityPolygonTest : Node2D
             GD.PushError($"VISION_POLYGON_TEST_FAIL: {exception}");
             GetTree().Quit(1);
         }
+    }
+
+    private static bool HasVertex(
+        IReadOnlyList<Vector2> vertices,
+        Vector2 expected,
+        float tolerance = 0.1f)
+    {
+        foreach (Vector2 vertex in vertices)
+        {
+            if (vertex.DistanceTo(expected) <= tolerance)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static StaticBody2D CreateWall(
