@@ -115,10 +115,10 @@ public partial class MatchAvatarManager : Node
             PlayerController player = _playerScene!.Instantiate<PlayerController>();
             player.Name = $"Player_{matchPlayer.MatchPlayerId}";
             player.ControlBinding.OwnerPeerId = peerId;
-            player.GetNode<MultiplayerSynchronizer>("MultiplayerSynchronizer").SetVisibilityFor(peerId, true);
             player.TeamId = matchPlayer.Team;
             player.Position = resolveSpawnPosition(matchPlayer.Team, matchPlayer.Slot);
             player.ControlBinding.IsOwnerConnected = participant.IsConnected;
+            player.GetNode<MultiplayerSynchronizer>("MultiplayerSynchronizer").SetVisibilityFor(peerId, true);
 
             if (!RegisterAvatar(player, matchPlayer.MatchPlayerId))
             {
@@ -218,9 +218,9 @@ public partial class MatchAvatarManager : Node
             synchronizer.SetVisibilityFor(previousPeerId, false);
         }
 
-        synchronizer.SetVisibilityFor(newPeerId, true);
         player.ControlBinding.OwnerPeerId = newPeerId;
         player.ControlBinding.IsOwnerConnected = ownerConnected;
+        synchronizer.SetVisibilityFor(newPeerId, true);
         return true;
     }
 
