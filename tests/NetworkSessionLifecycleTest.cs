@@ -325,7 +325,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     40.0f,
                     100.0f));
                 if (localPlayer.Inventory.HasBombItem
-                    || localPlayer.Inventory.SelectedItemInstanceId != PlayerInventory.DefaultWeaponInstanceId
+                    || localPlayer.Inventory.SelectedItemInstanceId != pistol.InstanceId
                     || localPlayer.Inventory.UsedSlots != 3)
                 {
                     throw new InvalidOperationException("Dropping the Bomb did not remove its Inventory entry and restore a valid firearm selection.");
