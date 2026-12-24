@@ -1404,7 +1404,9 @@ public partial class RoomLobby : CanvasLayer
         _slotsPerTeamInput.Editable = canEditConfig;
         _spectatorSlotsInput.Editable = canEditConfig;
 
-        _settingsActionsContainer.Visible = isHost && inLobby;
+        _settingsActionsContainer.Visible = isHost
+            && inLobby
+            && (isEditingConfiguration || !_configuration.IsLocked);
         _editConfigButton.Visible = !isEditingConfiguration && !_configuration.IsLocked;
         _editConfigButton.Disabled = !canEditConfig;
         _applyConfigButton.Visible = isEditingConfiguration;
