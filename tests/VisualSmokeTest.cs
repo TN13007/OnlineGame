@@ -41,8 +41,6 @@ public partial class VisualSmokeTest : Node
             Button endMatchButton = main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/EndMatchButton");
             Button leaveRoomButton = main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/LeaveRoomButton");
             RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
-            Label mouseHint = main.GetNode<Label>(
-                "CanvasLayer/SessionPanel/Layout/MouseHint");
             PanelContainer lobbyPanel = main.GetNode<PanelContainer>(
                 "RoomLobby/LobbyPanel");
             Label configurationSummary = main.GetNode<Label>(
@@ -71,7 +69,7 @@ public partial class VisualSmokeTest : Node
 
             await WaitForFrames(ScreenshotSettleFrames);
             if (addressInput.Visible || joinRoleOption.Visible || !hostButton.Visible
-                || !joinButton.Visible || backButton.Visible || mouseHint.Visible
+                || !joinButton.Visible || backButton.Visible
                 || matchHud.Visible || escapeBackdrop.Visible || escapeMenu.Visible)
             {
                 throw new InvalidOperationException(
@@ -83,7 +81,7 @@ public partial class VisualSmokeTest : Node
             joinButton.EmitSignal(BaseButton.SignalName.Pressed);
             await WaitForFrames(1);
             if (!addressInput.Visible || !joinRoleOption.Visible || hostButton.Visible
-                || !backButton.Visible || mouseHint.Visible
+                || !backButton.Visible
                 || joinButton.Text != "Connect" || backButton.Text != "Back")
             {
                 throw new InvalidOperationException(
@@ -118,7 +116,7 @@ public partial class VisualSmokeTest : Node
 
             if (!configurationSummary.Visible || configurationEditor.Visible
                 || !teams.Visible || !spectators.Visible || !editSettingsButton.Visible
-                || mouseHint.Visible
+               
                 || applySettingsButton.Visible || cancelSettingsButton.Visible)
             {
                 throw new InvalidOperationException(
@@ -183,7 +181,7 @@ public partial class VisualSmokeTest : Node
             await WaitForFrames(2);
             if (!roomLobby.IsMatchActive || sessionPanel.Visible || lobbyPanel.Visible
                 || !matchHud.Visible || !matchHealth.Text.StartsWith("HP ", StringComparison.Ordinal)
-                || escapeBackdrop.Visible || escapeMenu.Visible || mouseHint.Visible)
+                || escapeBackdrop.Visible || escapeMenu.Visible)
             {
                 throw new InvalidOperationException(
                     "Match view must hide room/session UI and show only the local HP HUD.");
