@@ -1130,7 +1130,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
                 "RecipientBreakdown deliberately replays the original full-polygon ResolveObserver, CalculateFrame, IsAvatarVisible and setter methods as a reference baseline. Those timings are diagnostic and are not additive to TotalRefresh.",
                 "FrameCacheExperiment is retained as a legacy reference-path experiment only. It compares direct per-recipient frame calculation with GetOrCalculateFrame and does not measure or represent the optimized production path.",
                 "A/B replay time includes legacy observer resolution, full-polygon frame calculation, visibility checks, presentation/replication setters, matrix/frame capture and candidate dictionary allocation. It is diagnostic and is not additive to TotalRefresh.",
-                "The full coordinator profile invokes the actual production remote and Host-local stages with target-sector visibility queries; no per-observer polygon cache is created.";
+                "The full coordinator profile invokes the actual production remote and Host-local stages with target-sector visibility queries; no per-observer polygon cache is created.",
                 "The maximum scenario alternates Player aim directions between measured refreshes to exercise visibility-state changes; the 1v1 scenario keeps aim fixed.",
                 "Managed allocation and Gen0 counts cover the measured coordinator pass on the Host thread. Native Godot allocations are not included.",
                 "SetReplicationVisibility is exercised using synthetic peer IDs against MultiplayerSynchronizer state. No remote clients are connected, so ENet serialization, network bytes/packets and network throughput are not measured.",
