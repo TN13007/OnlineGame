@@ -169,7 +169,8 @@ public partial class Main : Node2D
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (!_roomLobby.IsMatchActive
+        if (_roomLobby is null
+            || !_roomLobby.IsMatchActive
             || @event is not InputEventKey keyEvent
             || !keyEvent.Pressed
             || keyEvent.Echo
