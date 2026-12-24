@@ -481,6 +481,7 @@ public partial class Main : Node2D
 
         if (!_hostPlayerVisibility.Initialize(
             _avatarManager,
+            _roomLobby,
             _arenaRoot,
             visionProfile,
             IsPlayerEliminatedForPresentation,

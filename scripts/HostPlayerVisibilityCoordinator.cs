@@ -16,6 +16,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
     private readonly HashSet<int> _knownRecipientPeerIds = new();
 
     private MatchAvatarManager? _avatarManager;
+    private RoomLobby? _roomLobby;
     private VisionProfile? _profile;
     private Node2D? _mapRoot;
     private Func<int, bool>? _isEliminatedResolver;
@@ -25,6 +26,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
 
     public bool Initialize(
         MatchAvatarManager avatarManager,
+        RoomLobby roomLobby,
         Node2D mapRoot,
         VisionProfile profile,
         Func<int, bool> isEliminatedResolver,
@@ -39,6 +41,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
         }
 
         if (avatarManager is null
+            || roomLobby is null
             || mapRoot is null
             || profile is null
             || isEliminatedResolver is null
@@ -60,6 +63,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
         }
 
         _avatarManager = avatarManager;
+        _roomLobby = roomLobby;
         _mapRoot = mapRoot;
         _profile = profile;
         _isEliminatedResolver = isEliminatedResolver;
@@ -160,6 +164,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
         _knownRecipientPeerIds.Clear();
         _occluderSource.Clear();
         _avatarManager = null;
+        _roomLobby = null;
         _profile = null;
         _mapRoot = null;
         _isEliminatedResolver = null;
@@ -175,7 +180,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
 
     private void UpdateVisibility()
     {
-        if (_avatarManager is null || _profile is null || _mapRoot is null || _isEliminatedResolver is null)
+        if (_avatarManager is null || _roomLobby is null || _profile is null || _mapRoot is null || _isEliminatedResolver is null)
         {
             return;
         }
@@ -183,7 +188,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
         List<PlayerController> avatars = _avatarManager.Avatars
             .Where(player => GodotObject.IsInstanceValid(player) && player.IsInsideTree())
             .ToList();
-        List<RoomParticipant> participants = GetNode<RoomLobby>("../RoomLobby").GetPlayerSnapshot();
+        List<RoomParticipant> participants = _roomLobby.GetPlayerSnapshot();
         int hostPeerId = Multiplayer.GetUniqueId();
         HashSet<int> currentRecipientPeerIds = participants
             .Where(participant => participant.IsConnected && participant.PeerId > 0 && participant.PeerId != hostPeerId)
