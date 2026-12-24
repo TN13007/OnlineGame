@@ -439,6 +439,26 @@ public partial class NetworkPeerIntegrationTest : Node
         joinButton.EmitSignal(BaseButton.SignalName.Pressed);
     }
 
+    private static void LeaveMatchThroughMenu(Node main)
+    {
+        Main mainController = main as Main
+            ?? throw new InvalidOperationException("Main scene root is not a Main controller.");
+        mainController._UnhandledInput(new InputEventKey
+        {
+            Keycode = Key.Escape,
+            Pressed = true
+        });
+
+        PanelContainer escapeMenu = main.GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
+        if (!escapeMenu.Visible)
+        {
+            throw new InvalidOperationException("Escape did not open the in-match menu.");
+        }
+
+        main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/LeaveRoomButton")
+            .EmitSignal(BaseButton.SignalName.Pressed);
+    }
+
     private async Task RunClient(
         Node main,
         NetworkConnection connection,
@@ -465,8 +485,7 @@ public partial class NetworkPeerIntegrationTest : Node
             () => roundController.CurrentPhase == GameState.RoundPhase.Combat,
             "client observing offline-reservation warm-up Combat");
         AssertBarrierState(main, combatOpen: true, "client offline-reservation warm-up Combat");
-        main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton")
-            .EmitSignal(BaseButton.SignalName.Pressed);
+        LeaveMatchThroughMenu(main);
         await WaitUntil(
             () => connection.State == NetworkConnection.ConnectionState.Disconnected,
             "client disconnecting during warm-up Combat");
@@ -520,8 +539,7 @@ public partial class NetworkPeerIntegrationTest : Node
         }
 
         WriteMarker(readyFile, "client-p1-result");
-        main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton")
-            .EmitSignal(BaseButton.SignalName.Pressed);
+        LeaveMatchThroughMenu(main);
         await WaitUntil(
             () => connection.State == NetworkConnection.ConnectionState.Disconnected,
             "client disconnecting during connected-death Result");
