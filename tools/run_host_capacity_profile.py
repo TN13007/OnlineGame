@@ -404,7 +404,8 @@ def main() -> int:
             "limitations": [
                 "Loopback CI ENet measures a real multi-process Host/Client session, not physical-network latency, NAT, packet loss across machines or Radmin VPN.",
                 "ENet byte and UDP packet totals are Host-wide PopStatistic counters aggregated across all peers; they are not per-peer or complete Ethernet/IP wire measurements.",
-                "Godot process/physics monitors are sampled once per Host rendered frame and describe engine-reported frame timings.",
+                "Godot TIME_PROCESS/TIME_PHYSICS_PROCESS monitors report the maximum measured step in approximately one-second windows; per-frame percentiles come from ordered Node callback timing markers instead.",
+                "Node callback timing markers measure the wall-clock span between the first and last normal Node _Process/_PhysicsProcess callbacks; they exclude PhysicsServer stepping, internal callbacks and other process thread groups.",
                 "Host process CPU time is measured from System.Diagnostics.Process.TotalProcessorTime; CPU percentages are normalized against one logical CPU and the whole runner.",
                 "Managed allocation includes the small measurement harness overhead and excludes native Godot allocations.",
             ],
@@ -418,11 +419,12 @@ def main() -> int:
             print(
                 f"{result['scenario']}: players={result['expected']['players']} "
                 f"spectators={result['expected']['spectators']} "
-                f"physics_p95={host['physicsFrameTimeP95Ms']:.3f}ms "
+                f"physics_node_p95={host['physicsNodeCallbackTimeP95Ms']:.3f}ms "
                 f"physics_ticks={host['actualPhysicsTicksPerSecond']:.1f}/"
                 f"{host['targetPhysicsTicksPerSecond']}Hz "
-                f"physics_sample_coverage={host['physicsMonitorSampleCoveragePercent']:.1f}% "
-                f"process_p95={host['processFrameTimeP95Ms']:.3f}ms "
+                f"physics_callback_coverage={host['physicsNodeCallbackCoveragePercent']:.1f}% "
+                f"process_node_p95={host['processNodeCallbackTimeP95Ms']:.3f}ms "
+                f"godot_physics_peak={host['godotPhysicsMonitorReportedPeakMaxMs']:.3f}ms "
                 f"cpu={host['hostProcessCpuPercentOfOneLogicalCpu']:.1f}% one-core/"
                 f"{host['hostProcessCpuPercentOfAllocatedRunner']:.1f}% runner "
                 f"sent={host['enetBytesSentPerSecond']:.0f} B/s "
