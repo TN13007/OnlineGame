@@ -78,6 +78,23 @@ jobs:
       - name: Test production Player Vision integration
         run: timeout 30s godot --headless --path . res://scenes/tests/player_vision_integration_test.tscn
 
+      - name: Profile Vision at representative and maximum observer counts
+        env:
+          ONLINEGAME_PROFILE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          ONLINEGAME_VISION_PROFILE_OUTPUT: ${{ runner.temp }}/vision-performance.json
+        run: |
+          mkdir -p "$RUNNER_TEMP"
+          timeout 90s godot --headless --path . res://scenes/tests/vision_performance_baseline_test.tscn
+
+      - name: Upload Vision performance baseline
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: vision-performance-${{ github.sha }}
+          path: ${{ runner.temp }}/vision-performance.json
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Test multiplayer host shutdown and port reuse
         run: timeout 60s godot --headless --path . res://scenes/tests/network_session_lifecycle_test.tscn
 
