@@ -1,8 +1,10 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://scripts/arena/ArenaGrid.cs" id="1_grid"]
 [ext_resource type="PackedScene" path="res://scenes/modes/bomb/bomb_site.tscn" id="2_bomb_site"]
 [ext_resource type="PackedScene" path="res://scenes/modes/bomb/bomb_world_object.tscn" id="3_bomb_object"]
+[ext_resource type="Script" path="res://scripts/vision/VisionMapSettings.cs" id="4_vision_settings"]
+[ext_resource type="Resource" path="res://resources/vision/default.tres" id="5_vision_profile"]
 
 [sub_resource type="RectangleShape2D" id="boundary_horizontal"]
 size = Vector2(1640, 40)
@@ -59,6 +61,10 @@ size = Vector2(48, 180)
 size = Vector2(120, 40)
 
 [node name="TestArena" type="Node2D"]
+
+[node name="VisionSettings" type="Node" parent="."]
+script = ExtResource("4_vision_settings")
+Profile = ExtResource("5_vision_profile")
 
 [node name="Floor" type="Polygon2D" parent="."]
 z_index = -10
