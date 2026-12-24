@@ -97,17 +97,23 @@ public static class VisibilityPolygonCalculator
         }
 
         List<Vector2> polygon = new(uniqueAngles.Count + 1) { origin };
+
+        // Reuse one native query object for all rays in this frame. Physics ray queries are
+        // Godot RefCounted objects; a per-ray allocation creates many wrappers each frame.
+        using PhysicsRayQueryParameters2D query = PhysicsRayQueryParameters2D.Create(
+            origin,
+            origin,
+            collisionMask,
+            exclusions);
+        query.CollideWithAreas = false;
+        query.CollideWithBodies = true;
+
         foreach (float angle in uniqueAngles)
         {
             Vector2 direction = facing.Rotated(angle).Normalized();
             Vector2 target = origin + direction * visionRadius;
-            PhysicsRayQueryParameters2D query = PhysicsRayQueryParameters2D.Create(
-                origin,
-                target,
-                collisionMask,
-                exclusions);
-            query.CollideWithAreas = false;
-            query.CollideWithBodies = true;
+            query.From = origin;
+            query.To = target;
 
             Godot.Collections.Dictionary hit = spaceState.IntersectRay(query);
             Vector2 endpoint = hit.Count > 0
