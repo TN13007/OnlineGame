@@ -29,12 +29,12 @@ Ghi chính xác caller gọi gì, thay vì chỉ ghi “A phụ thuộc B”.
 
 Chọn hình thức theo nhu cầu:
 
-| Nhu cầu | Kết nối |
+| Nhu cầu | Method contract mẫu |
 |---|---|
-| Gửi lệnh và cần biết chấp nhận/thất bại ngay | Direct call → typed Result |
-| Báo việc đã xảy ra, không yêu cầu consumer ra quyết định ngược | Typed event |
-| Đọc state do owner khác quản lý | Read-only property / snapshot query |
-| Chuyển kết quả sang engine/transport/view | Outbound port / adapter |
+| Gửi lệnh và cần biết chấp nhận/thất bại ngay | Caller gọi `target.TryX(command) -> Result` |
+| Báo việc đã xảy ra, không yêu cầu consumer ra quyết định ngược | Publisher có `event Action<XEvent> XOccurred`; consumer xử lý bằng `OnXOccurred(XEvent)`; owner subscribe/unsubscribe |
+| Đọc state do owner khác quản lý | Owner expose `GetSnapshot() -> XSnapshot` hoặc property chỉ đọc |
+| Chuyển kết quả sang engine/transport/view | Port/adapter expose method theo tác vụ, ví dụ `Apply(result)` |
 
 Không thêm EventBus, Service Locator hoặc dependency manifest runtime nếu chưa có vấn đề thực tế mà wiring tường minh không giải quyết được.
 
