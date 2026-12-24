@@ -620,6 +620,61 @@ private static void AssertBombRoundRuntimeOrdering()
                 "A completed Defuse did not resolve the Round for Defenders while keeping the Round clock stopped.");
         }
 
+        BombObjectiveRules tiedDeadlineRules = new(
+            plantDurationSeconds: 1,
+            defuseDurationSeconds: 5,
+            fuseDurationSeconds: 5);
+        BombObjectiveRuntime tiedDefuseAndFuseBomb = new(tiedDeadlineRules);
+        if (!SpawnAndPickUp(tiedDefuseAndFuseBomb, attacker))
+        {
+            throw new InvalidOperationException("Could not start the same-tick Defuse/Fuse boundary test.");
+        }
+
+        BombRoundRuntime tiedDefuseAndFuseRound = new(
+            roundIndex: 1,
+            playedRoundsBeforeRound: 0,
+            roleAssignment: roles,
+            bombObjective: tiedDefuseAndFuseBomb,
+            roundDurationSeconds: 1);
+        if (tiedDefuseAndFuseRound.TickBombRound(
+                1,
+                attacker,
+                teamACanContinue: true,
+                teamBCanContinue: true) is not null
+            || tiedDefuseAndFuseBomb.State.Phase != BombObjectivePhase.Planted
+            || Math.Abs(tiedDefuseAndFuseBomb.State.FuseRemainingSeconds - 5.0) > 0.001)
+        {
+            throw new InvalidOperationException(
+                "The tied-deadline test did not plant the Bomb with a five-second fuse.");
+        }
+
+        RoundResult? tiedDeadlineResult = tiedDefuseAndFuseRound.TickBombRound(
+            5,
+            defender,
+            teamACanContinue: true,
+            teamBCanContinue: true);
+        if (tiedDeadlineResult?.WinningTeamId != 1
+            || tiedDeadlineResult.Reason != RoundOutcomeReason.ObjectiveSecured
+            || tiedDefuseAndFuseBomb.State.Phase != BombObjectivePhase.Defused
+            || tiedDefuseAndFuseBomb.State.FuseRemainingSeconds != 0.0)
+        {
+            throw new InvalidOperationException(
+                "Defuse completion did not win over Fuse expiry when both deadlines were reached in the same simulation step.");
+        }
+
+        RoundResult? lateTiedDeadlineResult = tiedDefuseAndFuseRound.TickBombRound(
+            100,
+            null,
+            teamACanContinue: false,
+            teamBCanContinue: false);
+        if (lateTiedDeadlineResult?.WinningTeamId != 1
+            || lateTiedDeadlineResult.Reason != RoundOutcomeReason.ObjectiveSecured
+            || tiedDefuseAndFuseBomb.State.Phase != BombObjectivePhase.Defused)
+        {
+            throw new InvalidOperationException(
+                "A late tick overwrote the committed same-step Defuse/Fuse result.");
+        }
+
         BombObjectiveRuntime eliminationAtPlantBomb = new(boundaryRules);
         if (!SpawnAndPickUp(eliminationAtPlantBomb, attacker))
         {

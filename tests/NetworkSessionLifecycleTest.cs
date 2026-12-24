@@ -159,6 +159,11 @@ public partial class NetworkSessionLifecycleTest : Node
                         $"Host attempt {attempt} failed: {status.Text}");
                 }
 
+                if (attempt == 1)
+                {
+                    MatchForfeitPhaseAssertions.Run(this);
+                }
+
                 Button lineupLockButton = main.GetNode<Button>(
                     "RoomLobby/LobbyPanel/Layout/Actions/HostActions/RoomActions/LineupLockButton");
                 Button startMatchButton = main.GetNode<Button>(
