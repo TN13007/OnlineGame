@@ -877,12 +877,18 @@ public partial class Main : Node2D
 
         if (_localHudPlayer != localPlayer)
         {
+            if (_localHudPlayer is not null && GodotObject.IsInstanceValid(_localHudPlayer))
+            {
+                _localHudPlayer.SetHealthLabelVisible(true);
+            }
+
             if (_localHudHealth is not null && GodotObject.IsInstanceValid(_localHudHealth))
             {
                 _localHudHealth.HealthValueChanged -= OnLocalHudHealthChanged;
             }
 
             _localHudPlayer = localPlayer;
+            _localHudPlayer?.SetHealthLabelVisible(false);
             _localHudHealth = localPlayer?.GetNodeOrNull<PlayerHealth>("Health");
             if (_localHudHealth is not null)
             {
