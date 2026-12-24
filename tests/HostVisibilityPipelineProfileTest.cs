@@ -37,12 +37,20 @@ public partial class HostVisibilityPipelineProfileTest : Node
         IReadOnlyList<RoomParticipant> participants,
         HashSet<int> connectedPeerIds,
         PhysicsDirectSpaceState2D spaceState,
-        IReadOnlyList<Vector2> occluderVertices);
+        IReadOnlyList<Vector2> occluderVertices,
+        Dictionary<PlayerController, VisionFrame?> framesByObserver);
 
     private delegate void UpdateHostLocalVisibilityHandler(
         IReadOnlyList<PlayerController> avatars,
         IReadOnlyList<RoomParticipant> participants,
         PhysicsDirectSpaceState2D spaceState,
+        IReadOnlyList<Vector2> occluderVertices,
+        Dictionary<PlayerController, VisionFrame?> framesByObserver);
+
+    private delegate VisionFrame? GetOrCalculateFrameHandler(
+        Dictionary<PlayerController, VisionFrame?> framesByObserver,
+        PhysicsDirectSpaceState2D spaceState,
+        PlayerController observer,
         IReadOnlyList<Vector2> occluderVertices);
 
     private delegate PlayerController? ResolveObserverHandler(
@@ -76,6 +84,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
     private UpdateHostLocalVisibilityHandler _updateHostLocalVisibility = null!;
     private ResolveObserverHandler _resolveObserver = null!;
     private CalculateFrameHandler _calculateFrame = null!;
+    private GetOrCalculateFrameHandler _getOrCalculateFrame = null!;
     private IsAvatarVisibleHandler _isAvatarVisible = null!;
 
     private BenchmarkStage _stage;
@@ -325,6 +334,9 @@ public partial class HostVisibilityPipelineProfileTest : Node
         _calculateFrame = CreateInstanceDelegate<CalculateFrameHandler>(
             _hostVisibility,
             "CalculateFrame");
+        _getOrCalculateFrame = CreateInstanceDelegate<GetOrCalculateFrameHandler>(
+            _hostVisibility,
+            "GetOrCalculateFrame");
         _isAvatarVisible = CreateStaticDelegate<IsAvatarVisibleHandler>(
             typeof(HostPlayerVisibilityCoordinator),
             "IsAvatarVisible");
@@ -389,6 +401,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
         StageSamples connectedPeerSet = new(MeasuredRefreshes);
         StageSamples occluderGeometry = new(MeasuredRefreshes);
         StageSamples physicsSpaceState = new(MeasuredRefreshes);
+        StageSamples observerFrameCacheSetup = new(MeasuredRefreshes);
         StageSamples remoteVisibility = new(MeasuredRefreshes);
         StageSamples hostLocalVisibility = new(MeasuredRefreshes);
 
@@ -447,12 +460,22 @@ public partial class HostVisibilityPipelineProfileTest : Node
 
             allocationStart = GC.GetAllocatedBytesForCurrentThread();
             timerStart = Stopwatch.GetTimestamp();
+            Dictionary<PlayerController, VisionFrame?> framesByObserver = new(
+                ReferenceEqualityComparer.Instance);
+            observerFrameCacheSetup.Record(
+                refresh,
+                Stopwatch.GetElapsedTime(timerStart).TotalMilliseconds,
+                GC.GetAllocatedBytesForCurrentThread() - allocationStart);
+
+            allocationStart = GC.GetAllocatedBytesForCurrentThread();
+            timerStart = Stopwatch.GetTimestamp();
             _updateRemoteVisibility(
                 avatars,
                 participants,
                 connectedPeerIds,
                 spaceState,
-                occluderVertices);
+                occluderVertices,
+                framesByObserver);
             remoteVisibility.Record(
                 refresh,
                 Stopwatch.GetElapsedTime(timerStart).TotalMilliseconds,
@@ -464,7 +487,8 @@ public partial class HostVisibilityPipelineProfileTest : Node
                 avatars,
                 participants,
                 spaceState,
-                occluderVertices);
+                occluderVertices,
+                framesByObserver);
             hostLocalVisibility.Record(
                 refresh,
                 Stopwatch.GetElapsedTime(timerStart).TotalMilliseconds,
@@ -503,6 +527,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
             ConnectedPeerSet = connectedPeerSet.ToSummary(),
             OccluderGeometry = occluderGeometry.ToSummary(),
             PhysicsSpaceState = physicsSpaceState.ToSummary(),
+            ObserverFrameCacheSetup = observerFrameCacheSetup.ToSummary(),
             RemoteVisibility = remoteVisibility.ToSummary(),
             HostLocalVisibility = hostLocalVisibility.ToSummary(),
             ManagedGen0Collections = gen0Collections,
@@ -520,9 +545,13 @@ public partial class HostVisibilityPipelineProfileTest : Node
         IReadOnlyList<Vector2> vertices = _occluderSource.GetWorldVertices(
             _profile.OccluderCollisionMask);
         PhysicsDirectSpaceState2D spaceState = _arenaRoot.GetWorld2D().DirectSpaceState;
+        Dictionary<PlayerController, VisionFrame?> framesByObserver = new(
+            ReferenceEqualityComparer.Instance);
 
-        _updateRemoteVisibility(avatars, participants, connectedPeerIds, spaceState, vertices);
-        _updateHostLocalVisibility(avatars, participants, spaceState, vertices);
+        _updateRemoteVisibility(
+            avatars, participants, connectedPeerIds, spaceState, vertices, framesByObserver);
+        _updateHostLocalVisibility(
+            avatars, participants, spaceState, vertices, framesByObserver);
     }
 
     private RecipientBreakdown MeasureRecipientBreakdown(
@@ -765,9 +794,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
         bool useFrameCache)
     {
         Dictionary<PlayerController, VisionFrame?>? framesByObserver = useFrameCache
-            ? new Dictionary<PlayerController, VisionFrame?>(
-                recipients.Count,
-                ReferenceEqualityComparer.Instance)
+            ? new Dictionary<PlayerController, VisionFrame?>(ReferenceEqualityComparer.Instance)
             : null;
         bool[,] visibilityMatrix = new bool[recipients.Count, avatars.Count];
         VisionFrame?[] framesByRecipient = new VisionFrame?[recipients.Count];
@@ -785,17 +812,27 @@ public partial class HostVisibilityPipelineProfileTest : Node
             VisionFrame? frame = null;
             if (observer is not null)
             {
-                if (framesByObserver is not null
-                    && framesByObserver.TryGetValue(observer, out VisionFrame? cachedFrame))
-                {
-                    frame = cachedFrame;
-                    frameCacheHits++;
-                }
-                else
+                if (framesByObserver is null)
                 {
                     frame = _calculateFrame(spaceState, observer, occluderVertices);
                     frameCalculationCalls++;
-                    framesByObserver?.Add(observer, frame);
+                }
+                else
+                {
+                    int cachedObserverCount = framesByObserver.Count;
+                    frame = _getOrCalculateFrame(
+                        framesByObserver,
+                        spaceState,
+                        observer,
+                        occluderVertices);
+                    if (framesByObserver.Count == cachedObserverCount)
+                    {
+                        frameCacheHits++;
+                    }
+                    else
+                    {
+                        frameCalculationCalls++;
+                    }
                 }
             }
 
@@ -1273,6 +1310,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
         public StageSummary ConnectedPeerSet { get; set; } = new();
         public StageSummary OccluderGeometry { get; set; } = new();
         public StageSummary PhysicsSpaceState { get; set; } = new();
+        public StageSummary ObserverFrameCacheSetup { get; set; } = new();
         public StageSummary RemoteVisibility { get; set; } = new();
         public StageSummary HostLocalVisibility { get; set; } = new();
         public int ManagedGen0Collections { get; set; }
