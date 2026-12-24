@@ -21,6 +21,7 @@ public partial class Main : Node2D
     private NetworkConnection _networkConnection = null!;
     private PlayerMovementNetwork _movementNetwork = null!;
     private BombNetwork _bombNetwork = null!;
+    private PlayerInventoryNetwork _inventoryNetwork = null!;
     private BombModeController _bombModeController = null!;
     private Node2D _arenaRoot = null!;
     private VisionMapSettings? _visionMapSettings;
@@ -39,6 +40,22 @@ public partial class Main : Node2D
     private Button _joinButton = null!;
     private Button _disconnectButton = null!;
     private OptionButton _joinRoleOption = null!;
+    private PanelContainer _matchHudPanel = null!;
+    private Label _matchHealthLabel = null!;
+    private PanelContainer _inventoryBar = null!;
+    private Label _inventoryLabel = null!;
+    private ColorRect _escapeBackdrop = null!;
+    private PanelContainer _escapeMenuPanel = null!;
+    private Button _resumeButton = null!;
+    private HBoxContainer _spectatorMenuControls = null!;
+    private Button _previousSpectatorMenuButton = null!;
+    private Button _nextSpectatorMenuButton = null!;
+    private Button _endMatchButton = null!;
+    private Button _leaveRoomButton = null!;
+    private PlayerController? _localHudPlayer;
+    private PlayerHealth? _localHudHealth;
+    private bool _isJoinFormOpen;
+    private bool _escapeMenuOpen;
 
     public override void _Ready()
     {
@@ -49,6 +66,22 @@ public partial class Main : Node2D
         _joinButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton");
         _disconnectButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton");
         _joinRoleOption = GetNode<OptionButton>("CanvasLayer/SessionPanel/Layout/JoinRoleOption");
+        _matchHudPanel = GetNode<PanelContainer>("CanvasLayer/MatchHud");
+        _matchHealthLabel = GetNode<Label>("CanvasLayer/MatchHud/HealthLabel");
+        _inventoryBar = GetNode<PanelContainer>("CanvasLayer/InventoryBar");
+        _inventoryLabel = GetNode<Label>("CanvasLayer/InventoryBar/ItemsLabel");
+        _escapeBackdrop = GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");
+        _escapeMenuPanel = GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
+        _resumeButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/ResumeButton");
+        _spectatorMenuControls = GetNode<HBoxContainer>("CanvasLayer/EscapeMenu/Layout/SpectatorControls");
+        _previousSpectatorMenuButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/SpectatorControls/PreviousButton");
+        _nextSpectatorMenuButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/SpectatorControls/NextButton");
+        _endMatchButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/EndMatchButton");
+        _leaveRoomButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/LeaveRoomButton");
+
+        _matchHudPanel.Visible = false;
+        _escapeBackdrop.Visible = false;
+        _escapeMenuPanel.Visible = false;
 
         PackedScene? playerScene = GD.Load<PackedScene>(PlayerScenePath);
         if (playerScene is null)
@@ -78,6 +111,7 @@ public partial class Main : Node2D
         _networkConnection = GetNode<NetworkConnection>("NetworkConnection");
         _movementNetwork = GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
         _bombNetwork = GetNode<BombNetwork>("BombNetwork");
+        _inventoryNetwork = GetNode<PlayerInventoryNetwork>("PlayerInventoryNetwork");
         _bombModeController = GetNode<BombModeController>("BombModeController");
         _roundController.Initialize(
             _gameState,
@@ -102,10 +136,12 @@ public partial class Main : Node2D
         _avatarManager.PlayerInputUpdated += OnPlayerInputUpdated;
         _avatarManager.PlayerShotRequested += OnPlayerShotRequested;
         _avatarManager.PlayerInteractUpdated += OnPlayerInteractUpdated;
-        _avatarManager.PlayerEquipmentSlotRequested += OnPlayerEquipmentSlotRequested;
+        _avatarManager.PlayerInventoryItemSelectionRequested += OnPlayerInventoryItemSelectionRequested;
+        _avatarManager.PlayerInventoryChanged += OnPlayerInventoryChanged;
         _avatarManager.PlayerDropItemRequested += OnPlayerDropItemRequested;
         _avatarManager.PlayerEliminated += OnPlayerEliminated;
         _combatNetwork.Initialize(_avatarManager.ResolvePlayer);
+        _inventoryNetwork.Initialize(_avatarManager);
         _movementNetwork.Initialize(_avatarManager.ResolvePlayer);
 
         List<BombSiteArea> bombSites = new();
@@ -135,6 +171,11 @@ public partial class Main : Node2D
         _hostButton.Pressed += OnHostPressed;
         _joinButton.Pressed += OnJoinPressed;
         _disconnectButton.Pressed += OnDisconnectPressed;
+        _resumeButton.Pressed += OnResumePressed;
+        _previousSpectatorMenuButton.Pressed += OnPreviousSpectatorMenuPressed;
+        _nextSpectatorMenuButton.Pressed += OnNextSpectatorMenuPressed;
+        _endMatchButton.Pressed += OnEndMatchPressed;
+        _leaveRoomButton.Pressed += OnLeaveRoomPressed;
         _roomLobby.MatchActiveChanged += OnMatchActiveChanged;
         _roomLobby.MatchStartRequested += OnMatchStartRequested;
         _roomLobby.MatchEndRequested += OnMatchEndRequested;
@@ -150,7 +191,23 @@ public partial class Main : Node2D
         _roomLobby.RoomChanged += OnRoomChanged;
 
         SetSessionControls(false);
-        SetStatus("Disconnected. Host a room or join by IP.");
+        SetStatus("Not connected.");
+    }
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (_roomLobby is null
+            || !_roomLobby.IsMatchActive
+            || @event is not InputEventKey keyEvent
+            || !keyEvent.Pressed
+            || keyEvent.Echo
+            || keyEvent.Keycode != Key.Escape)
+        {
+            return;
+        }
+
+        SetEscapeMenuOpen(!_escapeMenuOpen);
+        GetViewport().SetInputAsHandled();
     }
 
     public override void _ExitTree()
@@ -160,6 +217,16 @@ public partial class Main : Node2D
             _hostButton.Pressed -= OnHostPressed;
             _joinButton.Pressed -= OnJoinPressed;
             _disconnectButton.Pressed -= OnDisconnectPressed;
+            _resumeButton.Pressed -= OnResumePressed;
+            _previousSpectatorMenuButton.Pressed -= OnPreviousSpectatorMenuPressed;
+            _nextSpectatorMenuButton.Pressed -= OnNextSpectatorMenuPressed;
+            _endMatchButton.Pressed -= OnEndMatchPressed;
+            _leaveRoomButton.Pressed -= OnLeaveRoomPressed;
+        }
+
+        if (_localHudHealth is not null && GodotObject.IsInstanceValid(_localHudHealth))
+        {
+            _localHudHealth.HealthValueChanged -= OnLocalHudHealthChanged;
         }
 
         if (_roundController is not null)
@@ -175,7 +242,8 @@ public partial class Main : Node2D
             _avatarManager.PlayerInputUpdated -= OnPlayerInputUpdated;
             _avatarManager.PlayerShotRequested -= OnPlayerShotRequested;
             _avatarManager.PlayerInteractUpdated -= OnPlayerInteractUpdated;
-            _avatarManager.PlayerEquipmentSlotRequested -= OnPlayerEquipmentSlotRequested;
+            _avatarManager.PlayerInventoryItemSelectionRequested -= OnPlayerInventoryItemSelectionRequested;
+            _avatarManager.PlayerInventoryChanged -= OnPlayerInventoryChanged;
             _avatarManager.PlayerDropItemRequested -= OnPlayerDropItemRequested;
             _avatarManager.PlayerEliminated -= OnPlayerEliminated;
         }
@@ -212,6 +280,7 @@ public partial class Main : Node2D
 
     private void OnHostPressed()
     {
+        _isJoinFormOpen = false;
         if (!_networkConnection.StartHost(ServerPort, MaxRemoteClients, out Error error))
         {
             SetStatus($"Could not host: {error}");
@@ -229,10 +298,20 @@ public partial class Main : Node2D
             return;
         }
 
+        if (!_isJoinFormOpen)
+        {
+            _isJoinFormOpen = true;
+            SetSessionControls(false);
+            SetStatus("Enter host IP and role.");
+            _addressInput.GrabFocus();
+            return;
+        }
+
         string address = _addressInput.Text.Trim();
         if (string.IsNullOrWhiteSpace(address))
         {
-            SetStatus("Enter the host's Radmin VPN IPv4 address.");
+            SetStatus("Enter the host IP.");
+            _addressInput.GrabFocus();
             return;
         }
 
@@ -244,6 +323,15 @@ public partial class Main : Node2D
 
     private void OnDisconnectPressed()
     {
+        if (_networkConnection.State == NetworkConnection.ConnectionState.Disconnected
+            && _isJoinFormOpen)
+        {
+            _isJoinFormOpen = false;
+            SetSessionControls(false);
+            SetStatus("Not connected.");
+            return;
+        }
+
         CloseSession("Disconnected.");
     }
 
@@ -333,6 +421,12 @@ public partial class Main : Node2D
         _roomLobby?.RefreshPresentation();
         RefreshSpectatorCamera();
         UpdateSessionStatus();
+        RefreshMatchHud();
+
+        if (_escapeMenuOpen)
+        {
+            SetLocalGameplayInputSuspended(true);
+        }
     }
 
     private void OnPlayerEliminated(int matchPlayerId, PlayerController player)
@@ -435,12 +529,24 @@ public partial class Main : Node2D
         _bombNetwork.SubmitInteractState(player, isHoldingInteract);
     }
 
-    private void OnPlayerEquipmentSlotRequested(PlayerController player, int slot)
+    private void OnPlayerInventoryItemSelectionRequested(PlayerController player, string itemId)
     {
         if (!_networkConnection.IsConnectionEstablished
             || !_roomLobby.IsMatchActive
-            || !player.ControlBinding.IsLocalOwner) return;
-        _bombNetwork.SubmitEquipmentSlot(player, slot);
+            || !player.ControlBinding.IsLocalOwner)
+        {
+            return;
+        }
+
+        _inventoryNetwork.SubmitSelection(player, itemId);
+    }
+
+    private void OnPlayerInventoryChanged(PlayerController player)
+    {
+        if (player == _localHudPlayer)
+        {
+            UpdateMatchHud();
+        }
     }
 
     private void OnPlayerDropItemRequested(PlayerController player)
@@ -695,6 +801,7 @@ public partial class Main : Node2D
 
     private void OnMatchActiveChanged(bool active)
     {
+        SetEscapeMenuOpen(false);
         if (_lastMatchActiveState != active)
         {
             _lastMatchActiveState = active;
@@ -705,6 +812,7 @@ public partial class Main : Node2D
         _bombModeController.SetMatchActive(active);
         _bombNetwork.SetSessionActive(active);
         _bombNetwork.SetMatchActive(active);
+        _inventoryNetwork.SetMatchActive(active);
         _roundController.SetCombatResolutionOwnedExternally(active);
         _roundController.SetMatchActive(
             active,
@@ -729,6 +837,10 @@ public partial class Main : Node2D
         }
 
         RefreshSpectatorCamera();
+        RefreshMatchHud();
+        SetSessionControls(
+            _networkConnection.State is not NetworkConnection.ConnectionState.Disconnected
+                and not NetworkConnection.ConnectionState.Stopping);
     }
 
     private void OnSpectatorTargetChangeRequested(int direction)
@@ -906,6 +1018,7 @@ public partial class Main : Node2D
         {
             _roundController.BroadcastCurrentPhase();
             _bombNetwork.BroadcastCurrentSnapshot();
+            _inventoryNetwork.BroadcastCurrentMatchEpoch();
         }
 
         UpdateSessionStatus();
@@ -918,12 +1031,13 @@ public partial class Main : Node2D
             return;
         }
 
-        string role = _networkConnection.IsServer ? "Hosting" : "Connected";
-        SetStatus($"{role} · {_roomLobby.GetSummary()}.");
+        SetStatus(_networkConnection.IsServer ? "Hosting." : "Connected.");
     }
 
     private void CloseSession(string status)
     {
+        SetEscapeMenuOpen(false);
+        _isJoinFormOpen = false;
         ResetLocalSession(preserveResumeToken: _roomLobby.IsMatchActive);
         _networkConnection.Disconnect();
         SetSessionControls(false);
@@ -937,6 +1051,7 @@ public partial class Main : Node2D
         _lastSubmittedSpectatorTargetPeerId = 0;
         RunCleanupStep("BombModeController.ResetSession", () => _bombModeController?.ResetSession());
         RunCleanupStep("BombNetwork.ResetSession", () => _bombNetwork?.ResetSession());
+        RunCleanupStep("PlayerInventoryNetwork.ResetSession", () => _inventoryNetwork?.ResetSession());
         RunCleanupStep("HostPlayerVisibilityCoordinator.Clear", () => _hostPlayerVisibility?.Clear());
         RunCleanupStep("LocalVisionAdapter.ClearObserver", () => _localVisionAdapter?.ClearObserver());
         RunCleanupStep("MatchAvatarManager.ReleaseAll", () => _avatarManager?.ReleaseAll());
@@ -975,22 +1090,161 @@ public partial class Main : Node2D
         _combatNetwork.SubmitShot(player, shotId, aimRotation);
     }
 
+    private void RefreshMatchHud()
+    {
+        PlayerController? localPlayer = null;
+        foreach (PlayerController avatar in _avatarManager.Avatars)
+        {
+            if (avatar.ControlBinding.IsLocalOwner)
+            {
+                localPlayer = avatar;
+                break;
+            }
+        }
+
+        if (_localHudPlayer != localPlayer)
+        {
+            if (_localHudPlayer is not null && GodotObject.IsInstanceValid(_localHudPlayer))
+            {
+                _localHudPlayer.SetHealthLabelVisible(true);
+            }
+
+            if (_localHudHealth is not null && GodotObject.IsInstanceValid(_localHudHealth))
+            {
+                _localHudHealth.HealthValueChanged -= OnLocalHudHealthChanged;
+            }
+
+            _localHudPlayer = localPlayer;
+            _localHudPlayer?.SetHealthLabelVisible(false);
+            _localHudHealth = localPlayer?.GetNodeOrNull<PlayerHealth>("Health");
+            if (_localHudHealth is not null)
+            {
+                _localHudHealth.HealthValueChanged += OnLocalHudHealthChanged;
+            }
+        }
+
+        UpdateMatchHud();
+    }
+
+    private void OnLocalHudHealthChanged(int currentHealth, int maximumHealth)
+    {
+        UpdateMatchHud();
+    }
+
+    private void UpdateMatchHud()
+    {
+        bool showHealth = _roomLobby.IsMatchActive
+            && _localHudPlayer is not null
+            && GodotObject.IsInstanceValid(_localHudPlayer)
+            && _localHudPlayer.IsAlive
+            && _localHudHealth is not null
+            && GodotObject.IsInstanceValid(_localHudHealth);
+
+        _matchHudPanel.Visible = showHealth;
+        _inventoryBar.Visible = showHealth;
+        if (showHealth)
+        {
+            _matchHealthLabel.Text =
+                $"HP {_localHudHealth!.CurrentHealth}/{_localHudHealth.MaximumHealth}";
+            _inventoryLabel.Text = _localHudPlayer!.Inventory.GetHudText();
+        }
+    }
+
+    private void SetEscapeMenuOpen(bool isOpen)
+    {
+        if (isOpen && !_roomLobby.IsMatchActive)
+        {
+            return;
+        }
+
+        _escapeMenuOpen = isOpen;
+        _escapeBackdrop.Visible = isOpen;
+        _escapeMenuPanel.Visible = isOpen;
+        bool canChangeSpectatorTarget = _roomLobby.IsLocalSpectator()
+            || _roomLobby.IsLocalEliminatedPlayer();
+        bool showSpectatorControls =
+            isOpen && canChangeSpectatorTarget && GetAvailableSpectatorTargets().Count > 0;
+        _spectatorMenuControls.Visible = showSpectatorControls;
+        float menuHalfHeight = showSpectatorControls ? 110.0f : 88.0f;
+        _escapeMenuPanel.OffsetTop = -menuHalfHeight;
+        _escapeMenuPanel.OffsetBottom = menuHalfHeight;
+        _endMatchButton.Visible = isOpen && _networkConnection.IsServer;
+        SetLocalGameplayInputSuspended(isOpen);
+
+        if (isOpen)
+        {
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+            _resumeButton.GrabFocus();
+        }
+    }
+
+    private void SetLocalGameplayInputSuspended(bool suspended)
+    {
+        foreach (PlayerController avatar in _avatarManager.Avatars)
+        {
+            avatar.SetLocalInputSuspended(suspended);
+        }
+    }
+
+    private void OnResumePressed()
+    {
+        SetEscapeMenuOpen(false);
+    }
+
+    private void OnPreviousSpectatorMenuPressed()
+    {
+        OnSpectatorTargetChangeRequested(-1);
+    }
+
+    private void OnNextSpectatorMenuPressed()
+    {
+        OnSpectatorTargetChangeRequested(1);
+    }
+
+    private void OnEndMatchPressed()
+    {
+        if (!_roomLobby.IsMatchActive || !_networkConnection.IsServer)
+        {
+            return;
+        }
+
+        SetEscapeMenuOpen(false);
+        _roomLobby.RequestMatchEnd();
+    }
+
+    private void OnLeaveRoomPressed()
+    {
+        CloseSession("Disconnected.");
+    }
+
     private void SetSessionControls(bool sessionActive)
     {
-        _addressInput.Visible = !sessionActive;
-        _joinRoleOption.Visible = !sessionActive;
-        _hostButton.Visible = !sessionActive;
+        _sessionPanel.Visible = !_roomLobby.IsMatchActive;
+        bool showJoinForm = !sessionActive && _isJoinFormOpen;
+
+        _addressInput.Visible = showJoinForm;
+        _joinRoleOption.Visible = showJoinForm;
+        _hostButton.Visible = !sessionActive && !_isJoinFormOpen;
         _joinButton.Visible = !sessionActive;
-        _hostButton.Disabled = sessionActive;
+        _hostButton.Disabled = sessionActive || _isJoinFormOpen;
         _joinButton.Disabled = sessionActive;
+        _joinButton.Text = _isJoinFormOpen ? "Connect" : "Join room";
         _joinRoleOption.Disabled = sessionActive;
-        _addressInput.Editable = !sessionActive;
-        _disconnectButton.Visible = sessionActive;
-        _disconnectButton.Disabled = !sessionActive;
-        _sessionPanel.OffsetBottom = sessionActive ? 150.0f : 300.0f;
-        _disconnectButton.Text = _networkConnection.State is NetworkConnection.ConnectionState.Connecting or NetworkConnection.ConnectionState.Reconnecting
-            ? "Cancel"
-            : "Disconnect";
+        _addressInput.Editable = !sessionActive && _isJoinFormOpen;
+
+        _disconnectButton.Visible = sessionActive || _isJoinFormOpen;
+        _disconnectButton.Disabled = !sessionActive && !_isJoinFormOpen;
+        _disconnectButton.Text = !sessionActive && _isJoinFormOpen
+            ? "Back"
+            : _networkConnection.State is NetworkConnection.ConnectionState.Connecting or NetworkConnection.ConnectionState.Reconnecting
+                ? "Cancel"
+                : "Disconnect";
+
+        _sessionPanel.OffsetBottom = sessionActive
+            ? 150.0f
+            : _isJoinFormOpen
+                ? 250.0f
+                : 180.0f;
     }
 
     private void SetStatus(string message)

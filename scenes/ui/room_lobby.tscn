@@ -1,20 +1,40 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/lobby/RoomLobby.cs" id="1_lobby"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_lobby"]
+bg_color = Color(0.055, 0.065, 0.08, 0.97)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.24, 0.3, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+content_margin_left = 14.0
+content_margin_top = 12.0
+content_margin_right = 14.0
+content_margin_bottom = 12.0
 
 [node name="RoomLobby" type="CanvasLayer"]
 script = ExtResource("1_lobby")
 
 [node name="LobbyPanel" type="PanelContainer" parent="."]
 visible = false
+anchor_left = 1.0
+anchor_top = 0.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 340.0
+offset_left = -436.0
 offset_top = 16.0
 offset_right = -16.0
 offset_bottom = -16.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_lobby")
 
 [node name="Layout" type="VBoxContainer" parent="LobbyPanel"]
+theme_override_constants/separation = 10
 
 [node name="Header" type="Label" parent="LobbyPanel/Layout"]
 layout_mode = 2
@@ -32,88 +52,112 @@ size_flags_horizontal = 3
 layout_mode = 2
 text = "Join Room"
 
-[node name="Configuration" type="GridContainer" parent="LobbyPanel/Layout"]
+[node name="Configuration" type="VBoxContainer" parent="LobbyPanel/Layout"]
 layout_mode = 2
-columns = 4
+theme_override_constants/separation = 8
 
-[node name="MapLabel" type="Label" parent="LobbyPanel/Layout/Configuration"]
+[node name="Summary" type="Label" parent="LobbyPanel/Layout/Configuration"]
 layout_mode = 2
-text = "Map"
+text = "Test Arena · Bomb Objective"
+autowrap_mode = 3
 
-[node name="MapOption" type="OptionButton" parent="LobbyPanel/Layout/Configuration"]
+[node name="Editor" type="GridContainer" parent="LobbyPanel/Layout/Configuration"]
+visible = false
 layout_mode = 2
-size_flags_horizontal = 3
+columns = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
 
-[node name="ModeLabel" type="Label" parent="LobbyPanel/Layout/Configuration"]
-layout_mode = 2
-text = "Mode"
-
-[node name="ModeOption" type="OptionButton" parent="LobbyPanel/Layout/Configuration"]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="RoundTimeLabel" type="Label" parent="LobbyPanel/Layout/Configuration"]
+[node name="RoundTimeLabel" type="Label" parent="LobbyPanel/Layout/Configuration/Editor"]
 layout_mode = 2
 text = "Round time (sec)"
 
-[node name="RoundTimeInput" type="SpinBox" parent="LobbyPanel/Layout/Configuration"]
+[node name="RoundTimeInput" type="SpinBox" parent="LobbyPanel/Layout/Configuration/Editor"]
 layout_mode = 2
 size_flags_horizontal = 3
 value = 120.0
 
-[node name="RoundCountLabel" type="Label" parent="LobbyPanel/Layout/Configuration"]
+[node name="RoundCountLabel" type="Label" parent="LobbyPanel/Layout/Configuration/Editor"]
 layout_mode = 2
 text = "Rounds"
 
-[node name="RoundCountInput" type="SpinBox" parent="LobbyPanel/Layout/Configuration"]
+[node name="RoundCountInput" type="SpinBox" parent="LobbyPanel/Layout/Configuration/Editor"]
 layout_mode = 2
 size_flags_horizontal = 3
 value = 13.0
 
-[node name="SlotsPerTeamLabel" type="Label" parent="LobbyPanel/Layout/Configuration"]
+[node name="SlotsPerTeamLabel" type="Label" parent="LobbyPanel/Layout/Configuration/Editor"]
 layout_mode = 2
 text = "Slots / team"
 
-[node name="SlotsPerTeamInput" type="SpinBox" parent="LobbyPanel/Layout/Configuration"]
+[node name="SlotsPerTeamInput" type="SpinBox" parent="LobbyPanel/Layout/Configuration/Editor"]
 layout_mode = 2
 size_flags_horizontal = 3
 value = 2.0
 
-[node name="SpectatorSlotsLabel" type="Label" parent="LobbyPanel/Layout/Configuration"]
+[node name="SpectatorSlotsLabel" type="Label" parent="LobbyPanel/Layout/Configuration/Editor"]
 layout_mode = 2
 text = "Spectator slots"
 
-[node name="SpectatorSlotsInput" type="SpinBox" parent="LobbyPanel/Layout/Configuration"]
+[node name="SpectatorSlotsInput" type="SpinBox" parent="LobbyPanel/Layout/Configuration/Editor"]
 layout_mode = 2
 size_flags_horizontal = 3
 value = 6.0
 
-[node name="Actions" type="HBoxContainer" parent="LobbyPanel/Layout"]
+[node name="Actions" type="VBoxContainer" parent="LobbyPanel/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SettingsActions" type="HBoxContainer" parent="LobbyPanel/Layout/Actions"]
 layout_mode = 2
 
-[node name="ApplyConfigButton" type="Button" parent="LobbyPanel/Layout/Actions"]
+[node name="EditConfigButton" type="Button" parent="LobbyPanel/Layout/Actions/SettingsActions"]
 layout_mode = 2
-text = "Apply settings"
+size_flags_horizontal = 3
+text = "Edit settings"
 
-[node name="LineupLockButton" type="Button" parent="LobbyPanel/Layout/Actions"]
+[node name="ApplyConfigButton" type="Button" parent="LobbyPanel/Layout/Actions/SettingsActions"]
+visible = false
 layout_mode = 2
+size_flags_horizontal = 3
+text = "Apply"
+
+[node name="CancelConfigButton" type="Button" parent="LobbyPanel/Layout/Actions/SettingsActions"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Cancel"
+
+[node name="HostActions" type="VBoxContainer" parent="LobbyPanel/Layout/Actions"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="RoomActions" type="VBoxContainer" parent="LobbyPanel/Layout/Actions/HostActions"]
+layout_mode = 2
+
+[node name="LineupLockButton" type="Button" parent="LobbyPanel/Layout/Actions/HostActions/RoomActions"]
+layout_mode = 2
+size_flags_horizontal = 3
 text = "Lock lineup"
 
-[node name="ConfigLockButton" type="Button" parent="LobbyPanel/Layout/Actions"]
+[node name="ConfigLockButton" type="Button" parent="LobbyPanel/Layout/Actions/HostActions/RoomActions"]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Lock room config"
 
-[node name="StartMatchButton" type="Button" parent="LobbyPanel/Layout/Actions"]
+[node name="MatchActions" type="HBoxContainer" parent="LobbyPanel/Layout/Actions/HostActions"]
 layout_mode = 2
-text = "Start match"
 
-[node name="EndMatchButton" type="Button" parent="LobbyPanel/Layout/Actions"]
+[node name="StartMatchButton" type="Button" parent="LobbyPanel/Layout/Actions/HostActions/MatchActions"]
+visible = false
 layout_mode = 2
-text = "End match"
+size_flags_horizontal = 3
+text = "Start match"
 
 [node name="Teams" type="HBoxContainer" parent="LobbyPanel/Layout"]
 layout_mode = 2
 size_flags_vertical = 3
+theme_override_constants/separation = 8
 
 [node name="TeamA" type="VBoxContainer" parent="LobbyPanel/Layout/Teams"]
 layout_mode = 2
@@ -125,6 +169,7 @@ text = "TEAM A"
 
 [node name="Slots" type="VBoxContainer" parent="LobbyPanel/Layout/Teams/TeamA"]
 layout_mode = 2
+theme_override_constants/separation = 4
 
 [node name="TeamB" type="VBoxContainer" parent="LobbyPanel/Layout/Teams"]
 layout_mode = 2
@@ -136,9 +181,11 @@ text = "TEAM B"
 
 [node name="Slots" type="VBoxContainer" parent="LobbyPanel/Layout/Teams/TeamB"]
 layout_mode = 2
+theme_override_constants/separation = 4
 
 [node name="Spectators" type="VBoxContainer" parent="LobbyPanel/Layout"]
 layout_mode = 2
+theme_override_constants/separation = 4
 
 [node name="SpectatorsLabel" type="Label" parent="LobbyPanel/Layout/Spectators"]
 layout_mode = 2
@@ -147,6 +194,7 @@ text = "SPECTATORS"
 [node name="SpectatorList" type="Label" parent="LobbyPanel/Layout/Spectators"]
 layout_mode = 2
 text = "No Spectators"
+autowrap_mode = 3
 
 [node name="RoleControls" type="HBoxContainer" parent="LobbyPanel/Layout"]
 visible = false
@@ -174,3 +222,4 @@ text = "Next target"
 [node name="Status" type="Label" parent="LobbyPanel/Layout"]
 layout_mode = 2
 text = "Waiting for room state."
+autowrap_mode = 3

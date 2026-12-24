@@ -1,9 +1,9 @@
 using Godot;
 
 /// <summary>
-/// Owns the pistol's local muzzle, tracer, impact and audio presentation.
+/// Owns a firearm's local muzzle, tracer, impact and audio presentation.
 /// </summary>
-public partial class PistolPresentation : Node2D
+public partial class WeaponPresentation : Node2D
 {
     [ExportGroup("Visuals")]
     [Export(PropertyHint.Range, "0.01, 1, 0.01")]

@@ -1,11 +1,13 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/PlayerController.cs" id="1_controller"]
 [ext_resource type="Script" path="res://scripts/player/PlayerMovement.cs" id="2_movement"]
-[ext_resource type="Script" path="res://scripts/player/PlayerEquipment.cs" id="3_equipment"]
+[ext_resource type="Script" path="res://scripts/player/PlayerInventory.cs" id="3_inventory"]
 [ext_resource type="Script" path="res://scripts/player/PlayerAim.cs" id="4_aim"]
 [ext_resource type="Script" path="res://scripts/player/PlayerHealth.cs" id="5_health"]
 [ext_resource type="PackedScene" path="res://scenes/items/pistol.tscn" id="7_pistol"]
+[ext_resource type="PackedScene" path="res://scenes/items/light_rifle.tscn" id="14_light_rifle"]
+[ext_resource type="PackedScene" path="res://scenes/items/sniper.tscn" id="15_sniper"]
 [ext_resource type="Script" path="res://scripts/player/adapters/PlayerControlBinding.cs" id="8_binding"]
 [ext_resource type="Script" path="res://scripts/player/adapters/PlayerInputAdapter.cs" id="9_input"]
 [ext_resource type="Script" path="res://scripts/player/adapters/PlayerLocalViewAdapter.cs" id="10_local_view"]
@@ -38,7 +40,7 @@ properties/5/replication_mode = 2
 properties/6/path = NodePath("ControlBinding:IsOwnerConnected")
 properties/6/spawn = true
 properties/6/replication_mode = 2
-properties/7/path = NodePath("Equipment:SelectedSlot")
+properties/7/path = NodePath("Inventory:SelectedItemId")
 properties/7/spawn = true
 properties/7/replication_mode = 2
 
@@ -70,13 +72,19 @@ script = ExtResource("13_physics")
 [node name="Movement" type="Node" parent="."]
 script = ExtResource("2_movement")
 
-[node name="Equipment" type="Node2D" parent="."]
-script = ExtResource("3_equipment")
+[node name="Inventory" type="Node2D" parent="."]
+script = ExtResource("3_inventory")
 
-[node name="AimOrigin" type="Marker2D" parent="Equipment"]
+[node name="AimOrigin" type="Marker2D" parent="Inventory"]
 script = ExtResource("4_aim")
 
-[node name="EquippedItem" parent="Equipment" instance=ExtResource("7_pistol")]
+[node name="Weapons" type="Node2D" parent="Inventory"]
+
+[node name="Pistol" parent="Inventory/Weapons" instance=ExtResource("7_pistol")]
+
+[node name="LightRifle" parent="Inventory/Weapons" instance=ExtResource("14_light_rifle")]
+
+[node name="Sniper" parent="Inventory/Weapons" instance=ExtResource("15_sniper")]
 
 [node name="Health" type="Node" parent="."]
 script = ExtResource("5_health")

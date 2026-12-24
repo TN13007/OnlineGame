@@ -85,11 +85,11 @@ public partial class NetworkPeerIntegrationTest : Node
         roundController.PrepareDurationSeconds = 0.25;
         roundController.ResultDurationSeconds = 3.0;
 
-        main.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/LineupLockButton")
+        main.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/HostActions/RoomActions/LineupLockButton")
             .EmitSignal(BaseButton.SignalName.Pressed);
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
-        main.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/StartMatchButton")
+        main.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/HostActions/MatchActions/StartMatchButton")
             .EmitSignal(BaseButton.SignalName.Pressed);
 
         await WaitUntil(
@@ -99,6 +99,34 @@ public partial class NetworkPeerIntegrationTest : Node
             () => File.Exists(readyFile),
             "client confirmation of its Player and Prepare phase");
         await RunHostVisibilityAcceptance(main, spawnedPlayers, readyFile);
+
+        PlayerController hostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        PlayerController remoteInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        if (!hostInventoryPlayer.Inventory.TrySelectItem("light_rifle"))
+        {
+            throw new InvalidOperationException("Host could not select its Light Rifle inventory item.");
+        }
+        WriteMarker(readyFile, "host-selected-light-rifle");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-selection-requested")),
+            "client selecting Sniper through the authoritative Inventory RPC");
+        await WaitUntil(
+            () => remoteInventoryPlayer.Inventory.SelectedItemId == "sniper",
+            "Host observing the client's replicated Sniper selection");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-invalid-selection-requested")),
+            "client submitting an invalid inventory item ID");
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        for (int frame = 0; frame < 10; frame++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        if (remoteInventoryPlayer.Inventory.SelectedItemId != "sniper")
+        {
+            throw new InvalidOperationException("Host accepted a selection for an item the Player does not own.");
+        }
+
+        GD.Print("E2E_INVENTORY_SELECTION_PASS host_to_client=true client_to_host=true invalid_item_rejected=true.");
 
         MatchController matchController = main.GetNode<MatchController>("MatchController");
         MatchAvatarManager avatarManager = main.GetNode<MatchAvatarManager>("MatchAvatarManager");
@@ -433,6 +461,33 @@ public partial class NetworkPeerIntegrationTest : Node
         GD.Print("E2E_HOST_DISCONNECTED");
     }
 
+    private static void PressJoin(Node main)
+    {
+        Button joinButton = main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton");
+        joinButton.EmitSignal(BaseButton.SignalName.Pressed);
+        joinButton.EmitSignal(BaseButton.SignalName.Pressed);
+    }
+
+    private static void LeaveMatchThroughMenu(Node main)
+    {
+        Main mainController = main as Main
+            ?? throw new InvalidOperationException("Main scene root is not a Main controller.");
+        mainController._UnhandledInput(new InputEventKey
+        {
+            Keycode = Key.Escape,
+            Pressed = true
+        });
+
+        PanelContainer escapeMenu = main.GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
+        if (!escapeMenu.Visible)
+        {
+            throw new InvalidOperationException("Escape did not open the in-match menu.");
+        }
+
+        main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/LeaveRoomButton")
+            .EmitSignal(BaseButton.SignalName.Pressed);
+    }
+
     private async Task RunClient(
         Node main,
         NetworkConnection connection,
@@ -442,8 +497,7 @@ public partial class NetworkPeerIntegrationTest : Node
         string readyFile)
     {
         main.GetNode<LineEdit>("CanvasLayer/SessionPanel/Layout/AddressInput").Text = "127.0.0.1";
-        main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton")
-            .EmitSignal(BaseButton.SignalName.Pressed);
+        PressJoin(main);
 
         await WaitUntil(
             () => connection.IsConnectionEstablished,
@@ -454,6 +508,31 @@ public partial class NetworkPeerIntegrationTest : Node
             "room snapshot, replicated Players and Prepare phase");
         AssertClientIsTeamB(main, roomLobby, spawnedPlayers);
         File.WriteAllText(readyFile, "client-ready");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "host-selected-light-rifle")),
+            "Host selecting its Light Rifle");
+        PlayerInventoryNetwork inventoryNetwork = main.GetNode<PlayerInventoryNetwork>("PlayerInventoryNetwork");
+        PlayerController localInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        PlayerController remoteHostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        await WaitUntil(
+            () => remoteHostInventoryPlayer.Inventory.SelectedItemId == "light_rifle",
+            "client receiving the Host's selected Light Rifle");
+        inventoryNetwork.SubmitSelection(localInventoryPlayer, "sniper");
+        await WaitUntil(
+            () => localInventoryPlayer.Inventory.SelectedItemId == "sniper",
+            "client receiving its own Host-approved Sniper selection");
+        WriteMarker(readyFile, "client-selection-requested");
+        inventoryNetwork.SubmitSelection(localInventoryPlayer, "not-owned");
+        for (int frame = 0; frame < 10; frame++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        if (localInventoryPlayer.Inventory.SelectedItemId != "sniper")
+        {
+            throw new InvalidOperationException("Client changed its selection to an item it does not own.");
+        }
+        WriteMarker(readyFile, "client-invalid-selection-requested");
+        GD.Print("E2E_CLIENT_INVENTORY_SELECTION_PASS host_replication=true client_selection=true invalid_item_rejected=true.");
         GD.Print("E2E_CLIENT_MATCH_READY team=1.");
         await RunClientVisibilityAcceptance(main, spawnedPlayers, readyFile);
 
@@ -461,8 +540,7 @@ public partial class NetworkPeerIntegrationTest : Node
             () => roundController.CurrentPhase == GameState.RoundPhase.Combat,
             "client observing offline-reservation warm-up Combat");
         AssertBarrierState(main, combatOpen: true, "client offline-reservation warm-up Combat");
-        main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton")
-            .EmitSignal(BaseButton.SignalName.Pressed);
+        LeaveMatchThroughMenu(main);
         await WaitUntil(
             () => connection.State == NetworkConnection.ConnectionState.Disconnected,
             "client disconnecting during warm-up Combat");
@@ -471,8 +549,7 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "allow-offline-reconnect")),
             "host resetting the eliminated offline Player in Prepare");
-        main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton")
-            .EmitSignal(BaseButton.SignalName.Pressed);
+        PressJoin(main);
         await WaitUntil(
             () => IsResumedClientReady(main, roomLobby, spawnedPlayers),
             "client reconnecting after its offline Avatar was reset");
@@ -517,8 +594,7 @@ public partial class NetworkPeerIntegrationTest : Node
         }
 
         WriteMarker(readyFile, "client-p1-result");
-        main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton")
-            .EmitSignal(BaseButton.SignalName.Pressed);
+        LeaveMatchThroughMenu(main);
         await WaitUntil(
             () => connection.State == NetworkConnection.ConnectionState.Disconnected,
             "client disconnecting during connected-death Result");
@@ -527,8 +603,7 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "allow-p1-reconnect")),
             "host resetting the P1 Avatar during Prepare");
-        main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton")
-            .EmitSignal(BaseButton.SignalName.Pressed);
+        PressJoin(main);
         await WaitUntil(
             () => IsResumedClientReady(main, roomLobby, spawnedPlayers),
             "client reconnecting in P1 Prepare");

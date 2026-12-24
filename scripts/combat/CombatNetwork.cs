@@ -115,6 +115,7 @@ public partial class CombatNetwork : Node
             return;
         }
 
+        string weaponItemId = player.Inventory.SelectedItemId;
         Vector2 origin = player.GetShotOrigin();
         ShotResult result = player.ResolveAuthoritativeShot(aimRotation);
         if (!result.WasFired)
@@ -127,6 +128,7 @@ public partial class CombatNetwork : Node
             MethodName.ReceiveShotResult,
             senderPeerId,
             shotId,
+            weaponItemId,
             origin,
             result.Hit,
             result.HitPosition,
@@ -152,6 +154,7 @@ public partial class CombatNetwork : Node
     private void ReceiveShotResult(
         int shooterPeerId,
         long shotId,
+        string weaponItemId,
         Vector2 origin,
         bool hit,
         Vector2 hitPosition,
@@ -178,7 +181,7 @@ public partial class CombatNetwork : Node
         }
         else
         {
-            player.ShowRemoteShot(origin, result);
+            player.ShowRemoteShot(weaponItemId, origin, result);
         }
     }
 

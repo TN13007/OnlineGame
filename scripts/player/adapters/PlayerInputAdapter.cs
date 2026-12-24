@@ -13,9 +13,10 @@ public partial class PlayerInputAdapter : Node
     private PlayerController? _player;
     private PlayerControlBinding? _binding;
     private PlayerAim? _aim;
-    private PlayerEquipment? _equipment;
+    private PlayerInventory? _inventory;
     private bool _captureRequested;
     private bool _ownsLocalInput;
+    private bool _inputSuspended;
     private bool _stopping;
     private float _requestedRotation;
     private long _nextShotId;
@@ -27,15 +28,18 @@ public partial class PlayerInputAdapter : Node
     public event Action<Vector2, float>? MovementUpdated;
     public event Action<long, float>? ShotRequested;
     public event Action<bool>? InteractUpdated;
-    public event Action<int>? EquipmentSlotRequested;
+    public event Action<string>? InventoryItemSelectionRequested;
     public event Action? DropItemRequested;
+
+    public bool IsInputSuspended => _inputSuspended;
 
     public override void _Ready()
     {
         _player = GetParent<PlayerController>();
         _binding = GetParent().GetNode<PlayerControlBinding>("ControlBinding");
-        _aim = GetParent().GetNode<PlayerAim>("Equipment/AimOrigin");
-        _equipment = GetParent().GetNode<PlayerEquipment>("Equipment");
+        _aim = GetParent().GetNode<PlayerAim>("Inventory/AimOrigin");
+        _inventory = GetParent().GetNode<PlayerInventory>("Inventory");
+        _inputSuspended = _player.IsLocalInputSuspended;
         _requestedRotation = _player.Rotation;
         _binding.BindingChanged += OnBindingChanged;
         RefreshLocalInputOwnership();
@@ -45,17 +49,6 @@ public partial class PlayerInputAdapter : Node
     {
         if (!CanReadLocalInput())
         {
-            return;
-        }
-
-        if (@event is InputEventKey keyEvent
-            && keyEvent.Pressed
-            && !keyEvent.Echo
-            && keyEvent.Keycode == Key.Escape)
-        {
-            _captureRequested = false;
-            ApplyMouseCapture();
-            GetViewport().SetInputAsHandled();
             return;
         }
 
@@ -74,40 +67,60 @@ public partial class PlayerInputAdapter : Node
             return;
         }
 
-        if (@event.IsActionPressed("slot_primary"))
+        if (@event.IsActionPressed("inventory_item_1"))
         {
-            EquipmentSlotRequested?.Invoke(PlayerEquipment.PrimarySlot);
+            RequestInventorySelection(0);
             GetViewport().SetInputAsHandled();
             return;
         }
-
-        if (@event.IsActionPressed("slot_bomb"))
+        if (@event.IsActionPressed("inventory_item_2"))
         {
-            EquipmentSlotRequested?.Invoke(PlayerEquipment.BombSlot);
+            RequestInventorySelection(1);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (@event.IsActionPressed("inventory_item_3"))
+        {
+            RequestInventorySelection(2);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (@event.IsActionPressed("inventory_item_4"))
+        {
+            RequestInventorySelection(3);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (@event is InputEventMouseButton wheel
+            && wheel.Pressed
+            && wheel.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
+        {
+            int direction = wheel.ButtonIndex == MouseButton.WheelDown ? 1 : -1;
+            string nextItemId = _inventory?.GetCycledItemId(direction) ?? string.Empty;
+            if (!string.IsNullOrEmpty(nextItemId))
+            {
+                InventoryItemSelectionRequested?.Invoke(nextItemId);
+            }
             GetViewport().SetInputAsHandled();
             return;
         }
 
         if (@event.IsActionPressed("drop_item"))
         {
-            DropItemRequested?.Invoke();
+            if (_inventory?.IsBombSelected == true)
+            {
+                DropItemRequested?.Invoke();
+            }
             GetViewport().SetInputAsHandled();
             return;
         }
 
         if (@event.IsActionPressed("fire"))
         {
-            if (_aim is not null && _equipment is not null)
+            if (_inventory?.IsSelectedAutomatic != true)
             {
-                long shotId = ++_nextShotId;
-                Vector2 origin = _aim.GetOrigin();
-                Vector2 direction = _aim.GetDirection(_requestedRotation);
-                if (_equipment.PredictShot(shotId, origin, direction))
-                {
-                    ShotRequested?.Invoke(shotId, _requestedRotation);
-                }
+                RequestShot();
             }
-
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -137,6 +150,14 @@ public partial class PlayerInputAdapter : Node
             "move_up",
             "move_down");
         MovementUpdated?.Invoke(direction, _requestedRotation);
+
+        if (_captureRequested
+            && Input.MouseMode == Input.MouseModeEnum.Captured
+            && _inventory?.IsSelectedAutomatic == true
+            && Input.IsActionPressed("fire"))
+        {
+            RequestShot();
+        }
 
         bool interactPressed = Input.IsActionPressed("interact");
         if (interactPressed != _interactHeld)
@@ -174,6 +195,17 @@ public partial class PlayerInputAdapter : Node
 
     public void RefreshOwnership()
     {
+        RefreshLocalInputOwnership();
+    }
+
+    public void SetInputSuspended(bool suspended)
+    {
+        if (_inputSuspended == suspended)
+        {
+            return;
+        }
+
+        _inputSuspended = suspended;
         RefreshLocalInputOwnership();
     }
 
@@ -217,9 +249,31 @@ public partial class PlayerInputAdapter : Node
         }
     }
 
+    private void RequestInventorySelection(int index)
+    {
+        string itemId = _inventory?.GetItemIdAt(index) ?? string.Empty;
+        if (!string.IsNullOrEmpty(itemId))
+        {
+            InventoryItemSelectionRequested?.Invoke(itemId);
+        }
+    }
+
+    private void RequestShot()
+    {
+        if (_aim is null || _inventory is null) return;
+        long shotId = ++_nextShotId;
+        Vector2 origin = _aim.GetOrigin();
+        Vector2 direction = _aim.GetDirection(_requestedRotation);
+        if (_inventory.PredictShot(shotId, origin, direction))
+        {
+            ShotRequested?.Invoke(shotId, _requestedRotation);
+        }
+    }
+
     private bool CanReadLocalInput()
     {
         return !_stopping
+            && !_inputSuspended
             && _player is not null
             && GodotObject.IsInstanceValid(_player)
             && _player.IsAlive
@@ -234,6 +288,7 @@ public partial class PlayerInputAdapter : Node
     private void RefreshLocalInputOwnership()
     {
         bool shouldOwnInput = !_stopping
+            && !_inputSuspended
             && _player is not null
             && _player.IsAlive
             && _binding?.IsLocalOwner == true;

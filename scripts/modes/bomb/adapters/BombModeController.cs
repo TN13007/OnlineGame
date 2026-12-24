@@ -212,7 +212,7 @@ public partial class BombModeController : Node
             && carrier is not null)
         {
             _worldObject?.SuppressPickupUntilExit(carrier);
-            carrier.Equipment.SetBombAvailable(false);
+            carrier.Inventory.RemoveBombItem();
         }
 
         NumericsVector2 position = new(lastAuthoritativePosition.X, lastAuthoritativePosition.Y);
@@ -281,7 +281,7 @@ public partial class BombModeController : Node
         _worldObject?.ConfigureAuthority(false);
         _worldObject?.ResetPickupRestrictions();
         _worldObject?.ApplySnapshot(BombModeSnapshot.Inactive());
-        ClearAllBombSlots();
+        ClearAllBombItems();
     }
 
     public override void _PhysicsProcess(double delta)
@@ -396,7 +396,7 @@ public partial class BombModeController : Node
         _objective = null;
         _roundRuntime = null;
         ClearInteractionStates();
-        ClearAllBombSlots();
+        ClearAllBombItems();
         _worldObject?.ResetPickupRestrictions();
         _worldObject?.ApplySnapshot(BombModeSnapshot.Inactive(CurrentRoundIndex));
         _snapshotElapsedSeconds = 0.0;
@@ -517,33 +517,6 @@ public partial class BombModeController : Node
         }
     }
 
-    public bool TrySelectEquipmentSlot(int matchPlayerId, int slot)
-    {
-        if (!_matchActive
-            || !IsServer()
-            || _roundController?.CurrentPhase != GameState.RoundPhase.Combat
-            || _matchController is null
-            || _avatarManager is null
-            || _matchController.IsForfeited(matchPlayerId)
-            || !_matchController.TryGetPeerId(matchPlayerId, out _)
-            || !_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
-            || player is null
-            || !player.IsAlive
-            || !player.ControlBinding.IsOwnerConnected)
-        {
-            return false;
-        }
-
-        if (slot == PlayerEquipment.BombSlot
-            && (_objective?.State.CarrierMatchPlayerId != matchPlayerId
-                || _objective.State.Phase is not (BombObjectivePhase.Carried or BombObjectivePhase.Planting)))
-        {
-            return false;
-        }
-
-        return player.Equipment.TrySelectSlot(slot);
-    }
-
     public bool TryDropBomb(int matchPlayerId)
     {
         if (!_matchActive
@@ -556,8 +529,8 @@ public partial class BombModeController : Node
             || player is null
             || !player.IsAlive
             || !player.ControlBinding.IsOwnerConnected
-            || !player.Equipment.HasBomb
-            || player.Equipment.SelectedSlot != PlayerEquipment.BombSlot)
+            || !player.Inventory.HasBombItem
+            || !player.Inventory.IsBombSelected)
         {
             return false;
         }
@@ -569,8 +542,8 @@ public partial class BombModeController : Node
             return false;
         }
 
+        // TryDrop emits synchronously; its snapshot projects the updated Inventory.
         _worldObject?.SuppressPickupUntilExit(player);
-        player.Equipment.SetBombAvailable(false);
         return true;
     }
 
@@ -586,14 +559,22 @@ public partial class BombModeController : Node
         {
             if (GodotObject.IsInstanceValid(player))
             {
-                bool carriesBomb = snapshot.CarrierPeerId > 0
+                bool carriesBomb = (snapshot.Phase is BombObjectivePhase.Carried or BombObjectivePhase.Planting)
+                    && snapshot.CarrierPeerId > 0
                     && player.ControlBinding.OwnerPeerId == snapshot.CarrierPeerId;
-                player.Equipment.SetBombAvailable(carriesBomb);
+                if (carriesBomb)
+                {
+                    player.Inventory.AddBombItem();
+                }
+                else
+                {
+                    player.Inventory.RemoveBombItem();
+                }
             }
         }
     }
 
-    private void ClearAllBombSlots()
+    private void ClearAllBombItems()
     {
         if (_avatarManager is null)
         {
@@ -604,7 +585,7 @@ public partial class BombModeController : Node
         {
             if (GodotObject.IsInstanceValid(player))
             {
-                player.Equipment.SetBombAvailable(false);
+                player.Inventory.RemoveBombItem();
             }
         }
     }

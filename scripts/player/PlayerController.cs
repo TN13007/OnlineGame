@@ -11,10 +11,11 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private int _teamId;
     private Color _bodyColor = new(0.2f, 0.72f, 0.92f, 1.0f);
     private bool _sessionStopping;
+    private bool _localInputSuspended;
 
     private PlayerRuntime? _runtime;
     private PlayerMovement? _movement;
-    private PlayerEquipment? _equipment;
+    private PlayerInventory? _inventory;
     private PlayerAim? _aim;
     private PlayerHealth? _health;
     private PlayerPresentation? _presentation;
@@ -54,9 +55,25 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public bool IsAlive => _runtime?.State.IsAlive == true;
     public int MaximumHealth => _runtime?.State.MaximumHealth
         ?? PlayerConfiguration.DefaultMaximumHealth;
-    public PlayerEquipment Equipment => _equipment ?? GetNode<PlayerEquipment>("Equipment");
-    public PlayerAim Aim => _aim ?? GetNode<PlayerAim>("Equipment/AimOrigin");
+    public PlayerInventory Inventory => _inventory ?? GetNode<PlayerInventory>("Inventory");
+    public PlayerAim Aim => _aim ?? GetNode<PlayerAim>("Inventory/AimOrigin");
     public bool IsCameraActive => _localView?.IsCameraActive == true;
+
+    public bool IsLocalInputSuspended => _localInputSuspended;
+
+    public void SetLocalInputSuspended(bool suspended)
+    {
+        _localInputSuspended = suspended;
+        _inputAdapter?.SetInputSuspended(suspended);
+    }
+
+    private bool _healthLabelVisible = true;
+
+    public void SetHealthLabelVisible(bool visible)
+    {
+        _healthLabelVisible = visible;
+        _presentation?.SetHealthLabelVisible(visible);
+    }
 
     /// <summary>
     /// Conservative world-space radius derived from the Player collision shape.
@@ -85,7 +102,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public event Action<PlayerController, Vector2, float>? InputUpdated;
     public event Action<PlayerController, long, float>? ShotRequested;
     public event Action<PlayerController, bool>? InteractUpdated;
-    public event Action<PlayerController, int>? EquipmentSlotRequested;
+    public event Action<PlayerController, string>? InventoryItemSelectionRequested;
+    public event Action<PlayerController>? InventoryChanged;
     public event Action<PlayerController>? DropItemRequested;
     public event Action<PlayerController>? Eliminated;
     public event Action<PlayerController, bool>? CameraActiveChanged;
@@ -96,12 +114,14 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _collisionShape = ResolveCollisionShape();
         _visibilitySynchronizer = ResolveVisibilitySynchronizer();
         _movement = GetNode<PlayerMovement>("Movement");
-        _equipment = GetNode<PlayerEquipment>("Equipment");
-        _aim = GetNode<PlayerAim>("Equipment/AimOrigin");
+        _inventory = GetNode<PlayerInventory>("Inventory");
+        _aim = GetNode<PlayerAim>("Inventory/AimOrigin");
         _health = GetNode<PlayerHealth>("Health");
         _presentation = GetNode<PlayerPresentation>("Presentation");
+        _presentation.SetHealthLabelVisible(_healthLabelVisible);
         _inputAdapter = GetNode<PlayerInputAdapter>("PlayerInput");
         _localView = GetNode<PlayerLocalViewAdapter>("LocalView");
+        _inputAdapter.SetInputSuspended(_localInputSuspended);
         _simulation = GetNode<PlayerSimulationAdapter>("Simulation");
         _physics = GetNode<PlayerPhysicsAdapter>("Physics");
 
@@ -114,12 +134,13 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
         _health.HealthValueChanged += OnHealthChanged;
         _health.Initialize(this);
-        _equipment.Initialize(this);
+        _inventory.Initialize(this);
+        _inventory.InventoryChanged += OnInventoryChanged;
 
         _inputAdapter.MovementUpdated += OnLocalMovementUpdated;
         _inputAdapter.ShotRequested += OnLocalShotRequested;
         _inputAdapter.InteractUpdated += OnLocalInteractUpdated;
-        _inputAdapter.EquipmentSlotRequested += OnLocalEquipmentSlotRequested;
+        _inputAdapter.InventoryItemSelectionRequested += OnLocalInventoryItemSelectionRequested;
         _inputAdapter.DropItemRequested += OnLocalDropItemRequested;
         _localView.CameraActiveChanged += OnCameraActiveChanged;
         OnCameraActiveChanged(_localView.IsCameraActive);
@@ -216,27 +237,26 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         Rotation = 0.0f;
         Velocity = Vector2.Zero;
         _inputAdapter?.ResetAim(0.0f);
-        _equipment?.SetBombAvailable(false);
-        _equipment?.TrySelectSlot(PlayerEquipment.PrimarySlot);
+        _inventory?.ResetForRound();
         _runtime?.ResetMovement(0.0f);
         _runtime?.Restore();
     }
 
     public ShotResult ResolveAuthoritativeShot(float aimRotation)
     {
-        if (_aim is null || _equipment is null)
+        if (_aim is null || _inventory is null)
         {
             return ShotResult.NotFired;
         }
 
-        return _equipment.ResolveAuthoritativeShot(
+        return _inventory.ResolveAuthoritativeShot(
             _aim.GetOrigin(),
             _aim.GetDirection(aimRotation));
     }
 
     public void ConfirmShot(long shotId, ShotResult result)
     {
-        _equipment?.ConfirmShot(shotId, result);
+        _inventory?.ConfirmShot(shotId, result);
     }
 
     public Vector2 GetShotOrigin()
@@ -244,14 +264,14 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         return _aim?.GetOrigin() ?? GlobalPosition;
     }
 
-    public void ShowRemoteShot(Vector2 origin, ShotResult result)
+    public void ShowRemoteShot(string weaponItemId, Vector2 origin, ShotResult result)
     {
-        _equipment?.ShowRemoteShot(origin, result);
+        _inventory?.ShowRemoteShot(weaponItemId, origin, result);
     }
 
     public void RejectShot(long shotId)
     {
-        _equipment?.RejectShot(shotId);
+        _inventory?.RejectShot(shotId);
     }
 
     public void TakeDamage(DamageInfo damageInfo)
@@ -280,6 +300,11 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             _health.HealthValueChanged -= OnHealthChanged;
         }
 
+        if (_inventory is not null)
+        {
+            _inventory.InventoryChanged -= OnInventoryChanged;
+        }
+
         if (_localView is not null)
         {
             _localView.CameraActiveChanged -= OnCameraActiveChanged;
@@ -296,7 +321,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             _inputAdapter.MovementUpdated -= OnLocalMovementUpdated;
             _inputAdapter.ShotRequested -= OnLocalShotRequested;
             _inputAdapter.InteractUpdated -= OnLocalInteractUpdated;
-            _inputAdapter.EquipmentSlotRequested -= OnLocalEquipmentSlotRequested;
+            _inputAdapter.InventoryItemSelectionRequested -= OnLocalInventoryItemSelectionRequested;
             _inputAdapter.DropItemRequested -= OnLocalDropItemRequested;
         }
     }
@@ -369,9 +394,14 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         InteractUpdated?.Invoke(this, isHoldingInteract);
     }
 
-    private void OnLocalEquipmentSlotRequested(int slot)
+    private void OnLocalInventoryItemSelectionRequested(string itemId)
     {
-        EquipmentSlotRequested?.Invoke(this, slot);
+        InventoryItemSelectionRequested?.Invoke(this, itemId);
+    }
+
+    private void OnInventoryChanged()
+    {
+        InventoryChanged?.Invoke(this);
     }
 
     private void OnLocalDropItemRequested()
