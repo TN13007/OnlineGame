@@ -173,7 +173,7 @@ public partial class PlayerVisionIntegrationTest : Node2D
 
     private void CaptureScreenshot()
     {
-        string outputDirectory = Environment.GetEnvironmentVariable(
+        string outputDirectory = System.Environment.GetEnvironmentVariable(
             "ONLINEGAME_SCREENSHOT_DIR") ?? string.Empty;
         if (string.IsNullOrWhiteSpace(outputDirectory))
         {
