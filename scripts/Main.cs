@@ -29,6 +29,7 @@ public partial class Main : Node2D
     private PanelContainer _sessionPanel = null!;
     private LineEdit _addressInput = null!;
     private Label _sessionStatus = null!;
+    private Label _mouseHint = null!;
     private Button _hostButton = null!;
     private Button _joinButton = null!;
     private Button _disconnectButton = null!;
@@ -40,6 +41,7 @@ public partial class Main : Node2D
         _sessionPanel = GetNode<PanelContainer>("CanvasLayer/SessionPanel");
         _addressInput = GetNode<LineEdit>("CanvasLayer/SessionPanel/Layout/AddressInput");
         _sessionStatus = GetNode<Label>("CanvasLayer/SessionPanel/Layout/SessionStatus");
+        _mouseHint = GetNode<Label>("CanvasLayer/SessionPanel/Layout/MouseHint");
         _hostButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/HostButton");
         _joinButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton");
         _disconnectButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton");
@@ -140,6 +142,7 @@ public partial class Main : Node2D
         _roomLobby.RoomChanged += OnRoomChanged;
 
         SetSessionControls(false);
+        _mouseHint.Visible = false;
         SetStatus("Not connected.");
     }
 
@@ -625,6 +628,7 @@ public partial class Main : Node2D
 
     private void OnMatchActiveChanged(bool active)
     {
+        _mouseHint.Visible = active;
         _spectatorTargetPeerId = 0;
         _bombModeController.SetMatchActive(active);
         _bombNetwork.SetSessionActive(active);
