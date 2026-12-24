@@ -31,6 +31,8 @@ public partial class PlayerInputAdapter : Node
     public event Action<int>? EquipmentSlotRequested;
     public event Action? DropItemRequested;
 
+    public bool IsInputSuspended => _inputSuspended;
+
     public override void _Ready()
     {
         _player = GetParent<PlayerController>();
