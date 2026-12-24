@@ -232,6 +232,44 @@ public partial class NetworkSessionLifecycleTest : Node
                 HitscanWeapon pistol = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/Pistol");
                 HitscanWeapon lightRifle = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/LightRifle");
                 HitscanWeapon sniper = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/Sniper");
+                WeaponDefinition pistolDefinition = pistol.Definition
+                    ?? throw new InvalidOperationException("Pistol has no WeaponDefinition.");
+                WeaponDefinition lightRifleDefinition = lightRifle.Definition
+                    ?? throw new InvalidOperationException("Light Rifle has no WeaponDefinition.");
+                WeaponDefinition sniperDefinition = sniper.Definition
+                    ?? throw new InvalidOperationException("Sniper has no WeaponDefinition.");
+
+                if (pistolDefinition.ResourcePath != "res://resources/weapons/pistol.tres"
+                    || lightRifleDefinition.ResourcePath != "res://resources/weapons/light_rifle.tres"
+                    || sniperDefinition.ResourcePath != "res://resources/weapons/sniper.tres"
+                    || ReferenceEquals(pistolDefinition, lightRifleDefinition)
+                    || ReferenceEquals(pistolDefinition, sniperDefinition)
+                    || ReferenceEquals(lightRifleDefinition, sniperDefinition)
+                    || pistolDefinition.ItemId != "pistol"
+                    || pistolDefinition.DisplayName != "Pistol"
+                    || pistolDefinition.IsAutomatic
+                    || pistolDefinition.Damage != 1
+                    || Mathf.Abs(pistolDefinition.Range - 700.0f) > 0.001f
+                    || Mathf.Abs(pistolDefinition.FireCooldown - 0.16f) > 0.001f
+                    || Mathf.Abs(pistolDefinition.SpreadAngleDegrees - 1.5f) > 0.001f
+                    || lightRifleDefinition.ItemId != "light_rifle"
+                    || lightRifleDefinition.DisplayName != "Light Rifle"
+                    || !lightRifleDefinition.IsAutomatic
+                    || lightRifleDefinition.Damage != 1
+                    || Mathf.Abs(lightRifleDefinition.Range - 850.0f) > 0.001f
+                    || Mathf.Abs(lightRifleDefinition.FireCooldown - 0.085f) > 0.001f
+                    || Mathf.Abs(lightRifleDefinition.SpreadAngleDegrees - 4.5f) > 0.001f
+                    || sniperDefinition.ItemId != "sniper"
+                    || sniperDefinition.DisplayName != "Sniper"
+                    || sniperDefinition.IsAutomatic
+                    || sniperDefinition.Damage != 3
+                    || Mathf.Abs(sniperDefinition.Range - 1400.0f) > 0.001f
+                    || Mathf.Abs(sniperDefinition.FireCooldown - 1.0f) > 0.001f
+                    || Mathf.Abs(sniperDefinition.SpreadAngleDegrees - 0.2f) > 0.001f)
+                {
+                    throw new InvalidOperationException("Weapon scenes must reference three distinct definitions with the current authored firing values.");
+                }
+
                 if (localPlayer.Inventory.ItemCount != 3
                     || localPlayer.Inventory.GetItemIdAt(0) != "pistol"
                     || localPlayer.Inventory.GetItemIdAt(1) != "light_rifle"

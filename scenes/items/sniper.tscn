@@ -1,8 +1,9 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/combat/HitscanWeapon.cs" id="1_pistol"]
 [ext_resource type="Script" path="res://scripts/combat/WeaponPresentation.cs" id="2_presentation"]
 [ext_resource type="AudioStream" path="res://assets/audio/pistol_shot.wav" id="3_shot"]
+[ext_resource type="Resource" path="res://resources/weapons/sniper.tres" id="4_definition"]
 
 [sub_resource type="Gradient" id="Gradient_light"]
 offsets = PackedFloat32Array(0, 1)
@@ -18,14 +19,7 @@ fill_to = Vector2(0.5, 0)
 
 [node name="Sniper" type="Node2D"]
 script = ExtResource("1_pistol")
-ItemId = "sniper"
-DisplayName = "Sniper"
-IsAutomatic = false
-Damage = 3
-Range = 1400.0
-FireCooldown = 1.0
-SpreadAngleDegrees = 0.2
-
+Definition = ExtResource("4_definition")
 [node name="WeaponRay" type="RayCast2D" parent="."]
 enabled = true
 target_position = Vector2(0, -700)

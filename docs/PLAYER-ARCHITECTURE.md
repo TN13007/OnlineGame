@@ -52,7 +52,8 @@ MatchAvatarManager (owns Avatar lifetime and indexes)
         |     +-- PlayerCamera
         +-- Inventory : PlayerInventory
         |     +-- AimOrigin : PlayerAim
-        |     +-- Weapons : Pistol, LightRifle, Sniper
+        |     +-- Weapons : runtime Pistol, LightRifle, Sniper nodes
+        |           each references one authored WeaponDefinition Resource
         |     +-- Carried entries: firearms + optional Bomb
         +-- MultiplayerSynchronizer
 ```
@@ -82,7 +83,9 @@ The Domain and Application objects are ordinary C# objects, not Godot Nodes:
 | `PlayerHealth` | Replicated Godot-facing HP property; project snapshots to/from PlayerRuntime | Own damage rules or check Host/Client authority |
 | `PlayerPresentation` | Health label, team/body color and VFX projection | Decide HP or elimination |
 | `PlayerLocalViewAdapter` | Enable local Player/spectator Camera2D | Decide PeerId binding or Player life state |
-| `PlayerInventory` / `PlayerAim` | Own ordered carried-item membership, selected item ID and firearm presentation references; Aim supplies shot origin/direction | Own Bomb objective state, Player identity or network permission |
+| `WeaponDefinition` | Immutable authored firearm identity and firing configuration shared by a weapon type | Own cooldown, RNG, owner, raycast or presentation state |
+| `HitscanWeapon` | One runtime firearm node; owns cooldown timestamps, spread RNG, RayCast2D hit resolution and calls WeaponPresentation using its definition | Own authored balance/configuration or inventory/network ownership |
+| `PlayerInventory` / `PlayerAim` | Own ordered carried-item membership, selected item ID and runtime firearm references; Aim supplies shot origin/direction | Own Bomb objective state, Player identity or network permission |
 | `MatchAvatarManager` | Create/register/reset/rebind/release Avatar nodes; MatchPlayerId and derived PeerId indexes | Implement Player health/movement rules |
 | `Main` | Compose systems and route lifecycle/gameplay events | Own Player child state or manipulate Avatar lifetime directly |
 
@@ -110,7 +113,7 @@ PlayerRuntime does not know whether a command came from local input or from an R
 ## 5. Damage and elimination flow
 
 1. CombatNetwork validates shot ownership, request sequence/cooldown and sender.
-2. The Host resolves the firearm selected in that Player's Inventory; `HitscanWeapon` owns its cooldown, spread, range and raycast, then calls `IDamageable.TakeDamage` on the hit actor.
+2. The Host resolves the firearm selected in that Player's Inventory. Its `WeaponDefinition` supplies immutable identity and firing values; the runtime `HitscanWeapon` owns cooldown, random spread state and raycast hit resolution, then calls `IDamageable.TakeDamage` on the hit actor.
 3. PlayerController forwards damage amount to PlayerRuntime; PlayerState applies the HP rule.
 4. Runtime state change is mirrored by PlayerHealth for MultiplayerSynchronizer and projected to presentation/collision adapters.
 5. When health reaches zero, Runtime emits one depletion event after the state projection.
@@ -156,7 +159,7 @@ MatchPlayerId and ResumeToken are not added to the Player replication contract. 
 ## 8. Lifecycle
 
 - **Construct:** Godot instantiates the Player scene and child adapters.
-- **Ready:** child adapters resolve their required sibling/parent nodes; PlayerController creates PlayerState/Runtime, initializes motor/Inventory and wires events. Inventory scans the three scene-owned firearm children and starts with Pistol selected.
+- **Ready:** child adapters resolve their required sibling/parent nodes; PlayerController creates PlayerState/Runtime, initializes motor/Inventory and wires events. Inventory scans the three scene-owned firearm children, each validates its assigned WeaponDefinition, and starts with Pistol selected.
 - **Active:** local InputAdapter only reads when this replica is the connected local owner and the Player is alive. SimulationAdapter only ticks on Host.
 - **Disconnect:** MatchAvatarManager sets `IsOwnerConnected=false` and clears pending movement; health, collision and life state remain unchanged.
 - **Elimination:** Domain transitions to zero HP; PlayerHealth/Presentation/Physics adapters update; MatchAvatarManager retains the Avatar.

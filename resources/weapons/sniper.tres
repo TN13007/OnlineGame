@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="WeaponDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/WeaponDefinition.cs" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+ItemId = "sniper"
+DisplayName = "Sniper"
+IsAutomatic = false
+Damage = 3
+Range = 1400.0
+FireCooldown = 1.0
+SpreadAngleDegrees = 0.2

@@ -6,28 +6,16 @@ using Godot;
 /// </summary>
 public partial class HitscanWeapon : Node2D, IUsableItem
 {
-    [ExportGroup("Identity")]
     [Export]
-    public string ItemId { get; set; } = "pistol";
+    public WeaponDefinition? Definition { get; set; }
 
-    [Export]
-    public string DisplayName { get; set; } = "Pistol";
-
-    [Export]
-    public bool IsAutomatic { get; set; }
-
-    [ExportGroup("Combat")]
-    [Export(PropertyHint.Range, "1, 10, 1, or_greater")]
-    public int Damage { get; set; } = 1;
-
-    [Export(PropertyHint.Range, "1, 2000, 1, or_greater")]
-    public float Range { get; set; } = 700.0f;
-
-    [Export(PropertyHint.Range, "0, 2, 0.01")]
-    public float FireCooldown { get; set; } = 0.16f;
-
-    [Export(PropertyHint.Range, "0, 30, 0.1")]
-    public float SpreadAngleDegrees { get; set; } = 1.5f;
+    public string ItemId => Definition?.ItemId ?? string.Empty;
+    public string DisplayName => Definition?.DisplayName ?? string.Empty;
+    public bool IsAutomatic => Definition?.IsAutomatic == true;
+    public int Damage => Definition?.Damage ?? 0;
+    public float Range => Definition?.Range ?? 0.0f;
+    public float FireCooldown => Definition?.FireCooldown ?? 0.0f;
+    public float SpreadAngleDegrees => Definition?.SpreadAngleDegrees ?? 0.0f;
 
     private RayCast2D? _weaponRay;
     private WeaponPresentation? _presentation;
@@ -35,14 +23,29 @@ public partial class HitscanWeapon : Node2D, IUsableItem
     private double _lastAuthoritativeShotTime = -1000.0;
     private double _lastPredictedShotTime = -1000.0;
     private readonly RandomNumberGenerator _rng = new();
+    private bool _hasValidDefinition;
 
     public override void _Ready()
     {
         _weaponRay = GetNode<RayCast2D>("WeaponRay");
         _presentation = GetNode<WeaponPresentation>("Presentation");
         _weaponRay.Enabled = false;
-        _weaponRay.TargetPosition = new Vector2(0.0f, -Mathf.Max(Range, 1.0f));
         _rng.Randomize();
+
+        if (Definition is null)
+        {
+            GD.PushError($"HitscanWeapon at {GetPath()} requires a WeaponDefinition resource.");
+            return;
+        }
+
+        if (!Definition.TryValidate(out string error))
+        {
+            GD.PushError($"HitscanWeapon at {GetPath()} has an invalid WeaponDefinition: {error}");
+            return;
+        }
+
+        _hasValidDefinition = true;
+        _weaponRay.TargetPosition = new Vector2(0.0f, -Definition.Range);
         ApplyOwnerException();
     }
 
@@ -66,7 +69,10 @@ public partial class HitscanWeapon : Node2D, IUsableItem
 
     public bool PredictShot(long shotId, Vector2 origin, Vector2 direction)
     {
-        if (direction.IsZeroApprox() || !IsFinite(direction) || !IsFinite(origin))
+        if (!_hasValidDefinition
+            || direction.IsZeroApprox()
+            || !IsFinite(direction)
+            || !IsFinite(origin))
         {
             return false;
         }
@@ -84,7 +90,8 @@ public partial class HitscanWeapon : Node2D, IUsableItem
 
     public ShotResult ResolveAuthoritativeShot(Vector2 origin, Vector2 direction)
     {
-        if (!Multiplayer.IsServer()
+        if (!_hasValidDefinition
+            || !Multiplayer.IsServer()
             || _weaponRay is null
             || direction.IsZeroApprox()
             || !IsFinite(direction)
@@ -132,7 +139,7 @@ public partial class HitscanWeapon : Node2D, IUsableItem
 
     private Vector2 ApplySpread(Vector2 direction)
     {
-        float spread = Mathf.Clamp(SpreadAngleDegrees, 0.0f, 180.0f);
+        float spread = Mathf.Clamp(Definition!.SpreadAngleDegrees, 0.0f, 180.0f);
         if (spread <= 0.0f)
         {
             return direction;
@@ -149,7 +156,7 @@ public partial class HitscanWeapon : Node2D, IUsableItem
             return ShotResult.NotFired;
         }
 
-        float shotRange = Mathf.Max(Range, 1.0f);
+        float shotRange = Definition!.Range;
         _weaponRay.GlobalPosition = origin;
         _weaponRay.GlobalRotation = direction.Angle() + Mathf.Pi / 2.0f;
         _weaponRay.TargetPosition = new Vector2(0.0f, -shotRange);
@@ -169,7 +176,7 @@ public partial class HitscanWeapon : Node2D, IUsableItem
             if (_weaponRay.GetCollider() is IDamageable damageable)
             {
                 damageable.TakeDamage(new DamageInfo(
-                    Mathf.Max(Damage, 1),
+                    Definition!.Damage,
                     _owner,
                     hitPosition,
                     hitNormal));
