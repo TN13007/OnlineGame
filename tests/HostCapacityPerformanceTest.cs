@@ -349,9 +349,9 @@ public partial class HostCapacityPerformanceTest : Node
 
         List<double> processFrameSamples = new(4096);
         List<double> physicsFrameSamples = new(2048);
-        long physicsFramesAtStart = Engine.GetPhysicsFrames();
-        long lastSampledPhysicsFrame = physicsFramesAtStart;
-        long physicsFramesSkippedBetweenSamples = 0;
+        ulong physicsFramesAtStart = Engine.GetPhysicsFrames();
+        ulong lastSampledPhysicsFrame = physicsFramesAtStart;
+        ulong physicsFramesSkippedBetweenSamples = 0;
         Stopwatch stopwatch = Stopwatch.StartNew();
         ulong nextInputAt = Time.GetTicksUsec();
         ulong nextPeerCheckAt = Time.GetTicksUsec();
@@ -359,14 +359,17 @@ public partial class HostCapacityPerformanceTest : Node
 
         void CaptureLatestPhysicsFrameSample()
         {
-            long currentPhysicsFrame = Engine.GetPhysicsFrames();
+            ulong currentPhysicsFrame = Engine.GetPhysicsFrames();
             if (currentPhysicsFrame <= lastSampledPhysicsFrame)
             {
                 return;
             }
 
-            long framesAdvanced = currentPhysicsFrame - lastSampledPhysicsFrame;
-            physicsFramesSkippedBetweenSamples += Math.Max(0, framesAdvanced - 1);
+            ulong framesAdvanced = currentPhysicsFrame - lastSampledPhysicsFrame;
+            if (framesAdvanced > 1)
+            {
+                physicsFramesSkippedBetweenSamples += framesAdvanced - 1;
+            }
 
             // TIME_PHYSICS_PROCESS describes the latest completed physics frame.
             // Sample it once when the physics-frame counter advances, never once
@@ -409,7 +412,7 @@ public partial class HostCapacityPerformanceTest : Node
         // Include a final physics frame that may have completed during the last
         // rendered-frame wait, while keeping the measurement window bounded.
         CaptureLatestPhysicsFrameSample();
-        long physicsFrameCount = Math.Max(0, Engine.GetPhysicsFrames() - physicsFramesAtStart);
+        ulong physicsFrameCount = Engine.GetPhysicsFrames() - physicsFramesAtStart;
         stopwatch.Stop();
         AssertRoomCounts(main, roomLobby, expectedConnectedPeers: _expectedRemoteClients);
         if (_disconnectedPeerIds.Count > 0)
