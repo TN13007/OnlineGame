@@ -28,6 +28,7 @@ public partial class Main : Node2D
     private HostPlayerVisibilityCoordinator _hostPlayerVisibility = null!;
     private int _spectatorTargetPeerId;
     private int _lastSubmittedSpectatorTargetPeerId;
+    private bool _lastMatchActiveState;
     private Marker2D[] _teamASpawnPoints = new Marker2D[MaximumPlayersPerTeam];
     private Marker2D[] _teamBSpawnPoints = new Marker2D[MaximumPlayersPerTeam];
 
@@ -694,9 +695,13 @@ public partial class Main : Node2D
 
     private void OnMatchActiveChanged(bool active)
     {
-        _spectatorTargetPeerId = 0;
-        _lastSubmittedSpectatorTargetPeerId = 0;
-        _hostPlayerVisibility.SetMatchActive(active);
+        if (_lastMatchActiveState != active)
+        {
+            _lastMatchActiveState = active;
+            _spectatorTargetPeerId = 0;
+            _lastSubmittedSpectatorTargetPeerId = 0;
+            _hostPlayerVisibility.SetMatchActive(active);
+        }
         _bombModeController.SetMatchActive(active);
         _bombNetwork.SetSessionActive(active);
         _bombNetwork.SetMatchActive(active);
@@ -927,6 +932,9 @@ public partial class Main : Node2D
 
     private void ResetLocalSession(bool preserveResumeToken = false)
     {
+        _lastMatchActiveState = false;
+        _spectatorTargetPeerId = 0;
+        _lastSubmittedSpectatorTargetPeerId = 0;
         RunCleanupStep("BombModeController.ResetSession", () => _bombModeController?.ResetSession());
         RunCleanupStep("BombNetwork.ResetSession", () => _bombNetwork?.ResetSession());
         RunCleanupStep("HostPlayerVisibilityCoordinator.Clear", () => _hostPlayerVisibility?.Clear());
