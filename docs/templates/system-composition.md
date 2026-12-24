@@ -1,110 +1,53 @@
 # System Composition Template — <feature / workflow>
 
-Dùng khi từ hai subsystem trở lên phối hợp để tạo một hành vi, cùng tác động lên state/tài nguyên, hoặc có thứ tự/xung đột cần quyết định.
+Dùng khi từ hai hệ thống trở lên trao đổi command/event/snapshot, chia sẻ một resource, cần thứ tự chạy hoặc có thể xung đột.
 
-Không thay thế [System Template](system-design.md), [System Lifecycle](../SYSTEM-LIFECYCLE.md), hay các quy tắc authority/network. Đây là bản thiết kế các **đường nối giữa hệ thống**.
+## 1. Outcome and coordinator
 
-## 1. Composition goal
-
-- **Outcome:** hành vi quan sát được khi các hệ thống phối hợp.
-- **Coordinator / composition root:** nơi wiring và điều phối.
-- **Shared resource/state:** tài nguyên hoặc kết quả chỉ được có một writer.
-- **Non-goals:**
+- **Outcome:** gameplay/flow quan sát được.
+- **Coordinator:** nơi gọi các public contract theo thứ tự.
+- **Shared output/resource:** state hoặc resource có một writer cuối cùng.
 
 ## 2. Participants
 
-| System | Trách nhiệm trong flow | State sở hữu | Public methods/events được dùng |
+Chỉ liệt kê hệ thống thực sự trao đổi dữ liệu hoặc ảnh hưởng thứ tự.
+
+| System | Vai trò trong flow | State owned | Public contract được dùng |
 |---|---|---|---|
 | | | | |
-
-Không liệt kê class chỉ vì chúng cùng nằm trong scene; chỉ liệt kê participant có trao đổi dữ liệu hoặc ảnh hưởng thứ tự.
 
 ## 3. Connections
 
-Ghi chính xác caller gọi gì, thay vì chỉ ghi “A phụ thuộc B”.
+Ghi chính xác method và payload, không chỉ ghi “A phụ thuộc B”.
 
-| From | To.method(input) | Kết quả / event | Khi nào gọi |
+| From | To.method(input) / handler(event) | Result / event | When |
 |---|---|---|---|
 | | | | |
 
-Chọn hình thức theo nhu cầu:
+Chọn cách nối:
+- Command cần phản hồi ngay: direct call → typed Result.
+- Notification về việc đã xảy ra: typed event → handler; ghi rõ ai subscribe/unsubscribe.
+- Query: read-only property hoặc `GetSnapshot() -> Snapshot`.
+- Tác động engine/network/view: output port hoặc adapter method.
 
-| Nhu cầu | Method contract mẫu |
-|---|---|
-| Gửi lệnh và cần biết chấp nhận/thất bại ngay | Caller gọi `target.TryX(command) -> Result` |
-| Báo việc đã xảy ra, không yêu cầu consumer ra quyết định ngược | Publisher có `event Action<XEvent> XOccurred`; consumer xử lý bằng `OnXOccurred(XEvent)`; owner subscribe/unsubscribe |
-| Đọc state do owner khác quản lý | Owner expose `GetSnapshot() -> XSnapshot` hoặc property chỉ đọc |
-| Chuyển kết quả sang engine/transport/view | Port/adapter expose method theo tác vụ, ví dụ `Apply(result)` |
+## 4. Execution and conflict
 
-Không thêm EventBus, Service Locator hoặc dependency manifest runtime nếu chưa có vấn đề thực tế mà wiring tường minh không giải quyết được.
+Chỉ điền nếu thứ tự hoặc xung đột ảnh hưởng kết quả.
 
-## 4. Execution order
+| Order | Caller | Operation | State owner / output |
+|---:|---|---|---|
+| | | | |
 
-Chỉ ghi thứ tự nếu thứ tự ảnh hưởng kết quả.
-
-| Order | Caller | Call / operation | State owner cập nhật | Output dùng tiếp |
-|---:|---|---|---|---|
-| 1 | | | | |
-| 2 | | | | |
-
-Với simulation:
-- Ai gọi coordinator mỗi tick?
-- Tick nào chạy trước/sau physics?
-- Mỗi subsystem có tự chạy loop riêng không?
-- Có đảm bảo một writer cuối cùng cho shared resource không?
-
-## 5. Conflict policy
-
-Bắt buộc điền nếu các subsystem có thể đưa ra yêu cầu không tương thích.
-
-| Conflict | Policy / winner | State bị ngắt giữ lại gì? | Ai resolve? |
+| Conflict | Policy (coexist / priority / compose / reject) | Resolve by | Interrupted system cleanup |
 |---|---|---|---|
 | | | | |
 
-Ghi rõ:
-- Xung đột được giải quyết bằng priority, coexistence, composition hay rejection?
-- Priority áp dụng cho cùng một kênh hay toàn bộ hành vi?
-- Hệ thống bị từ chối/ngắt có nhận kết quả không?
-- Cleanup của nó chỉ thu hồi state/resource do chính nó sở hữu.
-- Nó không được tự ghi đè shared output hoặc dọn state của hệ thống thắng.
+Nêu tie-break khi hai event đến cùng tick/deadline. Không để callback order quyết định gameplay. Hệ thống bị ngắt chỉ thu hồi state/resource của chính nó; không được ghi đè shared output hoặc dọn dữ liệu của hệ thống thắng.
 
-## 6. Lifecycle and failure propagation
+## 5. Failure and verification
 
-- Khi participant dừng/reset, coordinator gọi ai?
-- Event đến muộn hoặc lặp có bị bỏ qua không?
-- Participant thất bại thì flow abort, retry hay tiếp tục?
-- Ai unsubscribe và release dependency?
-- Dùng lifecycle matrix trong [system-lifecycle.md](../SYSTEM-LIFECYCLE.md); không chép lại toàn bộ quy tắc ở đây.
+- Participant lỗi thì flow abort, retry, reject hay tiếp tục?
+- Duplicate/late event ảnh hưởng participant nào?
+- Test integration nào chứng minh đúng connection, ordering và conflict policy?
 
-## 7. Worked example — Player motion effects
-
-Ví dụ contract, không bắt buộc tạo từng class riêng:
-
-| Participant | Method contract gợi ý | Ý nghĩa |
-|---|---|---|
-| Dash | `TryStart(DashCommand) -> Result`, `Advance(delta) -> DashContribution`, `Interrupt(reason)` | Chủ sở hữu state/cooldown/hướng Dash; không ghi Player velocity |
-| Stun | `Apply(StunCommand) -> Result`, `Advance(delta)`, `BlocksControl` | Khóa input/action; không tự dừng knockback |
-| Knockback | `Apply(KnockbackCommand) -> Result`, `Advance(delta) -> MotionContribution` | Chủ sở hữu impulse/decay; không tự gọi motor |
-| Coordinator | `Handle(command)`, `Tick(delta, normalIntent) -> MotionResult` | Gọi effects theo thứ tự, thu thập contribution và yêu cầu resolver |
-| Resolver | `Resolve(snapshot) -> MotionResult` | Áp dụng conflict policy; không sở hữu timer/tween/physics body |
-| Motor adapter | `Apply(MotionResult)` | Writer duy nhất lên CharacterBody2D trong tick |
-
-Ví dụ policy:
-- Knockback thay thế Dash contribution; Dash chuyển Interrupted và chỉ xóa state của Dash.
-- Stun khóa normal input nhưng có thể đồng tồn tại với Knockback.
-- Resolver tạo một MotionResult; motor áp dụng đúng một lần.
-- Dash presentation dừng trail/animation của Dash; không được gọi motor Stop hoặc xóa VFX của Knockback.
-
-Chỉ tách riêng effect thành class/component khi nó có state, rule, lifetime hoặc test boundary riêng. Không tạo một base Effect chỉ vì mọi effect đều có duration.
-
-## 8. Verification
-
-| Scenario | Expected result |
-|---|---|
-| Mỗi participant chạy riêng | Contract và state owner đúng |
-| Hai participant cùng hoạt động | Policy xác định, không phụ thuộc callback order |
-| Conflict đến đúng thời điểm hết hạn | Tie-break rõ ràng, deterministic |
-| Effect bị reject/interrupted | Chỉ state/resource của nó được cleanup |
-| Duplicate/late event | Không kích hoạt hoặc cleanup nhầm activation mới |
-| Coordinator reset/exit | Các participant và subscription được dừng đúng owner |
-| Integration | Shared resource chỉ được apply bởi writer đã chỉ định |
+Nếu composition có timer/node/subscription hoặc lifetime phụ thuộc nhau, dùng [System Lifecycle Template](system-lifecycle.md) và [System Lifecycle rules](../SYSTEM-LIFECYCLE.md). Không lặp lại quy định authority/network; chỉ link phần áp dụng.
