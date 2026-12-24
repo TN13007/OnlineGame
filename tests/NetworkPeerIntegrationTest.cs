@@ -432,6 +432,13 @@ public partial class NetworkPeerIntegrationTest : Node
         GD.Print("E2E_HOST_DISCONNECTED");
     }
 
+    private static void PressJoin(Node main)
+    {
+        Button joinButton = main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton");
+        joinButton.EmitSignal(BaseButton.SignalName.Pressed);
+        joinButton.EmitSignal(BaseButton.SignalName.Pressed);
+    }
+
     private async Task RunClient(
         Node main,
         NetworkConnection connection,
@@ -441,8 +448,7 @@ public partial class NetworkPeerIntegrationTest : Node
         string readyFile)
     {
         main.GetNode<LineEdit>("CanvasLayer/SessionPanel/Layout/AddressInput").Text = "127.0.0.1";
-        main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton")
-            .EmitSignal(BaseButton.SignalName.Pressed);
+        PressJoin(main);
 
         await WaitUntil(
             () => connection.IsConnectionEstablished,
@@ -469,8 +475,7 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "allow-offline-reconnect")),
             "host resetting the eliminated offline Player in Prepare");
-        main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton")
-            .EmitSignal(BaseButton.SignalName.Pressed);
+        PressJoin(main);
         await WaitUntil(
             () => IsResumedClientReady(main, roomLobby, spawnedPlayers),
             "client reconnecting after its offline Avatar was reset");
@@ -525,8 +530,7 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "allow-p1-reconnect")),
             "host resetting the P1 Avatar during Prepare");
-        main.GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton")
-            .EmitSignal(BaseButton.SignalName.Pressed);
+        PressJoin(main);
         await WaitUntil(
             () => IsResumedClientReady(main, roomLobby, spawnedPlayers),
             "client reconnecting in P1 Prepare");
