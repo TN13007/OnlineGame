@@ -1,8 +1,8 @@
 using Godot;
 
 /// <summary>
-/// Configurable Host-authoritative hitscan firearm. Each weapon scene supplies its own
-/// item identity and handling values; presentation remains a separate child component.
+/// Host-authoritative hitscan runtime. Authored identity and firing values come from
+/// WeaponDefinition; presentation remains a separate child component.
 /// </summary>
 public partial class HitscanWeapon : Node2D, IUsableItem
 {
