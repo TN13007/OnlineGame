@@ -213,7 +213,10 @@ public partial class MatchAvatarManager : Node
 
         int previousPeerId = player.ControlBinding.OwnerPeerId;
         MultiplayerSynchronizer synchronizer = player.GetNode<MultiplayerSynchronizer>("MultiplayerSynchronizer");
-        if (previousPeerId > 0 && previousPeerId != newPeerId)
+        if (previousPeerId > 0
+            && previousPeerId != newPeerId
+            && Multiplayer.HasMultiplayerPeer()
+            && Array.IndexOf(Multiplayer.GetPeers(), previousPeerId) >= 0)
         {
             synchronizer.SetVisibilityFor(previousPeerId, false);
         }
