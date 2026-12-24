@@ -479,21 +479,6 @@ public partial class Main : Node2D
             return;
         }
 
-        if (!_hostPlayerVisibility.Initialize(
-            _avatarManager,
-            _roomLobby,
-            _arenaRoot,
-            visionProfile,
-            IsPlayerEliminatedForPresentation,
-            out string visibilityInitError))
-        {
-            GD.PushError($"[Match][Host] Cannot initialize authoritative Player visibility: {visibilityInitError}");
-            _localVisionAdapter.ClearObserver();
-            _matchController.ResetSession();
-            _roomLobby.CompleteMatchStart(false);
-            return;
-        }
-
         if (!_bombModeController.ValidateMapSites(out string mapValidationError))
         {
             GD.PushError($"[Match][Host] Cannot start Bomb Mode: {mapValidationError}");
@@ -538,12 +523,28 @@ public partial class Main : Node2D
             return;
         }
 
+        if (!_hostPlayerVisibility.Initialize(
+            _avatarManager,
+            _roomLobby,
+            _arenaRoot,
+            visionProfile,
+            IsPlayerEliminatedForPresentation,
+            out string visibilityInitError))
+        {
+            GD.PushError($"[Match][Host] Cannot initialize authoritative Player visibility: {visibilityInitError}");
+            _localVisionAdapter.ClearObserver();
+            _matchController.ResetSession();
+            _roomLobby.CompleteMatchStart(false);
+            return;
+        }
+
         bool avatarsCreated = _avatarManager.CreateForMatch(
             candidateRoster,
             participants,
             (team, slot) => GetSpawnPoint(team, slot).Position);
         if (!avatarsCreated)
         {
+            _hostPlayerVisibility.Clear();
             _avatarManager.ReleaseAll();
             _matchController.ResetSession();
             _roomLobby.CompleteMatchStart(false);
@@ -552,6 +553,7 @@ public partial class Main : Node2D
 
         if (!_matchController.CommitMatchStart(candidateRoster))
         {
+            _hostPlayerVisibility.Clear();
             _avatarManager.ReleaseAll();
             _matchController.ResetSession();
             _roomLobby.CompleteMatchStart(false);

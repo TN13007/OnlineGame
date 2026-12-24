@@ -637,6 +637,7 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "visibility-test-start")),
             "Host starting authoritative visibility acceptance");
+        await WaitForVisibilityCadence();
 
         await WaitUntil(
             () => spawnedPlayers.GetChildCount() == 1
@@ -652,6 +653,7 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "allow-visibility-occlusion")),
             "Host placing the enemy behind a map wall");
+        await WaitForVisibilityCadence();
         await WaitUntil(
             () => spawnedPlayers.GetChildCount() == 1
                 && TryGetPlayerForTeam(spawnedPlayers, teamId: 0) is null,
@@ -672,6 +674,14 @@ public partial class NetworkPeerIntegrationTest : Node
         }
 
         WriteMarker(readyFile, "visibility-restored");
+    }
+
+    private async Task WaitForVisibilityCadence()
+    {
+        ulong deadline = Time.GetTicksMsec() + 350;
+        await WaitUntil(
+            () => Time.GetTicksMsec() >= deadline,
+            "Host visibility coordinator cadence");
     }
 
     private static bool IsTwoPlayerMatchReady(
