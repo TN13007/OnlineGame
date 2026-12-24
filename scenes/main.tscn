@@ -18,23 +18,8 @@
 [ext_resource type="Script" path="res://scripts/vision/VisionController.cs" id="16_vision_controller"]
 [ext_resource type="Script" path="res://scripts/vision/VisibilityRenderer.cs" id="17_vision_renderer"]
 [ext_resource type="Script" path="res://scripts/HostPlayerVisibilityCoordinator.cs" id="18_host_visibility"]
+[ext_resource type="Theme" path="res://resources/ui/game_ui_theme.tres" id="19_ui_theme"]
 
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_match_ui"]
-bg_color = Color(0.045, 0.055, 0.07, 0.96)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.2, 0.24, 0.3, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-content_margin_left = 14.0
-content_margin_top = 10.0
-content_margin_right = 14.0
-content_margin_bottom = 10.0
 
 [node name="Main" type="Node2D"]
 script = ExtResource("2_main")
@@ -115,7 +100,7 @@ offset_left = 16.0
 offset_top = -72.0
 offset_right = 176.0
 offset_bottom = -16.0
-theme_override_styles/panel = SubResource("StyleBoxFlat_match_ui")
+theme = ExtResource("19_ui_theme")
 
 [node name="HealthLabel" type="Label" parent="CanvasLayer/MatchHud"]
 layout_mode = 2
@@ -131,7 +116,7 @@ offset_left = -260.0
 offset_top = -62.0
 offset_right = 260.0
 offset_bottom = -16.0
-theme_override_styles/panel = SubResource("StyleBoxFlat_match_ui")
+theme = ExtResource("19_ui_theme")
 
 [node name="ItemsLabel" type="Label" parent="CanvasLayer/InventoryBar"]
 layout_mode = 2
@@ -160,7 +145,7 @@ offset_right = 136.0
 offset_bottom = 88.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_match_ui")
+theme = ExtResource("19_ui_theme")
 
 [node name="Layout" type="VBoxContainer" parent="CanvasLayer/EscapeMenu"]
 theme_override_constants/separation = 10
@@ -200,6 +185,7 @@ text = "Leave room"
 
 
 [node name="SessionPanel" type="PanelContainer" parent="CanvasLayer"]
+theme = ExtResource("19_ui_theme")
 offset_left = 16.0
 offset_top = 16.0
 offset_right = 316.0

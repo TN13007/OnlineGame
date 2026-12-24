@@ -163,6 +163,14 @@ This is an intermediate local test increment. It does not implement the intended
 - The current HP label exists only to debug the local combat prototype and must not be treated as the final HUD.
 - The presentation, aggregation scope and display duration of the post-death damage recap remain to be designed.
 
+## Shared equipment capacity
+
+- Every Player has four Inventory slots shared by firearms, the carried Bomb and equipment.
+- Each occupied entry consumes one slot. Non-stackable firearms use one slot per runtime instance; duplicate firearm types are allowed.
+- Stackable equipment uses one slot per stack, with the per-item maximum authored in its item definition.
+- Carrying the Bomb consumes one of the same four slots. Players therefore trade weapon capacity for utility equipment.
+- Item type identity and individual carried-instance identity are separate.
+
 ## Product principles
 
 1. **Gameplay before infrastructure:** prove the combat and decision loop before investing in production-scale systems.

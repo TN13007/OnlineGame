@@ -529,7 +529,7 @@ public partial class Main : Node2D
         _bombNetwork.SubmitInteractState(player, isHoldingInteract);
     }
 
-    private void OnPlayerInventoryItemSelectionRequested(PlayerController player, string itemId)
+    private void OnPlayerInventoryItemSelectionRequested(PlayerController player, string instanceId)
     {
         if (!_networkConnection.IsConnectionEstablished
             || !_roomLobby.IsMatchActive
@@ -538,7 +538,7 @@ public partial class Main : Node2D
             return;
         }
 
-        _inventoryNetwork.SubmitSelection(player, itemId);
+        _inventoryNetwork.SubmitSelection(player, instanceId);
     }
 
     private void OnPlayerInventoryChanged(PlayerController player)

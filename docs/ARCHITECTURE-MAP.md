@@ -1,6 +1,7 @@
 # Architecture Map — OnlineGame
 
-**Reviewed against:** `main` at `e58158144d99e6c5009626ee82945396aec23926` (2026-12-24).  
+**Reviewed against:** `main` at `e4270184c09dcbfb9d90d56abf21a05331354e03` (2026-12-25).
+**Detailed contracts:** [Player Architecture](PLAYER-ARCHITECTURE.md) and [System Lifecycle](SYSTEM-LIFECYCLE.md) remain the deeper references; this map is the cross-subsystem overview.  
 **Purpose:** record the implementation that exists today so future changes can preserve ownership and dependency direction. This is an as-built map, not a proposal to migrate the game to another architecture.
 
 ## 1. Architectural shape
@@ -28,10 +29,13 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 | Player Avatar creation, registration, indexes, reset and release | `MatchAvatarManager` | Main requests lifecycle operations; other systems resolve Players through its registries |
 | Player HP/alive invariant | `PlayerState` | PlayerRuntime coordinates use cases; Godot adapters replicate/project state |
 | Player movement command buffering and stale-input timeout | `PlayerRuntime` | `PlayerSimulationAdapter` ticks it; `PlayerMovement` implements `IPlayerMotor` |
-| Player item membership and selected item | `PlayerInventory` | PlayerInput emits intent; `PlayerInventoryNetwork` validates selection on Host; Bomb snapshot projects Bomb membership |
+| Player's four shared carried-item slots, item instances, stack quantities and selected `InstanceId` | `PlayerInventory` | Accepts item intents and projects carried entries; it does not own Bomb objective state or network permission |
+| Authored item identity, display name and stack limit | `InventoryItemDefinition` Resource | Shared item-type definition; it does not own per-Player quantity or slot membership |
+| Authored firearm identity and firing configuration | `WeaponDefinition` Resource | Extends `InventoryItemDefinition`; it does not own runtime cooldown, random state or hit resolution |
+| Firearm runtime cooldown, spread RNG, raycast and hit resolution | Selected `HitscanWeapon` instance | Reads its `WeaponDefinition`; it does not own Inventory membership or selection |
 | Bomb carrier/objective state and transitions | `BombObjectiveRuntime` / `BombObjectiveState` | BombModeController supplies trusted actor/map facts; Inventory mirrors carrier membership only |
 | Bomb-specific ordered Round result and objective/clock priority | `BombRoundRuntime` / `BombRoundOutcomeEvaluator` | BombModeController passes team-continuation facts and commits the returned RoundResult to RoundController |
-| Weapon cooldown, spread, range, damage and raycast | Selected `HitscanWeapon` | CombatNetwork validates requests and asks the Host Player to resolve the selected weapon |
+
 | Map collision geometry and Vision profile | Map scene / `VisionMapSettings` / `VisionProfile` | VisionOccluderSource reads existing colliders; it does not own a parallel collision database |
 | Local viewport visibility frame and drawing | `LocalVisionAdapter`, `VisionController`, `VisibilityRenderer` | Main supplies the active camera observer |
 | Per-recipient Host visibility policy | `HostPlayerVisibilityCoordinator` | Uses Room membership, Avatar manager and Vision geometry to set replication visibility |
@@ -104,7 +108,8 @@ MatchAvatarManager (Avatar lifetime and indexes)
     ├── PlayerLocalViewAdapter
     └── PlayerInventory
         ├── AimOrigin / PlayerAim
-        └── Weapons (Pistol, Light Rifle, Sniper)
+        ├── Weapons (Pistol, Light Rifle, Sniper runtime instances backed by WeaponDefinition Resources)
+        └── Four shared slots (firearms, stackable entries and optional virtual Bomb)
 ```
 
 ## 4. Important runtime flows
@@ -130,7 +135,7 @@ MatchAvatarManager (Avatar lifetime and indexes)
 
 - Movement: PlayerInputAdapter → PlayerController event → MatchAvatarManager event forwarding → Main → PlayerMovementNetwork. Host validates sender/Avatar and sends a normalized command to PlayerRuntime; SimulationAdapter ticks the runtime and PlayerMovement applies the motor output. MultiplayerSynchronizer replicates authoritative transforms.
 - Inventory selection: local input produces an item ID intent. Main routes it to PlayerInventoryNetwork. Host validates match epoch, authenticated sender, alive/connected Player and current Inventory membership. SelectedItemId is replicated through the Player MultiplayerSynchronizer.
-- Combat: client sends shot ID and aim rotation, not a weapon ID. CombatNetwork validates sender/request sequence/rate and asks the Host Player to resolve its currently selected Inventory firearm. HitscanWeapon resolves cooldown/raycast/damage; result/effects are replicated or presented.
+- Combat: client sends shot ID and aim rotation, not a claimed weapon identity. CombatNetwork validates sender/request sequence/rate and asks the Host Player to resolve its currently selected Inventory firearm. `WeaponDefinition` supplies authored firing values; the selected `HitscanWeapon` instance owns runtime cooldown, spread RNG, raycast and hit resolution. Results/effects are replicated or presented.
 - PlayerState does not know PeerId, Room, Match, InputMap or Godot. Do not push those concerns inward to make an interaction shortcut.
 
 ### Bomb pickup, drop, plant and defuse
@@ -163,12 +168,12 @@ MatchAvatarManager (Avatar lifetime and indexes)
 
 These are complexity indicators, not automatic extraction requests:
 
-| Area | Approximate current size | Current concentration | Safe next question |
+| Area | Current concentration | Safe next question |
 |---|---:|---|---|
-| RoomLobby | 1,449 lines | UI projection + Room requests/RPC validation + membership/reservation coordination | Can the lobby presentation be separated while keeping RoomLobby's public facade and Host validation intact? |
-| Main | 1,100+ lines | Composition, cross-system lifecycle, Player routing, HUD/menu and Vision orchestration | Which UI projection can move without adding another gameplay coordinator? |
-| BombModeController | 700+ lines | Host adapter, map/actor fact collection, interaction heartbeat, objective/runtime tick and snapshot projection | Does any responsibility have independent state/lifecycle, or is this still one cohesive mode adapter? |
-| HostPlayerVisibilityCoordinator | 500+ lines | Per-recipient visibility calculation and replication presentation | Profile only after realistic 2v2/four-player evidence; do not optimize from line count. |
+| RoomLobby | UI projection + Room requests/RPC validation + membership/reservation coordination | Can the lobby presentation be separated while keeping RoomLobby's public facade and Host validation intact? |
+| Main | Composition, cross-system lifecycle, Player routing, HUD/menu and Vision orchestration | Which UI projection can move without adding another gameplay coordinator? |
+| BombModeController | Host adapter, map/actor fact collection, interaction heartbeat, objective/runtime tick and snapshot projection | Does any responsibility have independent state/lifecycle, or is this still one cohesive mode adapter? |
+| HostPlayerVisibilityCoordinator | Per-recipient visibility calculation and replication presentation | Profile only after realistic 2v2/four-player evidence; do not optimize from line count. |
 
 **Recommended Phase 2 seam:** RoomLobby presentation/view projection, after contextual UI Issue #60 and the old spectator PR stack (#37/#38) no longer compete for the same files. First extraction should preserve:
 - RoomLobby's existing public methods/events and scene-facing contract.

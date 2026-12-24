@@ -210,14 +210,22 @@ public partial class HostPlayerVisibilityCoordinator : Node
         IReadOnlyList<Vector2> occluderVertices = _occluderSource.GetWorldVertices(
             _profile.OccluderCollisionMask);
         PhysicsDirectSpaceState2D spaceState = _mapRoot.GetWorld2D().DirectSpaceState;
+        Dictionary<PlayerController, VisionFrame?> framesByObserver = new(
+            ReferenceEqualityComparer.Instance);
 
         UpdateRemoteVisibility(
             avatars,
             participants,
             connectedPeerIds,
             spaceState,
-            occluderVertices);
-        UpdateHostLocalVisibility(avatars, participants, spaceState, occluderVertices);
+            occluderVertices,
+            framesByObserver);
+        UpdateHostLocalVisibility(
+            avatars,
+            participants,
+            spaceState,
+            occluderVertices,
+            framesByObserver);
     }
 
     private List<PlayerController> GetActiveAvatars()
@@ -237,7 +245,8 @@ public partial class HostPlayerVisibilityCoordinator : Node
         IReadOnlyList<RoomParticipant> participants,
         HashSet<int> connectedPeerIds,
         PhysicsDirectSpaceState2D spaceState,
-        IReadOnlyList<Vector2> occluderVertices)
+        IReadOnlyList<Vector2> occluderVertices,
+        Dictionary<PlayerController, VisionFrame?> framesByObserver)
     {
         int hostPeerId = Multiplayer.GetUniqueId();
         HashSet<int> currentRecipientPeerIds = participants
@@ -270,6 +279,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
                     participants,
                     spaceState,
                     occluderVertices,
+                    framesByObserver,
                     isHostLocalView: false);
             }
         }
@@ -279,7 +289,8 @@ public partial class HostPlayerVisibilityCoordinator : Node
         IReadOnlyList<PlayerController> avatars,
         IReadOnlyList<RoomParticipant> participants,
         PhysicsDirectSpaceState2D spaceState,
-        IReadOnlyList<Vector2> occluderVertices)
+        IReadOnlyList<Vector2> occluderVertices,
+        Dictionary<PlayerController, VisionFrame?> framesByObserver)
     {
         int hostPeerId = Multiplayer.GetUniqueId();
         RoomParticipant? host = participants.FirstOrDefault(participant =>
@@ -298,6 +309,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
             participants,
             spaceState,
             occluderVertices,
+            framesByObserver,
             isHostLocalView: true);
     }
 
@@ -308,6 +320,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
         IReadOnlyList<RoomParticipant> participants,
         PhysicsDirectSpaceState2D spaceState,
         IReadOnlyList<Vector2> occluderVertices,
+        Dictionary<PlayerController, VisionFrame?> framesByObserver,
         bool isHostLocalView)
     {
         PlayerController? observer = ResolveObserver(recipient, participants);
@@ -315,7 +328,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
             ?? (recipient.Role == RoomRoles.Player ? recipient.Team : NoTeamId);
         VisionFrame? frame = observer is null
             ? null
-            : CalculateFrame(spaceState, observer, occluderVertices);
+            : GetOrCalculateFrame(framesByObserver, spaceState, observer, occluderVertices);
 
         foreach (PlayerController avatar in avatars)
         {
@@ -432,6 +445,22 @@ public partial class HostPlayerVisibilityCoordinator : Node
         return recipient.Role == RoomRoles.Player
             && targetPeerId != recipient.PeerId
             && target.Team == recipient.Team;
+    }
+
+    private VisionFrame? GetOrCalculateFrame(
+        Dictionary<PlayerController, VisionFrame?> framesByObserver,
+        PhysicsDirectSpaceState2D spaceState,
+        PlayerController observer,
+        IReadOnlyList<Vector2> occluderVertices)
+    {
+        if (framesByObserver.TryGetValue(observer, out VisionFrame? frame))
+        {
+            return frame;
+        }
+
+        frame = CalculateFrame(spaceState, observer, occluderVertices);
+        framesByObserver.Add(observer, frame);
+        return frame;
     }
 
     private VisionFrame? CalculateFrame(

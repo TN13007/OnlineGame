@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/PlayerController.cs" id="1_controller"]
 [ext_resource type="Script" path="res://scripts/player/PlayerMovement.cs" id="2_movement"]
@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" path="res://scenes/items/pistol.tscn" id="7_pistol"]
 [ext_resource type="PackedScene" path="res://scenes/items/light_rifle.tscn" id="14_light_rifle"]
 [ext_resource type="PackedScene" path="res://scenes/items/sniper.tscn" id="15_sniper"]
+[ext_resource type="Resource" path="res://resources/items/bomb.tres" id="16_bomb_definition"]
 [ext_resource type="Script" path="res://scripts/player/adapters/PlayerControlBinding.cs" id="8_binding"]
 [ext_resource type="Script" path="res://scripts/player/adapters/PlayerInputAdapter.cs" id="9_input"]
 [ext_resource type="Script" path="res://scripts/player/adapters/PlayerLocalViewAdapter.cs" id="10_local_view"]
@@ -40,7 +41,7 @@ properties/5/replication_mode = 2
 properties/6/path = NodePath("ControlBinding:IsOwnerConnected")
 properties/6/spawn = true
 properties/6/replication_mode = 2
-properties/7/path = NodePath("Inventory:SelectedItemId")
+properties/7/path = NodePath("Inventory:SelectedItemInstanceId")
 properties/7/spawn = true
 properties/7/replication_mode = 2
 
@@ -74,6 +75,7 @@ script = ExtResource("2_movement")
 
 [node name="Inventory" type="Node2D" parent="."]
 script = ExtResource("3_inventory")
+BombDefinition = ExtResource("16_bomb_definition")
 
 [node name="AimOrigin" type="Marker2D" parent="Inventory"]
 script = ExtResource("4_aim")
