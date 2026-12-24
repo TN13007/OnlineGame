@@ -5,13 +5,8 @@ using Godot;
 /// Runtime cooldown, random state, ownership and hit resolution belong to HitscanWeapon.
 /// </summary>
 [GlobalClass]
-public partial class WeaponDefinition : Resource
+public partial class WeaponDefinition : InventoryItemDefinition
 {
-    [Export]
-    public string ItemId { get; set; } = string.Empty;
-
-    [Export]
-    public string DisplayName { get; set; } = string.Empty;
 
     [Export]
     public bool IsAutomatic { get; set; }
@@ -31,17 +26,16 @@ public partial class WeaponDefinition : Resource
     /// <summary>
     /// Validates authored values before a runtime weapon can use this definition.
     /// </summary>
-    public bool TryValidate(out string error)
+    public override bool TryValidate(out string error)
     {
-        if (string.IsNullOrWhiteSpace(ItemId))
+        if (!base.TryValidate(out error))
         {
-            error = "ItemId must not be empty.";
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(DisplayName))
+        if (MaxStack != 1)
         {
-            error = "DisplayName must not be empty.";
+            error = "Firearms must be non-stackable (MaxStack must equal 1).";
             return false;
         }
 

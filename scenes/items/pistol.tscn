@@ -20,6 +20,7 @@ fill_to = Vector2(0.5, 0)
 [node name="Pistol" type="Node2D"]
 script = ExtResource("1_pistol")
 Definition = ExtResource("4_definition")
+InstanceId = "starting_pistol"
 [node name="WeaponRay" type="RayCast2D" parent="."]
 enabled = true
 target_position = Vector2(0, -700)

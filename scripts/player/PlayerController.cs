@@ -264,9 +264,9 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         return _aim?.GetOrigin() ?? GlobalPosition;
     }
 
-    public void ShowRemoteShot(string weaponItemId, Vector2 origin, ShotResult result)
+    public void ShowRemoteShot(string weaponInstanceId, Vector2 origin, ShotResult result)
     {
-        _inventory?.ShowRemoteShot(weaponItemId, origin, result);
+        _inventory?.ShowRemoteShot(weaponInstanceId, origin, result);
     }
 
     public void RejectShot(long shotId)
