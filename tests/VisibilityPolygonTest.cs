@@ -253,6 +253,7 @@ public partial class VisibilityPolygonTest : Node2D
 
         CollisionShape2D shape = new()
         {
+            Name = "CollisionShape2D",
             Shape = new RectangleShape2D
             {
                 Size = size
