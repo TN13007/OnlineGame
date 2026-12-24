@@ -10,12 +10,8 @@ using Godot;
 public partial class PlayerInventory : Node2D
 {
     public const int SlotCapacity = 4;
-    public const string DefaultWeaponItemId = "pistol";
-    public const string DefaultWeaponInstanceId = "starting_pistol";
-    public const string BombItemId = "bomb";
+    // The objective Bomb is a single match-wide instance, not a firearm type.
     public const string BombInstanceId = "objective_bomb";
-
-    private const string BombDefinitionPath = "res://resources/items/bomb.tres";
 
     private sealed class Entry
     {
@@ -36,7 +32,7 @@ public partial class PlayerInventory : Node2D
     private readonly List<Entry> _items = new();
     private readonly Dictionary<string, Entry> _itemsByInstanceId = new(StringComparer.Ordinal);
     private readonly Dictionary<long, IUsableItem> _pendingShots = new();
-    private string _selectedItemInstanceId = DefaultWeaponInstanceId;
+    private string _selectedItemInstanceId = string.Empty;
     private bool _initialized;
 
     [Export]
@@ -64,8 +60,10 @@ public partial class PlayerInventory : Node2D
     public int UsedSlots => _items.Count;
     public int FreeSlots => SlotCapacity - UsedSlots;
     public bool HasFreeSlot => FreeSlots > 0;
-    public bool HasBombItem => FindByItemId(BombItemId) is not null;
-    public bool IsBombSelected => GetSelectedEntry()?.Definition.ItemId == BombItemId;
+    public bool HasBombItem => BombDefinition is not null
+        && FindByItemId(BombDefinition.ItemId) is not null;
+    public bool IsBombSelected => BombDefinition is not null
+        && GetSelectedEntry()?.Definition.ItemId == BombDefinition.ItemId;
     public bool IsSelectedAutomatic => GetSelectedEntry()?.UsableItem?.IsAutomatic == true;
 
     public void Initialize(CharacterBody2D owner)
@@ -112,16 +110,10 @@ public partial class PlayerInventory : Node2D
         }
 
         _initialized = true;
-        Entry? defaultWeapon = _itemsByInstanceId.TryGetValue(DefaultWeaponInstanceId, out Entry? defaultEntry)
-            ? defaultEntry
-            : FindFirstWeapon();
-        if (defaultWeapon is not null)
+        Entry? defaultEntry = FindFirstWeapon() ?? (_items.Count > 0 ? _items[0] : null);
+        if (defaultEntry is not null)
         {
-            TrySelectItem(defaultWeapon.InstanceId);
-        }
-        else if (_items.Count > 0)
-        {
-            TrySelectItem(_items[0].InstanceId);
+            TrySelectItem(defaultEntry.InstanceId);
         }
     }
 
@@ -180,12 +172,20 @@ public partial class PlayerInventory : Node2D
             return false;
         }
 
+        foreach (Entry entry in _items)
+        {
+            if (string.Equals(entry.Definition.ItemId, definition.ItemId, StringComparison.Ordinal)
+                && !ReferenceEquals(entry.Definition, definition))
+            {
+                return false;
+            }
+        }
+
         int remaining = quantity;
         foreach (Entry entry in _items)
         {
             if (entry.UsableItem is not null
-                || !string.Equals(entry.Definition.ItemId, definition.ItemId, StringComparison.Ordinal)
-                || entry.Definition.MaxStack != definition.MaxStack
+                || !ReferenceEquals(entry.Definition, definition)
                 || entry.Quantity >= definition.MaxStack)
             {
                 continue;
@@ -285,25 +285,28 @@ public partial class PlayerInventory : Node2D
 
     public bool AddBombItem()
     {
-        Entry? carriedBomb = FindByItemId(BombItemId);
+        if (BombDefinition is not InventoryItemDefinition definition)
+        {
+            GD.PushError("PlayerInventory requires an assigned BombDefinition.");
+            return false;
+        }
+
+        if (!definition.TryValidate(out string error))
+        {
+            GD.PushError($"PlayerInventory has an invalid BombDefinition: {error}");
+            return false;
+        }
+
+        if (definition.MaxStack != 1)
+        {
+            GD.PushError("PlayerInventory requires BombDefinition.MaxStack to be 1.");
+            return false;
+        }
+
+        Entry? carriedBomb = FindByItemId(definition.ItemId);
         if (carriedBomb is not null)
         {
-            return carriedBomb.InstanceId == BombInstanceId;
-        }
-
-        InventoryItemDefinition? definition = BombDefinition ?? GD.Load<InventoryItemDefinition>(BombDefinitionPath);
-        if (definition is null)
-        {
-            GD.PushError($"PlayerInventory could not load Bomb definition at '{BombDefinitionPath}'.");
-            return false;
-        }
-
-        if (!definition.TryValidate(out string error)
-            || definition.ItemId != BombItemId
-            || definition.MaxStack != 1)
-        {
-            GD.PushError($"PlayerInventory has an invalid Bomb definition: {error}");
-            return false;
+            return string.Equals(carriedBomb.InstanceId, BombInstanceId, StringComparison.Ordinal);
         }
 
         return TryAddInstance(definition, BombInstanceId);
@@ -311,7 +314,12 @@ public partial class PlayerInventory : Node2D
 
     public bool RemoveBombItem()
     {
-        Entry? bomb = FindByItemId(BombItemId);
+        if (BombDefinition is null)
+        {
+            return false;
+        }
+
+        Entry? bomb = FindByItemId(BombDefinition.ItemId);
         return bomb is not null && RemoveItem(bomb.InstanceId);
     }
 
@@ -319,13 +327,10 @@ public partial class PlayerInventory : Node2D
     {
         RemoveBombItem();
         _pendingShots.Clear();
-        if (_itemsByInstanceId.ContainsKey(DefaultWeaponInstanceId))
+        Entry? defaultEntry = FindFirstWeapon() ?? (_items.Count > 0 ? _items[0] : null);
+        if (defaultEntry is not null)
         {
-            TrySelectItem(DefaultWeaponInstanceId);
-        }
-        else if (_items.Count > 0)
-        {
-            TrySelectItem(_items[0].InstanceId);
+            TrySelectItem(defaultEntry.InstanceId);
         }
     }
 

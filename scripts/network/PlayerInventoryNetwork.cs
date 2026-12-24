@@ -2,7 +2,7 @@ using Godot;
 
 /// <summary>
 /// Host-authoritative inventory selection. The selected item itself is replicated
-/// through PlayerInventory.SelectedItemInstanceId; clients send only an item-selection intent.
+/// through PlayerInventory.SelectedItemInstanceId; clients send only an instance-selection intent.
 /// </summary>
 public partial class PlayerInventoryNetwork : Node
 {
@@ -104,8 +104,8 @@ public partial class PlayerInventoryNetwork : Node
             return;
         }
 
-        // Inventory validates membership. A forged or stale item ID cannot add an item
-        // or select a weapon that the authoritative Player does not currently carry.
+        // Inventory validates membership. A forged or stale InstanceId cannot select
+        // an item that the authoritative Player does not currently carry.
         player.Inventory.TrySelectItem(instanceId);
     }
 

@@ -163,7 +163,12 @@ private static void AssertBombObjectiveRuntime()
 
         WeaponDefinition pistolDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/pistol.tres")
             ?? throw new InvalidOperationException("Could not load the Pistol definition for Bomb Inventory assertions.");
-        PlayerInventory slotSelection = new();
+        InventoryItemDefinition bombDefinition = GD.Load<InventoryItemDefinition>("res://resources/items/bomb.tres")
+            ?? throw new InvalidOperationException("Could not load the Bomb definition for Bomb Inventory assertions.");
+        PlayerInventory slotSelection = new()
+        {
+            BombDefinition = bombDefinition
+        };
         if (!slotSelection.TryAddInstance(pistolDefinition, "test_pistol") || !slotSelection.AddBombItem())
         {
             throw new InvalidOperationException("Test Inventory could not be initialized with a firearm and Bomb.");
