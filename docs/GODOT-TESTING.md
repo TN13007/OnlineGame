@@ -11,6 +11,12 @@ Choose checks based on the changed boundary. Exact baseline commands and CI orde
 
 Keep extending these focused harnesses before introducing another test framework. A separate .NET test project is justified only if a meaningful engine-independent code boundary appears and the maintenance cost is lower than testing through the existing Godot project.
 
+## Vision performance baseline
+
+Run `godot --headless --path . res://scenes/tests/vision_performance_baseline_test.tscn` to measure the current production polygon calculator against the authored `TestArena` collision geometry. It reports a 1v1 scenario and a configured maximum of 12 Player observers plus 6 Spectator observers. The Spectator samples reuse six live Player target poses, matching the current target model. Each scenario warms up, then measures 100 visibility refreshes using the default Vision profile and the Host's configured 0.1-second refresh interval.
+
+The report includes p50/p95/p99 calculation time per refresh, actual unique-angle ray-query count, polygon points, managed bytes allocated per refresh and Gen0 collections. `ONLINEGAME_VISION_PROFILE_OUTPUT` writes a JSON report; CI uploads it as a commit-specific artifact. The benchmark runs on the Godot physics thread against the real authored arena scene, but it is deliberately calculation-level: it excludes Host recipient filtering, Avatar intersection checks, replication writes, rendering and ENet. `GC.GetAllocatedBytesForCurrentThread` excludes native Godot allocations. Treat the result as a same-runner comparison baseline, not as full-game frame time or a measurement of a player's machine.
+
 ## Separate-process multiplayer integration
 
 The loopback scenario uses two actual Godot processes and verifies that:
