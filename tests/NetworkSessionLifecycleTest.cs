@@ -395,7 +395,7 @@ public partial class NetworkSessionLifecycleTest : Node
                         || hostedPlayer.GetInstanceId() != avatarInstanceId
                         || hostedPlayer.IsAlive
                         || !hostedPlayer.ControlBinding.IsOwnerConnected
-                        || hostedPlayer.GetNode<Node2D>("Presentation/Vfx").Visible
+                        || hostedPlayer.GetNode<Polygon2D>("Presentation/Body").Visible
                         || !hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
                         || !avatarManager.TryGetMatchPlayerId(hostedPlayer, out int eliminatedMatchPlayerId)
                         || !roundController.IsEliminated(eliminatedMatchPlayerId))
@@ -407,7 +407,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     for (int frame = 0; frame < 60
                         && (roundController.CurrentPhase == GameState.RoundPhase.Result
                             || hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
-                            || !hostedPlayer.GetNode<Node2D>("Presentation/Vfx").Visible);
+                            || !hostedPlayer.GetNode<Polygon2D>("Presentation/Body").Visible);
                         frame++)
                     {
                         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -418,7 +418,7 @@ public partial class NetworkSessionLifecycleTest : Node
                         || hostedPlayer.GetInstanceId() != avatarInstanceId
                         || !hostedPlayer.IsAlive
                         || !hostedPlayer.ControlBinding.IsOwnerConnected
-                        || !hostedPlayer.GetNode<Node2D>("Presentation/Vfx").Visible
+                        || !hostedPlayer.GetNode<Polygon2D>("Presentation/Body").Visible
                         || hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
                         || roundController.IsEliminated(eliminatedMatchPlayerId))
                     {

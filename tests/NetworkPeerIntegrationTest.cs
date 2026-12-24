@@ -150,7 +150,7 @@ public partial class NetworkPeerIntegrationTest : Node
                 && roundController.IsEliminated(teamBMatchPlayerId)
                 && !offlinePlayer.IsAlive
                 && !offlinePlayer.ControlBinding.IsOwnerConnected
-                && !offlinePlayer.GetNode<Node2D>("Presentation/Vfx").Visible
+                && !offlinePlayer.GetNode<Polygon2D>("Presentation/Body").Visible
                 && offlinePlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
                 && avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? settledOfflineAvatar)
                 && settledOfflineAvatar == offlinePlayer,
@@ -159,7 +159,7 @@ public partial class NetworkPeerIntegrationTest : Node
             || offlinePlayer.GetInstanceId() != offlineAvatarInstanceId
             || offlinePlayer.IsAlive
             || offlinePlayer.ControlBinding.IsOwnerConnected
-            || offlinePlayer.GetNode<Node2D>("Presentation/Vfx").Visible
+            || offlinePlayer.GetNode<Polygon2D>("Presentation/Body").Visible
             || !offlinePlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
             || !avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? retainedDeadAvatar)
             || retainedDeadAvatar != offlinePlayer)
@@ -172,14 +172,14 @@ public partial class NetworkPeerIntegrationTest : Node
             () => roundController.CurrentPhase == GameState.RoundPhase.Prepare
                 && offlinePlayer.IsAlive
                 && !roundController.IsEliminated(teamBMatchPlayerId)
-                && offlinePlayer.GetNode<Node2D>("Presentation/Vfx").Visible
+                && offlinePlayer.GetNode<Polygon2D>("Presentation/Body").Visible
                 && !offlinePlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled,
             "Prepare restoring the same offline Player Avatar and collision");
         if (!GodotObject.IsInstanceValid(offlinePlayer)
             || offlinePlayer.GetInstanceId() != offlineAvatarInstanceId
             || offlinePlayer.ControlBinding.OwnerPeerId != offlinePreviousPeerId
             || offlinePlayer.ControlBinding.IsOwnerConnected
-            || !offlinePlayer.GetNode<Node2D>("Presentation/Vfx").Visible
+            || !offlinePlayer.GetNode<Polygon2D>("Presentation/Body").Visible
             || offlinePlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
             || !avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? resetOfflineAvatar)
             || resetOfflineAvatar != offlinePlayer
@@ -240,7 +240,7 @@ public partial class NetworkPeerIntegrationTest : Node
                 && roundController.IsEliminated(teamBMatchPlayerId)
                 && !connectedDeadAvatar.IsAlive
                 && connectedDeadAvatar.ControlBinding.IsOwnerConnected
-                && !connectedDeadAvatar.GetNode<Node2D>("Presentation/Vfx").Visible
+                && !connectedDeadAvatar.GetNode<Polygon2D>("Presentation/Body").Visible
                 && connectedDeadAvatar.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
                 && avatarManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out PlayerController? settledConnectedAvatar)
                 && settledConnectedAvatar == connectedDeadAvatar,
@@ -271,7 +271,7 @@ public partial class NetworkPeerIntegrationTest : Node
             () => roundController.CurrentPhase == GameState.RoundPhase.Prepare
                 && connectedDeadAvatar.IsAlive
                 && !roundController.IsEliminated(teamBMatchPlayerId)
-                && connectedDeadAvatar.GetNode<Node2D>("Presentation/Vfx").Visible
+                && connectedDeadAvatar.GetNode<Polygon2D>("Presentation/Body").Visible
                 && !connectedDeadAvatar.GetNode<CollisionShape2D>("CollisionShape2D").Disabled,
             "Prepare resetting the reserved Avatar and collision while offline");
         if (!GodotObject.IsInstanceValid(connectedDeadAvatar)
@@ -502,12 +502,12 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => !connectedDeadReplica.IsAlive
                 && connectedDeadReplica.ControlBinding.IsOwnerConnected
-                && !connectedDeadReplica.GetNode<Node2D>("Presentation/Vfx").Visible
+                && !connectedDeadReplica.GetNode<Polygon2D>("Presentation/Body").Visible
                 && connectedDeadReplica.GetNode<CollisionShape2D>("CollisionShape2D").Disabled,
             "client replica receiving health depletion and deferred collision/presentation state");
         if (connectedDeadReplica.IsAlive
             || !connectedDeadReplica.ControlBinding.IsOwnerConnected
-            || connectedDeadReplica.GetNode<Node2D>("Presentation/Vfx").Visible
+            || connectedDeadReplica.GetNode<Polygon2D>("Presentation/Body").Visible
             || !connectedDeadReplica.GetNode<CollisionShape2D>("CollisionShape2D").Disabled)
         {
             throw new InvalidOperationException(
