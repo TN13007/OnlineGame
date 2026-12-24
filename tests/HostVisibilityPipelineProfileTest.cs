@@ -557,7 +557,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
             ReplayRecipientStages(
                 avatars, recipients, participants, remotePeers, hostPeerId,
                 spaceState, occluderVertices,
-                out _, out _, out _, out _, out _, out _, out _);
+                out _, out _, out _, out _, out _, out _, out _, out _, out _);
         }
 
         for (int refresh = 0; refresh < BreakdownMeasuredRefreshes; refresh++)
