@@ -608,15 +608,20 @@ public partial class NetworkPeerIntegrationTest : Node
 
         hostObserver.GlobalPosition = new Vector2(100.0f, 0.0f);
         hostObserver.Aim.Rotation = 0.0f;
-        hostEnemy.GlobalPosition = new Vector2(50.0f, 0.0f);
+        if (hostEnemy.VisibilityBoundsRadius <= 0.0f)
+        {
+            throw new InvalidOperationException("Player visibility bounds were not derived from its collision shape.");
+        }
+
+        hostEnemy.GlobalPosition = new Vector2(100.0f, 50.0f);
         await WaitUntil(
             () => !hostEnemy.Visible,
-            "Host hiding an enemy outside its own forward Vision");
+            "Host hiding an enemy behind its upward-facing Player");
 
-        hostEnemy.GlobalPosition = new Vector2(200.0f, 0.0f);
+        hostEnemy.GlobalPosition = new Vector2(100.0f, -100.0f);
         await WaitUntil(
             () => hostEnemy.Visible,
-            "Host showing an enemy inside its own forward Vision");
+            "Host showing an enemy in front of its upward-facing Player");
 
         if (!hostObserver.Visible)
         {
