@@ -19,7 +19,8 @@ Bộ tài liệu trong `docs/ai/` là **chuẩn dùng chung và hướng dẫn t
 | Issue, Epic, priority, backlog | `planning.md`, `git.md` | `docs/PROJECT-MANAGEMENT.md` |
 | Vision, feature, player journey, feature state | `planning.md` | `docs/PROJECT-VISION.md`, `docs/FEATURE-CATALOG.md` |
 | Godot, C#, scene, resource, ownership | `godot.md` | `docs/GODOT-DEVELOPMENT.md` |
-| Thiết kế system, method contract và cách ghép subsystem | — | `docs/ARCHITECTURE-MAP.md`; mẫu: `docs/templates/system-design.md`, `docs/templates/system-composition.md` |\n| Ownership, dependency và thứ tự startup/shutdown | — | `docs/SYSTEM-LIFECYCLE.md`; mẫu: `docs/templates/system-lifecycle.md` |
+| Thiết kế system, method contract và cách ghép subsystem | — | `docs/ARCHITECTURE-MAP.md`; mẫu: `docs/templates/system-design.md`, `docs/templates/system-composition.md` |
+| Ownership, dependency và thứ tự startup/shutdown | — | `docs/SYSTEM-LIFECYCLE.md`; mẫu: `docs/templates/system-lifecycle.md` |
 | Lỗi, kết quả test/playtest, quyết định và việc còn mở giữa các phiên | — | `docs/SESSION-LOG.md` |
 | Test strategy và manual playtest | `verify.md` | `docs/GODOT-TESTING.md` |
 | Lệnh validator, test, import, build, CI | `verify.md` | `docs/VALIDATION.md` |
