@@ -17,14 +17,12 @@ public partial class PlayerInventory : Node2D
     {
         public string ItemId { get; }
         public string DisplayName { get; }
-        public Node2D? PresentationNode { get; }
         public IUsableItem? Weapon { get; }
 
-        public Entry(string itemId, string displayName, Node2D? presentationNode, IUsableItem? weapon)
+        public Entry(string itemId, string displayName, IUsableItem? weapon)
         {
             ItemId = itemId;
             DisplayName = displayName;
-            PresentationNode = presentationNode;
             Weapon = weapon;
         }
     }
@@ -48,7 +46,6 @@ public partial class PlayerInventory : Node2D
             }
 
             _selectedItemId = next;
-            UpdatePresentation();
             InventoryChanged?.Invoke();
         }
     }
@@ -78,7 +75,7 @@ public partial class PlayerInventory : Node2D
 
         foreach (Node child in weapons.GetChildren())
         {
-            if (child is not Node2D weaponNode || child is not IUsableItem weapon)
+            if (child is not Node2D || child is not IUsableItem weapon)
             {
                 continue;
             }
@@ -91,7 +88,7 @@ public partial class PlayerInventory : Node2D
             }
 
             weapon.Initialize(owner);
-            if (!TryAddItem(weapon.ItemId, weapon.DisplayName, weaponNode, weapon))
+            if (!TryAddItem(weapon.ItemId, weapon.DisplayName, weapon))
             {
                 GD.PushError($"PlayerInventory at {GetPath()} contains duplicate item ID '{weapon.ItemId}'.");
             }
@@ -103,9 +100,6 @@ public partial class PlayerInventory : Node2D
             Entry? firstWeapon = FindFirstWeapon();
             SelectedItemId = firstWeapon?.ItemId ?? (_items.Count > 0 ? _items[0].ItemId : string.Empty);
         }
-        else
-        {
-            UpdatePresentation();
         }
     }
 
@@ -116,7 +110,6 @@ public partial class PlayerInventory : Node2D
     public bool TryAddItem(
         string itemId,
         string displayName,
-        Node2D? presentationNode = null,
         IUsableItem? weapon = null)
     {
         if (string.IsNullOrWhiteSpace(itemId)
@@ -131,10 +124,9 @@ public partial class PlayerInventory : Node2D
             return true;
         }
 
-        Entry entry = new(itemId, displayName, presentationNode, weapon);
+        Entry entry = new(itemId, displayName, weapon);
         _items.Add(entry);
         _itemsById.Add(itemId, entry);
-        UpdatePresentation();
         InventoryChanged?.Invoke();
         return true;
     }
@@ -162,7 +154,6 @@ public partial class PlayerInventory : Node2D
         }
         else
         {
-            UpdatePresentation();
             InventoryChanged?.Invoke();
         }
 
@@ -308,16 +299,4 @@ public partial class PlayerInventory : Node2D
         return _items.Find(item => item.Weapon is not null);
     }
 
-    private void UpdatePresentation()
-    {
-        foreach (Entry entry in _items)
-        {
-            if (entry.PresentationNode is not null
-                && GodotObject.IsInstanceValid(entry.PresentationNode))
-            {
-                entry.PresentationNode.Visible =
-                    string.Equals(entry.ItemId, SelectedItemId, StringComparison.Ordinal);
-            }
-        }
-    }
 }
