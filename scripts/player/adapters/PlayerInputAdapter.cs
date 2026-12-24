@@ -16,6 +16,7 @@ public partial class PlayerInputAdapter : Node
     private PlayerEquipment? _equipment;
     private bool _captureRequested;
     private bool _ownsLocalInput;
+    private bool _inputSuspended;
     private bool _stopping;
     private float _requestedRotation;
     private long _nextShotId;
@@ -45,17 +46,6 @@ public partial class PlayerInputAdapter : Node
     {
         if (!CanReadLocalInput())
         {
-            return;
-        }
-
-        if (@event is InputEventKey keyEvent
-            && keyEvent.Pressed
-            && !keyEvent.Echo
-            && keyEvent.Keycode == Key.Escape)
-        {
-            _captureRequested = false;
-            ApplyMouseCapture();
-            GetViewport().SetInputAsHandled();
             return;
         }
 
@@ -177,6 +167,17 @@ public partial class PlayerInputAdapter : Node
         RefreshLocalInputOwnership();
     }
 
+    public void SetInputSuspended(bool suspended)
+    {
+        if (_inputSuspended == suspended)
+        {
+            return;
+        }
+
+        _inputSuspended = suspended;
+        RefreshLocalInputOwnership();
+    }
+
     public void ResetAim(float rotation)
     {
         _requestedRotation = Mathf.Wrap(rotation, -Mathf.Pi, Mathf.Pi);
@@ -220,6 +221,7 @@ public partial class PlayerInputAdapter : Node
     private bool CanReadLocalInput()
     {
         return !_stopping
+            && !_inputSuspended
             && _player is not null
             && GodotObject.IsInstanceValid(_player)
             && _player.IsAlive
@@ -234,6 +236,7 @@ public partial class PlayerInputAdapter : Node
     private void RefreshLocalInputOwnership()
     {
         bool shouldOwnInput = !_stopping
+            && !_inputSuspended
             && _player is not null
             && _player.IsAlive
             && _binding?.IsLocalOwner == true;
