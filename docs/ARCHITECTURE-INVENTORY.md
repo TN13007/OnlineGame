@@ -235,4 +235,4 @@ The reviewed main code is newer than some status text:
 - FEATURE-CATALOG has capability lifecycle entries, but its Bomb rows were not refreshed by the PR #54 merge because the PR intentionally removed the overlapping catalog edit before integration. Treat the catalog as a product inventory requiring a status update, not proof that Bomb code is absent.
 - PLAYER-ARCHITECTURE remains useful for Player boundaries, but its metadata header should be refreshed when its tracking/status details are next maintained.
 
-This map does not silently rewrite those canonical documents. It records the discrepancy so the next documentation pass can reconcile each document according to its ownership.
+This inventory does not silently rewrite those canonical documents. It records the discrepancy so the next documentation pass can reconcile each document according to its ownership.
