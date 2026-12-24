@@ -151,9 +151,9 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 Button lineupLockButton = main.GetNode<Button>(
-                    "RoomLobby/LobbyPanel/Layout/Actions/LineupLockButton");
+                    "RoomLobby/LobbyPanel/Layout/Actions/HostActions/RoomActions/LineupLockButton");
                 Button startMatchButton = main.GetNode<Button>(
-                    "RoomLobby/LobbyPanel/Layout/Actions/StartMatchButton");
+                    "RoomLobby/LobbyPanel/Layout/Actions/HostActions/MatchActions/StartMatchButton");
 
                 if (!status.Text.Contains("1/4 Players")
                     || !status.Text.Contains("0/6 Spectators"))
@@ -348,7 +348,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     int finalTeamBScore = match.TeamBScore;
                     int finalPlayedRounds = match.PlayedRounds;
                     Button endMatchButton = main.GetNode<Button>(
-                        "RoomLobby/LobbyPanel/Layout/Actions/EndMatchButton");
+                        "RoomLobby/LobbyPanel/Layout/Actions/HostActions/MatchActions/EndMatchButton");
                     endMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -483,9 +483,9 @@ public partial class NetworkSessionLifecycleTest : Node
             AddChild(exitMain);
             exitMain.GetNode<Button>("CanvasLayer/SessionPanel/Layout/HostButton")
                 .EmitSignal(BaseButton.SignalName.Pressed);
-            exitMain.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/LineupLockButton")
+            exitMain.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/HostActions/RoomActions/LineupLockButton")
                 .EmitSignal(BaseButton.SignalName.Pressed);
-            exitMain.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/StartMatchButton")
+            exitMain.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/HostActions/MatchActions/StartMatchButton")
                 .EmitSignal(BaseButton.SignalName.Pressed);
 
             RoundController exitRoundController = exitMain.GetNode<RoundController>("RoundController");
