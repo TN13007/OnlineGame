@@ -117,7 +117,10 @@ public partial class HostPlayerVisibilityCoordinator : Node
         }
 
         _spectatorTargetsByPeerId.Remove(peerId);
-        if (_avatarManager is not null)
+        bool peerIsConnected = Multiplayer.HasMultiplayerPeer()
+            && Multiplayer.IsServer()
+            && Multiplayer.GetPeers().Contains(peerId);
+        if (peerIsConnected && _avatarManager is not null)
         {
             foreach (PlayerController avatar in _avatarManager.Avatars)
             {
@@ -197,7 +200,10 @@ public partial class HostPlayerVisibilityCoordinator : Node
 
         foreach (int stalePeerId in _knownRecipientPeerIds.Except(currentRecipientPeerIds).ToArray())
         {
-            SetVisibilityForPeer(avatars, stalePeerId, false);
+            if (Multiplayer.GetPeers().Contains(stalePeerId))
+            {
+                SetVisibilityForPeer(avatars, stalePeerId, false);
+            }
         }
 
         _knownRecipientPeerIds.Clear();
