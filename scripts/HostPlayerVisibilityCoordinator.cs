@@ -113,6 +113,17 @@ public partial class HostPlayerVisibilityCoordinator : Node
         }
 
         _spectatorTargetsByPeerId.Remove(peerId);
+        if (_avatarManager is not null)
+        {
+            foreach (PlayerController avatar in _avatarManager.Avatars)
+            {
+                if (GodotObject.IsInstanceValid(avatar) && avatar.IsInsideTree())
+                {
+                    SetVisibility(avatar, peerId, false);
+                }
+            }
+        }
+
         foreach (int observerPeerId in _spectatorTargetsByPeerId
             .Where(entry => entry.Value == peerId)
             .Select(entry => entry.Key)
