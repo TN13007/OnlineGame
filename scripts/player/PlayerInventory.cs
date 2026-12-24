@@ -287,19 +287,19 @@ public partial class PlayerInventory : Node2D
     {
         if (BombDefinition is not InventoryItemDefinition definition)
         {
-            GD.PushError($"PlayerInventory at {GetPath()} requires an assigned BombDefinition.");
+            GD.PushError("PlayerInventory requires an assigned BombDefinition.");
             return false;
         }
 
         if (!definition.TryValidate(out string error))
         {
-            GD.PushError($"PlayerInventory at {GetPath()} has an invalid BombDefinition: {error}");
+            GD.PushError($"PlayerInventory has an invalid BombDefinition: {error}");
             return false;
         }
 
         if (definition.MaxStack != 1)
         {
-            GD.PushError($"PlayerInventory at {GetPath()} requires BombDefinition.MaxStack to be 1.");
+            GD.PushError("PlayerInventory requires BombDefinition.MaxStack to be 1.");
             return false;
         }
 
