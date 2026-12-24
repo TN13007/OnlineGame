@@ -54,6 +54,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         ?? PlayerConfiguration.DefaultMaximumHealth;
     public PlayerEquipment Equipment => _equipment ?? GetNode<PlayerEquipment>("Equipment");
 
+    public bool IsLocalInputSuspended => _inputAdapter?.IsInputSuspended == true;
+
     public void SetLocalInputSuspended(bool suspended)
     {
         _inputAdapter?.SetInputSuspended(suspended);
