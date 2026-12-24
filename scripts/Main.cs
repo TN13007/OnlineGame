@@ -789,11 +789,9 @@ public partial class Main : Node2D
 
     private List<int> GetAvailableSpectatorTargets()
     {
-        List<int> candidatePeerIds = _roomLobby.IsLocalEliminatedPlayer()
+        return _roomLobby.IsLocalEliminatedPlayer()
             ? _roomLobby.GetLivingTeammatePeerIds(Multiplayer.GetUniqueId())
-            : _roomLobby.GetPlayerPeerIds();
-
-        return candidatePeerIds.FindAll(peerId => _avatarManager.ResolvePlayer(peerId) is not null);
+            : _roomLobby.GetLivingPlayerPeerIds();
     }
 
     private void DisableSpectatorCameras()
