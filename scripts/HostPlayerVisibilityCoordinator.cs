@@ -240,7 +240,6 @@ public partial class HostPlayerVisibilityCoordinator : Node
         IReadOnlyList<RoomParticipant> participants,
         HashSet<int> connectedPeerIds,
         PhysicsDirectSpaceState2D spaceState,
-        IReadOnlyList<Vector2> occluderVertices,
         IReadOnlyList<Vector2> occluderVertices)
     {
         int hostPeerId = Multiplayer.GetUniqueId();
@@ -283,7 +282,6 @@ public partial class HostPlayerVisibilityCoordinator : Node
         IReadOnlyList<PlayerController> avatars,
         IReadOnlyList<RoomParticipant> participants,
         PhysicsDirectSpaceState2D spaceState,
-        IReadOnlyList<Vector2> occluderVertices,
         IReadOnlyList<Vector2> occluderVertices)
     {
         int hostPeerId = Multiplayer.GetUniqueId();
