@@ -55,3 +55,16 @@ Weapon drop/throw, buy-economy implementation, final audio playback and visual p
 - Vision reads the map's existing `PhysicsBody2D` / `CollisionShape2D` nodes. It does not author a second collision map and does not change a body's collision settings.
 - Rectangle and convex-polygon shapes provide corner samples. Physics raycasts remain the source of truth for actual obstruction; unsupported shapes can still block a ray but do not currently add corner samples.
 - Moving or rotating a cached body is read from its current transform. After adding/removing a collider or changing its shape geometry, the map/composition owner must call `VisionController.RefreshMapGeometry()`. Collision-layer changes are read live.
+
+
+## Configure map Vision
+
+Each arena owns a `VisionSettings` child with the `VisionMapSettings` script and one assigned `VisionProfile` Resource.
+
+1. Create or duplicate a `.tres` resource based on `VisionProfile`.
+2. Tune `VisionRadius`, `FieldOfViewDegrees`, `RayCount`, `OccluderCollisionMask` and the presentation colors in the Inspector.
+3. Assign that Resource to `TestArena/VisionSettings.Profile` (or the corresponding map-root child in another arena).
+
+Use the Resource to describe the map's visibility rules. For example, an outdoor map can use a longer radius and a 180-degree field of view, while a dark map can use a shorter radius and a narrower field of view. These are authored values, not branches on a map name in runtime code.
+
+The selected profile is validated before a Match starts. A missing or invalid profile must reject Match start rather than silently fall back to a global default. The profile changes Vision calculation and its local presentation only; it does not change projectile collision or network replication.

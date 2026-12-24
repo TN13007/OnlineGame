@@ -37,6 +37,17 @@ public partial class VisionVisualSmokeTest : Node
                     "The inverted darkness mask was not initialized.");
             }
 
+            VisionMapSettings mapSettings = GetNode<VisionMapSettings>(
+                "VisionPrototype/TestArena/VisionSettings");
+            if (!mapSettings.TryGetProfile(
+                out VisionProfile? mapProfile,
+                out string mapProfileError)
+                || mapProfile is null)
+            {
+                throw new InvalidOperationException(
+                    $"TestArena Vision profile is invalid: {mapProfileError}");
+            }
+
             PlayerAim aim = GetNode<PlayerAim>(
                 "VisionPrototype/Observer/Equipment/AimOrigin");
             VisionController controller = GetNode<VisionController>(

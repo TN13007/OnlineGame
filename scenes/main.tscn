@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/Main.cs" id="2_main"]
@@ -13,6 +13,10 @@
 [ext_resource type="Script" path="res://scripts/match/MatchAvatarManager.cs" id="11_match_avatar_manager"]
 [ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombNetwork.cs" id="12_bomb_network"]
 [ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombModeController.cs" id="13_bomb_mode"]
+[ext_resource type="Script" path="res://scripts/vision/LocalVisionAdapter.cs" id="14_local_vision"]
+[ext_resource type="Script" path="res://scripts/vision/VisionController.cs" id="15_vision_controller"]
+[ext_resource type="Script" path="res://scripts/vision/VisibilityRenderer.cs" id="16_vision_renderer"]
+[ext_resource type="Script" path="res://scripts/HostPlayerVisibilityCoordinator.cs" id="17_host_visibility"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("2_main")
@@ -25,6 +29,30 @@ spawn_limit = 12
 
 [node name="MatchAvatarManager" type="Node" parent="."]
 script = ExtResource("11_match_avatar_manager")
+
+[node name="LocalVision" type="Node" parent="."]
+script = ExtResource("14_local_vision")
+
+[node name="HostPlayerVisibility" type="Node" parent="."]
+script = ExtResource("17_host_visibility")
+RefreshIntervalSeconds = 0.1
+
+[node name="VisionController" type="Node2D" parent="LocalVision"]
+script = ExtResource("15_vision_controller")
+
+[node name="VisibilityRenderer" type="Node2D" parent="LocalVision"]
+top_level = true
+z_index = 100
+z_as_relative = false
+script = ExtResource("16_vision_renderer")
+
+[node name="VisibleArea" type="Polygon2D" parent="LocalVision/VisibilityRenderer"]
+antialiased = true
+
+[node name="Darkness" type="Polygon2D" parent="LocalVision/VisibilityRenderer"]
+invert_enabled = true
+invert_border = 2600.0
+antialiased = true
 
 [node name="CombatNetwork" type="Node" parent="."]
 script = ExtResource("3_combat_network")
