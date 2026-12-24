@@ -20,6 +20,7 @@
 - Branch/commit/PR: [CONTRIBUTING](CONTRIBUTING.md).
 - Network setup/behavior/tests: [NETWORKING](docs/NETWORKING.md).
 - Ownership/lifecycle: [SYSTEM-LIFECYCLE](docs/SYSTEM-LIFECYCLE.md).
+- Architecture classification, decision criteria, and system patterns: [ARCHITECTURE-MAP](docs/ARCHITECTURE-MAP.md).
 - Open findings/history: [SESSION-LOG](docs/SESSION-LOG.md); [archive](docs/history/2026-12.md) chỉ đọc theo truy vấn.
 - Godot/C#, testing, commands: [GODOT-DEVELOPMENT](docs/GODOT-DEVELOPMENT.md), [GODOT-TESTING](docs/GODOT-TESTING.md), [VALIDATION](docs/VALIDATION.md).
 
