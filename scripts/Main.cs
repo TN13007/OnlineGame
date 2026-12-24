@@ -226,7 +226,7 @@ public partial class Main : Node2D
         {
             _isJoinFormOpen = true;
             SetSessionControls(false);
-            SetStatus("Enter the host address and choose your role.");
+            SetStatus("Enter host IP and role.");
             _addressInput.GrabFocus();
             return;
         }
@@ -234,7 +234,7 @@ public partial class Main : Node2D
         string address = _addressInput.Text.Trim();
         if (string.IsNullOrWhiteSpace(address))
         {
-            SetStatus("Enter the host's Radmin VPN IPv4 address.");
+            SetStatus("Enter the host IP.");
             _addressInput.GrabFocus();
             return;
         }
