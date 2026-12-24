@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -366,6 +365,7 @@ public partial class Main : Node2D
             return;
         }
 
+        // A resumed peer is connected even when its Player is eliminated; Domain life state blocks gameplay actions.
         if (!_avatarManager.TryRebind(matchPlayerId, newPeerId, ownerConnected: true))
         {
             GD.PushError(
@@ -395,6 +395,7 @@ public partial class Main : Node2D
         }
 
         _bombNetwork.ForgetPeer(peerId);
+        // Release before Round can synchronously resolve Combat and end the Match.
         _avatarManager.ReleaseMatchPlayer(matchPlayerId);
         _roundController.TryMarkEliminated(matchPlayerId);
         _roomLobby.RefreshEliminationPresentation();
