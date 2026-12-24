@@ -939,8 +939,12 @@ public partial class Main : Node2D
         _escapeMenuPanel.Visible = isOpen;
         bool canChangeSpectatorTarget = _roomLobby.IsLocalSpectator()
             || _roomLobby.IsLocalEliminatedPlayer();
-        _spectatorMenuControls.Visible =
+        bool showSpectatorControls =
             isOpen && canChangeSpectatorTarget && GetAvailableSpectatorTargets().Count > 0;
+        _spectatorMenuControls.Visible = showSpectatorControls;
+        float menuHalfHeight = showSpectatorControls ? 110.0f : 88.0f;
+        _escapeMenuPanel.OffsetTop = -menuHalfHeight;
+        _escapeMenuPanel.OffsetBottom = menuHalfHeight;
         _endMatchButton.Visible = isOpen && _networkConnection.IsServer;
         SetLocalGameplayInputSuspended(isOpen);
 
