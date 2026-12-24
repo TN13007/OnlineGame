@@ -23,7 +23,7 @@ Chỉ ghi member mà caller bên ngoài thực sự cần.
 | Role | Method thường dùng | Chỉ thêm khi |
 |---|---|---|
 | **Domain / Rule** | `TryX(command) -> Result`; read-only property hoặc `GetSnapshot()` | Có state transition hoặc consumer cần đọc state |
-| **Application / Runtime** | `Handle(command) -> Result`; `Tick(delta)` | Có workflow/thời gian cần điều phối; chỉ định một Tick caller |
+| **Application / Runtime** | `Handle(command) -> Result`; `Tick(delta)`; optional `GetSnapshot()` / `event Action<XEvent> XOccurred` | Có workflow/thời gian cần điều phối; chỉ thêm snapshot/event khi consumer cần; chỉ định một Tick caller |
 | **Inbound Adapter** | `OnInput...`, RPC handler, physics callback | Nhận dữ liệu từ boundary; validate/normalize rồi chuyển command |
 | **Outbound Adapter** | `Apply(result)`, `Publish(snapshot)` | Chiếu kết quả sang engine/network/transport |
 | **Presentation** | `Present(snapshot)`, `PlayEffect()`, `StopEffect()` | Có output hình/âm thanh/UI; chỉ dọn hiệu ứng do nó sở hữu |
