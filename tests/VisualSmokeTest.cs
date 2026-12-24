@@ -42,6 +42,8 @@ public partial class VisualSmokeTest : Node
             Control teams = main.GetNode<Control>("RoomLobby/LobbyPanel/Layout/Teams");
             Control spectators = main.GetNode<Control>("RoomLobby/LobbyPanel/Layout/Spectators");
             Control roleControls = main.GetNode<Control>("RoomLobby/LobbyPanel/Layout/RoleControls");
+            Control hostActions = main.GetNode<Control>(
+                "RoomLobby/LobbyPanel/Layout/Actions/HostActions");
             Button editSettingsButton = main.GetNode<Button>(
                 "RoomLobby/LobbyPanel/Layout/Actions/SettingsActions/EditConfigButton");
             SpinBox roundTimeInput = main.GetNode<SpinBox>(
@@ -120,7 +122,10 @@ public partial class VisualSmokeTest : Node
             if (!configurationEditor.Visible || configurationSummary.Visible
                 || teams.Visible || spectators.Visible || roleControls.Visible
                 || !applySettingsButton.Visible || !cancelSettingsButton.Visible
-                || lineupLockButton.Visible || configLockButton.Visible || startMatchButton.Visible)
+                || hostActions.IsVisibleInTree()
+                || lineupLockButton.IsVisibleInTree()
+                || configLockButton.IsVisibleInTree()
+                || startMatchButton.IsVisibleInTree())
             {
                 throw new InvalidOperationException(
                     "Settings edit view must hide lineup, spectators, role and unrelated host actions.");
