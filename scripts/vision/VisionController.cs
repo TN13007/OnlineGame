@@ -9,7 +9,6 @@ using Godot;
 public partial class VisionController : Node2D
 {
     private readonly VisionOccluderSource _occluderSource = new();
-    private readonly VisibilityPolygonScratch _calculatorScratch = new();
 
     private VisionProfile? _profile;
     private VisionObserverState _observerState;
@@ -188,9 +187,7 @@ public partial class VisionController : Node2D
             _profile.RayCount,
             _profile.OccluderCollisionMask,
             vertices,
-            _observerState.ExcludedBody,
-            _calculatorScratch,
-            out _);
+            _observerState.ExcludedBody);
 
         _currentFrame = new VisionFrame(
             _observerState.Position,
