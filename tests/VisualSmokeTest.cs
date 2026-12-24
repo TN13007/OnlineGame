@@ -38,6 +38,7 @@ public partial class VisualSmokeTest : Node
             ColorRect escapeBackdrop = main.GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");
             PanelContainer escapeMenu = main.GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
             Button resumeButton = main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/ResumeButton");
+            Button endMatchButton = main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/EndMatchButton");
             Button leaveRoomButton = main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/LeaveRoomButton");
             RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
             Label mouseHint = main.GetNode<Label>(
@@ -198,7 +199,7 @@ public partial class VisualSmokeTest : Node
             });
             await WaitForFrames(1);
             if (!escapeBackdrop.Visible || !escapeMenu.Visible
-                || matchHud.Visible == false || GetTree().Paused)
+                || !endMatchButton.Visible || matchHud.Visible == false || GetTree().Paused)
             {
                 throw new InvalidOperationException(
                     "Escape must open a local menu without pausing the online Match.");
