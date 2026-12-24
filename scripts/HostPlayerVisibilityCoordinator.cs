@@ -193,8 +193,12 @@ public partial class HostPlayerVisibilityCoordinator : Node
             .ToList();
         List<RoomParticipant> participants = _roomLobby.GetParticipantSnapshot();
         int hostPeerId = Multiplayer.GetUniqueId();
+        HashSet<int> connectedPeerIds = Multiplayer.GetPeers().ToHashSet();
         HashSet<int> currentRecipientPeerIds = participants
-            .Where(participant => participant.IsConnected && participant.PeerId > 0 && participant.PeerId != hostPeerId)
+            .Where(participant => participant.IsConnected
+                && participant.PeerId > 0
+                && participant.PeerId != hostPeerId
+                && connectedPeerIds.Contains(participant.PeerId))
             .Select(participant => participant.PeerId)
             .ToHashSet();
 
@@ -215,7 +219,10 @@ public partial class HostPlayerVisibilityCoordinator : Node
 
         foreach (RoomParticipant recipient in participants)
         {
-            if (!recipient.IsConnected || recipient.PeerId <= 0 || recipient.PeerId == hostPeerId)
+            if (!recipient.IsConnected
+                || recipient.PeerId <= 0
+                || recipient.PeerId == hostPeerId
+                || !connectedPeerIds.Contains(recipient.PeerId))
             {
                 continue;
             }
@@ -384,12 +391,21 @@ public partial class HostPlayerVisibilityCoordinator : Node
             return;
         }
 
+        if (!Multiplayer.HasMultiplayerPeer() || !Multiplayer.IsServer())
+        {
+            return;
+        }
+
         List<PlayerController> avatars = _avatarManager.Avatars
             .Where(player => GodotObject.IsInstanceValid(player) && player.IsInsideTree())
             .ToList();
+        HashSet<int> connectedPeerIds = Multiplayer.GetPeers().ToHashSet();
         foreach (int peerId in _knownRecipientPeerIds)
         {
-            SetVisibilityForPeer(avatars, peerId, false);
+            if (connectedPeerIds.Contains(peerId))
+            {
+                SetVisibilityForPeer(avatars, peerId, false);
+            }
         }
     }
 }
