@@ -90,7 +90,10 @@ public partial class HostCapacityPerformanceTest : Node
         Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
         PlayerMovementNetwork movementNetwork = main.GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
 
-        Action<long> peerDisconnected = peerId => _disconnectedPeerIds.Add(peerId);
+        Godot.MultiplayerApi.PeerDisconnectedEventHandler peerDisconnected = peerId =>
+        {
+            _disconnectedPeerIds.Add(peerId);
+        };
         main.Multiplayer.PeerDisconnected += peerDisconnected;
 
         try
@@ -148,7 +151,7 @@ public partial class HostCapacityPerformanceTest : Node
             WriteMarker("measurement-window-start");
 
             Dictionary<string, object> hostMetrics = await MeasureHost(main, movementNetwork, hostPlayer, roomLobby, connection, enetHost);
-            string commit = Environment.GetEnvironmentVariable("ONLINEGAME_PROFILE_COMMIT") ?? "unknown";
+            string commit = System.Environment.GetEnvironmentVariable("ONLINEGAME_PROFILE_COMMIT") ?? "unknown";
             var report = new
             {
                 schemaVersion = 1,
@@ -165,8 +168,8 @@ public partial class HostCapacityPerformanceTest : Node
                 {
                     godotVersion = Engine.GetVersionInfo()["string"].AsString(),
                     os = OS.GetName(),
-                    logicalProcessorCount = Environment.ProcessorCount,
-                    hostProcessId = Environment.ProcessId
+                    logicalProcessorCount = System.Environment.ProcessorCount,
+                    hostProcessId = System.Environment.ProcessId
                 },
                 warmupSeconds = WarmupSeconds,
                 measurementSeconds = MeasurementSeconds,
