@@ -345,6 +345,11 @@ public partial class PlayerInventory : Node2D
         return index >= 0 && index < _items.Count ? _items[index].InstanceId : string.Empty;
     }
 
+    public int GetQuantity(string instanceId)
+    {
+        return _itemsByInstanceId.TryGetValue(instanceId, out Entry? entry) ? entry.Quantity : 0;
+    }
+
     public string GetCycledInstanceId(int direction)
     {
         if (_items.Count == 0 || direction == 0)
