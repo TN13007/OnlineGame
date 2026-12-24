@@ -78,7 +78,7 @@ jobs:
       - name: Test production Player Vision integration
         run: timeout 30s godot --headless --path . res://scenes/tests/player_vision_integration_test.tscn
 
-      - name: Profile Vision at representative and maximum observer counts
+      - name: Compare Vision allocation paths at representative and maximum observer counts
         env:
           ONLINEGAME_PROFILE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           ONLINEGAME_VISION_PROFILE_OUTPUT: ${{ runner.temp }}/vision-performance.json
@@ -86,11 +86,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP"
           timeout 90s godot --headless --path . res://scenes/tests/vision_performance_baseline_test.tscn
 
-      - name: Upload Vision performance baseline
+      - name: Upload Vision A/B report
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: vision-performance-${{ github.sha }}
+          name: vision-performance-ab-${{ github.sha }}
           path: ${{ runner.temp }}/vision-performance.json
           if-no-files-found: warn
           retention-days: 14
