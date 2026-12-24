@@ -28,6 +28,36 @@ public static class VisibilityPolygonCalculator
         IReadOnlyList<Vector2> occluderVertices,
         CollisionObject2D? excludedBody)
     {
+        return Calculate(
+            spaceState,
+            origin,
+            facingDirection,
+            visionRadius,
+            fieldOfViewDegrees,
+            rayCount,
+            collisionMask,
+            occluderVertices,
+            excludedBody,
+            out _);
+    }
+
+    /// <summary>
+    /// Executes the same calculation while exposing the number of actual physics ray queries
+    /// for the in-repository performance baseline. The returned count is the unique-angle count.
+    /// </summary>
+    internal static Vector2[] Calculate(
+        PhysicsDirectSpaceState2D spaceState,
+        Vector2 origin,
+        Vector2 facingDirection,
+        float visionRadius,
+        float fieldOfViewDegrees,
+        int rayCount,
+        uint collisionMask,
+        IReadOnlyList<Vector2> occluderVertices,
+        CollisionObject2D? excludedBody,
+        out int rayQueryCount)
+    {
+        rayQueryCount = 0;
         if (!float.IsFinite(origin.X)
             || !float.IsFinite(origin.Y)
             || !float.IsFinite(facingDirection.X)
@@ -108,6 +138,7 @@ public static class VisibilityPolygonCalculator
         query.CollideWithAreas = false;
         query.CollideWithBodies = true;
 
+        rayQueryCount = uniqueAngles.Count;
         foreach (float angle in uniqueAngles)
         {
             Vector2 direction = facing.Rotated(angle).Normalized();
