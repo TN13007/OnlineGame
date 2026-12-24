@@ -140,7 +140,7 @@ public partial class Main : Node2D
         _roomLobby.RoomChanged += OnRoomChanged;
 
         SetSessionControls(false);
-        SetStatus("Disconnected. Host a room or join by IP.");
+        SetStatus("Not connected.");
     }
 
     public override void _ExitTree()
@@ -249,7 +249,7 @@ public partial class Main : Node2D
         {
             _isJoinFormOpen = false;
             SetSessionControls(false);
-            SetStatus("Disconnected. Host a room or join by IP.");
+            SetStatus("Not connected.");
             return;
         }
 
@@ -810,7 +810,7 @@ public partial class Main : Node2D
         _joinButton.Visible = !sessionActive;
         _hostButton.Disabled = sessionActive || _isJoinFormOpen;
         _joinButton.Disabled = sessionActive;
-        _joinButton.Text = _isJoinFormOpen ? "Connect" : "Join";
+        _joinButton.Text = _isJoinFormOpen ? "Connect" : "Join room";
         _joinRoleOption.Disabled = sessionActive;
         _addressInput.Editable = !sessionActive && _isJoinFormOpen;
 
