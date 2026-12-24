@@ -1,12 +1,13 @@
 using Godot;
 
 /// <summary>
-/// Standalone test-scene composition root. In production, the owning actor/root
-/// supplies the same observer data from its existing movement and aim components.
+/// Standalone test-scene composition root. It reads observer input from the same
+/// PlayerAim child used by the production Player scene.
 /// </summary>
 public partial class VisionPrototypeComposition : Node2D
 {
     [Export] public NodePath ObserverPath { get; set; } = new("Observer");
+    [Export] public NodePath AimOriginPath { get; set; } = new("Equipment/AimOrigin");
     [Export] public NodePath MapRootPath { get; set; } = new("TestArena");
     [Export] public NodePath VisionControllerPath { get; set; } = new("VisionController");
     [Export] public NodePath VisibilityRendererPath { get; set; } = new("VisibilityRenderer");
@@ -17,6 +18,7 @@ public partial class VisionPrototypeComposition : Node2D
 
     private Node2D? _observer;
     private CollisionObject2D? _observerBody;
+    private PlayerAim? _aim;
     private Node2D? _mapRoot;
     private VisionController? _visionController;
     private VisibilityRenderer? _visibilityRenderer;
@@ -28,18 +30,21 @@ public partial class VisionPrototypeComposition : Node2D
         VisionProfile? profile = Profile;
         _observer = GetNodeOrNull<Node2D>(ObserverPath);
         _observerBody = _observer as CollisionObject2D;
+        _aim = _observer?.GetNodeOrNull<PlayerAim>(AimOriginPath);
         _mapRoot = GetNodeOrNull<Node2D>(MapRootPath);
         _visionController = GetNodeOrNull<VisionController>(VisionControllerPath);
         _visibilityRenderer = GetNodeOrNull<VisibilityRenderer>(VisibilityRendererPath);
         _statusLabel = GetNodeOrNull<Label>(StatusLabelPath);
 
         if (_observer is null
+            || _aim is null
             || _mapRoot is null
             || _visionController is null
             || _visibilityRenderer is null
             || profile is null)
         {
-            GD.PushError($"{nameof(VisionPrototypeComposition)} has a missing scene dependency or profile.");
+            GD.PushError(
+                $"{nameof(VisionPrototypeComposition)} has a missing scene dependency, PlayerAim node or profile.");
             SetPhysicsProcess(false);
             return;
         }
@@ -70,15 +75,14 @@ public partial class VisionPrototypeComposition : Node2D
 
     public override void _PhysicsProcess(double delta)
     {
-        if (!_initialized || _observer is null || _visionController is null)
+        if (!_initialized || _observer is null || _aim is null || _visionController is null)
         {
             return;
         }
 
-        Vector2 facingDirection = Vector2.Up.Rotated(_observer.GlobalRotation);
         _visionController.SetObserverState(new VisionObserverState(
-            _observer.GlobalPosition,
-            facingDirection,
+            _aim.GetOrigin(),
+            _aim.GetDirection(),
             _observerBody));
     }
 
