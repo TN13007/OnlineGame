@@ -63,6 +63,14 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _inputAdapter?.SetInputSuspended(suspended);
     }
 
+    private bool _healthLabelVisible = true;
+
+    public void SetHealthLabelVisible(bool visible)
+    {
+        _healthLabelVisible = visible;
+        _presentation?.SetHealthLabelVisible(visible);
+    }
+
     public event Action<PlayerController, Vector2, float>? InputUpdated;
     public event Action<PlayerController, long, float>? ShotRequested;
     public event Action<PlayerController, bool>? InteractUpdated;
@@ -78,6 +86,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _aim = GetNode<PlayerAim>("Equipment/AimOrigin");
         _health = GetNode<PlayerHealth>("Health");
         _presentation = GetNode<PlayerPresentation>("Presentation");
+        _presentation.SetHealthLabelVisible(_healthLabelVisible);
         _inputAdapter = GetNode<PlayerInputAdapter>("PlayerInput");
         _localView = GetNode<PlayerLocalViewAdapter>("LocalView");
         _inputAdapter.SetInputSuspended(_localInputSuspended);
