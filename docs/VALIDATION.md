@@ -38,7 +38,7 @@ Run the Vision performance baseline:
 
     godot --headless --path . res://scenes/tests/vision_performance_baseline_test.tscn
 
-Set `ONLINEGAME_VISION_PROFILE_OUTPUT` to a JSON output path to persist the report. The benchmark measures calculation-level time and managed allocations against the authored arena, not full Host frame time.
+Set `ONLINEGAME_VISION_PROFILE_OUTPUT` to a JSON output path to persist the A/B report. It compares the allocating calculation path with the production reused-scratch path, and asserts identical polygon points and ray-query counts before timing. It measures calculation-level time and managed allocations against the authored arena, not full Host frame time.
 
 Run the separate-process host/client integration test:
 
