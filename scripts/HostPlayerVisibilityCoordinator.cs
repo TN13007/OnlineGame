@@ -188,7 +188,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
         List<PlayerController> avatars = _avatarManager.Avatars
             .Where(player => GodotObject.IsInstanceValid(player) && player.IsInsideTree())
             .ToList();
-        List<RoomParticipant> participants = _roomLobby.GetPlayerSnapshot();
+        List<RoomParticipant> participants = _roomLobby.GetParticipantSnapshot();
         int hostPeerId = Multiplayer.GetUniqueId();
         HashSet<int> currentRecipientPeerIds = participants
             .Where(participant => participant.IsConnected && participant.PeerId > 0 && participant.PeerId != hostPeerId)

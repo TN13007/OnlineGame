@@ -309,6 +309,11 @@ public partial class RoomLobby : CanvasLayer
         return _membership.GetPlayerSnapshot();
     }
 
+    public List<RoomParticipant> GetParticipantSnapshot()
+    {
+        return _membership.GetSnapshot();
+    }
+
     public List<int> GetLivingTeammatePeerIds(int peerId)
     {
         return RoomParticipantPresentation.GetLivingTeammatePeerIds(

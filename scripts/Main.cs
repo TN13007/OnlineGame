@@ -860,7 +860,7 @@ public partial class Main : Node2D
     private bool IsSpectatorTargetAllowed(int observerPeerId, int targetPeerId)
     {
         RoomParticipant? observer = null;
-        foreach (RoomParticipant participant in _roomLobby.GetPlayerSnapshot())
+        foreach (RoomParticipant participant in _roomLobby.GetParticipantSnapshot())
         {
             if (participant.PeerId == observerPeerId && participant.IsConnected)
             {
