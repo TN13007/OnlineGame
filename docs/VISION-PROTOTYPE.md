@@ -21,7 +21,7 @@ Run:
 godot --headless --path . res://scenes/tests/vision_polygon_test.tscn
 ~~~
 
-The focused test checks that a forward ray stops at the near face of a rectangle wall, an unobstructed 30-degree ray reaches the configured radius, and the result remains inside the 180-degree field.
+The focused test checks that a forward ray stops at the near face of a rectangle wall, an unobstructed 30-degree ray reaches the configured radius, and the result remains inside the 180-degree field. CI also captures a rendered Vision Prototype screenshot and checks that both polygons are active.
 
 ## Current limitations
 

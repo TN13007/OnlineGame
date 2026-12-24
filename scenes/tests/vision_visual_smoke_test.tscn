@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/tests/vision_prototype.tscn" id="1_vision"]
+[ext_resource type="Script" path="res://tests/VisionVisualSmokeTest.cs" id="2_test"]
+
+[node name="VisionVisualSmokeTest" type="Node"]
+script = ExtResource("2_test")
+
+[node name="VisionPrototype" parent="." instance=ExtResource("1_vision")]
