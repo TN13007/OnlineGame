@@ -31,6 +31,15 @@ public partial class VisualSmokeTest : Node
                 "CanvasLayer/SessionPanel/Layout/JoinRoleOption");
             Label sessionStatus = main.GetNode<Label>(
                 "CanvasLayer/SessionPanel/Layout/SessionStatus");
+            PanelContainer sessionPanel = main.GetNode<PanelContainer>(
+                "CanvasLayer/SessionPanel");
+            PanelContainer matchHud = main.GetNode<PanelContainer>("CanvasLayer/MatchHud");
+            Label matchHealth = main.GetNode<Label>("CanvasLayer/MatchHud/HealthLabel");
+            ColorRect escapeBackdrop = main.GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");
+            PanelContainer escapeMenu = main.GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
+            Button resumeButton = main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/ResumeButton");
+            Button leaveRoomButton = main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/LeaveRoomButton");
+            RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
             Label mouseHint = main.GetNode<Label>(
                 "CanvasLayer/SessionPanel/Layout/MouseHint");
             PanelContainer lobbyPanel = main.GetNode<PanelContainer>(
@@ -61,7 +70,8 @@ public partial class VisualSmokeTest : Node
 
             await WaitForFrames(ScreenshotSettleFrames);
             if (addressInput.Visible || joinRoleOption.Visible || !hostButton.Visible
-                || !joinButton.Visible || backButton.Visible || mouseHint.Visible)
+                || !joinButton.Visible || backButton.Visible || mouseHint.Visible
+                || matchHud.Visible || escapeBackdrop.Visible || escapeMenu.Visible)
             {
                 throw new InvalidOperationException(
                     "Disconnected view must show Host/Join only; address, role and Back must be hidden.");
@@ -160,17 +170,69 @@ public partial class VisualSmokeTest : Node
             await WaitForFrames(ScreenshotSettleFrames);
             CaptureScreenshot("05-room-settings-applied");
 
-            backButton.EmitSignal(BaseButton.SignalName.Pressed);
+            lineupLockButton.EmitSignal(BaseButton.SignalName.Pressed);
+            await WaitForFrames(1);
+            if (!startMatchButton.Visible || startMatchButton.Disabled)
+            {
+                throw new InvalidOperationException(
+                    "Locking the single-player visual test lineup did not enable Start Match.");
+            }
+
+            startMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
+            await WaitForFrames(2);
+            if (!roomLobby.IsMatchActive || sessionPanel.Visible || lobbyPanel.Visible
+                || !matchHud.Visible || !matchHealth.Text.StartsWith("HP ", StringComparison.Ordinal)
+                || escapeBackdrop.Visible || escapeMenu.Visible || mouseHint.Visible)
+            {
+                throw new InvalidOperationException(
+                    "Match view must hide room/session UI and show only the local HP HUD.");
+            }
+
+            await WaitForFrames(ScreenshotSettleFrames);
+            CaptureScreenshot("06-match-minimal-hud");
+
+            main._UnhandledInput(new InputEventKey
+            {
+                Keycode = Key.Escape,
+                Pressed = true
+            });
+            await WaitForFrames(1);
+            if (!escapeBackdrop.Visible || !escapeMenu.Visible
+                || matchHud.Visible == false || GetTree().Paused)
+            {
+                throw new InvalidOperationException(
+                    "Escape must open a local menu without pausing the online Match.");
+            }
+
+            await WaitForFrames(ScreenshotSettleFrames);
+            CaptureScreenshot("07-match-escape-menu");
+
+            resumeButton.EmitSignal(BaseButton.SignalName.Pressed);
+            await WaitForFrames(1);
+            if (escapeBackdrop.Visible || escapeMenu.Visible)
+            {
+                throw new InvalidOperationException("Continue did not close the Escape menu.");
+            }
+
+            main._UnhandledInput(new InputEventKey
+            {
+                Keycode = Key.Escape,
+                Pressed = true
+            });
+            await WaitForFrames(1);
+            leaveRoomButton.EmitSignal(BaseButton.SignalName.Pressed);
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
-            if (networkConnection.State != NetworkConnection.ConnectionState.Disconnected)
+            if (networkConnection.State != NetworkConnection.ConnectionState.Disconnected
+                || roomLobby.IsMatchActive
+                || escapeMenu.Visible)
             {
                 throw new InvalidOperationException(
-                    $"Host teardown did not return to Disconnected; got {networkConnection.State}.");
+                    "Leave room did not close the Escape menu and disconnect the hosted session.");
             }
 
-            GD.Print("VISUAL_SMOKE_PASS: connection, Join form, Lobby overview, settings editor and disconnect captured.");
+            GD.Print("VISUAL_SMOKE_PASS: connection, lobby settings, minimal Match HUD, Escape menu, Resume and Leave room captured.");
             GetTree().Quit();
         }
         catch (Exception exception)
