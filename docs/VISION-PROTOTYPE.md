@@ -1,24 +1,44 @@
 # Vision Module
 
-This is a standalone composition of the Vision module against the existing TestArena. It does not start a network session and does not integrate with the production Player scene.
+This is a standalone composition of the Vision module against the existing TestArena. It does not start a network session or attach Vision to production Player instances.
 
 ## Responsibility boundaries
 
 - `VisionProfile` (`resources/vision/default.tres`) is data only: vision radius, field-of-view angle, ray count, physics occluder mask and presentation colors. The profile validates itself before use.
-- `VisionObserverState` is the input contract. The scene composition root supplies world position, world facing direction and an optional physics body to exclude from queries. Vision does not find or control the actor.
+- `VisionObserverState` is the input contract. The composition root supplies world position, world facing direction and an optional actor physics body to exclude. Vision does not find, move or control the actor.
 - `VisionOccluderSource` borrows the map root and reads its existing PhysicsBody2D / CollisionShape2D data. It does not create or change map collision objects.
 - `VisibilityPolygonCalculator` calculates a world-space polygon from physics raycasts and corner samples. It has no Player, Map, profile-resource or renderer ownership.
 - `VisionController` coordinates inputs, map data and calculation. It stores the latest `VisionFrame`, publishes `FrameUpdated` and exposes `IsPointVisible(worldPosition)`.
 - `VisibilityRenderer` consumes the shared frame and converts world coordinates into its own local Polygon2D coordinates.
-- `VisionPrototypeComposition` is only the composition root for this standalone test. Production integration should supply data from existing actor/map owners rather than cloning their responsibilities.
+- `VisionPrototypeComposition` is only the composition root for this standalone test. It resolves the observer actor and its existing `PlayerAim` node, then passes a source-neutral `VisionObserverState` to Vision.
+
+## Player structure contract
+
+The current Player scene has this relevant hierarchy:
+
+```text
+PlayerController : CharacterBody2D
+└── Equipment : PlayerEquipment
+    └── AimOrigin : PlayerAim
+```
+
+- The composition root resolves the actor root as the observer body and resolves `Equipment/AimOrigin` relative to that actor.
+- It obtains world origin and facing from `PlayerAim.GetOrigin()` / `PlayerAim.GetDirection()`. It does not derive a second aim direction from Player rotation.
+- The observer body is borrowed only as the optional raycast exclusion. Player identity and Avatar lifetime remain owned by `MatchAvatarManager`.
+- The standalone test actor uses the same `Equipment/AimOrigin` child and actual `PlayerAim` adapter, so the prototype exercises the current Player aim contract.
+- Production integration remains separate: the production composition root must resolve each current Avatar and supply these values. Vision does not locate Avatars, own Player nodes or change Player replication.
 
 ## Data flow
 
 ```text
-Actor owner ── VisionObserverState ─┐
-Map root ───── VisionOccluderSource ├─ VisionController ── VisionFrame
-Profile .tres ──────────────────────┘                         ├─ VisibilityRenderer
-                                                              └─ other local consumers
+Player / actor owner
+  └── Equipment/AimOrigin : PlayerAim
+        └── GetOrigin() + GetDirection()
+              └── VisionObserverState
+Map root ── VisionOccluderSource ─┐
+Profile .tres ────────────────────┼─ VisionController ── VisionFrame
+                                 ├─ VisibilityRenderer
+                                 └─ other local consumers
 ```
 
 Consumers can subscribe to `FrameUpdated(VisionFrame)`, read `CurrentFrame`, or call `IsPointVisible`. These paths share the same calculated frame; consumers should not run a second visibility calculation. The event is local and synchronous, not an event bus or network message. Subscribers must unsubscribe when their own lifetime ends.
@@ -27,7 +47,7 @@ Consumers can subscribe to `FrameUpdated(VisionFrame)`, read `CurrentFrame`, or 
 
 - The map remains the owner of its PhysicsBody2D and CollisionShape2D nodes.
 - Solid blockers use the existing physics layer 1 plus the new layer 2 named `VisionOccluder`; in the authored TestArena this is `collision_layer = 3`. Do not replace layer 1 with layer 2.
-- Player bodies remain on layer 1. The Vision profile queries layer 2 and passes the current observer body as an exclusion.
+- Player bodies remain on layer 1. The Vision profile queries layer 2; the actor root is still supplied as the optional exclusion.
 - The PhysicsDirectSpaceState2D raycast is the source of truth for the nearest obstruction. The map reader supplies only additional supported shape corners to refine the polygon boundary.
 - RectangleShape2D and ConvexPolygonShape2D provide corner samples. Other selected shapes still block raycasts but do not currently contribute corner samples.
 - Body/shape transforms and collision-layer membership are read live. After adding/removing a collider or changing its shape type/dimensions, the map owner must call `VisionController.RefreshMapGeometry()`. No second map registry or collision database is maintained.
@@ -37,7 +57,7 @@ Consumers can subscribe to `FrameUpdated(VisionFrame)`, read `CurrentFrame`, or 
 Open `res://scenes/tests/vision_prototype.tscn` in Godot 4.7.2 .NET and run it.
 
 - WASD moves the local observer.
-- Mouse controls facing.
+- Mouse controls the observer root; `Equipment/AimOrigin` inherits that transform and supplies Vision's aim data through `PlayerAim`.
 - Default profile: 650 world units, 180 degrees, 128 base rays.
 
 Focused tests:
@@ -47,7 +67,7 @@ godot --headless --path . res://scenes/tests/vision_polygon_test.tscn
 godot --headless --path . res://scenes/tests/vision_module_integration_test.tscn
 ```
 
-The first test checks dedicated layer filtering, transform updates, explicit map refresh, wall occlusion and an open sightline. The second checks profile validation/replacement, observer input, event and query output, plus rendering when the renderer has a non-zero transform. CI also captures a rendered screenshot; it is not a substitute for manual visual acceptance in Godot.
+The first test checks layer filtering, wall occlusion, translation/rotation, shape-size cache behavior, explicit add/remove refresh, and an open sightline. The second checks profile validation/replacement, observer input, event/query output and renderer world/local coordinates. The rendered Vision smoke also starts the standalone scene with the current PlayerAim node path; CI screenshots are not a substitute for manual visual acceptance in Godot.
 
 ## Lifecycle and current limits
 
@@ -56,4 +76,4 @@ The first test checks dedicated layer filtering, transform updates, explicit map
 - Dynamic body transforms and layer changes are reflected each physics tick. Collider membership and local shape geometry require explicit refresh after map-owned edits.
 - The algorithm currently adds corner samples only for rectangles and convex polygons. Raycasts still respect other collision shapes, but curved/concave shapes may have a less precise polygon edge.
 - This is local presentation and a local geometry query only. It does not filter server replication, authorize hidden-target actions or alter the host-authoritative networking contract. Competitive visibility authority needs a separate server-side design.
-- It recalculates each physics frame. Performance at full player count has not yet been benchmarked; optimize update frequency or allocation only after profiling.
+- It recalculates each physics frame. The renderer no longer clones the frame polygon before projecting it; full-player-count performance is not benchmarked.
