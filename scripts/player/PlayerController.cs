@@ -11,6 +11,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private int _teamId;
     private Color _bodyColor = new(0.2f, 0.72f, 0.92f, 1.0f);
     private bool _sessionStopping;
+    private bool _localInputSuspended;
 
     private PlayerRuntime? _runtime;
     private PlayerMovement? _movement;
@@ -54,6 +55,22 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         ?? PlayerConfiguration.DefaultMaximumHealth;
     public PlayerEquipment Equipment => _equipment ?? GetNode<PlayerEquipment>("Equipment");
 
+    public bool IsLocalInputSuspended => _localInputSuspended;
+
+    public void SetLocalInputSuspended(bool suspended)
+    {
+        _localInputSuspended = suspended;
+        _inputAdapter?.SetInputSuspended(suspended);
+    }
+
+    private bool _healthLabelVisible = true;
+
+    public void SetHealthLabelVisible(bool visible)
+    {
+        _healthLabelVisible = visible;
+        _presentation?.SetHealthLabelVisible(visible);
+    }
+
     public event Action<PlayerController, Vector2, float>? InputUpdated;
     public event Action<PlayerController, long, float>? ShotRequested;
     public event Action<PlayerController, bool>? InteractUpdated;
@@ -69,8 +86,10 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _aim = GetNode<PlayerAim>("Equipment/AimOrigin");
         _health = GetNode<PlayerHealth>("Health");
         _presentation = GetNode<PlayerPresentation>("Presentation");
+        _presentation.SetHealthLabelVisible(_healthLabelVisible);
         _inputAdapter = GetNode<PlayerInputAdapter>("PlayerInput");
         _localView = GetNode<PlayerLocalViewAdapter>("LocalView");
+        _inputAdapter.SetInputSuspended(_localInputSuspended);
         _simulation = GetNode<PlayerSimulationAdapter>("Simulation");
         _physics = GetNode<PlayerPhysicsAdapter>("Physics");
 

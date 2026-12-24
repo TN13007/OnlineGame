@@ -28,9 +28,14 @@ public partial class RoomLobby : CanvasLayer
     private int _teamASpawnCount;
     private int _teamBSpawnCount;
     private string _resumeToken = string.Empty;
+    private bool _isEditingConfiguration;
 
     private PanelContainer _panel = null!;
     private Control _configurationContainer = null!;
+    private Label _configurationSummaryLabel = null!;
+    private Control _configurationEditor = null!;
+    private Control _settingsActionsContainer = null!;
+    private Control _hostActionsContainer = null!;
     private Control _teamsContainer = null!;
     private Control _spectatorsContainer = null!;
     private Label _headerLabel = null!;
@@ -42,17 +47,16 @@ public partial class RoomLobby : CanvasLayer
     private HBoxContainer _roleControls = null!;
     private OptionButton _roleOption = null!;
     private Button _changeRoleButton = null!;
-    private OptionButton _mapOption = null!;
-    private OptionButton _modeOption = null!;
     private SpinBox _roundTimeInput = null!;
     private SpinBox _roundCountInput = null!;
     private SpinBox _slotsPerTeamInput = null!;
     private SpinBox _spectatorSlotsInput = null!;
+    private Button _editConfigButton = null!;
     private Button _applyConfigButton = null!;
+    private Button _cancelConfigButton = null!;
     private Button _lineupLockButton = null!;
     private Button _configLockButton = null!;
     private Button _startMatchButton = null!;
-    private Button _endMatchButton = null!;
     private HBoxContainer _spectatorControls = null!;
     private Button _previousSpectatorButton = null!;
     private Button _nextSpectatorButton = null!;
@@ -88,6 +92,10 @@ public partial class RoomLobby : CanvasLayer
     {
         _panel = GetNode<PanelContainer>("LobbyPanel");
         _configurationContainer = GetNode<Control>("LobbyPanel/Layout/Configuration");
+        _configurationSummaryLabel = GetNode<Label>("LobbyPanel/Layout/Configuration/Summary");
+        _configurationEditor = GetNode<Control>("LobbyPanel/Layout/Configuration/Editor");
+        _settingsActionsContainer = GetNode<Control>("LobbyPanel/Layout/Actions/SettingsActions");
+        _hostActionsContainer = GetNode<Control>("LobbyPanel/Layout/Actions/HostActions");
         _teamsContainer = GetNode<Control>("LobbyPanel/Layout/Teams");
         _spectatorsContainer = GetNode<Control>("LobbyPanel/Layout/Spectators");
         _headerLabel = GetNode<Label>("LobbyPanel/Layout/Header");
@@ -99,17 +107,16 @@ public partial class RoomLobby : CanvasLayer
         _roleControls = GetNode<HBoxContainer>("LobbyPanel/Layout/RoleControls");
         _roleOption = GetNode<OptionButton>("LobbyPanel/Layout/RoleControls/RoleOption");
         _changeRoleButton = GetNode<Button>("LobbyPanel/Layout/RoleControls/ChangeRoleButton");
-        _mapOption = GetNode<OptionButton>("LobbyPanel/Layout/Configuration/MapOption");
-        _modeOption = GetNode<OptionButton>("LobbyPanel/Layout/Configuration/ModeOption");
-        _roundTimeInput = GetNode<SpinBox>("LobbyPanel/Layout/Configuration/RoundTimeInput");
-        _roundCountInput = GetNode<SpinBox>("LobbyPanel/Layout/Configuration/RoundCountInput");
-        _slotsPerTeamInput = GetNode<SpinBox>("LobbyPanel/Layout/Configuration/SlotsPerTeamInput");
-        _spectatorSlotsInput = GetNode<SpinBox>("LobbyPanel/Layout/Configuration/SpectatorSlotsInput");
-        _applyConfigButton = GetNode<Button>("LobbyPanel/Layout/Actions/ApplyConfigButton");
-        _lineupLockButton = GetNode<Button>("LobbyPanel/Layout/Actions/LineupLockButton");
-        _configLockButton = GetNode<Button>("LobbyPanel/Layout/Actions/ConfigLockButton");
-        _startMatchButton = GetNode<Button>("LobbyPanel/Layout/Actions/StartMatchButton");
-        _endMatchButton = GetNode<Button>("LobbyPanel/Layout/Actions/EndMatchButton");
+        _roundTimeInput = GetNode<SpinBox>("LobbyPanel/Layout/Configuration/Editor/RoundTimeInput");
+        _roundCountInput = GetNode<SpinBox>("LobbyPanel/Layout/Configuration/Editor/RoundCountInput");
+        _slotsPerTeamInput = GetNode<SpinBox>("LobbyPanel/Layout/Configuration/Editor/SlotsPerTeamInput");
+        _spectatorSlotsInput = GetNode<SpinBox>("LobbyPanel/Layout/Configuration/Editor/SpectatorSlotsInput");
+        _editConfigButton = GetNode<Button>("LobbyPanel/Layout/Actions/SettingsActions/EditConfigButton");
+        _applyConfigButton = GetNode<Button>("LobbyPanel/Layout/Actions/SettingsActions/ApplyConfigButton");
+        _cancelConfigButton = GetNode<Button>("LobbyPanel/Layout/Actions/SettingsActions/CancelConfigButton");
+        _lineupLockButton = GetNode<Button>("LobbyPanel/Layout/Actions/HostActions/RoomActions/LineupLockButton");
+        _configLockButton = GetNode<Button>("LobbyPanel/Layout/Actions/HostActions/RoomActions/ConfigLockButton");
+        _startMatchButton = GetNode<Button>("LobbyPanel/Layout/Actions/HostActions/MatchActions/StartMatchButton");
         _spectatorControls = GetNode<HBoxContainer>("LobbyPanel/Layout/SpectatorControls");
         _previousSpectatorButton = GetNode<Button>("LobbyPanel/Layout/SpectatorControls/PreviousButton");
         _nextSpectatorButton = GetNode<Button>("LobbyPanel/Layout/SpectatorControls/NextButton");
@@ -118,12 +125,8 @@ public partial class RoomLobby : CanvasLayer
         _joinRoleOption.AddItem(RoomRoles.Spectator);
         _roleOption.AddItem(RoomRoles.Player);
         _roleOption.AddItem(RoomRoles.Spectator);
-        _mapOption.AddItem("Test Arena");
-        _modeOption.AddItem("Bomb objective (draft)");
         _joinRoleOption.Select(0);
         _roleOption.Select(0);
-        _mapOption.Select(0);
-        _modeOption.Select(0);
 
         _roundTimeInput.MinValue = 30;
         _roundTimeInput.MaxValue = 300;
@@ -143,11 +146,12 @@ public partial class RoomLobby : CanvasLayer
 
         _joinRoomButton.Pressed += OnJoinRoomPressed;
         _changeRoleButton.Pressed += OnChangeRolePressed;
+        _editConfigButton.Pressed += OnEditConfigPressed;
         _applyConfigButton.Pressed += OnApplyConfigPressed;
+        _cancelConfigButton.Pressed += OnCancelConfigPressed;
         _lineupLockButton.Pressed += OnLineupLockPressed;
         _configLockButton.Pressed += OnConfigLockPressed;
         _startMatchButton.Pressed += OnStartMatchPressed;
-        _endMatchButton.Pressed += OnEndMatchPressed;
         _previousSpectatorButton.Pressed += OnPreviousSpectatorPressed;
         _nextSpectatorButton.Pressed += OnNextSpectatorPressed;
 
@@ -158,11 +162,12 @@ public partial class RoomLobby : CanvasLayer
     {
         _joinRoomButton.Pressed -= OnJoinRoomPressed;
         _changeRoleButton.Pressed -= OnChangeRolePressed;
+        _editConfigButton.Pressed -= OnEditConfigPressed;
         _applyConfigButton.Pressed -= OnApplyConfigPressed;
+        _cancelConfigButton.Pressed -= OnCancelConfigPressed;
         _lineupLockButton.Pressed -= OnLineupLockPressed;
         _configLockButton.Pressed -= OnConfigLockPressed;
         _startMatchButton.Pressed -= OnStartMatchPressed;
-        _endMatchButton.Pressed -= OnEndMatchPressed;
         _previousSpectatorButton.Pressed -= OnPreviousSpectatorPressed;
         _nextSpectatorButton.Pressed -= OnNextSpectatorPressed;
 
@@ -191,6 +196,7 @@ public partial class RoomLobby : CanvasLayer
         }
 
         _lifecycle.CreateHostRoom();
+        _isEditingConfiguration = false;
         _resumeToken = string.Empty;
         _pendingResumeRequests.Clear();
         _eliminationPresentationByPeerId.Clear();
@@ -229,6 +235,7 @@ public partial class RoomLobby : CanvasLayer
     {
         string resumeToken = preserveResumeToken ? _resumeToken : string.Empty;
         _lifecycle.ResetSession();
+        _isEditingConfiguration = false;
         _membership.Reset();
         _pendingResumeRequests.Clear();
         _configuration.Reset();
@@ -478,9 +485,23 @@ public partial class RoomLobby : CanvasLayer
         }
     }
 
+    private void OnEditConfigPressed()
+    {
+        if (!_lifecycle.IsSessionActive
+            || !Multiplayer.IsServer()
+            || _lifecycle.Phase != RoomLifecycle.LobbyPhase
+            || _configuration.IsLocked)
+        {
+            return;
+        }
+
+        _isEditingConfiguration = true;
+        RefreshUi();
+    }
+
     private void OnApplyConfigPressed()
     {
-        if (!_lifecycle.IsSessionActive)
+        if (!_lifecycle.IsSessionActive || !_isEditingConfiguration)
         {
             return;
         }
@@ -498,12 +519,22 @@ public partial class RoomLobby : CanvasLayer
         string payload = _replication.SerializeConfiguration(requested);
         if (Multiplayer.IsServer())
         {
-            HandleApplyConfiguration(Multiplayer.GetUniqueId(), payload);
+            if (HandleApplyConfiguration(Multiplayer.GetUniqueId(), payload))
+            {
+                _isEditingConfiguration = false;
+                RefreshUi();
+            }
         }
         else
         {
             RpcId(1, MethodName.RequestApplyConfiguration, payload);
         }
+    }
+
+    private void OnCancelConfigPressed()
+    {
+        _isEditingConfiguration = false;
+        RefreshUi();
     }
 
     private void OnLineupLockPressed()
@@ -556,23 +587,6 @@ public partial class RoomLobby : CanvasLayer
         else
         {
             RpcId(1, MethodName.RequestStartMatch);
-        }
-    }
-
-    private void OnEndMatchPressed()
-    {
-        if (!_lifecycle.IsSessionActive)
-        {
-            return;
-        }
-
-        if (Multiplayer.IsServer())
-        {
-            HandleEndMatch(Multiplayer.GetUniqueId());
-        }
-        else
-        {
-            RpcId(1, MethodName.RequestEndMatch);
         }
     }
 
@@ -1030,21 +1044,21 @@ public partial class RoomLobby : CanvasLayer
         BroadcastSnapshot();
     }
 
-    private void HandleApplyConfiguration(int senderPeerId, string payload)
+    private bool HandleApplyConfiguration(int senderPeerId, string payload)
     {
         if (!CanHost(senderPeerId)
             || _lifecycle.Phase != RoomLifecycle.LobbyPhase
             || _configuration.IsLocked)
         {
             SendMessageToPeer(senderPeerId, "Room configuration cannot be changed in the current state.");
-            return;
+            return false;
         }
 
         if (!_replication.TryDeserializeConfiguration(payload, out RoomConfigurationData? requested)
             || requested is null)
         {
             SendMessageToPeer(senderPeerId, "Invalid room configuration.");
-            return;
+            return false;
         }
 
         if (!_configuration.TryApply(
@@ -1055,10 +1069,11 @@ public partial class RoomLobby : CanvasLayer
             out string error))
         {
             SendMessageToPeer(senderPeerId, error);
-            return;
+            return false;
         }
 
         BroadcastSnapshot();
+        return true;
     }
 
     private void HandleStartMatch(int senderPeerId)
@@ -1298,9 +1313,10 @@ public partial class RoomLobby : CanvasLayer
 
     private void RefreshUi()
     {
-        if (!_lifecycle.IsSessionActive)
+        if (!_lifecycle.IsSessionActive || _lifecycle.IsMatchActive)
         {
             _panel.Visible = false;
+            _isEditingConfiguration = false;
             return;
         }
 
@@ -1309,56 +1325,67 @@ public partial class RoomLobby : CanvasLayer
         RoomConfigurationData configuration = _configuration.Current;
         bool isHost = Multiplayer.IsServer();
         bool inLobby = _lifecycle.Phase == RoomLifecycle.LobbyPhase;
-        bool inMatch = _lifecycle.Phase == RoomLifecycle.MatchPhase;
-        bool localIsSpectator = localParticipant?.Role == RoomRoles.Spectator;
-        bool localIsEliminatedPlayer = localParticipant?.Role == RoomRoles.Player
-            && IsEliminatedForPresentation(localPeerId);
-        bool canSpectate = localIsSpectator || localIsEliminatedPlayer;
         bool canEditLineup = inLobby && !_membership.LineupLocked;
         bool canEditConfig = isHost && inLobby && !_configuration.IsLocked;
 
-        if (inMatch
-            && localParticipant?.Role == RoomRoles.Player
-            && !isHost
-            && !localIsEliminatedPlayer)
-        {
-            _panel.Visible = false;
-            return;
-        }
+        _isEditingConfiguration = _isEditingConfiguration && canEditConfig;
+        bool isEditingConfiguration = _isEditingConfiguration;
 
         _panel.Visible = true;
         Vector2 viewportSize = GetViewport().GetVisibleRect().Size;
-        _panel.OffsetLeft = 340.0f;
+        _panel.AnchorLeft = 1.0f;
+        _panel.AnchorRight = 1.0f;
+        _panel.AnchorTop = 0.0f;
+        _panel.AnchorBottom = 1.0f;
+        _panel.OffsetLeft = -Mathf.Min(436.0f, viewportSize.X * 0.5f);
         _panel.OffsetTop = 16.0f;
-        _panel.OffsetRight = inMatch ? 700.0f - viewportSize.X : -16.0f;
-        _panel.OffsetBottom = inMatch ? 180.0f - viewportSize.Y : -16.0f;
-        _headerLabel.Text = $"Room · {_lifecycle.Phase} · {_membership.Count}/{MaximumRoomParticipants} participants";
-        _joinControls.Visible = !isHost && localParticipant is null;
-        _roleControls.Visible = localParticipant is not null && inLobby && !_membership.LineupLocked;
-        _configurationContainer.Visible = inLobby;
-        _teamsContainer.Visible = inLobby;
-        _spectatorsContainer.Visible = inLobby;
-        _spectatorControls.Visible = inMatch && canSpectate;
+        _panel.OffsetRight = -16.0f;
+        _panel.OffsetBottom = -16.0f;
 
-        _mapOption.Disabled = !canEditConfig;
-        _modeOption.Disabled = !canEditConfig;
+        _headerLabel.Text = $"Room · {_lifecycle.Phase} · {_membership.Count}/{MaximumRoomParticipants}";
+        string mapName = configuration.MapId == "test_arena" ? "Test Arena" : configuration.MapId;
+        string modeName = configuration.GameModeId == "bomb" ? "Bomb Objective" : configuration.GameModeId;
+        _configurationSummaryLabel.Text =
+            $"{mapName} · {modeName}\n" +
+            $"{configuration.RoundTimeSeconds}s / round · {configuration.RoundCount} rounds · " +
+            $"{configuration.SlotsPerTeam} slots / team · {configuration.SpectatorSlots} spectator slots";
+        _configurationSummaryLabel.Visible = inLobby && !isEditingConfiguration;
+        _configurationContainer.Visible = inLobby;
+        _configurationEditor.Visible = isEditingConfiguration;
+
+        _joinControls.Visible = !isHost && localParticipant is null;
+        _roleControls.Visible = localParticipant is not null
+            && inLobby
+            && !_membership.LineupLocked
+            && !isEditingConfiguration;
+        _teamsContainer.Visible = inLobby && !isEditingConfiguration;
+        _spectatorsContainer.Visible = inLobby && !isEditingConfiguration;
+        _spectatorControls.Visible = false;
+
         _roundTimeInput.Editable = canEditConfig;
         _roundCountInput.Editable = canEditConfig;
         _slotsPerTeamInput.Editable = canEditConfig;
         _spectatorSlotsInput.Editable = canEditConfig;
-        _applyConfigButton.Visible = isHost && inLobby;
+
+        _settingsActionsContainer.Visible = isHost
+            && inLobby
+            && (isEditingConfiguration || !_configuration.IsLocked);
+        _editConfigButton.Visible = !isEditingConfiguration && !_configuration.IsLocked;
+        _editConfigButton.Disabled = !canEditConfig;
+        _applyConfigButton.Visible = isEditingConfiguration;
         _applyConfigButton.Disabled = !canEditConfig;
+        _cancelConfigButton.Visible = isEditingConfiguration;
+
+        _hostActionsContainer.Visible = isHost && inLobby && !isEditingConfiguration;
         _lineupLockButton.Visible = isHost && inLobby;
         _lineupLockButton.Text = _membership.LineupLocked ? "Unlock lineup" : "Lock lineup";
         _configLockButton.Visible = isHost && inLobby;
-        _configLockButton.Text = _configuration.IsLocked ? "Unlock room config" : "Lock room config";
-        _startMatchButton.Visible = isHost && inLobby;
-        _startMatchButton.Disabled = !_membership.LineupLocked
-            || !_membership.HasValidLineup(
-                configuration.SlotsPerTeam,
-                _teamASpawnCount,
-                _teamBSpawnCount);
-        _endMatchButton.Visible = isHost && inMatch;
+        _configLockButton.Text = _configuration.IsLocked ? "Unlock settings" : "Lock settings";
+        _startMatchButton.Visible = isHost && inLobby && _membership.LineupLocked;
+        _startMatchButton.Disabled = !_membership.HasValidLineup(
+            configuration.SlotsPerTeam,
+            _teamASpawnCount,
+            _teamBSpawnCount);
 
         _roundTimeInput.Value = configuration.RoundTimeSeconds;
         _roundCountInput.Value = configuration.RoundCount;
@@ -1380,13 +1407,9 @@ public partial class RoomLobby : CanvasLayer
         if (localParticipant is not null)
         {
             _roleOption.Select(localParticipant.Role == RoomRoles.Spectator ? 1 : 0);
-            if (inMatch)
+            if (isEditingConfiguration)
             {
-                _statusLabel.Text = canSpectate
-                    ? localIsEliminatedPlayer
-                        ? "Eliminated. Spectating a living teammate. Use Previous/Next to change target."
-                        : "Spectating an active Player. Use Previous/Next to change target."
-                    : "Match in progress. The host can end the match.";
+                _statusLabel.Text = "Edit room settings. Other lobby controls are hidden.";
             }
             else
             {

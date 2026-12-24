@@ -9,6 +9,8 @@ public partial class PlayerPresentation : Node2D
     private Polygon2D? _body;
     private Label? _healthLabel;
     private Color _baseColor = new(0.2f, 0.72f, 0.92f, 1.0f);
+    private bool _isAlive = true;
+    private bool _showHealthLabel = true;
 
     public static Color ResolveTeamColor(int teamId)
     {
@@ -33,6 +35,15 @@ public partial class PlayerPresentation : Node2D
         }
     }
 
+    public void SetHealthLabelVisible(bool visible)
+    {
+        _showHealthLabel = visible;
+        if (_healthLabel is not null)
+        {
+            _healthLabel.Visible = _isAlive && _showHealthLabel;
+        }
+    }
+
     public void UpdateHealth(int currentHealth, int maximumHealth)
     {
         if (_healthLabel is not null)
@@ -51,6 +62,7 @@ public partial class PlayerPresentation : Node2D
 
     public void SetAlive(bool alive)
     {
+        _isAlive = alive;
         if (_body is not null)
         {
             _body.Visible = alive;
@@ -58,7 +70,7 @@ public partial class PlayerPresentation : Node2D
 
         if (_healthLabel is not null)
         {
-            _healthLabel.Visible = alive;
+            _healthLabel.Visible = alive && _showHealthLabel;
         }
     }
 }

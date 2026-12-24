@@ -16,6 +16,7 @@ public partial class PlayerInputAdapter : Node
     private PlayerEquipment? _equipment;
     private bool _captureRequested;
     private bool _ownsLocalInput;
+    private bool _inputSuspended;
     private bool _stopping;
     private float _requestedRotation;
     private long _nextShotId;
@@ -30,12 +31,15 @@ public partial class PlayerInputAdapter : Node
     public event Action<int>? EquipmentSlotRequested;
     public event Action? DropItemRequested;
 
+    public bool IsInputSuspended => _inputSuspended;
+
     public override void _Ready()
     {
         _player = GetParent<PlayerController>();
         _binding = GetParent().GetNode<PlayerControlBinding>("ControlBinding");
         _aim = GetParent().GetNode<PlayerAim>("Equipment/AimOrigin");
         _equipment = GetParent().GetNode<PlayerEquipment>("Equipment");
+        _inputSuspended = _player.IsLocalInputSuspended;
         _requestedRotation = _player.Rotation;
         _binding.BindingChanged += OnBindingChanged;
         RefreshLocalInputOwnership();
@@ -45,17 +49,6 @@ public partial class PlayerInputAdapter : Node
     {
         if (!CanReadLocalInput())
         {
-            return;
-        }
-
-        if (@event is InputEventKey keyEvent
-            && keyEvent.Pressed
-            && !keyEvent.Echo
-            && keyEvent.Keycode == Key.Escape)
-        {
-            _captureRequested = false;
-            ApplyMouseCapture();
-            GetViewport().SetInputAsHandled();
             return;
         }
 
@@ -177,6 +170,17 @@ public partial class PlayerInputAdapter : Node
         RefreshLocalInputOwnership();
     }
 
+    public void SetInputSuspended(bool suspended)
+    {
+        if (_inputSuspended == suspended)
+        {
+            return;
+        }
+
+        _inputSuspended = suspended;
+        RefreshLocalInputOwnership();
+    }
+
     public void ResetAim(float rotation)
     {
         _requestedRotation = Mathf.Wrap(rotation, -Mathf.Pi, Mathf.Pi);
@@ -220,6 +224,7 @@ public partial class PlayerInputAdapter : Node
     private bool CanReadLocalInput()
     {
         return !_stopping
+            && !_inputSuspended
             && _player is not null
             && GodotObject.IsInstanceValid(_player)
             && _player.IsAlive
@@ -234,6 +239,7 @@ public partial class PlayerInputAdapter : Node
     private void RefreshLocalInputOwnership()
     {
         bool shouldOwnInput = !_stopping
+            && !_inputSuspended
             && _player is not null
             && _player.IsAlive
             && _binding?.IsLocalOwner == true;

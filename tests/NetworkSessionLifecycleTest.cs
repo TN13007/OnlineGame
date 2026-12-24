@@ -33,8 +33,15 @@ public partial class NetworkSessionLifecycleTest : Node
 
             Node main = mainScene.Instantiate();
             AddChild(main);
+            Main mainController = main as Main
+                ?? throw new InvalidOperationException("Main scene root is not a Main controller.");
 
             NetworkConnection networkConnection = main.GetNode<NetworkConnection>("NetworkConnection");
+            PanelContainer sessionPanel = main.GetNode<PanelContainer>("CanvasLayer/SessionPanel");
+            PanelContainer matchHud = main.GetNode<PanelContainer>("CanvasLayer/MatchHud");
+            Label matchHealth = main.GetNode<Label>("CanvasLayer/MatchHud/HealthLabel");
+            ColorRect escapeBackdrop = main.GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");
+            PanelContainer escapeMenu = main.GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
             main.GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
             main.GetNode<BombNetwork>("BombNetwork");
             BombModeController bombModeController = main.GetNode<BombModeController>("BombModeController");
@@ -76,10 +83,15 @@ public partial class NetworkSessionLifecycleTest : Node
 
             addressInput.Text = "127.0.0.1";
             joinButton.EmitSignal(BaseButton.SignalName.Pressed);
+            if (!addressInput.Visible || joinButton.Text != "Connect")
+            {
+                throw new InvalidOperationException("Join did not reveal the connection form.");
+            }
 
+            joinButton.EmitSignal(BaseButton.SignalName.Pressed);
             if (networkConnection.State != NetworkConnection.ConnectionState.Connecting)
             {
-                throw new InvalidOperationException("NetworkConnection did not enter Connecting after Join.");
+                throw new InvalidOperationException("NetworkConnection did not enter Connecting after Connect.");
             }
 
             if (!status.Text.StartsWith("Connecting"))
@@ -93,6 +105,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
 
             // Let a failed connection callback close an already-inactive ENet peer.
+            joinButton.EmitSignal(BaseButton.SignalName.Pressed);
             joinButton.EmitSignal(BaseButton.SignalName.Pressed);
             ulong connectionFailureDeadline = Time.GetTicksMsec() + 15_000;
             while (!IsConnectionRecoveryScheduled(status.Text)
@@ -145,15 +158,16 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 Button lineupLockButton = main.GetNode<Button>(
-                    "RoomLobby/LobbyPanel/Layout/Actions/LineupLockButton");
+                    "RoomLobby/LobbyPanel/Layout/Actions/HostActions/RoomActions/LineupLockButton");
                 Button startMatchButton = main.GetNode<Button>(
-                    "RoomLobby/LobbyPanel/Layout/Actions/StartMatchButton");
+                    "RoomLobby/LobbyPanel/Layout/Actions/HostActions/MatchActions/StartMatchButton");
 
-                if (!status.Text.Contains("1/4 Players")
-                    || !status.Text.Contains("0/6 Spectators"))
+                string roomSummary = roomLobby.GetSummary();
+                if (!roomSummary.Contains("1/4 Players")
+                    || !roomSummary.Contains("0/6 Spectators"))
                 {
                     throw new InvalidOperationException(
-                        $"Unexpected default room configuration: {status.Text}");
+                        $"Unexpected default room configuration: {roomSummary}");
                 }
 
                 if (attempt == 1)
@@ -210,6 +224,39 @@ public partial class NetworkSessionLifecycleTest : Node
                 {
                     throw new InvalidOperationException(
                         $"Expected Prepare immediately after Match start, got {roundController.CurrentPhase}.");
+                }
+
+                PlayerController localPlayer = GetOnlyPlayer(spawnedPlayers);
+                Control lobbyPanel = roomLobby.GetNode<Control>("LobbyPanel");
+                if (!roomLobby.IsMatchActive || sessionPanel.Visible || lobbyPanel.Visible
+                    || !matchHud.Visible || !matchHealth.Text.StartsWith("HP ", StringComparison.Ordinal)
+                    || escapeBackdrop.Visible || escapeMenu.Visible)
+                {
+                    throw new InvalidOperationException(
+                        "In-match UI must hide room/session panels and show only the local HP HUD.");
+                }
+
+                mainController._UnhandledInput(new InputEventKey
+                {
+                    Keycode = Key.Escape,
+                    Pressed = true
+                });
+                if (!escapeBackdrop.Visible || !escapeMenu.Visible
+                    || !localPlayer.IsLocalInputSuspended || GetTree().Paused)
+                {
+                    throw new InvalidOperationException(
+                        "Escape must open a local menu, suspend local input and leave the online Match running.");
+                }
+
+                mainController._UnhandledInput(new InputEventKey
+                {
+                    Keycode = Key.Escape,
+                    Pressed = true
+                });
+                if (escapeBackdrop.Visible || escapeMenu.Visible || localPlayer.IsLocalInputSuspended)
+                {
+                    throw new InvalidOperationException(
+                        "Pressing Escape again must close the menu and restore local gameplay input.");
                 }
 
                 for (int frame = 0;
@@ -342,7 +389,18 @@ public partial class NetworkSessionLifecycleTest : Node
                     int finalTeamBScore = match.TeamBScore;
                     int finalPlayedRounds = match.PlayedRounds;
                     Button endMatchButton = main.GetNode<Button>(
-                        "RoomLobby/LobbyPanel/Layout/Actions/EndMatchButton");
+                        "CanvasLayer/EscapeMenu/Layout/EndMatchButton");
+                    mainController._UnhandledInput(new InputEventKey
+                    {
+                        Keycode = Key.Escape,
+                        Pressed = true
+                    });
+                    if (!endMatchButton.Visible)
+                    {
+                        throw new InvalidOperationException(
+                            "The Escape menu did not expose End match to the host.");
+                    }
+
                     endMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -477,9 +535,9 @@ public partial class NetworkSessionLifecycleTest : Node
             AddChild(exitMain);
             exitMain.GetNode<Button>("CanvasLayer/SessionPanel/Layout/HostButton")
                 .EmitSignal(BaseButton.SignalName.Pressed);
-            exitMain.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/LineupLockButton")
+            exitMain.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/HostActions/RoomActions/LineupLockButton")
                 .EmitSignal(BaseButton.SignalName.Pressed);
-            exitMain.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/StartMatchButton")
+            exitMain.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/HostActions/MatchActions/StartMatchButton")
                 .EmitSignal(BaseButton.SignalName.Pressed);
 
             RoundController exitRoundController = exitMain.GetNode<RoundController>("RoundController");
