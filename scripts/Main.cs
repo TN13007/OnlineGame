@@ -33,6 +33,7 @@ public partial class Main : Node2D
     private Button _joinButton = null!;
     private Button _disconnectButton = null!;
     private OptionButton _joinRoleOption = null!;
+    private bool _isJoinFormOpen;
 
     public override void _Ready()
     {
@@ -200,6 +201,7 @@ public partial class Main : Node2D
 
     private void OnHostPressed()
     {
+        _isJoinFormOpen = false;
         if (!_networkConnection.StartHost(ServerPort, MaxRemoteClients, out Error error))
         {
             SetStatus($"Could not host: {error}");
@@ -217,10 +219,20 @@ public partial class Main : Node2D
             return;
         }
 
+        if (!_isJoinFormOpen)
+        {
+            _isJoinFormOpen = true;
+            SetSessionControls(false);
+            SetStatus("Enter the host address and choose your role.");
+            _addressInput.GrabFocus();
+            return;
+        }
+
         string address = _addressInput.Text.Trim();
         if (string.IsNullOrWhiteSpace(address))
         {
             SetStatus("Enter the host's Radmin VPN IPv4 address.");
+            _addressInput.GrabFocus();
             return;
         }
 
@@ -232,6 +244,15 @@ public partial class Main : Node2D
 
     private void OnDisconnectPressed()
     {
+        if (_networkConnection.State == NetworkConnection.ConnectionState.Disconnected
+            && _isJoinFormOpen)
+        {
+            _isJoinFormOpen = false;
+            SetSessionControls(false);
+            SetStatus("Disconnected. Host a room or join by IP.");
+            return;
+        }
+
         CloseSession("Disconnected.");
     }
 
@@ -732,6 +753,7 @@ public partial class Main : Node2D
 
     private void CloseSession(string status)
     {
+        _isJoinFormOpen = false;
         ResetLocalSession(preserveResumeToken: _roomLobby.IsMatchActive);
         _networkConnection.Disconnect();
         SetSessionControls(false);
@@ -780,20 +802,31 @@ public partial class Main : Node2D
 
     private void SetSessionControls(bool sessionActive)
     {
-        _addressInput.Visible = !sessionActive;
-        _joinRoleOption.Visible = !sessionActive;
-        _hostButton.Visible = !sessionActive;
+        bool showJoinForm = !sessionActive && _isJoinFormOpen;
+
+        _addressInput.Visible = showJoinForm;
+        _joinRoleOption.Visible = showJoinForm;
+        _hostButton.Visible = !sessionActive && !_isJoinFormOpen;
         _joinButton.Visible = !sessionActive;
-        _hostButton.Disabled = sessionActive;
+        _hostButton.Disabled = sessionActive || _isJoinFormOpen;
         _joinButton.Disabled = sessionActive;
+        _joinButton.Text = _isJoinFormOpen ? "Connect" : "Join";
         _joinRoleOption.Disabled = sessionActive;
-        _addressInput.Editable = !sessionActive;
-        _disconnectButton.Visible = sessionActive;
-        _disconnectButton.Disabled = !sessionActive;
-        _sessionPanel.OffsetBottom = sessionActive ? 150.0f : 300.0f;
-        _disconnectButton.Text = _networkConnection.State is NetworkConnection.ConnectionState.Connecting or NetworkConnection.ConnectionState.Reconnecting
-            ? "Cancel"
-            : "Disconnect";
+        _addressInput.Editable = !sessionActive && _isJoinFormOpen;
+
+        _disconnectButton.Visible = sessionActive || _isJoinFormOpen;
+        _disconnectButton.Disabled = !sessionActive && !_isJoinFormOpen;
+        _disconnectButton.Text = !sessionActive && _isJoinFormOpen
+            ? "Back"
+            : _networkConnection.State is NetworkConnection.ConnectionState.Connecting or NetworkConnection.ConnectionState.Reconnecting
+                ? "Cancel"
+                : "Disconnect";
+
+        _sessionPanel.OffsetBottom = sessionActive
+            ? 150.0f
+            : _isJoinFormOpen
+                ? 250.0f
+                : 180.0f;
     }
 
     private void SetStatus(string message)
