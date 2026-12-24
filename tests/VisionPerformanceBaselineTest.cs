@@ -16,6 +16,7 @@ public partial class VisionPerformanceBaselineTest : Node2D
     private const double HostRefreshIntervalSeconds = 0.1;
 
     private readonly VisionOccluderSource _occluderSource = new();
+    private readonly VisibilityPolygonScratch _calculatorScratch = new();
 
     private Node2D _arenaRoot = null!;
     private VisionProfile _profile = null!;
@@ -107,18 +108,20 @@ public partial class VisionPerformanceBaselineTest : Node2D
             playerObservers: 2,
             spectatorObservers: 0,
             observers: oneVsOneObservers,
-            spaceState: spaceState);
+            spaceState: spaceState,
+            optimizedFirst: false);
 
         ScenarioResult maximumLoad = MeasureScenario(
             "12 Players + 6 Spectators",
             playerObservers: 12,
             spectatorObservers: 6,
             observers: maximumObservers,
-            spaceState: spaceState);
+            spaceState: spaceState,
+            optimizedFirst: true);
 
         object report = new
         {
-            SchemaVersion = 1,
+            SchemaVersion = 2,
             Commit = OS.GetEnvironment("ONLINEGAME_PROFILE_COMMIT"),
             Platform = OS.GetName(),
             ProcessorCount = OS.GetProcessorCount(),
@@ -140,7 +143,10 @@ public partial class VisionPerformanceBaselineTest : Node2D
             Scenarios = new[] { oneVsOne, maximumLoad },
             MeasurementNotes = new[]
             {
-                "Each refresh reads the cached map shape transforms, then calculates one polygon per simulated observer using the production calculator.",
+                "Each refresh reads cached map shape transforms, then calculates one polygon per simulated observer using the production calculator.",
+                "Baseline uses newly allocated temporary lists; ReusedScratch uses the production pipeline-owned scratch lists. Both variants use the same geometry, inputs and physics ray-query path.",
+                "Before timing each scenario, every observer output is compared for matching polygon point count, point order/coordinates and ray-query count.",
+                "The returned polygon array is intentionally still allocated because VisionFrame retains it; this experiment reuses only temporary calculation lists.",
                 "The maximum scenario models 12 Player observers plus 6 Spectator observers; Spectators reuse six live Player target poses, matching the current observer-selection model.",
                 "Managed allocations are measured on the benchmark thread with GC.GetAllocatedBytesForCurrentThread; native Godot allocations are not included.",
                 "Elapsed time covers corner projection plus polygon construction and physics ray queries. It excludes Host recipient filtering, frame-vs-Avatar tests, replication writes, rendering and ENet."
@@ -169,7 +175,9 @@ public partial class VisionPerformanceBaselineTest : Node2D
         }
 
         GD.Print(
-            $"VISION_PERFORMANCE_PASS: mapShapes={_occluderSource.ShapeCount}; mapCorners={initialVertices.Count}; 1v1={oneVsOne.AverageRefreshMilliseconds:0.000}ms; max={maximumLoad.AverageRefreshMilliseconds:0.000}ms.");
+            $"VISION_PERFORMANCE_AB_PASS: mapShapes={_occluderSource.ShapeCount}; mapCorners={initialVertices.Count}; "
+            + $"1v1 baseline={oneVsOne.Baseline.AverageRefreshMilliseconds:0.000}ms scratch={oneVsOne.ReusedScratch.AverageRefreshMilliseconds:0.000}ms; "
+            + $"max baseline={maximumLoad.Baseline.AverageRefreshMilliseconds:0.000}ms scratch={maximumLoad.ReusedScratch.AverageRefreshMilliseconds:0.000}ms.");
         GetTree().Quit();
     }
 
@@ -178,7 +186,8 @@ public partial class VisionPerformanceBaselineTest : Node2D
         int playerObservers,
         int spectatorObservers,
         ObserverSample[] observers,
-        PhysicsDirectSpaceState2D spaceState)
+        PhysicsDirectSpaceState2D spaceState,
+        bool optimizedFirst)
     {
         if (observers.Length != playerObservers + spectatorObservers)
         {
@@ -186,9 +195,93 @@ public partial class VisionPerformanceBaselineTest : Node2D
                 $"Scenario '{name}' observer count does not match its Player/Spectator counts.");
         }
 
+        AssertEquivalentOutputs(observers, spaceState);
+
+        MeasurementResult baseline;
+        MeasurementResult reusedScratch;
+        if (optimizedFirst)
+        {
+            reusedScratch = MeasureVariant(observers, spaceState, _calculatorScratch);
+            baseline = MeasureVariant(observers, spaceState, scratch: null);
+        }
+        else
+        {
+            baseline = MeasureVariant(observers, spaceState, scratch: null);
+            reusedScratch = MeasureVariant(observers, spaceState, _calculatorScratch);
+        }
+
+        return new ScenarioResult
+        {
+            Name = name,
+            PlayerObservers = playerObservers,
+            SpectatorObservers = spectatorObservers,
+            TotalObservers = observers.Length,
+            PolygonResultsEquivalent = true,
+            Baseline = baseline,
+            ReusedScratch = reusedScratch
+        };
+    }
+
+    private void AssertEquivalentOutputs(
+        ObserverSample[] observers,
+        PhysicsDirectSpaceState2D spaceState)
+    {
+        IReadOnlyList<Vector2> vertices = _occluderSource.GetWorldVertices(
+            _profile.OccluderCollisionMask);
+
+        foreach (ObserverSample observer in observers)
+        {
+            Vector2[] baselinePolygon = VisibilityPolygonCalculator.Calculate(
+                spaceState,
+                observer.Position,
+                observer.Facing,
+                _profile.VisionRadius,
+                _profile.FieldOfViewDegrees,
+                _profile.RayCount,
+                _profile.OccluderCollisionMask,
+                vertices,
+                null,
+                out int baselineRayQueries);
+
+            Vector2[] scratchPolygon = VisibilityPolygonCalculator.Calculate(
+                spaceState,
+                observer.Position,
+                observer.Facing,
+                _profile.VisionRadius,
+                _profile.FieldOfViewDegrees,
+                _profile.RayCount,
+                _profile.OccluderCollisionMask,
+                vertices,
+                null,
+                _calculatorScratch,
+                out int scratchRayQueries);
+
+            if (baselineRayQueries != scratchRayQueries
+                || baselinePolygon.Length != scratchPolygon.Length)
+            {
+                throw new InvalidOperationException(
+                    $"Scratch output differs for observer ({observer.Position}): baseline rays/points={baselineRayQueries}/{baselinePolygon.Length}, scratch={scratchRayQueries}/{scratchPolygon.Length}.");
+            }
+
+            for (int pointIndex = 0; pointIndex < baselinePolygon.Length; pointIndex++)
+            {
+                if (baselinePolygon[pointIndex].DistanceSquaredTo(scratchPolygon[pointIndex]) > 0.000001f)
+                {
+                    throw new InvalidOperationException(
+                        $"Scratch polygon differs at point {pointIndex} for observer ({observer.Position}).");
+                }
+            }
+        }
+    }
+
+    private MeasurementResult MeasureVariant(
+        ObserverSample[] observers,
+        PhysicsDirectSpaceState2D spaceState,
+        VisibilityPolygonScratch? scratch)
+    {
         for (int index = 0; index < WarmupRefreshes; index++)
         {
-            RunRefresh(observers, spaceState, out _, out _);
+            RunRefresh(observers, spaceState, scratch, out _, out _);
         }
 
         GC.Collect();
@@ -210,6 +303,7 @@ public partial class VisionPerformanceBaselineTest : Node2D
             RunRefresh(
                 observers,
                 spaceState,
+                scratch,
                 out int refreshRayQueries,
                 out int refreshPolygonPoints);
 
@@ -227,12 +321,8 @@ public partial class VisionPerformanceBaselineTest : Node2D
         Array.Sort(refreshMilliseconds);
 
         double averageRayQueriesPerRefresh = (double)totalRayQueries / MeasuredRefreshes;
-        return new ScenarioResult
+        return new MeasurementResult
         {
-            Name = name,
-            PlayerObservers = playerObservers,
-            SpectatorObservers = spectatorObservers,
-            TotalObservers = observers.Length,
             MeasuredRefreshes = MeasuredRefreshes,
             AverageRefreshMilliseconds = Average(refreshMilliseconds),
             P50RefreshMilliseconds = Percentile(refreshMilliseconds, 0.50),
@@ -257,6 +347,7 @@ public partial class VisionPerformanceBaselineTest : Node2D
     private void RunRefresh(
         ObserverSample[] observers,
         PhysicsDirectSpaceState2D spaceState,
+        VisibilityPolygonScratch? scratch,
         out int totalRayQueries,
         out int totalPolygonPoints)
     {
@@ -268,17 +359,37 @@ public partial class VisionPerformanceBaselineTest : Node2D
 
         foreach (ObserverSample observer in observers)
         {
-            Vector2[] polygon = VisibilityPolygonCalculator.Calculate(
-                spaceState,
-                observer.Position,
-                observer.Facing,
-                _profile.VisionRadius,
-                _profile.FieldOfViewDegrees,
-                _profile.RayCount,
-                _profile.OccluderCollisionMask,
-                vertices,
-                null,
-                out int rayQueries);
+            Vector2[] polygon;
+            int rayQueries;
+            if (scratch is null)
+            {
+                polygon = VisibilityPolygonCalculator.Calculate(
+                    spaceState,
+                    observer.Position,
+                    observer.Facing,
+                    _profile.VisionRadius,
+                    _profile.FieldOfViewDegrees,
+                    _profile.RayCount,
+                    _profile.OccluderCollisionMask,
+                    vertices,
+                    null,
+                    out rayQueries);
+            }
+            else
+            {
+                polygon = VisibilityPolygonCalculator.Calculate(
+                    spaceState,
+                    observer.Position,
+                    observer.Facing,
+                    _profile.VisionRadius,
+                    _profile.FieldOfViewDegrees,
+                    _profile.RayCount,
+                    _profile.OccluderCollisionMask,
+                    vertices,
+                    null,
+                    scratch,
+                    out rayQueries);
+            }
 
             if (polygon.Length < 3 || rayQueries < _profile.RayCount + 1)
             {
@@ -363,6 +474,13 @@ public partial class VisionPerformanceBaselineTest : Node2D
         public int PlayerObservers { get; set; }
         public int SpectatorObservers { get; set; }
         public int TotalObservers { get; set; }
+        public bool PolygonResultsEquivalent { get; set; }
+        public MeasurementResult Baseline { get; set; } = new();
+        public MeasurementResult ReusedScratch { get; set; } = new();
+    }
+
+    private sealed class MeasurementResult
+    {
         public int MeasuredRefreshes { get; set; }
         public double AverageRefreshMilliseconds { get; set; }
         public double P50RefreshMilliseconds { get; set; }
@@ -376,4 +494,5 @@ public partial class VisionPerformanceBaselineTest : Node2D
         public double AverageManagedAllocatedBytesPerRefresh { get; set; }
         public int ManagedGen0Collections { get; set; }
     }
+
 }
