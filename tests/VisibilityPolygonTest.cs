@@ -76,8 +76,13 @@ public partial class VisibilityPolygonTest : Node2D
             _visionWall.Rotation = 0.0f;
 
             // Shape dimensions stay cached until the map owner explicitly refreshes geometry.
-            RectangleShape2D visionWallShape =
-                (RectangleShape2D)_visionWall.GetNode<CollisionShape2D>("CollisionShape2D").Shape;
+            CollisionShape2D visionWallCollision =
+                _visionWall.GetNode<CollisionShape2D>("CollisionShape2D");
+            if (visionWallCollision.Shape is not RectangleShape2D visionWallShape)
+            {
+                throw new InvalidOperationException(
+                    "VisionWall must use a RectangleShape2D for this geometry test.");
+            }
             visionWallShape.Size = new Vector2(40.0f, 80.0f);
             IReadOnlyList<Vector2> cachedVertices = _occluderSource.GetWorldVertices(2);
             if (!HasVertex(cachedVertices, new Vector2(90.0f, -40.0f))
