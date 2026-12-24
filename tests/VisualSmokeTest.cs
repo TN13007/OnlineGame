@@ -39,6 +39,9 @@ public partial class VisualSmokeTest : Node
             PanelContainer escapeMenu = main.GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
             Button resumeButton = main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/ResumeButton");
             Button endMatchButton = main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/EndMatchButton");
+            Control spectatorMenuControls = main.GetNode<Control>(
+                "CanvasLayer/EscapeMenu/Layout/SpectatorControls");
+            Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
             Button leaveRoomButton = main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/LeaveRoomButton");
             RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
             PanelContainer lobbyPanel = main.GetNode<PanelContainer>(
@@ -179,9 +182,12 @@ public partial class VisualSmokeTest : Node
 
             startMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
             await WaitForFrames(2);
+            PlayerController localPlayer = spawnedPlayers.GetChild(0) as PlayerController
+                ?? throw new InvalidOperationException("Visual Match did not spawn its local Player.");
+            Label overheadHealth = localPlayer.GetNode<Label>("Presentation/HealthLabel");
             if (!roomLobby.IsMatchActive || sessionPanel.Visible || lobbyPanel.Visible
                 || !matchHud.Visible || !matchHealth.Text.StartsWith("HP ", StringComparison.Ordinal)
-                || escapeBackdrop.Visible || escapeMenu.Visible)
+                || overheadHealth.Visible || escapeBackdrop.Visible || escapeMenu.Visible)
             {
                 throw new InvalidOperationException(
                     "Match view must hide room/session UI and show only the local HP HUD.");
@@ -197,7 +203,8 @@ public partial class VisualSmokeTest : Node
             });
             await WaitForFrames(1);
             if (!escapeBackdrop.Visible || !escapeMenu.Visible
-                || !endMatchButton.Visible || matchHud.Visible == false || GetTree().Paused)
+                || !endMatchButton.Visible || spectatorMenuControls.Visible
+                || !matchHud.Visible || GetTree().Paused)
             {
                 throw new InvalidOperationException(
                     "Escape must open a local menu without pausing the online Match.");
