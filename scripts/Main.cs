@@ -34,7 +34,16 @@ public partial class Main : Node2D
     private Button _joinButton = null!;
     private Button _disconnectButton = null!;
     private OptionButton _joinRoleOption = null!;
+    private PanelContainer _matchHudPanel = null!;
+    private Label _matchHealthLabel = null!;
+    private ColorRect _escapeBackdrop = null!;
+    private PanelContainer _escapeMenuPanel = null!;
+    private Button _resumeButton = null!;
+    private Button _leaveRoomButton = null!;
+    private PlayerController? _localHudPlayer;
+    private PlayerHealth? _localHudHealth;
     private bool _isJoinFormOpen;
+    private bool _escapeMenuOpen;
 
     public override void _Ready()
     {
@@ -46,6 +55,16 @@ public partial class Main : Node2D
         _joinButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton");
         _disconnectButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton");
         _joinRoleOption = GetNode<OptionButton>("CanvasLayer/SessionPanel/Layout/JoinRoleOption");
+        _matchHudPanel = GetNode<PanelContainer>("CanvasLayer/MatchHud");
+        _matchHealthLabel = GetNode<Label>("CanvasLayer/MatchHud/HealthLabel");
+        _escapeBackdrop = GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");
+        _escapeMenuPanel = GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
+        _resumeButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/ResumeButton");
+        _leaveRoomButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/LeaveRoomButton");
+
+        _matchHudPanel.Visible = false;
+        _escapeBackdrop.Visible = false;
+        _escapeMenuPanel.Visible = false;
 
         PackedScene? playerScene = GD.Load<PackedScene>(PlayerScenePath);
         if (playerScene is null)
@@ -127,6 +146,8 @@ public partial class Main : Node2D
         _hostButton.Pressed += OnHostPressed;
         _joinButton.Pressed += OnJoinPressed;
         _disconnectButton.Pressed += OnDisconnectPressed;
+        _resumeButton.Pressed += OnResumePressed;
+        _leaveRoomButton.Pressed += OnLeaveRoomPressed;
         _roomLobby.MatchActiveChanged += OnMatchActiveChanged;
         _roomLobby.MatchStartRequested += OnMatchStartRequested;
         _roomLobby.MatchEndRequested += OnMatchEndRequested;
@@ -146,6 +167,21 @@ public partial class Main : Node2D
         SetStatus("Not connected.");
     }
 
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (!_roomLobby.IsMatchActive
+            || @event is not InputEventKey keyEvent
+            || !keyEvent.Pressed
+            || keyEvent.Echo
+            || keyEvent.Keycode != Key.Escape)
+        {
+            return;
+        }
+
+        SetEscapeMenuOpen(!_escapeMenuOpen);
+        GetViewport().SetInputAsHandled();
+    }
+
     public override void _ExitTree()
     {
         if (_hostButton is not null)
@@ -153,6 +189,13 @@ public partial class Main : Node2D
             _hostButton.Pressed -= OnHostPressed;
             _joinButton.Pressed -= OnJoinPressed;
             _disconnectButton.Pressed -= OnDisconnectPressed;
+            _resumeButton.Pressed -= OnResumePressed;
+            _leaveRoomButton.Pressed -= OnLeaveRoomPressed;
+        }
+
+        if (_localHudHealth is not null && GodotObject.IsInstanceValid(_localHudHealth))
+        {
+            _localHudHealth.HealthValueChanged -= OnLocalHudHealthChanged;
         }
 
         if (_roundController is not null)
@@ -343,6 +386,12 @@ public partial class Main : Node2D
         _roomLobby?.RefreshPresentation();
         RefreshSpectatorCamera();
         UpdateSessionStatus();
+        RefreshMatchHud();
+
+        if (_escapeMenuOpen)
+        {
+            SetLocalGameplayInputSuspended(true);
+        }
     }
 
     private void OnPlayerEliminated(int matchPlayerId, PlayerController player)
@@ -628,7 +677,8 @@ public partial class Main : Node2D
 
     private void OnMatchActiveChanged(bool active)
     {
-        _mouseHint.Visible = active;
+        SetEscapeMenuOpen(false);
+        _mouseHint.Visible = false;
         _spectatorTargetPeerId = 0;
         _bombModeController.SetMatchActive(active);
         _bombNetwork.SetSessionActive(active);
@@ -648,6 +698,10 @@ public partial class Main : Node2D
         }
 
         RefreshSpectatorCamera();
+        RefreshMatchHud();
+        SetSessionControls(
+            _networkConnection.State is not NetworkConnection.ConnectionState.Disconnected
+                and not NetworkConnection.ConnectionState.Stopping);
     }
 
     private void OnSpectatorTargetChangeRequested(int direction)
@@ -756,6 +810,7 @@ public partial class Main : Node2D
 
     private void CloseSession(string status)
     {
+        SetEscapeMenuOpen(false);
         _isJoinFormOpen = false;
         ResetLocalSession(preserveResumeToken: _roomLobby.IsMatchActive);
         _networkConnection.Disconnect();
@@ -803,8 +858,98 @@ public partial class Main : Node2D
         _combatNetwork.SubmitShot(player, shotId, aimRotation);
     }
 
+    private void RefreshMatchHud()
+    {
+        PlayerController? localPlayer = null;
+        foreach (PlayerController avatar in _avatarManager.Avatars)
+        {
+            if (avatar.ControlBinding.IsLocalOwner)
+            {
+                localPlayer = avatar;
+                break;
+            }
+        }
+
+        if (_localHudPlayer != localPlayer)
+        {
+            if (_localHudHealth is not null && GodotObject.IsInstanceValid(_localHudHealth))
+            {
+                _localHudHealth.HealthValueChanged -= OnLocalHudHealthChanged;
+            }
+
+            _localHudPlayer = localPlayer;
+            _localHudHealth = localPlayer?.GetNodeOrNull<PlayerHealth>("Health");
+            if (_localHudHealth is not null)
+            {
+                _localHudHealth.HealthValueChanged += OnLocalHudHealthChanged;
+            }
+        }
+
+        UpdateMatchHud();
+    }
+
+    private void OnLocalHudHealthChanged(int currentHealth, int maximumHealth)
+    {
+        UpdateMatchHud();
+    }
+
+    private void UpdateMatchHud()
+    {
+        bool showHealth = _roomLobby.IsMatchActive
+            && _localHudPlayer is not null
+            && GodotObject.IsInstanceValid(_localHudPlayer)
+            && _localHudPlayer.IsAlive
+            && _localHudHealth is not null
+            && GodotObject.IsInstanceValid(_localHudHealth);
+
+        _matchHudPanel.Visible = showHealth;
+        if (showHealth)
+        {
+            _matchHealthLabel.Text =
+                $"HP {_localHudHealth!.CurrentHealth}/{_localHudHealth.MaximumHealth}";
+        }
+    }
+
+    private void SetEscapeMenuOpen(bool isOpen)
+    {
+        if (isOpen && !_roomLobby.IsMatchActive)
+        {
+            return;
+        }
+
+        _escapeMenuOpen = isOpen;
+        _escapeBackdrop.Visible = isOpen;
+        _escapeMenuPanel.Visible = isOpen;
+        SetLocalGameplayInputSuspended(isOpen);
+
+        if (isOpen)
+        {
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+            _resumeButton.GrabFocus();
+        }
+    }
+
+    private void SetLocalGameplayInputSuspended(bool suspended)
+    {
+        foreach (PlayerController avatar in _avatarManager.Avatars)
+        {
+            avatar.SetLocalInputSuspended(suspended);
+        }
+    }
+
+    private void OnResumePressed()
+    {
+        SetEscapeMenuOpen(false);
+    }
+
+    private void OnLeaveRoomPressed()
+    {
+        CloseSession("Disconnected.");
+    }
+
     private void SetSessionControls(bool sessionActive)
     {
+        _sessionPanel.Visible = !_roomLobby.IsMatchActive;
         bool showJoinForm = !sessionActive && _isJoinFormOpen;
 
         _addressInput.Visible = showJoinForm;
