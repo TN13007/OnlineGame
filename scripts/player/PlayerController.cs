@@ -54,6 +54,11 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         ?? PlayerConfiguration.DefaultMaximumHealth;
     public PlayerEquipment Equipment => _equipment ?? GetNode<PlayerEquipment>("Equipment");
 
+    public void SetLocalInputSuspended(bool suspended)
+    {
+        _inputAdapter?.SetInputSuspended(suspended);
+    }
+
     public event Action<PlayerController, Vector2, float>? InputUpdated;
     public event Action<PlayerController, long, float>? ShotRequested;
     public event Action<PlayerController, bool>? InteractUpdated;
