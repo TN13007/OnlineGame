@@ -149,6 +149,8 @@ public partial class VisibilityPolygonTest : Node2D
                 vertices,
                 null);
 
+            AssertTargetSectorParity(spaceState, vertices, polygon);
+
             Vector2? blockedRay = null;
             Vector2? openRay = null;
             foreach (Vector2 point in polygon)
@@ -218,6 +220,75 @@ public partial class VisibilityPolygonTest : Node2D
         {
             GD.PushError($"VISION_POLYGON_TEST_FAIL: {exception}");
             GetTree().Quit(1);
+        }
+    }
+
+
+    private static void AssertTargetSectorParity(
+        PhysicsDirectSpaceState2D spaceState,
+        IReadOnlyList<Vector2> vertices,
+        Vector2[] referencePolygon)
+    {
+        VisionFrame referenceFrame = new(Vector2.Zero, Vector2.Right, referencePolygon);
+        (Vector2 Center, float Radius)[] edgeCases =
+        {
+            (new Vector2(140.0f, 0.0f), 8.0f),
+            (new Vector2(140.0f, 39.0f), 8.0f),
+            (new Vector2(140.0f, 47.0f), 8.0f),
+            (new Vector2(140.0f, -47.0f), 8.0f),
+            (new Vector2(205.0f, 0.0f), 10.0f),
+            (new Vector2(80.0f, 100.0f), 12.0f),
+            (new Vector2(2.0f, 0.0f), 8.0f)
+        };
+
+        foreach ((Vector2 center, float radius) in edgeCases)
+        {
+            AssertVisibilityMatchesReference(
+                spaceState, vertices, referenceFrame, center, radius, "edge case");
+        }
+
+        // Deterministic samples exercise open space, wall edges, range/FOV boundaries
+        // and circles that only partially overlap the visible polygon.
+        Random random = new(731942);
+        for (int index = 0; index < 2500; index++)
+        {
+            Vector2 center = new(
+                (float)(random.NextDouble() * 300.0 - 70.0),
+                (float)(random.NextDouble() * 240.0 - 120.0));
+            float radius = (float)(random.NextDouble() * 24.0 + 1.0);
+            AssertVisibilityMatchesReference(
+                spaceState, vertices, referenceFrame, center, radius,
+                $"random sample {index}");
+        }
+    }
+
+    private static void AssertVisibilityMatchesReference(
+        PhysicsDirectSpaceState2D spaceState,
+        IReadOnlyList<Vector2> vertices,
+        VisionFrame referenceFrame,
+        Vector2 center,
+        float radius,
+        string context)
+    {
+        bool expected = referenceFrame.IntersectsWorldCircle(center, radius);
+        bool actual = VisibilityPolygonCalculator.IsWorldCircleVisible(
+            spaceState,
+            Vector2.Zero,
+            Vector2.Right,
+            200.0f,
+            180.0f,
+            180,
+            2,
+            vertices,
+            null,
+            center,
+            radius);
+
+        if (expected != actual)
+        {
+            throw new InvalidOperationException(
+                $"Target-sector visibility mismatch for {context}: center={center}, " +
+                $"radius={radius:0.###}, reference={expected}, optimized={actual}.");
         }
     }
 
