@@ -27,16 +27,16 @@ Liệt kê method/event/snapshot thực sự được caller khác sử dụng. 
 
 | Role | Method thường cần | Chỉ thêm khi |
 |---|---|---|
-| **Domain / Rule** | \`TryApply(Command) -> Result\` hoặc method theo nghiệp vụ như \`ApplyDamage(amount) -> DamageResult\` | Cần đọc xuyên boundary: expose property/snapshot chỉ đọc. Không tách \`CanX()\` và \`DoX()\` nếu kiểm tra rồi thực hiện có thể bị lệch state. |
-| **Application / Runtime** | \`Handle(Command) -> Result\`; \`Tick(deltaSeconds)\` | Có workflow hoặc thời gian cần điều phối. Chỉ một owner được gọi Tick và thứ tự phải rõ. |
-| **Inbound Adapter** | Method callback của boundary, ví dụ \`OnInput...\`, RPC handler, \`OnBodyEntered(...)\` | Khi phải nhận input/RPC/physics callback. Validate boundary, chuẩn hóa rồi gọi owner; không tự quyết định domain outcome. |
-| **Outbound Adapter / Port** | Method theo tác vụ, ví dụ \`Apply(snapshot)\`, \`Move(result)\`, \`Publish(snapshot)\` | Khi cần chiếu kết quả sang Godot, physics, replication hoặc transport. |
-| **Presentation** | \`Present(snapshot)\`; \`PlayEffect(...)\` / \`StopEffect(...)\` | Có output hình/âm thanh/UI hoặc hiệu ứng tạm. Chỉ sở hữu tài nguyên trình diễn của mình. |
-| **Resource Owner** | \`Initialize(...)\`, \`Start()\`, \`Stop()\` hoặc cleanup tương đương | Thực sự tạo/đăng ký timer, node, subscription, task, peer hoặc registry. Stop/cleanup phải an toàn khi gọi lặp nếu lifecycle có thể gọi lặp. |
-| **Composition Root** | Constructor/wiring, \`_Ready()\`, \`_ExitTree()\` khi dùng Godot lifecycle | Chỉ tạo dependency và nối contract; không chứa gameplay rule. |
+| **Domain / Rule** | `TryApply(Command) -> Result` hoặc method theo nghiệp vụ như `ApplyDamage(amount) -> DamageResult` | Cần đọc xuyên boundary: expose property/snapshot chỉ đọc. Không tách `CanX()` và `DoX()` nếu kiểm tra rồi thực hiện có thể bị lệch state. |
+| **Application / Runtime** | `Handle(Command) -> Result`; `Tick(deltaSeconds)` | Có workflow hoặc thời gian cần điều phối. Chỉ một owner được gọi Tick và thứ tự phải rõ. |
+| **Inbound Adapter** | Method callback của boundary, ví dụ `OnInput...`, RPC handler, `OnBodyEntered(...)` | Khi phải nhận input/RPC/physics callback. Validate boundary, chuẩn hóa rồi gọi owner; không tự quyết định domain outcome. |
+| **Outbound Adapter / Port** | Method theo tác vụ, ví dụ `Apply(snapshot)`, `Move(result)`, `Publish(snapshot)` | Khi cần chiếu kết quả sang Godot, physics, replication hoặc transport. |
+| **Presentation** | `Present(snapshot)`; `PlayEffect(...)` / `StopEffect(...)` | Có output hình/âm thanh/UI hoặc hiệu ứng tạm. Chỉ sở hữu tài nguyên trình diễn của mình. |
+| **Resource Owner** | `Initialize(...)`, `Start()`, `Stop()` hoặc cleanup tương đương | Thực sự tạo/đăng ký timer, node, subscription, task, peer hoặc registry. Stop/cleanup phải an toàn khi gọi lặp nếu lifecycle có thể gọi lặp. |
+| **Composition Root** | Constructor/wiring, `_Ready()`, `_ExitTree()` khi dùng Godot lifecycle | Chỉ tạo dependency và nối contract; không chứa gameplay rule. |
 | **Configuration** | Không cần runtime method; expose dữ liệu đã validate | Khi có authored/validated values dùng chung. |
 
-Không mặc định mọi hệ thống phải có \`Initialize\`, \`Tick\`, \`Reset\`, \`Stop\` hoặc event. Mỗi method phải có caller, mục đích và boundary rõ ràng.
+Không mặc định mọi hệ thống phải có `Initialize`, `Tick`, `Reset`, `Stop` hoặc event. Mỗi method phải có caller, mục đích và boundary rõ ràng.
 
 ## 4. Execution contract
 
