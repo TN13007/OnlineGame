@@ -354,177 +354,15 @@ Do not force the same **implementation** when:
 
 The goal is consistent boundaries, not identical class trees.
 
-## 7. Standard design blueprints
+## 7. Reusable implementation templates
 
-These are reusable templates, not required class names or mandatory folder layouts.
+The taxonomy above decides **which responsibility a component has**. Use the templates below to define its callable contract and its connections. They are design records, not runtime frameworks.
 
-### 7.1 Rule / Domain component
+- [System Design Template](templates/system-design.md): one system's state owner, public methods, callers, results, execution and verification.
+- [System Composition Template](templates/system-composition.md): participants, exact method-to-method connections, execution order, conflict policy and failure propagation.
+- [System Lifecycle Template](templates/system-lifecycle.md): resource ownership, startup/shutdown, callbacks and cleanup.
 
-~~~text
-Inputs:
-  - validated command
-  - trusted, source-neutral facts
-  - current owned state
-
-Process:
-  - validate preconditions and invariants
-  - apply one atomic transition
-  - do not call external systems
-
-Outputs:
-  - typed success/rejection result
-  - typed event when another owner must react
-  - updated state exposed read-only
-
-Forbidden dependencies:
-  - Godot scene tree, InputMap, RPC, PeerId, UI, persistence technology
-~~~
-
-Acceptance:
-- Deterministic unit tests cover valid transition, invalid transition, duplicate command, boundary values, and state invariants.
-- Tests prove no mutation occurs on rejection.
-- No second component writes the same state.
-
-### 7.2 Application / Runtime component
-
-~~~text
-Inputs:
-  - use-case command or simulation facts
-  - explicit time delta / clock input when time matters
-  - dependencies on Domain owners or ports
-
-Process:
-  - run operations in a documented order
-  - coordinate state owners
-  - commit one result or reject stale/late work
-  - handle cancellation and terminal state
-
-Outputs:
-  - typed result / event
-  - read-only current snapshot where required
-
-Forbidden dependencies:
-  - direct device input
-  - raw RPC sender lookup
-  - presentation nodes
-  - concrete database client
-~~~
-
-Acceptance:
-- Unit tests cover step ordering, event boundaries, exact-deadline ties, repeated calls, and terminal behavior.
-- Time is controllable in tests.
-- A completed Runtime cannot overwrite its result with a late event.
-
-### 7.3 Inbound Gateway / Adapter
-
-~~~text
-External event (Input / RPC / physics callback)
-        |
-        v
-Validate source, authority, identity, epoch, payload, rate
-        |
-        v
-Normalize into an internal command or trusted facts
-        |
-        v
-Call the owning Runtime / Domain
-        |
-        v
-Return or publish the result through an explicit contract
-~~~
-
-Acceptance:
-- Wrong peer, disconnected owner, wrong phase, stale epoch/round, malformed payload, and rate abuse are rejected at the boundary.
-- Client input communicates intent, not a claimed authoritative outcome.
-- Gateway tests do not need to duplicate every Domain rule test.
-
-### 7.4 Lifecycle / Resource Owner
-
-~~~text
-Initialize dependencies
-        |
-        v
-Acquire/create resources transactionally
-        |
-        v
-Register owned identities and subscriptions
-        |
-        v
-Active use
-        |
-        v
-Stop new work -> invalidate callbacks -> unregister -> release
-~~~
-
-Acceptance:
-- One owner is named for every created node, peer, timer, subscription, task, registry entry, and temporary resource.
-- Partial startup rolls back only resources created by that attempt.
-- Repeated cleanup is safe where repeated shutdown can happen.
-- Tests check stale lookup removal and no late callback into released resources.
-
-### 7.5 Presentation component
-
-~~~text
-Authoritative snapshot / local presentation state
-        |
-        v
-Map values to visual, audio, UI, or camera properties
-        |
-        v
-Temporary effects with explicit start/stop/reset
-~~~
-
-Acceptance:
-- Presentation can refresh from a snapshot without mutating gameplay truth.
-- Prediction can be confirmed or rejected.
-- Temporary effects and subscriptions stop when their owner exits.
-- Hit detection and gameplay outcomes do not depend on presentation geometry.
-
-### 7.6 Composition Root
-
-~~~text
-Resolve scene-owned dependencies
-        |
-        v
-Construct / initialize feature owners
-        |
-        v
-Connect explicit public events and command routes
-        |
-        v
-Delegate behavior to the owner of each responsibility
-~~~
-
-Acceptance:
-- No gameplay invariant is implemented only in the root.
-- No child discovers unrelated dependencies through global searches or arbitrary scene paths.
-- The root can be read as a dependency map.
-- The root asks each owner to clean up its own resources.
-
-### 7.7 Optional Persistence boundary
-
-No persistence implementation is currently present. When a real product requirement is accepted, use a separate flow:
-
-~~~text
-Completed Match / Round result
-        |
-        v
-Recorder builds an immutable record
-        |
-        v
-Storage contract (for example, IMatchResultStore)
-        |
-        v
-Persistence adapter (file / SQLite / remote service)
-~~~
-
-Rules:
-- Persist immutable records or explicit snapshots, not a live mutable Runtime object.
-- Domain and Application rules must not know whether the record is stored in JSON, SQLite, or a remote backend.
-- Decide whether to record per Round or only at Match completion from the loss/recovery requirement.
-- Define schema version, duplicate/idempotency key, retry, failure handling, and whether saving blocks gameplay.
-- If the process can crash after a result but before a final write, decide whether checkpointing or another durable commit is necessary.
-- Network snapshot serialization is not saving. RoomReplication JSON payloads are transport data, not durable storage.
+Method signatures in a template are examples chosen by responsibility. Do not add a universal `ISystem`, lifecycle hook, `Tick`, event or snapshot to every component. Add only the methods that have a real caller and a defined contract.
 
 ## 8. Current repository architecture map
 
@@ -725,60 +563,13 @@ The reviewed main code is newer than some status text:
 
 This map does not silently rewrite those canonical documents. It records the discrepancy so the next documentation pass can reconcile each document according to its ownership.
 
-## 12. New-system design record template
+## 12. New-system design record
 
-Copy this into an Issue or implementation brief whenever a non-trivial subsystem is proposed.
+- For one subsystem, copy [System Design Template](templates/system-design.md).
+- When two or more systems exchange commands/events/snapshots or share execution/conflict rules, also copy [System Composition Template](templates/system-composition.md).
+- When the design creates resources, subscriptions, timers, callbacks or cross-scene lifetime dependencies, use [System Lifecycle Template](templates/system-lifecycle.md).
 
-### System identity
-- **Name / feature ID:**
-- **Player or developer outcome:**
-- **Primary responsibility (one sentence):**
-- **Responsibility type(s):** Domain / Application / Inbound Adapter / Outbound Adapter / Resource Owner / Presentation / Composition / Persistence
-- **Non-goals:**
-
-### State and lifetime
-- **Authoritative state owned:**
-- **Read-only inputs / borrowed state:**
-- **Identity key:**
-- **Lifetime:** tick / entity / Round / Match / Room session / process / durable
-- **Creation point / runtime owner:**
-- **Reset and disposal event:**
-- **Must survive process restart?** Yes / No, with reason
-- **Can it be rebuilt from another owner?**
-
-### Contracts and authority
-- **Commands / input facts:**
-- **Who validates transport/source identity:**
-- **Public methods / events / snapshots:**
-- **Who may mutate the state:**
-- **Which facts are trusted vs derived:**
-- **Stale, duplicate, reordered, or late input behavior:**
-
-### Dependencies and lifecycle
-- **Dependencies owned:**
-- **Dependencies borrowed:**
-- **Initialization order / readiness condition:**
-- **Partial-start failure and rollback:**
-- **Shutdown and cleanup behavior:**
-- **Repeated Start/Stop/Cleanup behavior:**
-- **Callback/subscription/timer/task ownership:**
-
-### Verification
-- **Domain unit tests:**
-- **Application ordering/boundary tests:**
-- **Adapter/authority tests:**
-- **Lifecycle/resource tests:**
-- **Multi-process tests required:**
-- **Manual visual/gameplay/network acceptance:**
-- **Exact evidence and commit SHA:**
-- **Known unverified assumptions:**
-
-### Architecture decision
-- **Chosen design:**
-- **Alternative considered:**
-- **Why the chosen option wins:**
-- **Cost / risk / migration path:**
-- **What evidence would make us revisit this decision:**
+Keep each record focused on decisions specific to that system/flow. Do not duplicate canonical network, lifecycle, workflow or testing rules; link to them and record only how the design applies them.
 
 ## 13. Pull-request architecture review checklist
 
@@ -814,6 +605,9 @@ A PR that adds or changes a subsystem should answer these questions proportional
 
 - [AGENTS.md](../AGENTS.md): AI entry point and required boundaries.
 - [SYSTEM-LIFECYCLE.md](SYSTEM-LIFECYCLE.md): ownership, startup/shutdown, dependencies, callbacks, and failure handling.
+- [System Design Template](templates/system-design.md): one system's methods and contract.
+- [System Composition Template](templates/system-composition.md): connections and collaboration between systems.
+- [System Lifecycle Template](templates/system-lifecycle.md): resource and callback lifetime.
 - [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md): concrete Player Domain/Application/Adapter design.
 - [NETWORKING.md](NETWORKING.md): Host/Client authority, identity, replication, and manual network procedures.
 - [GODOT-DEVELOPMENT.md](GODOT-DEVELOPMENT.md): Godot/C# structure and engine-specific conventions.
