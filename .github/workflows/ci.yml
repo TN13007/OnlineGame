@@ -72,6 +72,9 @@ jobs:
       - name: Test visibility polygon occlusion
         run: timeout 30s godot --headless --path . res://scenes/tests/vision_polygon_test.tscn
 
+      - name: Test Vision module contracts and renderer composition
+        run: timeout 30s godot --headless --path . res://scenes/tests/vision_module_integration_test.tscn
+
       - name: Test multiplayer host shutdown and port reuse
         run: timeout 60s godot --headless --path . res://scenes/tests/network_session_lifecycle_test.tscn
 

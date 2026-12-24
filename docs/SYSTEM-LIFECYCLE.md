@@ -340,3 +340,37 @@ RoundParticipantState contains domain state only. It does not retain an Avatar r
 ### Verification boundaries
 
 Automated lifecycle tests and separate-process E2E exercise these ownership and event paths. Loopback Host/Client CI does not establish Radmin/two-machine networking, packet-loss behavior, full room capacity or human game feel. These remain separate manual acceptance gates.
+
+
+## Vision module — ownership and data contracts
+
+### Ownership
+
+| Responsibility | Owner | Boundary |
+|---|---|---|
+| Map collision geometry | Map scene / map composition owner | Authors and changes existing PhysicsBody2D + CollisionShape2D nodes. Vision borrows these nodes; it does not create or mutate them. |
+| Observer position and facing | Actor that already owns movement/aim, wired by the scene composition root | Supplies a source-neutral VisionObserverState. Vision does not locate, move, rotate or own Player/Bot actors. |
+| Vision profile | Resource asset selected by the composition root | Holds tunable radius, field of view, ray count, occluder mask and presentation colors. |
+| Map geometry read/cache | VisionOccluderSource, owned by VisionController | Reads supported CollisionShape2D geometry and current transforms; refreshes membership/shape data only when the map owner requests it. |
+| Visibility calculation | VisibilityPolygonCalculator | Accepts observer/configuration/geometry data and returns a world-space polygon; physics raycasts decide actual obstruction. |
+| Current result and coordination | VisionController | Owns the current VisionFrame, calls the source/calculator and publishes the result. |
+| Visual projection | VisibilityRenderer | Converts world-space points into its local coordinates and updates only its own Polygon2D nodes. |
+| Scene wiring / lifetime | The scene root that composes the observer, map, VisionController and renderer | Initializes dependencies, forwards observer data, connects/disconnects events and asks Vision to refresh after map geometry changes. |
+
+### Input and output contracts
+
+- The composition root supplies `VisionObserverState(Position, FacingDirection, ExcludedBody)`; position and direction are world-space. ExcludedBody is borrowed only to exclude the observer from Vision raycasts.
+- The composition root supplies the existing map root and a `VisionProfile` during initialization. Vision does not search the global scene tree or use hard-coded paths to find external systems.
+- VisionOccluderSource reads existing map collision shapes selected by the profile's physics layer mask. It caches local corner data for supported shapes, then applies each shape's current GlobalTransform when producing world-space corners.
+- PhysicsDirectSpaceState2D raycasts determine the nearest actual hit. Corner samples improve polygon edge fidelity; they do not replace collision queries.
+- VisionController publishes `FrameUpdated(VisionFrame)` once per physics update when observer input is available. Consumers may subscribe to this event or query `CurrentFrame` / `IsPointVisible(worldPosition)`. These APIs share one calculation; consumers must not recalculate visibility independently.
+- VisionFrame polygon coordinates are always world-space. VisibilityRenderer owns the conversion into its own local-space Polygon2D coordinates.
+- FrameUpdated is a synchronous local C# event, not a network message or global event bus. Consumers own their subscriptions and must unsubscribe before their lifetime ends.
+
+### Map refresh and lifecycle
+
+- Initialize only after the map and Vision nodes are inside the scene tree and share a World2D. Failed initialization returns an error and does not start processing.
+- Existing collider movement/rotation and collision-layer changes are read live. Add/remove operations and changes to shape dimensions/type require the map owner to call `RefreshMapGeometry()`; no parallel map database or automatic polling system is introduced.
+- On map/scene teardown, Vision stops processing, clears its current frame, releases borrowed references and clears event subscriptions.
+- Unsupported shape types remain physical blockers through raycasts but contribute no corner samples. This limitation is reported once until map geometry is refreshed.
+- Current implementation is local calculation/presentation only. It does not authorize gameplay visibility, filter replicated Player state or change the host-authoritative network protocol.

@@ -30,3 +30,12 @@ The site can use any Godot `Shape2D` resource supported by `CollisionShape2D`; i
 - If an interaction packet stops arriving, the Host clears held state after the configurable `InteractionTimeoutSeconds` (default 0.35s). This avoids a lost release packet leaving the key logically held.
 
 The Bomb objective is now connected to the Match/Round lifecycle and has an asset-free placeholder. Final art, manual Godot Editor map acceptance and multi-instance gameplay acceptance remain separate gates.
+
+
+## Vision occluders
+
+- Solid map blockers keep the existing physics layer 1 and also belong to physics layer 2, named `VisionOccluder` in Project Settings. In authored map scenes this is `collision_layer = 3` (bits 1 + 2); do not replace layer 1 with layer 2.
+- Player bodies remain on layer 1 only. Vision queries use the VisionOccluder mask and exclude the current observer body; movement and combat queries continue using their existing masks.
+- Vision reads the map's existing `PhysicsBody2D` / `CollisionShape2D` nodes. It does not author a second collision map and does not change a body's collision settings.
+- Rectangle and convex-polygon shapes provide corner samples. Physics raycasts remain the source of truth for actual obstruction; unsupported shapes can still block a ray but do not currently add corner samples.
+- Moving or rotating a cached body is read from its current transform. After adding/removing a collider or changing its shape geometry, the map/composition owner must call `VisionController.RefreshMapGeometry()`. Collision-layer changes are read live.

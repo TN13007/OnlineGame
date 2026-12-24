@@ -13,6 +13,10 @@ config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
 project/assembly_name="Game"
 
+[layer_names]
+
+2d_physics/layer_2="VisionOccluder"
+
 [input]
 
 move_left={

@@ -21,9 +21,9 @@ public partial class VisionVisualSmokeTest : Node
             await WaitForFrames(8);
 
             Polygon2D visibleArea = GetNode<Polygon2D>(
-                "VisionPrototype/Visibility/VisibleArea");
+                "VisionPrototype/VisibilityRenderer/VisibleArea");
             Polygon2D darkness = GetNode<Polygon2D>(
-                "VisionPrototype/Visibility/Darkness");
+                "VisionPrototype/VisibilityRenderer/Darkness");
 
             if (!visibleArea.Visible || visibleArea.Polygon.Length < 4)
             {

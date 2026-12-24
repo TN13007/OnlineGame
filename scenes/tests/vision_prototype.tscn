@@ -1,13 +1,18 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/vision/VisionPrototypePlayer.cs" id="2_player"]
-[ext_resource type="Script" path="res://scripts/vision/VisibilityView.cs" id="3_visibility"]
+[ext_resource type="Script" path="res://scripts/vision/VisionPrototypeComposition.cs" id="3_composition"]
+[ext_resource type="Script" path="res://scripts/vision/VisionController.cs" id="4_controller"]
+[ext_resource type="Script" path="res://scripts/vision/VisibilityRenderer.cs" id="5_renderer"]
+[ext_resource type="Resource" path="res://resources/vision/default.tres" id="6_profile"]
 
 [sub_resource type="CircleShape2D" id="ObserverCollision"]
 radius = 14.0
 
 [node name="VisionPrototype" type="Node2D"]
+script = ExtResource("3_composition")
+Profile = ExtResource("6_profile")
 
 [node name="TestArena" parent="." instance=ExtResource("1_arena")]
 
@@ -15,7 +20,7 @@ radius = 14.0
 position = Vector2(-735, -140)
 rotation = 1.570796
 z_index = 81
-collision_layer = 2
+collision_layer = 1
 collision_mask = 1
 script = ExtResource("2_player")
 
@@ -32,20 +37,19 @@ ignore_rotation = true
 position_smoothing_enabled = false
 zoom = Vector2(1, 1)
 
-[node name="Visibility" type="Node2D" parent="."]
-script = ExtResource("3_visibility")
-ObserverPath = NodePath("../Observer")
-OccluderRootPath = NodePath("../TestArena")
-VisionRadius = 650.0
-FieldOfViewDegrees = 180.0
-RayCount = 128
-OccluderCollisionMask = 1
+[node name="VisionController" type="Node2D" parent="."]
+script = ExtResource("4_controller")
 
-[node name="VisibleArea" type="Polygon2D" parent="Visibility"]
+[node name="VisibilityRenderer" type="Node2D" parent="."]
+script = ExtResource("5_renderer")
+
+[node name="VisibleArea" type="Polygon2D" parent="VisibilityRenderer"]
+z_index = 79
 color = Color(0.45, 0.72, 1, 0.07)
 antialiased = true
 
-[node name="Darkness" type="Polygon2D" parent="Visibility"]
+[node name="Darkness" type="Polygon2D" parent="VisibilityRenderer"]
+z_index = 80
 invert_enabled = true
 invert_border = 2600.0
 color = Color(0.015, 0.02, 0.04, 0.82)
@@ -58,6 +62,6 @@ offset_left = 16.0
 offset_top = 16.0
 offset_right = 760.0
 offset_bottom = 78.0
-text = "WASD: move    Mouse: aim\nDefault FoV: 180 degrees   |   Vision radius: 650"
+text = "WASD: move    Mouse: aim\nFoV: 180 degrees   |   Vision radius: 650"
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 18

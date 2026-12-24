@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using Godot;
 
 /// <summary>
-/// Builds a forward visibility polygon from physics raycasts and obstacle vertices.
-/// The caller must invoke Calculate during the physics frame.
+/// Calculates a forward visibility polygon from physics raycasts and map corner samples.
+/// It does not know about Player, Map ownership, configuration resources or rendering.
 /// </summary>
 public static class VisibilityPolygonCalculator
 {
@@ -13,19 +13,9 @@ public static class VisibilityPolygonCalculator
     private const float MinimumPointDistanceSquared = 0.0001f;
 
     /// <summary>
-    /// Collects world-space corner points from physics bodies beneath the supplied map root.
-    /// Rectangle and convex-polygon shapes contribute corner samples.
-    /// </summary>
-    public static List<Vector2> CollectOccluderVertices(Node mapRoot)
-    {
-        List<Vector2> vertices = new();
-        CollectOccluderVerticesRecursive(mapRoot, vertices);
-        return vertices;
-    }
-
-    /// <summary>
-    /// Returns a polygon whose first point is the observer and whose remaining
-    /// points describe the visible boundary in increasing signed-angle order.
+    /// Returns a world-space polygon whose first point is the observer and whose
+    /// remaining points describe the visible boundary in increasing signed-angle order.
+    /// The caller must invoke this method during a physics frame.
     /// </summary>
     public static Vector2[] Calculate(
         PhysicsDirectSpaceState2D spaceState,
@@ -38,13 +28,24 @@ public static class VisibilityPolygonCalculator
         IReadOnlyList<Vector2> occluderVertices,
         CollisionObject2D? excludedBody)
     {
-        if (visionRadius <= 0.0f || facingDirection.LengthSquared() < 0.0001f)
+        if (!float.IsFinite(origin.X)
+            || !float.IsFinite(origin.Y)
+            || !float.IsFinite(facingDirection.X)
+            || !float.IsFinite(facingDirection.Y)
+            || !float.IsFinite(visionRadius)
+            || visionRadius <= 0.0f
+            || facingDirection.LengthSquared() < 0.0001f
+            || collisionMask == 0
+            || occluderVertices is null)
         {
             return Array.Empty<Vector2>();
         }
 
         Vector2 facing = facingDirection.Normalized();
-        float fieldOfView = Mathf.Clamp(fieldOfViewDegrees, 1.0f, 360.0f) * Mathf.Pi / 180.0f;
+        float fieldOfView = Mathf.Clamp(
+            float.IsFinite(fieldOfViewDegrees) ? fieldOfViewDegrees : 180.0f,
+            1.0f,
+            360.0f) * Mathf.Pi / 180.0f;
         float halfFieldOfView = fieldOfView * 0.5f;
         int samples = Math.Clamp(rayCount, 8, 512);
 
@@ -90,7 +91,7 @@ public static class VisibilityPolygonCalculator
         }
 
         Godot.Collections.Array<Rid> exclusions = new();
-        if (excludedBody is not null)
+        if (excludedBody is not null && GodotObject.IsInstanceValid(excludedBody))
         {
             exclusions.Add(excludedBody.GetRid());
         }
@@ -130,53 +131,5 @@ public static class VisibilityPolygonCalculator
         Vector2 from = fromDirection.Normalized();
         Vector2 to = toDirection.Normalized();
         return Mathf.Atan2(from.Cross(to), from.Dot(to));
-    }
-
-    private static void CollectOccluderVerticesRecursive(Node node, List<Vector2> vertices)
-    {
-        foreach (Node child in node.GetChildren())
-        {
-            if (child is CollisionShape2D collisionShape
-                && !collisionShape.Disabled
-                && collisionShape.Shape is Shape2D shape
-                && collisionShape.GetParent() is PhysicsBody2D)
-            {
-                AddShapeVertices(collisionShape, shape, vertices);
-            }
-
-            CollectOccluderVerticesRecursive(child, vertices);
-        }
-    }
-
-    private static void AddShapeVertices(
-        CollisionShape2D collisionShape,
-        Shape2D shape,
-        List<Vector2> vertices)
-    {
-        if (shape is RectangleShape2D rectangle)
-        {
-            Vector2 halfSize = rectangle.Size * 0.5f;
-            AddWorldVertex(collisionShape, new Vector2(-halfSize.X, -halfSize.Y), vertices);
-            AddWorldVertex(collisionShape, new Vector2(halfSize.X, -halfSize.Y), vertices);
-            AddWorldVertex(collisionShape, new Vector2(halfSize.X, halfSize.Y), vertices);
-            AddWorldVertex(collisionShape, new Vector2(-halfSize.X, halfSize.Y), vertices);
-            return;
-        }
-
-        if (shape is ConvexPolygonShape2D convexPolygon)
-        {
-            foreach (Vector2 point in convexPolygon.Points)
-            {
-                AddWorldVertex(collisionShape, point, vertices);
-            }
-        }
-    }
-
-    private static void AddWorldVertex(
-        CollisionShape2D collisionShape,
-        Vector2 localPoint,
-        List<Vector2> vertices)
-    {
-        vertices.Add(collisionShape.GlobalTransform * localPoint);
     }
 }
