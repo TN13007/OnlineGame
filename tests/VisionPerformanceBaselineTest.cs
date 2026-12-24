@@ -106,15 +106,15 @@ public partial class VisionPerformanceBaselineTest : Node2D
             "1v1",
             playerObservers: 2,
             spectatorObservers: 0,
-            oneVsOneObservers,
-            spaceState);
+            observers: oneVsOneObservers,
+            spaceState: spaceState);
 
         ScenarioResult maximumLoad = MeasureScenario(
             "12 Players + 6 Spectators",
             playerObservers: 12,
             spectatorObservers: 6,
-            maximumObservers,
-            spaceState);
+            observers: maximumObservers,
+            spaceState: spaceState);
 
         object report = new
         {
@@ -277,7 +277,7 @@ public partial class VisionPerformanceBaselineTest : Node2D
                 _profile.RayCount,
                 _profile.OccluderCollisionMask,
                 vertices,
-                excludedBody: null,
+                null,
                 out int rayQueries);
 
             if (polygon.Length < 3 || rayQueries < _profile.RayCount + 1)
@@ -322,9 +322,10 @@ public partial class VisionPerformanceBaselineTest : Node2D
 
         // Spectators observe living Players. Reuse six live target poses rather than inventing
         // six additional independent Player locations.
-        for (int index = 0; index < 6; index++)
+        int[] spectatorTargetIndices = [0, 1, 4, 5, 8, 9];
+        foreach (int targetIndex in spectatorTargetIndices)
         {
-            allObservers.Add(playerObservers[(index * 2) % playerObservers.Count]);
+            allObservers.Add(playerObservers[targetIndex]);
         }
 
         return allObservers.ToArray();
