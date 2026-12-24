@@ -423,7 +423,7 @@ The concrete Match/Round/Avatar references in `BombModeController` and `BombNetw
 | Responsibility | Owner | Boundary |
 |---|---|---|
 | Map collision geometry | Map scene / map composition owner | Authors and changes existing PhysicsBody2D + CollisionShape2D nodes. Vision borrows these nodes; it does not create or mutate them. |
-| Observer position and facing | Actor that already owns movement/aim, wired by the scene composition root | Supplies a source-neutral VisionObserverState. Vision does not locate, move, rotate or own Player/Bot actors. |
+| Observer position and facing | Existing actor aim adapter wired by the scene composition root; for Player this is `PlayerController/Equipment/AimOrigin : PlayerAim` | Supplies `VisionObserverState` from `PlayerAim.GetOrigin()` / `GetDirection()`; Vision does not derive a duplicate aim direction or locate/own Player/Bot actors. |
 | Vision profile | Resource asset selected by the composition root | Holds tunable radius, field of view, ray count, occluder mask and presentation colors. |
 | Map geometry read/cache | VisionOccluderSource, owned by VisionController | Reads supported CollisionShape2D geometry and current transforms; refreshes membership/shape data only when the map owner requests it. |
 | Visibility calculation | VisibilityPolygonCalculator | Accepts observer/configuration/geometry data and returns a world-space polygon; physics raycasts decide actual obstruction. |
@@ -433,7 +433,7 @@ The concrete Match/Round/Avatar references in `BombModeController` and `BombNetw
 
 ### Input and output contracts
 
-- The composition root supplies `VisionObserverState(Position, FacingDirection, ExcludedBody)`; position and direction are world-space. ExcludedBody is borrowed only to exclude the observer from Vision raycasts.
+- The composition root supplies `VisionObserverState(Position, FacingDirection, ExcludedBody)`; position and direction are world-space. For Player, resolve the existing `PlayerAim` at `Equipment/AimOrigin` relative to the `PlayerController` actor root, call `GetOrigin()` / `GetDirection()`, and pass the actor root as the optional borrowed exclusion body.
 - The composition root supplies the existing map root and a `VisionProfile` during initialization. Vision does not search the global scene tree or use hard-coded paths to find external systems.
 - VisionOccluderSource reads existing map collision shapes selected by the profile's physics layer mask. It caches local corner data for supported shapes, then applies each shape's current GlobalTransform when producing world-space corners.
 - PhysicsDirectSpaceState2D raycasts determine the nearest actual hit. Corner samples improve polygon edge fidelity; they do not replace collision queries.
