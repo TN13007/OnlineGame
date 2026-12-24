@@ -33,8 +33,15 @@ public partial class NetworkSessionLifecycleTest : Node
 
             Node main = mainScene.Instantiate();
             AddChild(main);
+            Main mainController = main as Main
+                ?? throw new InvalidOperationException("Main scene root is not a Main controller.");
 
             NetworkConnection networkConnection = main.GetNode<NetworkConnection>("NetworkConnection");
+            PanelContainer sessionPanel = main.GetNode<PanelContainer>("CanvasLayer/SessionPanel");
+            PanelContainer matchHud = main.GetNode<PanelContainer>("CanvasLayer/MatchHud");
+            Label matchHealth = main.GetNode<Label>("CanvasLayer/MatchHud/HealthLabel");
+            ColorRect escapeBackdrop = main.GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");
+            PanelContainer escapeMenu = main.GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
             main.GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
             main.GetNode<BombNetwork>("BombNetwork");
             BombModeController bombModeController = main.GetNode<BombModeController>("BombModeController");
@@ -217,6 +224,39 @@ public partial class NetworkSessionLifecycleTest : Node
                 {
                     throw new InvalidOperationException(
                         $"Expected Prepare immediately after Match start, got {roundController.CurrentPhase}.");
+                }
+
+                PlayerController localPlayer = GetOnlyPlayer(spawnedPlayers);
+                Control lobbyPanel = roomLobby.GetNode<Control>("LobbyPanel");
+                if (!roomLobby.IsMatchActive || sessionPanel.Visible || lobbyPanel.Visible
+                    || !matchHud.Visible || !matchHealth.Text.StartsWith("HP ", StringComparison.Ordinal)
+                    || escapeBackdrop.Visible || escapeMenu.Visible)
+                {
+                    throw new InvalidOperationException(
+                        "In-match UI must hide room/session panels and show only the local HP HUD.");
+                }
+
+                mainController._UnhandledInput(new InputEventKey
+                {
+                    Keycode = Key.Escape,
+                    Pressed = true
+                });
+                if (!escapeBackdrop.Visible || !escapeMenu.Visible
+                    || !localPlayer.IsLocalInputSuspended || GetTree().Paused)
+                {
+                    throw new InvalidOperationException(
+                        "Escape must open a local menu, suspend local input and leave the online Match running.");
+                }
+
+                mainController._UnhandledInput(new InputEventKey
+                {
+                    Keycode = Key.Escape,
+                    Pressed = true
+                });
+                if (escapeBackdrop.Visible || escapeMenu.Visible || localPlayer.IsLocalInputSuspended)
+                {
+                    throw new InvalidOperationException(
+                        "Pressing Escape again must close the menu and restore local gameplay input.");
                 }
 
                 for (int frame = 0;
