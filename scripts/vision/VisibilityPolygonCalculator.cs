@@ -131,9 +131,8 @@ public static class VisibilityPolygonCalculator
 
 
     /// <summary>
-    /// Tests a target bounds circle against the same sampled visibility polygon used by
-    /// the original Host policy. A clear center ray is a definitive visible result; when
-    /// blocked, only the polygon boundary inside the circle's angular sector is raycast.
+    /// Tests a target bounds circle against the original sampled visibility polygon.
+    /// Only the target's angular sector is raycast, with a safe sampled-center-ray shortcut.
     /// </summary>
     public static bool IsWorldCircleVisible(
         PhysicsDirectSpaceState2D spaceState,
