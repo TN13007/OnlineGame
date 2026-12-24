@@ -132,7 +132,7 @@ text = "Cancel"
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="RoomActions" type="HBoxContainer" parent="LobbyPanel/Layout/Actions/HostActions"]
+[node name="RoomActions" type="VBoxContainer" parent="LobbyPanel/Layout/Actions/HostActions"]
 layout_mode = 2
 
 [node name="LineupLockButton" type="Button" parent="LobbyPanel/Layout/Actions/HostActions/RoomActions"]
