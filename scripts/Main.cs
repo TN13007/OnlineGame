@@ -1,3 +1,4 @@
+
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -22,6 +23,9 @@ public partial class Main : Node2D
     private PlayerMovementNetwork _movementNetwork = null!;
     private BombNetwork _bombNetwork = null!;
     private BombModeController _bombModeController = null!;
+    private Node2D _arenaRoot = null!;
+    private VisionMapSettings? _visionMapSettings;
+    private LocalVisionAdapter _localVisionAdapter = null!;
     private int _spectatorTargetPeerId;
     private Marker2D[] _teamASpawnPoints = new Marker2D[MaximumPlayersPerTeam];
     private Marker2D[] _teamBSpawnPoints = new Marker2D[MaximumPlayersPerTeam];
@@ -58,6 +62,9 @@ public partial class Main : Node2D
         }
 
         MultiplayerSpawner playerSpawner = GetNode<MultiplayerSpawner>("PlayerSpawner");
+        _arenaRoot = GetNode<Node2D>("TestArena");
+        _visionMapSettings = _arenaRoot.GetNodeOrNull<VisionMapSettings>("VisionSettings");
+        _localVisionAdapter = GetNode<LocalVisionAdapter>("LocalVision");
         Node2D spawnedPlayers = GetNode<Node2D>("TestArena/SpawnedPlayers");
         _avatarManager = GetNode<MatchAvatarManager>("MatchAvatarManager");
         _combatNetwork = GetNode<CombatNetwork>("CombatNetwork");
@@ -88,6 +95,7 @@ public partial class Main : Node2D
 
         _avatarManager.Initialize(playerScene, playerSpawner, spawnedPlayers, MaximumPlayersPerTeam);
         _avatarManager.AvatarChanged += OnAvatarChanged;
+        _avatarManager.PlayerCameraActiveChanged += OnPlayerCameraActiveChanged;
         _avatarManager.PlayerInputUpdated += OnPlayerInputUpdated;
         _avatarManager.PlayerShotRequested += OnPlayerShotRequested;
         _avatarManager.PlayerInteractUpdated += OnPlayerInteractUpdated;
@@ -160,6 +168,7 @@ public partial class Main : Node2D
         if (_avatarManager is not null)
         {
             _avatarManager.AvatarChanged -= OnAvatarChanged;
+            _avatarManager.PlayerCameraActiveChanged -= OnPlayerCameraActiveChanged;
             _avatarManager.PlayerInputUpdated -= OnPlayerInputUpdated;
             _avatarManager.PlayerShotRequested -= OnPlayerShotRequested;
             _avatarManager.PlayerInteractUpdated -= OnPlayerInteractUpdated;
@@ -357,7 +366,6 @@ public partial class Main : Node2D
             return;
         }
 
-        // A resumed peer is connected even when its Player is eliminated; Domain life state blocks gameplay actions.
         if (!_avatarManager.TryRebind(matchPlayerId, newPeerId, ownerConnected: true))
         {
             GD.PushError(
@@ -387,7 +395,6 @@ public partial class Main : Node2D
         }
 
         _bombNetwork.ForgetPeer(peerId);
-        // Release before Round can synchronously resolve Combat and end the Match.
         _avatarManager.ReleaseMatchPlayer(matchPlayerId);
         _roundController.TryMarkEliminated(matchPlayerId);
         _roomLobby.RefreshEliminationPresentation();
@@ -436,6 +443,33 @@ public partial class Main : Node2D
 
     private void OnMatchStartRequested(IReadOnlyList<RoomParticipant> participants)
     {
+        if (_visionMapSettings is null)
+        {
+            GD.PushError("[Match][Host] Cannot start Match: TestArena/VisionSettings is missing.");
+            _matchController.ResetSession();
+            _roomLobby.CompleteMatchStart(false);
+            return;
+        }
+
+        if (!_visionMapSettings.TryGetProfile(
+            out VisionProfile? visionProfile,
+            out string visionProfileError)
+            || visionProfile is null)
+        {
+            GD.PushError($"[Match][Host] Cannot start Match: invalid map Vision profile. {visionProfileError}");
+            _matchController.ResetSession();
+            _roomLobby.CompleteMatchStart(false);
+            return;
+        }
+
+        if (!_localVisionAdapter.Initialize(visionProfile, _arenaRoot, out string visionInitError))
+        {
+            GD.PushError($"[Match][Host] Cannot initialize map Vision: {visionInitError}");
+            _matchController.ResetSession();
+            _roomLobby.CompleteMatchStart(false);
+            return;
+        }
+
         if (!_bombModeController.ValidateMapSites(out string mapValidationError))
         {
             GD.PushError($"[Match][Host] Cannot start Bomb Mode: {mapValidationError}");
@@ -510,9 +544,38 @@ public partial class Main : Node2D
         _roomLobby.CompleteMatchStart(true);
     }
 
+    private void ConfigureLocalVisionFromMap()
+    {
+        if (_visionMapSettings is null)
+        {
+            GD.PushError("[Match] Cannot initialize local Vision: TestArena/VisionSettings is missing.");
+            return;
+        }
+
+        if (!_visionMapSettings.TryGetProfile(
+            out VisionProfile? profile,
+            out string profileError)
+            || profile is null)
+        {
+            GD.PushError($"[Match] Cannot initialize local Vision: {profileError}");
+            return;
+        }
+
+        if (!_localVisionAdapter.Initialize(profile, _arenaRoot, out string setupError))
+        {
+            GD.PushError($"[Match] Could not initialize local Vision: {setupError}");
+        }
+    }
+
+    private void OnPlayerCameraActiveChanged(PlayerController player, bool active)
+    {
+        _localVisionAdapter.SetObserver(player.Aim, player, active);
+    }
+
     private void OnMatchEndRequested()
     {
         _avatarManager.ReleaseAll();
+        _localVisionAdapter.ClearObserver();
         _matchController.EndMatch();
         _roomLobby.CompleteMatchEnd(true);
     }
@@ -620,6 +683,15 @@ public partial class Main : Node2D
         else
         {
             _combatNetwork.ResetSession();
+        }
+
+        if (active)
+        {
+            ConfigureLocalVisionFromMap();
+        }
+        else
+        {
+            _localVisionAdapter.ClearObserver();
         }
 
         RefreshSpectatorCamera();
@@ -742,6 +814,7 @@ public partial class Main : Node2D
     {
         RunCleanupStep("BombModeController.ResetSession", () => _bombModeController?.ResetSession());
         RunCleanupStep("BombNetwork.ResetSession", () => _bombNetwork?.ResetSession());
+        RunCleanupStep("LocalVisionAdapter.ClearObserver", () => _localVisionAdapter?.ClearObserver());
         RunCleanupStep("MatchAvatarManager.ReleaseAll", () => _avatarManager?.ReleaseAll());
 
         RunCleanupStep(

@@ -53,6 +53,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public int MaximumHealth => _runtime?.State.MaximumHealth
         ?? PlayerConfiguration.DefaultMaximumHealth;
     public PlayerEquipment Equipment => _equipment ?? GetNode<PlayerEquipment>("Equipment");
+    public PlayerAim Aim => _aim ?? GetNode<PlayerAim>("Equipment/AimOrigin");
+    public bool IsCameraActive => _localView?.IsCameraActive == true;
 
     public event Action<PlayerController, Vector2, float>? InputUpdated;
     public event Action<PlayerController, long, float>? ShotRequested;
@@ -60,6 +62,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public event Action<PlayerController, int>? EquipmentSlotRequested;
     public event Action<PlayerController>? DropItemRequested;
     public event Action<PlayerController>? Eliminated;
+    public event Action<PlayerController, bool>? CameraActiveChanged;
 
     public override void _Ready()
     {
@@ -90,6 +93,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _inputAdapter.InteractUpdated += OnLocalInteractUpdated;
         _inputAdapter.EquipmentSlotRequested += OnLocalEquipmentSlotRequested;
         _inputAdapter.DropItemRequested += OnLocalDropItemRequested;
+        _localView.CameraActiveChanged += OnCameraActiveChanged;
+        OnCameraActiveChanged(_localView.IsCameraActive);
 
         _presentation.SetBaseColor(BodyColor);
         OnHealthChanged(_health.CurrentHealth, _health.MaximumHealth);
@@ -217,6 +222,11 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             _health.HealthValueChanged -= OnHealthChanged;
         }
 
+        if (_localView is not null)
+        {
+            _localView.CameraActiveChanged -= OnCameraActiveChanged;
+        }
+
         if (_runtime is not null)
         {
             _runtime.StateChanged -= OnRuntimeStateChanged;
@@ -231,6 +241,11 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             _inputAdapter.EquipmentSlotRequested -= OnLocalEquipmentSlotRequested;
             _inputAdapter.DropItemRequested -= OnLocalDropItemRequested;
         }
+    }
+
+    private void OnCameraActiveChanged(bool active)
+    {
+        CameraActiveChanged?.Invoke(this, active);
     }
 
     private void OnRuntimeStateChanged(PlayerState state)

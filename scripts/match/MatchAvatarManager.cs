@@ -21,6 +21,7 @@ public partial class MatchAvatarManager : Node
     private readonly Dictionary<PlayerController, int> _matchPlayerIdsByAvatar = new();
 
     public event Action? AvatarChanged;
+    public event Action<PlayerController, bool>? PlayerCameraActiveChanged;
     public event Action<PlayerController, Vector2, float>? PlayerInputUpdated;
     public event Action<PlayerController, long, float>? PlayerShotRequested;
     public event Action<PlayerController, bool>? PlayerInteractUpdated;
@@ -314,6 +315,7 @@ public partial class MatchAvatarManager : Node
         if (added)
         {
             player.ControlBinding.OwnerPeerIdChanged += OnOwnerPeerIdChanged;
+            player.CameraActiveChanged += OnPlayerCameraActiveChanged;
             player.InputUpdated += OnPlayerInputUpdated;
             player.ShotRequested += OnPlayerShotRequested;
             player.InteractUpdated += OnPlayerInteractUpdated;
@@ -335,6 +337,11 @@ public partial class MatchAvatarManager : Node
 
         if (added)
         {
+            if (player.IsCameraActive)
+            {
+                PlayerCameraActiveChanged?.Invoke(player, true);
+            }
+
             AvatarChanged?.Invoke();
         }
 
@@ -367,7 +374,13 @@ public partial class MatchAvatarManager : Node
 
         if (removed)
         {
+            if (player.IsCameraActive)
+            {
+                PlayerCameraActiveChanged?.Invoke(player, false);
+            }
+
             player.ControlBinding.OwnerPeerIdChanged -= OnOwnerPeerIdChanged;
+            player.CameraActiveChanged -= OnPlayerCameraActiveChanged;
             player.InputUpdated -= OnPlayerInputUpdated;
             player.ShotRequested -= OnPlayerShotRequested;
             player.InteractUpdated -= OnPlayerInteractUpdated;
@@ -457,6 +470,11 @@ public partial class MatchAvatarManager : Node
         }
 
         _avatarsByPeerId[binding.OwnerPeerId] = player;
+    }
+
+    private void OnPlayerCameraActiveChanged(PlayerController player, bool active)
+    {
+        PlayerCameraActiveChanged?.Invoke(player, active);
     }
 
     private void OnPlayerInputUpdated(PlayerController player, Vector2 direction, float rotation)

@@ -35,7 +35,7 @@ These are application limits visible in integrated code, not verified real-world
 ## Current network behavior
 
 - ENet carries high-level multiplayer traffic over UDP. The host owns and simulates every Player node.
-- Server-created/despawned Players replicate through `MultiplayerSpawner`; authoritative position and rotation replicate through `MultiplayerSynchronizer`.
+- Server-created/despawned Players replicate through `MultiplayerSpawner`; authoritative position and rotation replicate through `MultiplayerSynchronizer`. Vision is rendered locally for the camera active in each process. It does not filter these replicated transforms; hidden opponents' positions still reach connected clients. This overlay is presentation, not server-authoritative information control.
 - Clients send movement direction and desired facing. The server validates ownership/input and applies movement. Movement uses unreliable-ordered delivery; stale input stops movement. There is no client movement prediction or custom interpolation.
 - Clients submit shot intent. The server resolves cooldown, raycast, hit and damage. Local presentation can be predicted; accepted shot results and HP remain authoritative.
 - A client that loses the host clears its local replicated session and retries the same address. Each attempt times out after 10 seconds; retry delay starts near 1 second, doubles to a 15-second cap and receives ±20% jitter. Retries continue until success or **Cancel**.
