@@ -38,7 +38,7 @@ Run the Host visibility pipeline performance profile:
 
     godot --headless --path . res://scenes/tests/host_visibility_pipeline_profile_test.tscn
 
-Set `ONLINEGAME_PROFILE_COMMIT` and `ONLINEGAME_HOST_VISIBILITY_PROFILE_OUTPUT` to tag and persist the JSON report. The maximum scenario uses synthetic remote PeerIds: it measures coordinator CPU and synchronizer visibility state, not ENet throughput or total Host frame time. Production `UpdateVisibility` creates one reference-keyed `VisionFrame` cache per refresh, shares it between remote and Host-local recipients, caches null results and discards it at the end of the call. The report measures the actual full production stages, including Host target-sector visibility queries. The recipient-level diagnostic retains the original full-polygon path as a reference baseline; its polygon and frame-cache timings are not measurements of the optimized production algorithm.
+Set `ONLINEGAME_PROFILE_COMMIT` and `ONLINEGAME_HOST_VISIBILITY_PROFILE_OUTPUT` to tag and persist the JSON report. The maximum scenario uses synthetic remote PeerIds: it measures coordinator CPU and synchronizer visibility state, not ENet throughput or total Host frame time. Production Host visibility checks opponent circles with target-sector polygon queries; it no longer builds or caches a full `VisionFrame` per observer. The report measures the actual full production stages, including Host target-sector visibility queries. The recipient-level diagnostic retains the original full-polygon path as a reference baseline; its polygon and frame-cache timings are not measurements of the optimized production algorithm.
 
 Run the separate-process host/client integration test:
 
