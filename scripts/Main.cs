@@ -29,7 +29,6 @@ public partial class Main : Node2D
     private PanelContainer _sessionPanel = null!;
     private LineEdit _addressInput = null!;
     private Label _sessionStatus = null!;
-    private Label _mouseHint = null!;
     private Button _hostButton = null!;
     private Button _joinButton = null!;
     private Button _disconnectButton = null!;
@@ -39,6 +38,9 @@ public partial class Main : Node2D
     private ColorRect _escapeBackdrop = null!;
     private PanelContainer _escapeMenuPanel = null!;
     private Button _resumeButton = null!;
+    private HBoxContainer _spectatorMenuControls = null!;
+    private Button _previousSpectatorMenuButton = null!;
+    private Button _nextSpectatorMenuButton = null!;
     private Button _endMatchButton = null!;
     private Button _leaveRoomButton = null!;
     private PlayerController? _localHudPlayer;
@@ -51,7 +53,6 @@ public partial class Main : Node2D
         _sessionPanel = GetNode<PanelContainer>("CanvasLayer/SessionPanel");
         _addressInput = GetNode<LineEdit>("CanvasLayer/SessionPanel/Layout/AddressInput");
         _sessionStatus = GetNode<Label>("CanvasLayer/SessionPanel/Layout/SessionStatus");
-        _mouseHint = GetNode<Label>("CanvasLayer/SessionPanel/Layout/MouseHint");
         _hostButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/HostButton");
         _joinButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/JoinButton");
         _disconnectButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton");
@@ -61,6 +62,9 @@ public partial class Main : Node2D
         _escapeBackdrop = GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");
         _escapeMenuPanel = GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
         _resumeButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/ResumeButton");
+        _spectatorMenuControls = GetNode<HBoxContainer>("CanvasLayer/EscapeMenu/Layout/SpectatorControls");
+        _previousSpectatorMenuButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/SpectatorControls/PreviousButton");
+        _nextSpectatorMenuButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/SpectatorControls/NextButton");
         _endMatchButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/EndMatchButton");
         _leaveRoomButton = GetNode<Button>("CanvasLayer/EscapeMenu/Layout/LeaveRoomButton");
 
@@ -149,6 +153,8 @@ public partial class Main : Node2D
         _joinButton.Pressed += OnJoinPressed;
         _disconnectButton.Pressed += OnDisconnectPressed;
         _resumeButton.Pressed += OnResumePressed;
+        _previousSpectatorMenuButton.Pressed += OnPreviousSpectatorMenuPressed;
+        _nextSpectatorMenuButton.Pressed += OnNextSpectatorMenuPressed;
         _endMatchButton.Pressed += OnEndMatchPressed;
         _leaveRoomButton.Pressed += OnLeaveRoomPressed;
         _roomLobby.MatchActiveChanged += OnMatchActiveChanged;
@@ -166,7 +172,6 @@ public partial class Main : Node2D
         _roomLobby.RoomChanged += OnRoomChanged;
 
         SetSessionControls(false);
-        _mouseHint.Visible = false;
         SetStatus("Not connected.");
     }
 
@@ -194,6 +199,8 @@ public partial class Main : Node2D
             _joinButton.Pressed -= OnJoinPressed;
             _disconnectButton.Pressed -= OnDisconnectPressed;
             _resumeButton.Pressed -= OnResumePressed;
+            _previousSpectatorMenuButton.Pressed -= OnPreviousSpectatorMenuPressed;
+            _nextSpectatorMenuButton.Pressed -= OnNextSpectatorMenuPressed;
             _endMatchButton.Pressed -= OnEndMatchPressed;
             _leaveRoomButton.Pressed -= OnLeaveRoomPressed;
         }
@@ -683,7 +690,6 @@ public partial class Main : Node2D
     private void OnMatchActiveChanged(bool active)
     {
         SetEscapeMenuOpen(false);
-        _mouseHint.Visible = false;
         _spectatorTargetPeerId = 0;
         _bombModeController.SetMatchActive(active);
         _bombNetwork.SetSessionActive(active);
@@ -931,6 +937,10 @@ public partial class Main : Node2D
         _escapeMenuOpen = isOpen;
         _escapeBackdrop.Visible = isOpen;
         _escapeMenuPanel.Visible = isOpen;
+        bool canChangeSpectatorTarget = _roomLobby.IsLocalSpectator()
+            || _roomLobby.IsLocalEliminatedPlayer();
+        _spectatorMenuControls.Visible =
+            isOpen && canChangeSpectatorTarget && GetAvailableSpectatorTargets().Count > 0;
         _endMatchButton.Visible = isOpen && _networkConnection.IsServer;
         SetLocalGameplayInputSuspended(isOpen);
 
@@ -952,6 +962,16 @@ public partial class Main : Node2D
     private void OnResumePressed()
     {
         SetEscapeMenuOpen(false);
+    }
+
+    private void OnPreviousSpectatorMenuPressed()
+    {
+        OnSpectatorTargetChangeRequested(-1);
+    }
+
+    private void OnNextSpectatorMenuPressed()
+    {
+        OnSpectatorTargetChangeRequested(1);
     }
 
     private void OnEndMatchPressed()
