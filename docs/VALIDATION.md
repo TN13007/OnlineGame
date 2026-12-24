@@ -34,6 +34,12 @@ Run the multiplayer lifecycle integration test separately:
 
     godot --headless --path . res://scenes/tests/network_session_lifecycle_test.tscn
 
+Run the Vision performance baseline:
+
+    godot --headless --path . res://scenes/tests/vision_performance_baseline_test.tscn
+
+Set `ONLINEGAME_VISION_PROFILE_OUTPUT` to a JSON output path to persist the report. The benchmark measures calculation-level time and managed allocations against the authored arena, not full Host frame time.
+
 Run the separate-process host/client integration test:
 
     python tools/run_multiplayer_e2e.py
