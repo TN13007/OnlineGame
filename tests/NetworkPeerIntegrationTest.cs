@@ -98,7 +98,6 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(readyFile),
             "client confirmation of its Player and Prepare phase");
-        await RunHostVisibilityAcceptance(main, spawnedPlayers, readyFile);
 
         PlayerController hostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
         PlayerController remoteInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
@@ -127,6 +126,7 @@ public partial class NetworkPeerIntegrationTest : Node
         }
 
         GD.Print("E2E_INVENTORY_SELECTION_PASS host_to_client=true client_to_host=true invalid_item_rejected=true.");
+        await RunHostVisibilityAcceptance(main, spawnedPlayers, readyFile);
 
         MatchController matchController = main.GetNode<MatchController>("MatchController");
         MatchAvatarManager avatarManager = main.GetNode<MatchAvatarManager>("MatchAvatarManager");
