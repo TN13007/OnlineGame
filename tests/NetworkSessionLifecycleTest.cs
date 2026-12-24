@@ -159,6 +159,11 @@ public partial class NetworkSessionLifecycleTest : Node
                         $"Host attempt {attempt} failed: {status.Text}");
                 }
 
+                if (attempt == 1)
+                {
+                    MatchForfeitPhaseAssertions.Run(this);
+                }
+
                 Button lineupLockButton = main.GetNode<Button>(
                     "RoomLobby/LobbyPanel/Layout/Actions/HostActions/RoomActions/LineupLockButton");
                 Button startMatchButton = main.GetNode<Button>(
@@ -232,24 +237,69 @@ public partial class NetworkSessionLifecycleTest : Node
                 HitscanWeapon pistol = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/Pistol");
                 HitscanWeapon lightRifle = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/LightRifle");
                 HitscanWeapon sniper = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/Sniper");
-                if (localPlayer.Inventory.ItemCount != 3
-                    || localPlayer.Inventory.GetItemIdAt(0) != "pistol"
-                    || localPlayer.Inventory.GetItemIdAt(1) != "light_rifle"
-                    || localPlayer.Inventory.GetItemIdAt(2) != "sniper"
+                WeaponDefinition pistolDefinition = pistol.Definition
+                    ?? throw new InvalidOperationException("Pistol has no WeaponDefinition.");
+                WeaponDefinition lightRifleDefinition = lightRifle.Definition
+                    ?? throw new InvalidOperationException("Light Rifle has no WeaponDefinition.");
+                WeaponDefinition sniperDefinition = sniper.Definition
+                    ?? throw new InvalidOperationException("Sniper has no WeaponDefinition.");
+
+                if (pistolDefinition.ResourcePath != "res://resources/weapons/pistol.tres"
+                    || lightRifleDefinition.ResourcePath != "res://resources/weapons/light_rifle.tres"
+                    || sniperDefinition.ResourcePath != "res://resources/weapons/sniper.tres"
+                    || ReferenceEquals(pistolDefinition, lightRifleDefinition)
+                    || ReferenceEquals(pistolDefinition, sniperDefinition)
+                    || ReferenceEquals(lightRifleDefinition, sniperDefinition)
+                    || pistolDefinition.ItemId != "pistol"
+                    || pistolDefinition.DisplayName != "Pistol"
+                    || pistolDefinition.MaxStack != 1
+                    || pistol.InstanceId != "starting_pistol"
+                    || pistolDefinition.IsAutomatic
+                    || pistolDefinition.Damage != 1
+                    || Mathf.Abs(pistolDefinition.Range - 700.0f) > 0.001f
+                    || Mathf.Abs(pistolDefinition.FireCooldown - 0.16f) > 0.001f
+                    || Mathf.Abs(pistolDefinition.SpreadAngleDegrees - 1.5f) > 0.001f
+                    || lightRifleDefinition.ItemId != "light_rifle"
+                    || lightRifleDefinition.DisplayName != "Light Rifle"
+                    || lightRifleDefinition.MaxStack != 1
+                    || lightRifle.InstanceId != "starting_light_rifle"
+                    || !lightRifleDefinition.IsAutomatic
+                    || lightRifleDefinition.Damage != 1
+                    || Mathf.Abs(lightRifleDefinition.Range - 850.0f) > 0.001f
+                    || Mathf.Abs(lightRifleDefinition.FireCooldown - 0.085f) > 0.001f
+                    || Mathf.Abs(lightRifleDefinition.SpreadAngleDegrees - 4.5f) > 0.001f
+                    || sniperDefinition.ItemId != "sniper"
+                    || sniperDefinition.DisplayName != "Sniper"
+                    || sniperDefinition.MaxStack != 1
+                    || sniper.InstanceId != "starting_sniper"
+                    || sniperDefinition.IsAutomatic
+                    || sniperDefinition.Damage != 3
+                    || Mathf.Abs(sniperDefinition.Range - 1400.0f) > 0.001f
+                    || Mathf.Abs(sniperDefinition.FireCooldown - 1.0f) > 0.001f
+                    || Mathf.Abs(sniperDefinition.SpreadAngleDegrees - 0.2f) > 0.001f)
+                {
+                    throw new InvalidOperationException("Weapon scenes must reference three distinct definitions with the current authored firing values.");
+                }
+
+                if (localPlayer.Inventory.UsedSlots != 3
+                    || localPlayer.Inventory.SelectedItemInstanceId != pistol.InstanceId
+                    || localPlayer.Inventory.GetInstanceIdAt(0) != "starting_pistol"
+                    || localPlayer.Inventory.GetInstanceIdAt(1) != "starting_light_rifle"
+                    || localPlayer.Inventory.GetInstanceIdAt(2) != "starting_sniper"
                     || pistol.IsAutomatic
                     || !lightRifle.IsAutomatic
                     || sniper.IsAutomatic
                     || sniper.Damage <= pistol.Damage
                     || sniper.Range <= lightRifle.Range
                     || sniper.FireCooldown <= pistol.FireCooldown
-                    || !localPlayer.Inventory.TrySelectItem("light_rifle")
+                    || !localPlayer.Inventory.TrySelectItem("starting_light_rifle")
                     || !localPlayer.Inventory.IsSelectedAutomatic
-                    || localPlayer.Inventory.TrySelectItem(PlayerInventory.BombItemId))
+                    || localPlayer.Inventory.TrySelectItem(PlayerInventory.BombInstanceId))
                 {
                     throw new InvalidOperationException("The initial Inventory did not contain the three ordered firearms with distinct Pistol, automatic Light Rifle and long-range Sniper behavior.");
                 }
 
-                localPlayer.Inventory.TrySelectItem(PlayerInventory.DefaultWeaponItemId);
+                localPlayer.Inventory.TrySelectItem(pistol.InstanceId);
 
                 int localPeerId = main.Multiplayer.GetUniqueId();
                 bombModeController.ApplyReplicatedSnapshot(new BombModeSnapshot(
@@ -263,8 +313,8 @@ public partial class NetworkSessionLifecycleTest : Node
                     40.0f,
                     100.0f));
                 if (!localPlayer.Inventory.HasBombItem
-                    || localPlayer.Inventory.ItemCount != 4
-                    || !localPlayer.Inventory.TrySelectItem(PlayerInventory.BombItemId))
+                    || localPlayer.Inventory.UsedSlots != 4
+                    || !localPlayer.Inventory.TrySelectItem(PlayerInventory.BombInstanceId))
                 {
                     throw new InvalidOperationException("The Host Bomb snapshot did not add a selectable Bomb entry to the carrier Inventory.");
                 }
@@ -280,8 +330,8 @@ public partial class NetworkSessionLifecycleTest : Node
                     40.0f,
                     100.0f));
                 if (localPlayer.Inventory.HasBombItem
-                    || localPlayer.Inventory.SelectedItemId != PlayerInventory.DefaultWeaponItemId
-                    || localPlayer.Inventory.ItemCount != 3)
+                    || localPlayer.Inventory.SelectedItemInstanceId != pistol.InstanceId
+                    || localPlayer.Inventory.UsedSlots != 3)
                 {
                     throw new InvalidOperationException("Dropping the Bomb did not remove its Inventory entry and restore a valid firearm selection.");
                 }
@@ -306,7 +356,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     0.0f,
                     40.0f,
                     100.0f));
-                if (localPlayer.Inventory.HasBombItem || localPlayer.Inventory.ItemCount != 3)
+                if (localPlayer.Inventory.HasBombItem || localPlayer.Inventory.UsedSlots != 3)
                 {
                     throw new InvalidOperationException("Planting did not remove Bomb from the carried Inventory.");
                 }
@@ -1584,32 +1634,105 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("PlayerConfiguration accepted invalid health or movement configuration.");
         }
 
-        PlayerInventory inventory = new();
-        if (!inventory.TryAddItem("pistol", "Pistol")
-            || !inventory.TryAddItem("pistol", "Pistol")
-            || inventory.TryAddItem("pistol", "Duplicate Pistol")
-            || inventory.ItemCount != 1
-            || inventory.TrySelectItem(PlayerInventory.BombItemId))
+        WeaponDefinition pistolDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/pistol.tres")
+            ?? throw new InvalidOperationException("Could not load the Pistol definition for Inventory tests.");
+        WeaponDefinition lightRifleDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/light_rifle.tres")
+            ?? throw new InvalidOperationException("Could not load the Light Rifle definition for Inventory tests.");
+        WeaponDefinition sniperDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/sniper.tres")
+            ?? throw new InvalidOperationException("Could not load the Sniper definition for Inventory tests.");
+        InventoryItemDefinition bombDefinition = GD.Load<InventoryItemDefinition>("res://resources/items/bomb.tres")
+            ?? throw new InvalidOperationException("Could not load the Bomb definition for Inventory tests.");
+
+        PlayerInventory inventory = new()
         {
-            throw new InvalidOperationException(
-                "Inventory must keep identical additions idempotent and reject conflicting duplicate item IDs.");
+            BombDefinition = bombDefinition
+        };
+        if (!inventory.TryAddInstance(pistolDefinition, "test_pistol")
+            || !inventory.TryAddInstance(pistolDefinition, "test_pistol_copy")
+            || inventory.UsedSlots != 2
+            || inventory.TryAddInstance(pistolDefinition, "test_pistol_copy")
+            || !inventory.TrySelectItem("test_pistol_copy")
+            || inventory.SelectedItemInstanceId != "test_pistol_copy")
+        {
+            throw new InvalidOperationException("Inventory must allow duplicate item types as distinct instances and reject duplicate instance IDs.");
         }
 
-        if (!inventory.AddBombItem()
+        if (!inventory.TryAddInstance(lightRifleDefinition, "test_light_rifle")
+            || !inventory.TryAddInstance(sniperDefinition, "test_sniper")
+            || inventory.UsedSlots != PlayerInventory.SlotCapacity
+            || inventory.HasFreeSlot
+            || inventory.AddBombItem())
+        {
+            throw new InvalidOperationException("All item types must share the four-slot capacity; a full Inventory cannot add the Bomb.");
+        }
+
+        if (!inventory.RemoveItem("test_pistol_copy")
             || !inventory.AddBombItem()
-            || inventory.ItemCount != 2
-            || !inventory.TrySelectItem(PlayerInventory.BombItemId)
+            || !inventory.AddBombItem()
+            || inventory.UsedSlots != PlayerInventory.SlotCapacity
+            || !inventory.TrySelectItem(PlayerInventory.BombInstanceId)
             || !inventory.IsBombSelected)
         {
-            throw new InvalidOperationException("Adding the carried Bomb did not create one selectable Inventory entry.");
+            throw new InvalidOperationException("Removing one instance must free one shared slot and the Bomb projection must be idempotent.");
         }
 
         if (!inventory.RemoveBombItem()
             || inventory.HasBombItem
-            || inventory.SelectedItemId != "pistol"
-            || inventory.ItemCount != 1)
+            || inventory.SelectedItemInstanceId != "test_pistol"
+            || inventory.UsedSlots != 3)
         {
-            throw new InvalidOperationException("Removing the Bomb did not remove its entry and restore a valid selected item.");
+            throw new InvalidOperationException("Removing the Bomb did not free one slot and restore a valid selected item.");
+        }
+
+        InventoryItemDefinition stackDefinition = new()
+        {
+            ItemId = "test_flash",
+            DisplayName = "Test Flash",
+            MaxStack = 2
+        };
+        PlayerInventory stackInventory = new();
+        if (stackInventory.TryAddQuantity(pistolDefinition, 2, out int rejectedWeaponQuantity)
+            || rejectedWeaponQuantity != 0
+            || !stackInventory.TryAddQuantity(stackDefinition, 9, out int acceptedQuantity)
+            || acceptedQuantity != 8
+            || stackInventory.UsedSlots != PlayerInventory.SlotCapacity
+            || stackInventory.FreeSlots != 0)
+        {
+            throw new InvalidOperationException("Stack limits and the shared four-slot capacity were not enforced.");
+        }
+
+        string firstStackId = stackInventory.GetInstanceIdAt(0);
+        InventoryItemDefinition conflictingStackDefinition = new()
+        {
+            ItemId = stackDefinition.ItemId,
+            DisplayName = "Conflicting Flash",
+            MaxStack = stackDefinition.MaxStack
+        };
+        if (stackInventory.TryAddQuantity(conflictingStackDefinition, 1, out int rejectedConflictQuantity)
+            || rejectedConflictQuantity != 0
+            || stackInventory.GetQuantity(firstStackId) != 2)
+        {
+            throw new InvalidOperationException("Inventory merged a stack from a conflicting Definition with the same ItemId.");
+        }
+
+        if (!stackInventory.TryRemoveQuantity(firstStackId, 1)
+            || stackInventory.UsedSlots != PlayerInventory.SlotCapacity
+            || stackInventory.GetQuantity(firstStackId) != 1
+            || !stackInventory.TryAddQuantity(stackDefinition, 1, out acceptedQuantity)
+            || acceptedQuantity != 1
+            || stackInventory.GetQuantity(firstStackId) != 2
+            || !stackInventory.TryRemoveQuantity(firstStackId, 2)
+            || stackInventory.UsedSlots != PlayerInventory.SlotCapacity - 1
+            || !stackInventory.TryAddQuantity(stackDefinition, 1, out acceptedQuantity)
+            || acceptedQuantity != 1
+            || stackInventory.UsedSlots != PlayerInventory.SlotCapacity
+            || !stackInventory.TryAddQuantity(stackDefinition, 1, out acceptedQuantity)
+            || acceptedQuantity != 1
+            || stackInventory.TryAddQuantity(stackDefinition, 1, out acceptedQuantity)
+            || acceptedQuantity != 0
+            || stackInventory.TryRemoveQuantity(stackInventory.GetInstanceIdAt(0), 99))
+        {
+            throw new InvalidOperationException("Stack quantity removal, slot reuse or full-capacity rejection failed.");
         }
 
         PlayerState state = new(new PlayerConfiguration(3, 180.0f));

@@ -7,6 +7,8 @@ public interface IUsableItem
 {
     string ItemId { get; }
     string DisplayName { get; }
+    string InstanceId { get; }
+    InventoryItemDefinition ItemDefinition { get; }
     bool IsAutomatic { get; }
     void Initialize(CharacterBody2D owner);
     bool PredictShot(long shotId, Vector2 origin, Vector2 direction);

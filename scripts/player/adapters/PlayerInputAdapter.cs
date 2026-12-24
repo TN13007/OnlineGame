@@ -96,10 +96,10 @@ public partial class PlayerInputAdapter : Node
             && wheel.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
         {
             int direction = wheel.ButtonIndex == MouseButton.WheelDown ? 1 : -1;
-            string nextItemId = _inventory?.GetCycledItemId(direction) ?? string.Empty;
-            if (!string.IsNullOrEmpty(nextItemId))
+            string nextInstanceId = _inventory?.GetCycledInstanceId(direction) ?? string.Empty;
+            if (!string.IsNullOrEmpty(nextInstanceId))
             {
-                InventoryItemSelectionRequested?.Invoke(nextItemId);
+                InventoryItemSelectionRequested?.Invoke(nextInstanceId);
             }
             GetViewport().SetInputAsHandled();
             return;
@@ -251,10 +251,10 @@ public partial class PlayerInputAdapter : Node
 
     private void RequestInventorySelection(int index)
     {
-        string itemId = _inventory?.GetItemIdAt(index) ?? string.Empty;
-        if (!string.IsNullOrEmpty(itemId))
+        string instanceId = _inventory?.GetInstanceIdAt(index) ?? string.Empty;
+        if (!string.IsNullOrEmpty(instanceId))
         {
-            InventoryItemSelectionRequested?.Invoke(itemId);
+            InventoryItemSelectionRequested?.Invoke(instanceId);
         }
     }
 
