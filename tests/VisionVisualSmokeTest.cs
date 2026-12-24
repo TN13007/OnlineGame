@@ -37,6 +37,25 @@ public partial class VisionVisualSmokeTest : Node
                     "The inverted darkness mask was not initialized.");
             }
 
+            PlayerAim aim = GetNode<PlayerAim>(
+                "VisionPrototype/Observer/Equipment/AimOrigin");
+            VisionController controller = GetNode<VisionController>(
+                "VisionPrototype/VisionController");
+            VisionFrame frame = controller.CurrentFrame
+                ?? throw new InvalidOperationException("Vision did not publish a current frame.");
+
+            if (frame.Origin.DistanceTo(aim.GetOrigin()) > 0.1f)
+            {
+                throw new InvalidOperationException(
+                    "Vision observer origin does not match PlayerAim.GetOrigin().");
+            }
+
+            if (frame.FacingDirection.DistanceTo(aim.GetDirection()) > 0.001f)
+            {
+                throw new InvalidOperationException(
+                    "Vision observer facing does not match PlayerAim.GetDirection().");
+            }
+
             CaptureScreenshot();
 
             GD.Print(
