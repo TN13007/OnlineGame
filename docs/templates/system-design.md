@@ -28,7 +28,7 @@ Liệt kê method/event/snapshot thực sự được caller khác sử dụng. 
 | Role | Method thường cần | Chỉ thêm khi |
 |---|---|---|
 | **Domain / Rule** | `TryApply(Command) -> Result` hoặc method theo nghiệp vụ như `ApplyDamage(amount) -> DamageResult` | Cần đọc xuyên boundary: expose property/snapshot chỉ đọc. Không tách `CanX()` và `DoX()` nếu kiểm tra rồi thực hiện có thể bị lệch state. |
-| **Application / Runtime** | `Handle(Command) -> Result`; `Tick(deltaSeconds)` | Có workflow hoặc thời gian cần điều phối. Chỉ một owner được gọi Tick và thứ tự phải rõ. |
+| **Application / Runtime** | `Handle(Command) -> Result`; `Tick(deltaSeconds)`; `event Action<SomethingHappenedEvent> SomethingHappened` | Có workflow/thời gian cần điều phối; chỉ thêm event khi consumer cần nhận thông báo. Chỉ một owner được gọi Tick và thứ tự phải rõ. |
 | **Inbound Adapter** | Method callback của boundary, ví dụ `OnInput...`, RPC handler, `OnBodyEntered(...)` | Khi phải nhận input/RPC/physics callback. Validate boundary, chuẩn hóa rồi gọi owner; không tự quyết định domain outcome. |
 | **Outbound Adapter / Port** | Method theo tác vụ, ví dụ `Apply(snapshot)`, `Move(result)`, `Publish(snapshot)` | Khi cần chiếu kết quả sang Godot, physics, replication hoặc transport. |
 | **Presentation** | `Present(snapshot)`; `PlayEffect(...)` / `StopEffect(...)` | Có output hình/âm thanh/UI hoặc hiệu ứng tạm. Chỉ sở hữu tài nguyên trình diễn của mình. |
