@@ -24,10 +24,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertPlayerReservations();
             AssertMatchRoundSystems();
             AssertMatchRulesetAndRuntime();
-            AssertBombRoundOutcomeEvaluator();
-            AssertBombObjectiveRuntime();
-            AssertBombRoundRuntimeOrdering();
-            await AssertBombSiteScene();
+            await BombGameplayAssertions.RunAsync(this);
             AssertRoundParticipantState();
             AssertMatchRosterIdentity();
 
@@ -41,9 +38,12 @@ public partial class NetworkSessionLifecycleTest : Node
             main.GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
             main.GetNode<BombNetwork>("BombNetwork");
             BombModeController bombModeController = main.GetNode<BombModeController>("BombModeController");
-            if (!InputMap.HasAction("interact"))
+            if (!InputMap.HasAction("interact")
+                || !InputMap.HasAction("slot_primary")
+                || !InputMap.HasAction("slot_bomb")
+                || !InputMap.HasAction("drop_item"))
             {
-                throw new InvalidOperationException("The Interact action is missing from the project InputMap.");
+                throw new InvalidOperationException("An Interact, equipment-slot or drop action is missing from the project InputMap.");
             }
 
             if (!bombModeController.ValidateMapSites(out string bombMapError))
@@ -721,489 +721,12 @@ public partial class NetworkSessionLifecycleTest : Node
         }
     }
 
-    private static void AssertBombRoundOutcomeEvaluator()
-    {
-        BombRoundOutcomeEvaluator evaluator = new();
-        RoleAssignmentRules roleAssignment = new(startingAttackerTeamId: 0, roundsPerSwitch: 3);
-
-        if (evaluator.Resolve(
-                1, 0, roleAssignment, bombIsPlanted: false,
-                teamACanContinue: true, teamBCanContinue: true,
-                BombRoundTerminalEvent.None) is not null)
-        {
-            throw new InvalidOperationException("Bomb outcome resolved before a terminal fact existed.");
-        }
-
-        RoundResult? teamAEliminated = evaluator.Resolve(
-            1, 0, roleAssignment, bombIsPlanted: false,
-            teamACanContinue: false, teamBCanContinue: true,
-            BombRoundTerminalEvent.None);
-        RoundResult? teamBEliminated = evaluator.Resolve(
-            1, 0, roleAssignment, bombIsPlanted: false,
-            teamACanContinue: true, teamBCanContinue: false,
-            BombRoundTerminalEvent.None);
-        RoundResult? mutualElimination = evaluator.Resolve(
-            1, 0, roleAssignment, bombIsPlanted: false,
-            teamACanContinue: false, teamBCanContinue: false,
-            BombRoundTerminalEvent.None);
-        RoundResult? timeout = evaluator.Resolve(
-            1, 0, roleAssignment, bombIsPlanted: false,
-            teamACanContinue: true, teamBCanContinue: true,
-            BombRoundTerminalEvent.RoundClockExpired);
-
-        if (teamAEliminated?.WinningTeamId != 1
-            || teamBEliminated?.WinningTeamId != 0
-            || mutualElimination is not { IsDraw: true }
-            || timeout?.WinningTeamId != 1
-            || timeout.Reason != RoundOutcomeReason.RoundClockExpired)
-        {
-            throw new InvalidOperationException(
-                "Bomb pre-plant elimination, mutual elimination or Defender timeout outcomes were incorrect.");
-        }
-
-        RoundResult? plantedDefuse = evaluator.Resolve(
-            2, 0, roleAssignment, bombIsPlanted: true,
-            teamACanContinue: true, teamBCanContinue: true,
-            BombRoundTerminalEvent.BombDefused);
-        RoundResult? plantedDetonation = evaluator.Resolve(
-            2, 0, roleAssignment, bombIsPlanted: true,
-            teamACanContinue: true, teamBCanContinue: true,
-            BombRoundTerminalEvent.BombDetonated);
-        RoundResult? plantedAttackerElimination = evaluator.Resolve(
-            2, 0, roleAssignment, bombIsPlanted: true,
-            teamACanContinue: false, teamBCanContinue: true,
-            BombRoundTerminalEvent.None);
-        RoundResult? plantedDefenderElimination = evaluator.Resolve(
-            2, 0, roleAssignment, bombIsPlanted: true,
-            teamACanContinue: true, teamBCanContinue: false,
-            BombRoundTerminalEvent.None);
-        RoundResult? plantedMutualElimination = evaluator.Resolve(
-            2, 0, roleAssignment, bombIsPlanted: true,
-            teamACanContinue: false, teamBCanContinue: false,
-            BombRoundTerminalEvent.None);
-        RoundResult? plantedRoundTimeout = evaluator.Resolve(
-            2, 0, roleAssignment, bombIsPlanted: true,
-            teamACanContinue: true, teamBCanContinue: true,
-            BombRoundTerminalEvent.RoundClockExpired);
-        RoundResult? rotatedDefenderElimination = evaluator.Resolve(
-            4, 3, roleAssignment, bombIsPlanted: true,
-            teamACanContinue: false, teamBCanContinue: true,
-            BombRoundTerminalEvent.None);
-
-        if (plantedDefuse?.WinningTeamId != 1
-            || plantedDetonation?.WinningTeamId != 0
-            || plantedAttackerElimination is not null
-            || plantedDefenderElimination?.WinningTeamId != 0
-            || plantedDefenderElimination?.Reason != RoundOutcomeReason.ObjectiveUncontested
-            || plantedMutualElimination?.WinningTeamId != 0
-            || plantedMutualElimination?.Reason != RoundOutcomeReason.ObjectiveUncontested
-            || plantedRoundTimeout is not null
-            || rotatedDefenderElimination?.WinningTeamId != 1
-            || rotatedDefenderElimination?.Reason != RoundOutcomeReason.ObjectiveUncontested)
-        {
-            throw new InvalidOperationException(
-                "Post-plant outcome must end immediately for Attackers only when no Defender can continue; attacker elimination alone must not end the Round.");
-        }
-
-        RoundResult? rotatedTimeout = evaluator.Resolve(
-            4, 3, roleAssignment, bombIsPlanted: false,
-            teamACanContinue: true, teamBCanContinue: true,
-            BombRoundTerminalEvent.RoundClockExpired);
-        if (rotatedTimeout?.WinningTeamId != 0)
-        {
-            throw new InvalidOperationException("Bomb timeout did not follow the CombatRole rotation after three played Rounds.");
-        }
-    }
-
-    private static void AssertBombObjectiveRuntime()
-    {
-        BombObjectiveRules rules = new(
-            plantDurationSeconds: 3,
-            defuseDurationSeconds: 5,
-            fuseDurationSeconds: 40);
-        BombObjectiveRuntime runtime = new(rules, new Random(1234));
-
-        BombActorSnapshot attackerA = CreateBombActor(1, CombatRole.Attacker);
-        BombActorSnapshot attackerB = CreateBombActor(2, CombatRole.Attacker);
-        BombActorSnapshot defender = CreateBombActor(3, CombatRole.Defender);
-        if (!runtime.TryStartRound(new[] { attackerA, attackerB, defender })
-            || runtime.State.Phase != BombObjectivePhase.Carried
-            || runtime.State.CarrierMatchPlayerId is not (1 or 2))
-        {
-            throw new InvalidOperationException("Bomb did not choose one living, connected Attacker as carrier.");
-        }
-
-        int originalCarrierId = runtime.State.CarrierMatchPlayerId!.Value;
-        int teammateId = originalCarrierId == 1 ? 2 : 1;
-        System.Numerics.Vector2 droppedPosition = new(25.0f, 50.0f);
-        if (runtime.NotifyParticipantUnavailable(originalCarrierId, droppedPosition) != BombObjectiveEvent.BombDropped
-            || runtime.State.Phase != BombObjectivePhase.Dropped
-            || runtime.State.CarrierMatchPlayerId is not null
-            || runtime.State.BombPosition != droppedPosition)
-        {
-            throw new InvalidOperationException("A dead/disconnected carrier did not drop the Bomb at its authoritative position.");
-        }
-
-        BombActorSnapshot defenderOverBomb = CreateBombActor(
-            3, CombatRole.Defender, isOverDroppedBomb: true, position: droppedPosition);
-        BombActorSnapshot teammateOverBomb = CreateBombActor(
-            teammateId, CombatRole.Attacker, isOverDroppedBomb: true, position: droppedPosition);
-        if (runtime.TryPickup(defenderOverBomb)
-            || !runtime.TryPickup(teammateOverBomb)
-            || runtime.State.CarrierMatchPlayerId != teammateId
-            || runtime.State.Phase != BombObjectivePhase.Carried)
-        {
-            throw new InvalidOperationException("Dropped Bomb pickup did not require an eligible Attacker.");
-        }
-
-        BombActorSnapshot plantingCarrier = CreateBombActor(teammateId, CombatRole.Attacker);
-        if (runtime.Tick(plantingCarrier, 2.0) != BombObjectiveEvent.PlantProgressed
-            || Math.Abs(runtime.State.PlantProgressSeconds - 2.0) > 0.001)
-        {
-            throw new InvalidOperationException("Valid planting did not accumulate progress.");
-        }
-
-        BombActorSnapshot movingCarrier = CreateBombActor(
-            teammateId, CombatRole.Attacker, isStationary: false);
-        if (runtime.Tick(movingCarrier, 0.1) != BombObjectiveEvent.PlantCancelled
-            || runtime.State.Phase != BombObjectivePhase.Carried
-            || runtime.State.PlantProgressSeconds != 0.0)
-        {
-            throw new InvalidOperationException("Movement did not cancel and reset plant progress.");
-        }
-
-        if (runtime.Tick(plantingCarrier, 3.0) != BombObjectiveEvent.BombPlanted
-            || runtime.State.Phase != BombObjectivePhase.Planted
-            || runtime.State.SuccessfulPlantCount != 1
-            || Math.Abs(runtime.State.FuseRemainingSeconds - 40.0) > 0.001
-            || runtime.TryPickup(teammateOverBomb))
-        {
-            throw new InvalidOperationException("A valid plant did not transition once to BombPlanted and start the fuse.");
-        }
-
-        if (runtime.Tick(defender, 5.0) != BombObjectiveEvent.BombDefused
-            || runtime.State.Phase != BombObjectivePhase.Defused
-            || runtime.State.FuseRemainingSeconds != 0.0
-            || runtime.Tick(defender, 5.0) != BombObjectiveEvent.None)
-        {
-            throw new InvalidOperationException("A completed defuse did not win once and stop the fuse.");
-        }
-
-        BombObjectiveRules deadlineRules = new(
-            plantDurationSeconds: 1,
-            defuseDurationSeconds: 5,
-            fuseDurationSeconds: 5);
-        BombObjectiveRuntime deadlineRuntime = new(deadlineRules, new Random(1));
-        if (!deadlineRuntime.TryStartRound(new[] { attackerA, defender })
-            || deadlineRuntime.State.CarrierMatchPlayerId != 1
-            || deadlineRuntime.Tick(attackerA, 1.0) != BombObjectiveEvent.BombPlanted
-            || deadlineRuntime.Tick(defender, 5.0) != BombObjectiveEvent.BombDefused)
-        {
-            throw new InvalidOperationException("Defuse did not take priority over fuse expiry at the exact same deadline.");
-        }
-
-        BombObjectiveRuntime detonationRuntime = new(deadlineRules, new Random(1));
-        if (!detonationRuntime.TryStartRound(new[] { attackerA, defender })
-            || detonationRuntime.Tick(attackerA, 1.0) != BombObjectiveEvent.BombPlanted
-            || detonationRuntime.Tick(null, 5.0) != BombObjectiveEvent.BombDetonated
-            || detonationRuntime.State.Phase != BombObjectivePhase.Detonated
-            || detonationRuntime.Tick(null, 1.0) != BombObjectiveEvent.None)
-        {
-            throw new InvalidOperationException("Fuse expiry did not detonate once or reject later objective ticks.");
-        }
-
-        BombObjectiveRuntime cancelledDefuseRuntime = new(rules, new Random(1));
-        if (!cancelledDefuseRuntime.TryStartRound(new[] { attackerA, defender })
-            || cancelledDefuseRuntime.Tick(attackerA, 3.0) != BombObjectiveEvent.BombPlanted
-            || cancelledDefuseRuntime.Tick(defender, 2.0) != BombObjectiveEvent.DefuseProgressed
-            || cancelledDefuseRuntime.Tick(
-                CreateBombActor(3, CombatRole.Defender, isNearBomb: false),
-                1.0) != BombObjectiveEvent.DefuseCancelled
-            || cancelledDefuseRuntime.State.Phase != BombObjectivePhase.Planted
-            || cancelledDefuseRuntime.State.DefuseProgressSeconds != 0.0)
-        {
-            throw new InvalidOperationException("Invalid defuse conditions did not cancel and reset defuse progress.");
-        }
-
-        BombObjectiveRuntime disconnectedPlanterRuntime = new(rules, new Random(1));
-        if (!disconnectedPlanterRuntime.TryStartRound(new[] { attackerA, defender })
-            || disconnectedPlanterRuntime.State.CarrierMatchPlayerId != 1
-            || disconnectedPlanterRuntime.Tick(attackerA, 1.0) != BombObjectiveEvent.PlantProgressed
-            || disconnectedPlanterRuntime.NotifyParticipantUnavailable(
-                1,
-                new System.Numerics.Vector2(10.0f, 20.0f)) != BombObjectiveEvent.BombDropped
-            || disconnectedPlanterRuntime.State.PlantProgressSeconds != 0.0
-            || disconnectedPlanterRuntime.State.Phase != BombObjectivePhase.Dropped)
-        {
-            throw new InvalidOperationException("Carrier disconnection during plant did not drop the Bomb and reset progress.");
-        }
-
-        runtime.ResetForRound();
-        if (runtime.State.Phase != BombObjectivePhase.Inactive
-            || runtime.State.CarrierMatchPlayerId is not null
-            || runtime.State.SuccessfulPlantCount != 0)
-        {
-            throw new InvalidOperationException("Bomb objective state was not reset for the next Round.");
-        }
-    }
-
-    private static BombActorSnapshot CreateBombActor(
-        int matchPlayerId,
-        CombatRole role,
-        bool isAlive = true,
-        bool isConnected = true,
-        bool isStationary = true,
-        bool isInsideBombSite = true,
-        bool isNearBomb = true,
-        bool isOverDroppedBomb = false,
-        bool isHoldingInteract = true,
-        bool isSwitchingWeapon = false,
-        System.Numerics.Vector2? position = null)
-    {
-        return new BombActorSnapshot(
-            matchPlayerId,
-            role,
-            isAlive,
-            isConnected,
-            position ?? System.Numerics.Vector2.Zero,
-            isStationary,
-            isInsideBombSite,
-            isNearBomb,
-            isOverDroppedBomb,
-            isHoldingInteract,
-            isSwitchingWeapon);
-    }
-
-
-    private async Task AssertBombSiteScene()
-    {
-        PackedScene arenaScene = GD.Load<PackedScene>("res://scenes/arena/test_arena.tscn")
-            ?? throw new InvalidOperationException("Could not load the test arena scene.");
-        Node2D arena = arenaScene.Instantiate<Node2D>();
-        AddChild(arena);
-
-        try
-        {
-            Node2D bombSites = arena.GetNode<Node2D>("BombSites");
-            BombSiteArea siteA = bombSites.GetNode<BombSiteArea>("SiteA");
-            BombSiteArea siteB = bombSites.GetNode<BombSiteArea>("SiteB");
-
-            if (siteA.SiteId != "A"
-                || siteB.SiteId != "B"
-                || string.IsNullOrWhiteSpace(siteA.SiteId)
-                || string.IsNullOrWhiteSpace(siteB.SiteId))
-            {
-                throw new InvalidOperationException(
-                    "The test arena Bomb Sites do not have distinct, configured SiteIds.");
-            }
-
-            if (siteA.SiteShape is not RectangleShape2D shapeA
-                || siteB.SiteShape is not RectangleShape2D shapeB)
-            {
-                throw new InvalidOperationException(
-                    "The test arena Bomb Sites must expose editable RectangleShape2D resources.");
-            }
-
-            if (shapeA.GetInstanceId() == shapeB.GetInstanceId())
-            {
-                throw new InvalidOperationException(
-                    "Bomb Site shape resources are shared between map instances.");
-            }
-
-            Vector2 siteBOriginalSize = shapeB.Size;
-            shapeA.Size = new Vector2(180.0f, 200.0f);
-            if (shapeB.Size != siteBOriginalSize)
-            {
-                throw new InvalidOperationException(
-                    "Resizing one Bomb Site also changed the other site's shape resource.");
-            }
-
-            PackedScene playerScene = GD.Load<PackedScene>("res://scenes/player/player.tscn")
-                ?? throw new InvalidOperationException("Could not load the Player scene for Bomb Site overlap testing.");
-            PlayerController player = playerScene.Instantiate<PlayerController>();
-            arena.GetNode<Node2D>("SpawnedPlayers").AddChild(player);
-
-            player.GlobalPosition = siteA.GlobalPosition;
-            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
-            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
-            if (!siteA.ContainsPlayer(player))
-            {
-                throw new InvalidOperationException(
-                    "Bomb Site A did not detect a Player body inside its authored region.");
-            }
-
-            player.GlobalPosition = Vector2.Zero;
-            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
-            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
-            if (siteA.ContainsPlayer(player) || siteB.ContainsPlayer(player))
-            {
-                throw new InvalidOperationException(
-                    "A Bomb Site continued reporting a Player after it moved outside both regions.");
-            }
-
-            player.GlobalPosition = siteB.GlobalPosition;
-            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
-            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
-            if (!siteB.ContainsPlayer(player) || siteA.ContainsPlayer(player))
-            {
-                throw new InvalidOperationException(
-                    "Bomb Site B overlap detection did not stay independent from Bomb Site A.");
-            }
-        }
-        finally
-        {
-            arena.QueueFree();
-            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        }
-    }
-
-    private static void AssertBombRoundRuntimeOrdering()
-    {
-        RoleAssignmentRules roles = new(startingAttackerTeamId: 0, roundsPerSwitch: 3);
-        BombObjectiveRules boundaryRules = new(
-            plantDurationSeconds: 1,
-            defuseDurationSeconds: 5,
-            fuseDurationSeconds: 40);
-        BombActorSnapshot attacker = CreateBombActor(1, CombatRole.Attacker);
-        BombActorSnapshot defender = CreateBombActor(2, CombatRole.Defender);
-
-        BombObjectiveRuntime plantAtDeadlineBomb = new(boundaryRules, new Random(1));
-        if (!plantAtDeadlineBomb.TryStartRound(new[] { attacker, defender }))
-        {
-            throw new InvalidOperationException("Could not start Bomb objective for plant/timeout ordering test.");
-        }
-
-        BombRoundRuntime plantAtDeadlineRound = new(
-            roundIndex: 1,
-            playedRoundsBeforeRound: 0,
-            roleAssignment: roles,
-            bombObjective: plantAtDeadlineBomb,
-            roundDurationSeconds: 1);
-        if (plantAtDeadlineRound.TickBombRound(
-                1,
-                attacker,
-                teamACanContinue: true,
-                teamBCanContinue: true) is not null
-            || plantAtDeadlineBomb.State.Phase != BombObjectivePhase.Planted
-            || Math.Abs(plantAtDeadlineRound.RemainingRoundSeconds - 1.0) > 0.001)
-        {
-            throw new InvalidOperationException(
-                "Plant completion at the Round-clock boundary did not switch to BombPlanted before timeout advancement.");
-        }
-
-        BombObjectiveRuntime eliminationAtPlantBomb = new(boundaryRules, new Random(1));
-        if (!eliminationAtPlantBomb.TryStartRound(new[] { attacker, defender }))
-        {
-            throw new InvalidOperationException("Could not start Bomb objective for elimination/plant ordering test.");
-        }
-
-        BombRoundRuntime eliminationAtPlantRound = new(
-            roundIndex: 1,
-            playedRoundsBeforeRound: 0,
-            roleAssignment: roles,
-            bombObjective: eliminationAtPlantBomb,
-            roundDurationSeconds: 1);
-        RoundResult? eliminationResult = eliminationAtPlantRound.TickBombRound(
-            1,
-            attacker,
-            teamACanContinue: false,
-            teamBCanContinue: true);
-        if (eliminationResult?.WinningTeamId != 1
-            || eliminationResult.Reason != RoundOutcomeReason.TeamCannotContinue
-            || eliminationAtPlantBomb.State.Phase != BombObjectivePhase.Carried
-            || eliminationAtPlantBomb.State.PlantProgressSeconds != 0.0)
-        {
-            throw new InvalidOperationException(
-                "Pre-plant team viability did not resolve before same-step plant progress.");
-        }
-
-        BombObjectiveRuntime plantedDefenderEliminationBomb = new(boundaryRules, new Random(1));
-        if (!plantedDefenderEliminationBomb.TryStartRound(new[] { attacker, defender }))
-        {
-            throw new InvalidOperationException("Could not start Bomb objective for post-plant Defender elimination test.");
-        }
-
-        BombRoundRuntime plantedDefenderEliminationRound = new(
-            roundIndex: 1,
-            playedRoundsBeforeRound: 0,
-            roleAssignment: roles,
-            bombObjective: plantedDefenderEliminationBomb,
-            roundDurationSeconds: 1);
-        plantedDefenderEliminationRound.TickBombRound(
-            1,
-            attacker,
-            teamACanContinue: true,
-            teamBCanContinue: true);
-        RoundResult? afterDefenderElimination = plantedDefenderEliminationRound.TickBombRound(
-            1,
-            null,
-            teamACanContinue: true,
-            teamBCanContinue: false);
-        if (afterDefenderElimination?.WinningTeamId != 0
-            || afterDefenderElimination?.Reason != RoundOutcomeReason.ObjectiveUncontested
-            || plantedDefenderEliminationBomb.State.Phase != BombObjectivePhase.Planted
-            || Math.Abs(plantedDefenderEliminationBomb.State.FuseRemainingSeconds - 40.0) > 0.001
-            || Math.Abs(plantedDefenderEliminationRound.RemainingRoundSeconds - 1.0) > 0.001)
-        {
-            throw new InvalidOperationException(
-                "Eliminating the last Defender after plant did not award Attackers before the next objective/fuse tick.");
-        }
-
-        BombObjectiveRuntime plantedAttackerEliminationBomb = new(boundaryRules, new Random(1));
-        if (!plantedAttackerEliminationBomb.TryStartRound(new[] { attacker, defender }))
-        {
-            throw new InvalidOperationException("Could not start Bomb objective for post-plant Attacker elimination test.");
-        }
-
-        BombRoundRuntime plantedAttackerEliminationRound = new(
-            roundIndex: 1,
-            playedRoundsBeforeRound: 0,
-            roleAssignment: roles,
-            bombObjective: plantedAttackerEliminationBomb,
-            roundDurationSeconds: 1);
-        plantedAttackerEliminationRound.TickBombRound(
-            1,
-            attacker,
-            teamACanContinue: true,
-            teamBCanContinue: true);
-        RoundResult? afterAttackerElimination = plantedAttackerEliminationRound.TickBombRound(
-            1,
-            null,
-            teamACanContinue: false,
-            teamBCanContinue: true);
-        if (afterAttackerElimination is not null
-            || plantedAttackerEliminationBomb.State.Phase != BombObjectivePhase.Planted
-            || Math.Abs(plantedAttackerEliminationBomb.State.FuseRemainingSeconds - 39.0) > 0.001
-            || Math.Abs(plantedAttackerEliminationRound.RemainingRoundSeconds - 1.0) > 0.001)
-        {
-            throw new InvalidOperationException(
-                "Eliminating all Attackers after plant incorrectly ended the Round or stopped the Bomb fuse.");
-        }
-
-        BombObjectiveRuntime timeoutBomb = new(boundaryRules, new Random(1));
-        if (!timeoutBomb.TryStartRound(new[] { attacker, defender }))
-        {
-            throw new InvalidOperationException("Could not start Bomb objective for timeout test.");
-        }
-
-        BombRoundRuntime timeoutRound = new(
-            roundIndex: 1,
-            playedRoundsBeforeRound: 0,
-            roleAssignment: roles,
-            bombObjective: timeoutBomb,
-            roundDurationSeconds: 1);
-        RoundResult? timeout = timeoutRound.TickBombRound(
-            1,
-            null,
-            teamACanContinue: true,
-            teamBCanContinue: true);
-        if (timeout?.WinningTeamId != 1
-            || timeout.Reason != RoundOutcomeReason.RoundClockExpired)
-        {
-            throw new InvalidOperationException("Unplanted Round timeout did not award the Defender.");
-        }
-    }
-
+    
+    
+    
+    
+    
+    
     private static void AssertRoundParticipantState()
     {
         RoundParticipantState state = new(17);
@@ -1916,6 +1439,26 @@ public partial class NetworkSessionLifecycleTest : Node
         if (!rejectedInvalidConfiguration || !rejectedInvalidMoveSpeed)
         {
             throw new InvalidOperationException("PlayerConfiguration accepted invalid health or movement configuration.");
+        }
+
+        PlayerEquipment equipment = new();
+        if (!equipment.TrySelectSlot(PlayerEquipment.PrimarySlot)
+            || equipment.TrySelectSlot(PlayerEquipment.BombSlot))
+        {
+            throw new InvalidOperationException("A Player without the Bomb accepted the Bomb slot.");
+        }
+
+        equipment.SetBombAvailable(true);
+        if (!equipment.TrySelectSlot(PlayerEquipment.BombSlot)
+            || equipment.SelectedSlot != PlayerEquipment.BombSlot)
+        {
+            throw new InvalidOperationException("A Player carrying the Bomb could not select the Bomb slot.");
+        }
+
+        equipment.SetBombAvailable(false);
+        if (equipment.HasBomb || equipment.SelectedSlot != PlayerEquipment.PrimarySlot)
+        {
+            throw new InvalidOperationException("Losing the Bomb did not restore the Primary slot.");
         }
 
         PlayerState state = new(new PlayerConfiguration(3, 180.0f));

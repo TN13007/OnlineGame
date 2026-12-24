@@ -39,6 +39,9 @@ properties/5/replication_mode = 2
 properties/6/path = NodePath("ControlBinding:IsOwnerConnected")
 properties/6/spawn = true
 properties/6/replication_mode = 2
+properties/7/path = NodePath("Equipment:SelectedSlot")
+properties/7/spawn = true
+properties/7/replication_mode = 2
 
 [node name="Player" type="CharacterBody2D"]
 motion_mode = 1

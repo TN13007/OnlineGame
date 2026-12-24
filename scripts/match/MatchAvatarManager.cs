@@ -24,6 +24,8 @@ public partial class MatchAvatarManager : Node
     public event Action<PlayerController, Vector2, float>? PlayerInputUpdated;
     public event Action<PlayerController, long, float>? PlayerShotRequested;
     public event Action<PlayerController, bool>? PlayerInteractUpdated;
+    public event Action<PlayerController, int>? PlayerEquipmentSlotRequested;
+    public event Action<PlayerController>? PlayerDropItemRequested;
     public event Action<int, PlayerController>? PlayerEliminated;
 
     public int AvatarCount => _avatars.Count;
@@ -315,6 +317,8 @@ public partial class MatchAvatarManager : Node
             player.InputUpdated += OnPlayerInputUpdated;
             player.ShotRequested += OnPlayerShotRequested;
             player.InteractUpdated += OnPlayerInteractUpdated;
+            player.EquipmentSlotRequested += OnPlayerEquipmentSlotRequested;
+            player.DropItemRequested += OnPlayerDropItemRequested;
             player.Eliminated += OnPlayerDepleted;
         }
 
@@ -367,6 +371,8 @@ public partial class MatchAvatarManager : Node
             player.InputUpdated -= OnPlayerInputUpdated;
             player.ShotRequested -= OnPlayerShotRequested;
             player.InteractUpdated -= OnPlayerInteractUpdated;
+            player.EquipmentSlotRequested -= OnPlayerEquipmentSlotRequested;
+            player.DropItemRequested -= OnPlayerDropItemRequested;
             player.Eliminated -= OnPlayerDepleted;
             if (!_isExitingTree)
             {
@@ -466,6 +472,16 @@ public partial class MatchAvatarManager : Node
     private void OnPlayerInteractUpdated(PlayerController player, bool isHoldingInteract)
     {
         PlayerInteractUpdated?.Invoke(player, isHoldingInteract);
+    }
+
+    private void OnPlayerEquipmentSlotRequested(PlayerController player, int slot)
+    {
+        PlayerEquipmentSlotRequested?.Invoke(player, slot);
+    }
+
+    private void OnPlayerDropItemRequested(PlayerController player)
+    {
+        PlayerDropItemRequested?.Invoke(player);
     }
 
     private void OnPlayerDepleted(PlayerController player)

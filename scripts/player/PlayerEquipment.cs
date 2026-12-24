@@ -1,49 +1,88 @@
 using Godot;
 
-/// <summary>
-/// Owns the equipped item and exposes its prediction and authoritative-use boundaries.
-/// </summary>
 public partial class PlayerEquipment : Node2D
 {
+    public const int PrimarySlot = 1;
+    public const int BombSlot = 2;
     private IUsableItem? _equippedItem;
+    private int _selectedSlot = PrimarySlot;
+
+    [Export]
+    public int SelectedSlot
+    {
+        get => _selectedSlot;
+        set
+        {
+            _selectedSlot = value == BombSlot ? BombSlot : PrimarySlot;
+            UpdateEquipmentPresentation();
+        }
+    }
+
+    public bool HasBomb { get; private set; }
 
     public void Initialize(CharacterBody2D owner)
     {
         Node2D? itemNode = GetNodeOrNull<Node2D>("EquippedItem");
-
         if (itemNode is not IUsableItem usableItem)
         {
-            GD.PushError(
-                $"PlayerEquipment at {GetPath()} requires an EquippedItem implementing IUsableItem.");
+            GD.PushError($"PlayerEquipment at {GetPath()} requires an EquippedItem implementing IUsableItem.");
             return;
         }
 
         _equippedItem = usableItem;
         _equippedItem.Initialize(owner);
+        UpdateEquipmentPresentation();
     }
 
-    public bool PredictShot(long shotId, Vector2 origin, Vector2 direction)
+    public bool TrySelectSlot(int slot)
     {
-        return _equippedItem?.PredictShot(shotId, origin, direction) ?? false;
+        if (slot == PrimarySlot)
+        {
+            SelectedSlot = PrimarySlot;
+            return true;
+        }
+
+        if (slot != BombSlot || !HasBomb)
+        {
+            return false;
+        }
+
+        SelectedSlot = BombSlot;
+        return true;
     }
 
-    public ShotResult ResolveAuthoritativeShot(Vector2 origin, Vector2 direction)
+    public void SetBombAvailable(bool available)
     {
-        return _equippedItem?.ResolveAuthoritativeShot(origin, direction) ?? ShotResult.NotFired;
+        HasBomb = available;
+        if (!available && SelectedSlot == BombSlot)
+        {
+            SelectedSlot = PrimarySlot;
+        }
     }
+
+    public bool PredictShot(long shotId, Vector2 origin, Vector2 direction) =>
+        SelectedSlot == PrimarySlot && (_equippedItem?.PredictShot(shotId, origin, direction) ?? false);
+
+    public ShotResult ResolveAuthoritativeShot(Vector2 origin, Vector2 direction) =>
+        SelectedSlot == PrimarySlot
+            ? _equippedItem?.ResolveAuthoritativeShot(origin, direction) ?? ShotResult.NotFired
+            : ShotResult.NotFired;
 
     public void ConfirmShot(long shotId, ShotResult result)
     {
-        _equippedItem?.ConfirmShot(shotId, result);
+        if (SelectedSlot == PrimarySlot) _equippedItem?.ConfirmShot(shotId, result);
     }
 
     public void ShowRemoteShot(Vector2 origin, ShotResult result)
     {
-        _equippedItem?.ShowRemoteShot(origin, result);
+        if (SelectedSlot == PrimarySlot) _equippedItem?.ShowRemoteShot(origin, result);
     }
 
-    public void RejectShot(long shotId)
+    public void RejectShot(long shotId) => _equippedItem?.RejectShot(shotId);
+
+    private void UpdateEquipmentPresentation()
     {
-        _equippedItem?.RejectShot(shotId);
+        Node2D? itemNode = GetNodeOrNull<Node2D>("EquippedItem");
+        if (itemNode is not null) itemNode.Visible = SelectedSlot == PrimarySlot;
     }
 }
