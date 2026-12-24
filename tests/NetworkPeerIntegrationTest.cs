@@ -85,11 +85,11 @@ public partial class NetworkPeerIntegrationTest : Node
         roundController.PrepareDurationSeconds = 0.25;
         roundController.ResultDurationSeconds = 3.0;
 
-        main.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/LineupLockButton")
+        main.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/HostActions/RoomActions/LineupLockButton")
             .EmitSignal(BaseButton.SignalName.Pressed);
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
-        main.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/StartMatchButton")
+        main.GetNode<Button>("RoomLobby/LobbyPanel/Layout/Actions/HostActions/MatchActions/StartMatchButton")
             .EmitSignal(BaseButton.SignalName.Pressed);
 
         await WaitUntil(
