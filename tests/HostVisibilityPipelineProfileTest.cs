@@ -589,6 +589,15 @@ public partial class HostVisibilityPipelineProfileTest : Node
             totalLocalCalls += avatars.Count;
         }
 
+        FrameCacheExperiment frameCacheExperiment = MeasureFrameCacheExperiment(
+            avatars,
+            recipients,
+            participants,
+            remotePeers,
+            hostPeerId,
+            spaceState,
+            occluderVertices);
+
         return new RecipientBreakdown
         {
             DiagnosticRefreshes = BreakdownMeasuredRefreshes,
@@ -604,8 +613,244 @@ public partial class HostVisibilityPipelineProfileTest : Node
             PolygonCalculation = StageSummary.From(polygonCalculation),
             AvatarVisibilityAndIntersection = StageSummary.From(avatarVisibility),
             ReplicationVisibility = StageSummary.From(replicationVisibility),
-            HostLocalPresentation = StageSummary.From(localPresentation)
+            HostLocalPresentation = StageSummary.From(localPresentation),
+            FrameCacheExperiment = frameCacheExperiment
         };
+    }
+
+    private FrameCacheExperiment MeasureFrameCacheExperiment(
+        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<RoomParticipant> recipients,
+        IReadOnlyList<RoomParticipant> participants,
+        HashSet<int> remotePeers,
+        int hostPeerId,
+        PhysicsDirectSpaceState2D spaceState,
+        IReadOnlyList<Vector2> occluderVertices)
+    {
+        double[] baselineMilliseconds = new double[BreakdownMeasuredRefreshes];
+        long[] baselineAllocatedBytes = new long[BreakdownMeasuredRefreshes];
+        double[] cachedMilliseconds = new double[BreakdownMeasuredRefreshes];
+        long[] cachedAllocatedBytes = new long[BreakdownMeasuredRefreshes];
+
+        long baselineFrameCalculations = 0;
+        long cachedFrameCalculations = 0;
+        long cacheHits = 0;
+        long cachedObserverEntries = 0;
+
+        // Warm both paths and verify that the candidate produces the same complete
+        // recipient-by-Avatar visibility matrix before taking timing samples.
+        for (int warmup = 0; warmup < BreakdownWarmupRefreshes; warmup++)
+        {
+            ReplayResult baseline = ReplayVisibilityPass(
+                avatars, recipients, participants, remotePeers, hostPeerId,
+                spaceState, occluderVertices, useFrameCache: false);
+            ReplayResult cached = ReplayVisibilityPass(
+                avatars, recipients, participants, remotePeers, hostPeerId,
+                spaceState, occluderVertices, useFrameCache: true);
+            AssertVisibilityMatricesEqual(
+                baseline.VisibilityMatrix,
+                cached.VisibilityMatrix,
+                warmup);
+        }
+
+        for (int refresh = 0; refresh < BreakdownMeasuredRefreshes; refresh++)
+        {
+            ReplayMeasurement baseline;
+            ReplayMeasurement cached;
+
+            // Alternate execution order to reduce systematic first/second-run bias.
+            if ((refresh & 1) == 0)
+            {
+                baseline = MeasureVisibilityPass(
+                    avatars, recipients, participants, remotePeers, hostPeerId,
+                    spaceState, occluderVertices, useFrameCache: false);
+                cached = MeasureVisibilityPass(
+                    avatars, recipients, participants, remotePeers, hostPeerId,
+                    spaceState, occluderVertices, useFrameCache: true);
+            }
+            else
+            {
+                cached = MeasureVisibilityPass(
+                    avatars, recipients, participants, remotePeers, hostPeerId,
+                    spaceState, occluderVertices, useFrameCache: true);
+                baseline = MeasureVisibilityPass(
+                    avatars, recipients, participants, remotePeers, hostPeerId,
+                    spaceState, occluderVertices, useFrameCache: false);
+            }
+
+            AssertVisibilityMatricesEqual(
+                baseline.Result.VisibilityMatrix,
+                cached.Result.VisibilityMatrix,
+                BreakdownWarmupRefreshes + refresh);
+
+            baselineMilliseconds[refresh] = baseline.ElapsedMilliseconds;
+            baselineAllocatedBytes[refresh] = baseline.AllocatedBytes;
+            cachedMilliseconds[refresh] = cached.ElapsedMilliseconds;
+            cachedAllocatedBytes[refresh] = cached.AllocatedBytes;
+
+            baselineFrameCalculations += baseline.Result.FrameCalculationCalls;
+            cachedFrameCalculations += cached.Result.FrameCalculationCalls;
+            cacheHits += cached.Result.FrameCacheHits;
+            cachedObserverEntries += cached.Result.CachedObserverEntries;
+        }
+
+        double baselineFramesPerRefresh =
+            (double)baselineFrameCalculations / BreakdownMeasuredRefreshes;
+        double cachedFramesPerRefresh =
+            (double)cachedFrameCalculations / BreakdownMeasuredRefreshes;
+
+        return new FrameCacheExperiment
+        {
+            MeasuredRefreshes = BreakdownMeasuredRefreshes,
+            VisibilityMatricesCompared = BreakdownWarmupRefreshes + BreakdownMeasuredRefreshes,
+            VisibilityResultsEquivalent = true,
+            BaselineFrameCalculationCallsPerRefresh = baselineFramesPerRefresh,
+            CachedFrameCalculationCallsPerRefresh = cachedFramesPerRefresh,
+            CachedObserverEntriesPerRefresh =
+                (double)cachedObserverEntries / BreakdownMeasuredRefreshes,
+            CacheHitsPerRefresh = (double)cacheHits / BreakdownMeasuredRefreshes,
+            FrameCalculationReductionPercent = baselineFramesPerRefresh <= 0.0
+                ? 0.0
+                : (1.0 - cachedFramesPerRefresh / baselineFramesPerRefresh) * 100.0,
+            BaselineReplay = StageSummary.From(baselineMilliseconds, baselineAllocatedBytes),
+            PerRefreshFrameCacheReplay = StageSummary.From(cachedMilliseconds, cachedAllocatedBytes)
+        };
+    }
+
+    private ReplayMeasurement MeasureVisibilityPass(
+        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<RoomParticipant> recipients,
+        IReadOnlyList<RoomParticipant> participants,
+        HashSet<int> remotePeers,
+        int hostPeerId,
+        PhysicsDirectSpaceState2D spaceState,
+        IReadOnlyList<Vector2> occluderVertices,
+        bool useFrameCache)
+    {
+        long allocationStart = GC.GetAllocatedBytesForCurrentThread();
+        long timerStart = Stopwatch.GetTimestamp();
+
+        ReplayResult result = ReplayVisibilityPass(
+            avatars,
+            recipients,
+            participants,
+            remotePeers,
+            hostPeerId,
+            spaceState,
+            occluderVertices,
+            useFrameCache);
+
+        double elapsedMilliseconds = Stopwatch.GetElapsedTime(timerStart).TotalMilliseconds;
+        long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocationStart;
+
+        return new ReplayMeasurement
+        {
+            Result = result,
+            ElapsedMilliseconds = elapsedMilliseconds,
+            AllocatedBytes = allocatedBytes
+        };
+    }
+
+    private ReplayResult ReplayVisibilityPass(
+        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<RoomParticipant> recipients,
+        IReadOnlyList<RoomParticipant> participants,
+        HashSet<int> remotePeers,
+        int hostPeerId,
+        PhysicsDirectSpaceState2D spaceState,
+        IReadOnlyList<Vector2> occluderVertices,
+        bool useFrameCache)
+    {
+        Dictionary<PlayerController, VisionFrame?>? framesByObserver = useFrameCache
+            ? new Dictionary<PlayerController, VisionFrame?>(
+                recipients.Count,
+                ReferenceEqualityComparer.Instance)
+            : null;
+        bool[,] visibilityMatrix = new bool[recipients.Count, avatars.Count];
+
+        long frameCalculationCalls = 0;
+        long frameCacheHits = 0;
+
+        for (int recipientIndex = 0; recipientIndex < recipients.Count; recipientIndex++)
+        {
+            RoomParticipant recipient = recipients[recipientIndex];
+            PlayerController? observer = _resolveObserver(recipient, participants);
+            int observerTeam = observer?.TeamId
+                ?? (recipient.Role == RoomRoles.Player ? recipient.Team : -1);
+
+            VisionFrame? frame = null;
+            if (observer is not null)
+            {
+                if (framesByObserver is not null
+                    && framesByObserver.TryGetValue(observer, out VisionFrame? cachedFrame))
+                {
+                    frame = cachedFrame;
+                    frameCacheHits++;
+                }
+                else
+                {
+                    frame = _calculateFrame(spaceState, observer, occluderVertices);
+                    frameCalculationCalls++;
+                    framesByObserver?.Add(observer, frame);
+                }
+            }
+
+            for (int avatarIndex = 0; avatarIndex < avatars.Count; avatarIndex++)
+            {
+                PlayerController avatar = avatars[avatarIndex];
+                bool visible = _isAvatarVisible(
+                    recipient.PeerId,
+                    observerTeam,
+                    avatar,
+                    frame);
+                visibilityMatrix[recipientIndex, avatarIndex] = visible;
+
+                if (recipient.PeerId == hostPeerId)
+                {
+                    avatar.SetLocalPresentationVisible(visible);
+                }
+                else if (remotePeers.Contains(recipient.PeerId))
+                {
+                    avatar.SetReplicationVisibility(recipient.PeerId, visible);
+                }
+            }
+        }
+
+        return new ReplayResult
+        {
+            VisibilityMatrix = visibilityMatrix,
+            FrameCalculationCalls = frameCalculationCalls,
+            FrameCacheHits = frameCacheHits,
+            CachedObserverEntries = framesByObserver?.Count ?? 0
+        };
+    }
+
+    private static void AssertVisibilityMatricesEqual(
+        bool[,] expected,
+        bool[,] actual,
+        int refreshIndex)
+    {
+        if (expected.GetLength(0) != actual.GetLength(0)
+            || expected.GetLength(1) != actual.GetLength(1))
+        {
+            throw new InvalidOperationException(
+                "Frame-cache A/B replay changed the visibility matrix dimensions.");
+        }
+
+        for (int recipientIndex = 0; recipientIndex < expected.GetLength(0); recipientIndex++)
+        {
+            for (int avatarIndex = 0; avatarIndex < expected.GetLength(1); avatarIndex++)
+            {
+                if (expected[recipientIndex, avatarIndex] != actual[recipientIndex, avatarIndex])
+                {
+                    throw new InvalidOperationException(
+                        $"Frame-cache A/B replay changed visibility at refresh {refreshIndex}, " +
+                        $"recipient index {recipientIndex}, Avatar index {avatarIndex}: " +
+                        $"baseline={expected[recipientIndex, avatarIndex]}, " +
+                        $"cached={actual[recipientIndex, avatarIndex]}.");
+                }
+            }
+        }
     }
 
     private void ReplayRecipientStages(
@@ -763,7 +1008,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
     {
         object report = new
         {
-            SchemaVersion = 1,
+            SchemaVersion = 2,
             Commit = OS.GetEnvironment(CommitEnvironmentVariable),
             Platform = OS.GetName(),
             ProcessorCount = OS.GetProcessorCount(),
@@ -793,6 +1038,9 @@ public partial class HostVisibilityPipelineProfileTest : Node
                 "The full pass measures active Avatar filtering, RoomParticipant snapshot creation, synthetic connected-peer HashSet creation, occluder vertex projection, DirectSpaceState acquisition, the exact production UpdateRemoteVisibility method and exact production UpdateHostLocalVisibility method.",
                 "Reflection is used by this test harness only to invoke the current private production stages and helpers. No production source, authority policy or visibility behavior is changed.",
                 "RecipientBreakdown replays the same ResolveObserver, CalculateFrame, IsAvatarVisible and setter methods to isolate diagnostic stage costs. Those timings are diagnostic and are not additive to TotalRefresh.",
+                "FrameCacheExperiment runs paired baseline and test-only per-refresh-cache replays, alternating measurement order and comparing the complete recipient-by-Avatar visibility matrix after every warm-up and measured pair.",
+                "The cache candidate is keyed by PlayerController reference identity and lives only for one full recipient pass, including remote recipients and Host-local presentation. It caches null frame results as well as valid VisionFrames. No frame is reused across refreshes and no production source is changed.",
+                "A/B replay time includes observer resolution, frame calculations, visibility checks, presentation/replication setters, matrix capture and candidate dictionary allocation. It is a diagnostic comparison, not additive to TotalRefresh or a production performance claim.",
                 "The maximum scenario alternates Player aim directions between measured refreshes to exercise visibility-state changes; the 1v1 scenario keeps aim fixed.",
                 "Managed allocation and Gen0 counts cover the measured coordinator pass on the Host thread. Native Godot allocations are not included.",
                 "SetReplicationVisibility is exercised using synthetic peer IDs against MultiplayerSynchronizer state. No remote clients are connected, so ENet serialization, network bytes/packets and network throughput are not measured.",
@@ -979,5 +1227,35 @@ public partial class HostVisibilityPipelineProfileTest : Node
         public StageSummary AvatarVisibilityAndIntersection { get; set; } = new();
         public StageSummary ReplicationVisibility { get; set; } = new();
         public StageSummary HostLocalPresentation { get; set; } = new();
+        public FrameCacheExperiment FrameCacheExperiment { get; set; } = new();
+    }
+
+    private sealed class FrameCacheExperiment
+    {
+        public int MeasuredRefreshes { get; set; }
+        public int VisibilityMatricesCompared { get; set; }
+        public bool VisibilityResultsEquivalent { get; set; }
+        public double BaselineFrameCalculationCallsPerRefresh { get; set; }
+        public double CachedFrameCalculationCallsPerRefresh { get; set; }
+        public double CachedObserverEntriesPerRefresh { get; set; }
+        public double CacheHitsPerRefresh { get; set; }
+        public double FrameCalculationReductionPercent { get; set; }
+        public StageSummary BaselineReplay { get; set; } = new();
+        public StageSummary PerRefreshFrameCacheReplay { get; set; } = new();
+    }
+
+    private sealed class ReplayMeasurement
+    {
+        public ReplayResult Result { get; set; } = new();
+        public double ElapsedMilliseconds { get; set; }
+        public long AllocatedBytes { get; set; }
+    }
+
+    private sealed class ReplayResult
+    {
+        public bool[,] VisibilityMatrix { get; set; } = new bool[0, 0];
+        public long FrameCalculationCalls { get; set; }
+        public long FrameCacheHits { get; set; }
+        public int CachedObserverEntries { get; set; }
     }
 }
