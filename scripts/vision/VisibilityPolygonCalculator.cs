@@ -79,7 +79,7 @@ public static class VisibilityPolygonCalculator
             collisionMask,
             occluderVertices,
             excludedBody,
-            scratch: null,
+            null,
             out rayQueryCount);
     }
 
