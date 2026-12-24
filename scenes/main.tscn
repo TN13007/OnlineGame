@@ -69,6 +69,7 @@ offset_bottom = 300.0
 [node name="SessionStatus" type="Label" parent="CanvasLayer/SessionPanel/Layout"]
 layout_mode = 2
 text = "Not connected."
+autowrap_mode = 3
 
 [node name="AddressInput" type="LineEdit" parent="CanvasLayer/SessionPanel/Layout"]
 layout_mode = 2
