@@ -151,7 +151,8 @@ public partial class BombWorldObject : Node2D
 
     public override void _PhysicsProcess(double delta)
     {
-        if (!_isAuthority || !_pickupAvailable || _pickupArea is null)
+        if (!_isAuthority || !_pickupAvailable || _pickupArea is null
+            || !_pickupArea.Monitoring)
         {
             return;
         }

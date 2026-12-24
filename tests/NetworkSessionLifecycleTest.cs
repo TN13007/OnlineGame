@@ -1167,6 +1167,12 @@ public partial class NetworkSessionLifecycleTest : Node
             }
 
             bombObject.PickupRequested -= pickupHandler;
+            bombObject.ConfigureAuthority(false);
+            for (int frame = 0; frame < 3; frame++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            }
+
             player.GlobalPosition = bombObject.GlobalPosition;
             bombObject.ApplySnapshot(new BombModeSnapshot(
                 1, BombObjectivePhase.Planted, bombObject.GlobalPosition,
