@@ -1693,10 +1693,10 @@ public partial class NetworkSessionLifecycleTest : Node
         string firstStackId = stackInventory.GetInstanceIdAt(0);
         if (!stackInventory.TryRemoveQuantity(firstStackId, 1)
             || stackInventory.UsedSlots != PlayerInventory.SlotCapacity
-            || stackInventory.GetHudText().Contains("Test Flash x2", StringComparison.Ordinal)
+            || stackInventory.GetQuantity(firstStackId) != 1
             || !stackInventory.TryAddQuantity(stackDefinition, 1, out acceptedQuantity)
             || acceptedQuantity != 1
-            || !stackInventory.GetHudText().Contains("Test Flash x2", StringComparison.Ordinal)
+            || stackInventory.GetQuantity(firstStackId) != 2
             || !stackInventory.TryRemoveQuantity(firstStackId, 2)
             || stackInventory.UsedSlots != PlayerInventory.SlotCapacity - 1
             || !stackInventory.TryAddQuantity(stackDefinition, 1, out acceptedQuantity)
