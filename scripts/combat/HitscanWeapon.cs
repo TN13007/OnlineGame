@@ -1,10 +1,21 @@
 using Godot;
 
 /// <summary>
-/// Resolves authoritative hitscan shots and delegates all transient effects to presentation.
+/// Configurable Host-authoritative hitscan firearm. Each weapon scene supplies its own
+/// item identity and handling values; presentation remains a separate child component.
 /// </summary>
-public partial class Pistol : Node2D, IUsableItem
+public partial class HitscanWeapon : Node2D, IUsableItem
 {
+    [ExportGroup("Identity")]
+    [Export]
+    public string ItemId { get; set; } = "pistol";
+
+    [Export]
+    public string DisplayName { get; set; } = "Pistol";
+
+    [Export]
+    public bool IsAutomatic { get; set; }
+
     [ExportGroup("Combat")]
     [Export(PropertyHint.Range, "1, 10, 1, or_greater")]
     public int Damage { get; set; } = 1;
@@ -19,7 +30,7 @@ public partial class Pistol : Node2D, IUsableItem
     public float SpreadAngleDegrees { get; set; } = 1.5f;
 
     private RayCast2D? _weaponRay;
-    private PistolPresentation? _presentation;
+    private WeaponPresentation? _presentation;
     private CharacterBody2D? _owner;
     private double _lastAuthoritativeShotTime = -1000.0;
     private double _lastPredictedShotTime = -1000.0;
@@ -28,7 +39,7 @@ public partial class Pistol : Node2D, IUsableItem
     public override void _Ready()
     {
         _weaponRay = GetNode<RayCast2D>("WeaponRay");
-        _presentation = GetNode<PistolPresentation>("Presentation");
+        _presentation = GetNode<WeaponPresentation>("Presentation");
         _weaponRay.Enabled = false;
         _weaponRay.TargetPosition = new Vector2(0.0f, -Mathf.Max(Range, 1.0f));
         _rng.Randomize();
@@ -39,13 +50,13 @@ public partial class Pistol : Node2D, IUsableItem
     {
         if (owner is null || !GodotObject.IsInstanceValid(owner))
         {
-            GD.PushError($"Pistol.Initialize: owner is null or invalid at {GetPath()}.");
+            GD.PushError($"HitscanWeapon.Initialize: owner is null or invalid at {GetPath()}.");
             return;
         }
 
         if (_owner is not null && _owner != owner)
         {
-            GD.PushError($"Pistol at {GetPath()} cannot change owner after initialization.");
+            GD.PushError($"Weapon at {GetPath()} cannot change owner after initialization.");
             return;
         }
 

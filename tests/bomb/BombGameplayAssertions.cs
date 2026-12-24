@@ -161,22 +161,26 @@ private static void AssertBombObjectiveRuntime()
             throw new InvalidOperationException("A current Attacker carrier holding Interact did not accumulate plant progress.");
         }
 
-        PlayerEquipment slotSelection = new();
-        slotSelection.SetBombAvailable(true);
+        PlayerInventory slotSelection = new();
+        if (!slotSelection.TryAddItem("pistol", "Pistol") || !slotSelection.AddBombItem())
+        {
+            throw new InvalidOperationException("Test Inventory could not be initialized with a firearm and Bomb.");
+        }
+
         BombObjectiveRuntime slotIndependentRuntime = new(rules);
         if (!slotIndependentRuntime.SpawnAt(System.Numerics.Vector2.Zero)
             || !slotIndependentRuntime.TryPickup(plantingCarrier)
-            || slotSelection.SelectedSlot != PlayerEquipment.PrimarySlot
+            || slotSelection.SelectedItemId != "pistol"
             || slotIndependentRuntime.Tick(plantingCarrier, 1.0) != BombObjectiveEvent.PlantProgressed
-            || !slotSelection.TrySelectSlot(PlayerEquipment.BombSlot)
+            || !slotSelection.TrySelectItem(PlayerInventory.BombItemId)
             || slotIndependentRuntime.Tick(plantingCarrier, 1.0) != BombObjectiveEvent.PlantProgressed
-            || !slotSelection.TrySelectSlot(PlayerEquipment.PrimarySlot)
+            || !slotSelection.TrySelectItem("pistol")
             || slotIndependentRuntime.Tick(plantingCarrier, 1.0) != BombObjectiveEvent.BombPlanted
             || slotIndependentRuntime.State.Phase != BombObjectivePhase.Planted
             || slotIndependentRuntime.State.SuccessfulPlantCount != 1)
         {
             throw new InvalidOperationException(
-                "Planting while holding Interact must progress across Primary/Bomb slot changes and complete.");
+                "Planting while holding Interact must progress across Inventory item selection changes and complete.");
         }
 
         BombActorSnapshot movingCarrier = CreateBombActor(2, CombatRole.Attacker, isStationary: false);

@@ -385,13 +385,16 @@ The concrete Match/Round/Avatar references in `BombModeController` and `BombNetw
 - `BombSiteArea.ContainsBody` reports whether a physics body overlaps its authored Area2D. It does not decide Team, role or whether planting is allowed.
 - `BombModeController` is responsible for resolving a candidate through `MatchAvatarManager`, confirming it is the registered Player for a current MatchPlayerId, and deriving role, life, connection, forfeiture and input facts.
 - `BombActorSnapshot` is a source-neutral value passed into the engine-independent objective runtime. It contains the trusted facts required by the rules, not Godot Nodes or PeerIds.
-- `PlayerEquipment` intentionally exposes only the current prototype's Primary/Bomb slots. This is not a general inventory system; general weapon pickup/drop remains separate.
+- `PlayerInventory` owns the ordered carried-item entries and selected item ID. It references scene-owned firearm nodes and represents a carried Bomb with a virtual item entry; it does not own/dispose BombWorldObject or decide carrier eligibility.
+- `BombObjectiveRuntime` remains the canonical source of Bomb carrier/objective state. `BombModeController` projects the Bomb entry from Host snapshots. The Inventory cannot grant Bomb ownership; planting remains independent of selection, while G drop requires the Bomb entry to be selected.
 
 ### Event, network and authority contract
 
 - A body-overlap event is only a candidate. The objective accepts pickup only while Dropped and only from an eligible living, connected Attacker.
 - `BombObjectiveRuntime.EventEmitted` reports domain transitions. The Host mode adapter publishes the resulting immutable snapshot; it does not keep a duplicate mutable objective state.
-- `BombNetwork` accepts client intent only after checking the authenticated sender, Match epoch, current Round and Player availability. A snapshot exposes process-local PeerIds for presentation, never MatchPlayerIds.
+- `BombNetwork` accepts Interact/drop intent only after checking the authenticated sender, Match epoch, current Round and Player availability. It does not route generic Inventory selection.
+- `PlayerInventoryNetwork` validates selected-item requests against the authenticated living Player's current Inventory. The selected ID replicates through the existing Player MultiplayerSynchronizer.
+- A Bomb snapshot exposes process-local PeerIds for presentation, never MatchPlayerIds.
 - Clients never calculate pickup eligibility, site membership, defuse range, role or round outcome. They render Host snapshots only.
 - The FOV/Visibility Polygon prototype is an independent visibility subsystem. Bomb domain/application code must not depend on its polygon algorithm; neither an Area2D overlap nor a Bomb sprite is an occlusion rule.
 

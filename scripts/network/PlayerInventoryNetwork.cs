@@ -1,0 +1,130 @@
+using Godot;
+
+/// <summary>
+/// Host-authoritative inventory selection. The selected item itself is replicated
+/// through PlayerInventory.SelectedItemId; clients send only an item-selection intent.
+/// </summary>
+public partial class PlayerInventoryNetwork : Node
+{
+    private const int ServerPeerId = 1;
+
+    private MatchAvatarManager? _avatarManager;
+    private bool _matchActive;
+    private int _matchEpoch;
+
+    public void Initialize(MatchAvatarManager avatarManager)
+    {
+        _avatarManager = avatarManager;
+    }
+
+    public void SetMatchActive(bool active)
+    {
+        _matchActive = active;
+        if (!active || !IsServer())
+        {
+            return;
+        }
+
+        _matchEpoch++;
+        if (_matchEpoch <= 0)
+        {
+            _matchEpoch = 1;
+        }
+
+        Rpc(MethodName.ReceiveMatchEpoch, _matchEpoch);
+    }
+
+    public void BroadcastCurrentMatchEpoch()
+    {
+        if (_matchActive && IsServer() && _matchEpoch > 0)
+        {
+            Rpc(MethodName.ReceiveMatchEpoch, _matchEpoch);
+        }
+    }
+
+    public void SubmitSelection(PlayerController player, string itemId)
+    {
+        if (!_matchActive
+            || _avatarManager is null
+            || !Multiplayer.HasMultiplayerPeer()
+            || player is null
+            || !GodotObject.IsInstanceValid(player)
+            || !player.ControlBinding.IsLocalOwner
+            || !player.ControlBinding.IsOwnerConnected
+            || !player.IsAlive
+            || string.IsNullOrWhiteSpace(itemId))
+        {
+            return;
+        }
+
+        int peerId = player.ControlBinding.OwnerPeerId;
+        if (Multiplayer.IsServer())
+        {
+            ProcessSelection(peerId, _matchEpoch, itemId);
+            return;
+        }
+
+        if (_matchEpoch > 0)
+        {
+            RpcId(ServerPeerId, MethodName.ReceiveSelectionRequest, _matchEpoch, itemId);
+        }
+    }
+
+    public void ResetSession()
+    {
+        _matchActive = false;
+    }
+
+    [Rpc(
+        MultiplayerApi.RpcMode.AnyPeer,
+        CallLocal = false,
+        TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void ReceiveSelectionRequest(int matchEpoch, string itemId)
+    {
+        if (!_matchActive || !IsServer())
+        {
+            return;
+        }
+
+        ProcessSelection((int)Multiplayer.GetRemoteSenderId(), matchEpoch, itemId);
+    }
+
+    private void ProcessSelection(int senderPeerId, int matchEpoch, string itemId)
+    {
+        if (!_matchActive
+            || !IsServer()
+            || senderPeerId <= 0
+            || matchEpoch <= 0
+            || matchEpoch != _matchEpoch
+            || _avatarManager?.ResolvePlayer(senderPeerId) is not PlayerController player
+            || player.ControlBinding.OwnerPeerId != senderPeerId
+            || !player.ControlBinding.IsOwnerConnected
+            || !player.IsAlive)
+        {
+            return;
+        }
+
+        // Inventory validates membership. A forged or stale item ID cannot add an item
+        // or select a weapon that the authoritative Player does not currently carry.
+        player.Inventory.TrySelectItem(itemId);
+    }
+
+    [Rpc(
+        MultiplayerApi.RpcMode.Authority,
+        CallLocal = true,
+        TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void ReceiveMatchEpoch(int matchEpoch)
+    {
+        if (matchEpoch <= _matchEpoch || matchEpoch <= 0)
+        {
+            return;
+        }
+
+        _matchEpoch = matchEpoch;
+    }
+
+    private bool IsServer()
+    {
+        return Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer();
+    }
+}

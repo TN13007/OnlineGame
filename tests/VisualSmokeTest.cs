@@ -35,6 +35,8 @@ public partial class VisualSmokeTest : Node
                 "CanvasLayer/SessionPanel");
             PanelContainer matchHud = main.GetNode<PanelContainer>("CanvasLayer/MatchHud");
             Label matchHealth = main.GetNode<Label>("CanvasLayer/MatchHud/HealthLabel");
+            PanelContainer inventoryBar = main.GetNode<PanelContainer>("CanvasLayer/InventoryBar");
+            Label inventoryLabel = main.GetNode<Label>("CanvasLayer/InventoryBar/ItemsLabel");
             ColorRect escapeBackdrop = main.GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");
             PanelContainer escapeMenu = main.GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
             Button resumeButton = main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/ResumeButton");
@@ -187,6 +189,11 @@ public partial class VisualSmokeTest : Node
             Label overheadHealth = localPlayer.GetNode<Label>("Presentation/HealthLabel");
             if (!roomLobby.IsMatchActive || sessionPanel.Visible || lobbyPanel.Visible
                 || !matchHud.Visible || !matchHealth.Text.StartsWith("HP ", StringComparison.Ordinal)
+                || !inventoryBar.Visible
+                || localPlayer.Inventory.ItemCount != 3
+                || !inventoryLabel.Text.Contains("Pistol", StringComparison.Ordinal)
+                || !inventoryLabel.Text.Contains("Light Rifle", StringComparison.Ordinal)
+                || !inventoryLabel.Text.Contains("Sniper", StringComparison.Ordinal)
                 || overheadHealth.Visible || escapeBackdrop.Visible || escapeMenu.Visible)
             {
                 throw new InvalidOperationException(
@@ -195,6 +202,16 @@ public partial class VisualSmokeTest : Node
 
             await WaitForFrames(ScreenshotSettleFrames);
             CaptureScreenshot("06-match-minimal-hud");
+
+            main.GetNode<PlayerInventoryNetwork>("PlayerInventoryNetwork")
+                .SubmitSelection(localPlayer, "light_rifle");
+            await WaitForFrames(2);
+            if (localPlayer.Inventory.SelectedItemId != "light_rifle"
+                || !inventoryLabel.Text.Contains("▶ [2] Light Rifle", StringComparison.Ordinal)
+                || !localPlayer.Inventory.IsSelectedAutomatic)
+            {
+                throw new InvalidOperationException("Selecting Light Rifle did not update the active inventory entry and HUD.");
+            }
 
             main._UnhandledInput(new InputEventKey
             {

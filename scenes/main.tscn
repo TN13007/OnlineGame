@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/Main.cs" id="2_main"]
@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://scripts/match/MatchAvatarManager.cs" id="11_match_avatar_manager"]
 [ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombNetwork.cs" id="12_bomb_network"]
 [ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombModeController.cs" id="13_bomb_mode"]
+[ext_resource type="Script" path="res://scripts/network/PlayerInventoryNetwork.cs" id="14_inventory_network"]
 
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_match_ui"]
@@ -71,6 +72,9 @@ script = ExtResource("12_bomb_network")
 [node name="BombModeController" type="Node" parent="."]
 script = ExtResource("13_bomb_mode")
 
+[node name="PlayerInventoryNetwork" type="Node" parent="."]
+script = ExtResource("14_inventory_network")
+
 [node name="RoomLobby" parent="." instance=ExtResource("4_room_lobby")]
 
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
@@ -88,6 +92,22 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_match_ui")
 [node name="HealthLabel" type="Label" parent="CanvasLayer/MatchHud"]
 layout_mode = 2
 text = "HP 3/3"
+
+[node name="InventoryBar" type="PanelContainer" parent="CanvasLayer"]
+visible = false
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -260.0
+offset_top = -62.0
+offset_right = 260.0
+offset_bottom = -16.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_match_ui")
+
+[node name="ItemsLabel" type="Label" parent="CanvasLayer/InventoryBar"]
+layout_mode = 2
+text = "[1] Pistol    [2] Light Rifle    [3] Sniper"
 
 [node name="EscapeBackdrop" type="ColorRect" parent="CanvasLayer"]
 visible = false

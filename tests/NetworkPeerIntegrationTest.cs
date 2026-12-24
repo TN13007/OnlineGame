@@ -99,6 +99,34 @@ public partial class NetworkPeerIntegrationTest : Node
             () => File.Exists(readyFile),
             "client confirmation of replicated Players and Prepare phase");
 
+        PlayerController hostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        PlayerController remoteInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        if (!hostInventoryPlayer.Inventory.TrySelectItem("light_rifle"))
+        {
+            throw new InvalidOperationException("Host could not select its Light Rifle inventory item.");
+        }
+        WriteMarker(readyFile, "host-selected-light-rifle");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-selection-requested")),
+            "client selecting Sniper through the authoritative Inventory RPC");
+        await WaitUntil(
+            () => remoteInventoryPlayer.Inventory.SelectedItemId == "sniper",
+            "Host observing the client's replicated Sniper selection");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-invalid-selection-requested")),
+            "client submitting an invalid inventory item ID");
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        for (int frame = 0; frame < 10; frame++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        if (remoteInventoryPlayer.Inventory.SelectedItemId != "sniper")
+        {
+            throw new InvalidOperationException("Host accepted a selection for an item the Player does not own.");
+        }
+
+        GD.Print("E2E_INVENTORY_SELECTION_PASS host_to_client=true client_to_host=true invalid_item_rejected=true.");
+
         MatchController matchController = main.GetNode<MatchController>("MatchController");
         MatchAvatarManager avatarManager = main.GetNode<MatchAvatarManager>("MatchAvatarManager");
         RoomParticipant initialTeamBParticipant = GetParticipantForTeam(roomLobby, teamId: 1);
@@ -479,6 +507,31 @@ public partial class NetworkPeerIntegrationTest : Node
             "room snapshot, replicated Players and Prepare phase");
         AssertClientIsTeamB(main, roomLobby, spawnedPlayers);
         File.WriteAllText(readyFile, "client-ready");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "host-selected-light-rifle")),
+            "Host selecting its Light Rifle");
+        PlayerInventoryNetwork inventoryNetwork = main.GetNode<PlayerInventoryNetwork>("PlayerInventoryNetwork");
+        PlayerController localInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        PlayerController remoteHostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        await WaitUntil(
+            () => remoteHostInventoryPlayer.Inventory.SelectedItemId == "light_rifle",
+            "client receiving the Host's selected Light Rifle");
+        inventoryNetwork.SubmitSelection(localInventoryPlayer, "sniper");
+        await WaitUntil(
+            () => localInventoryPlayer.Inventory.SelectedItemId == "sniper",
+            "client receiving its own Host-approved Sniper selection");
+        WriteMarker(readyFile, "client-selection-requested");
+        inventoryNetwork.SubmitSelection(localInventoryPlayer, "not-owned");
+        for (int frame = 0; frame < 10; frame++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        if (localInventoryPlayer.Inventory.SelectedItemId != "sniper")
+        {
+            throw new InvalidOperationException("Client changed its selection to an item it does not own.");
+        }
+        WriteMarker(readyFile, "client-invalid-selection-requested");
+        GD.Print("E2E_CLIENT_INVENTORY_SELECTION_PASS host_replication=true client_selection=true invalid_item_rejected=true.");
         GD.Print("E2E_CLIENT_MATCH_READY team=1.");
 
         await WaitUntil(

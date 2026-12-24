@@ -5,6 +5,9 @@ using Godot;
 /// </summary>
 public interface IUsableItem
 {
+    string ItemId { get; }
+    string DisplayName { get; }
+    bool IsAutomatic { get; }
     void Initialize(CharacterBody2D owner);
     bool PredictShot(long shotId, Vector2 origin, Vector2 direction);
     ShotResult ResolveAuthoritativeShot(Vector2 origin, Vector2 direction);
