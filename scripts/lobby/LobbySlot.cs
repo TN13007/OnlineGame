@@ -18,7 +18,7 @@ public partial class LobbySlot : Button
     {
         _teamId = teamId;
         _slotIndex = slotIndex;
-        CustomMinimumSize = new Vector2(150, 36);
+        CustomMinimumSize = new Vector2(128, 36);
         FocusMode = Control.FocusModeEnum.None;
     }
 
