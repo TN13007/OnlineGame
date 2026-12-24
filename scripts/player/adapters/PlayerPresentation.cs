@@ -6,7 +6,7 @@ using Godot;
 /// </summary>
 public partial class PlayerPresentation : Node2D
 {
-    private PlayerVfx? _vfx;
+    private Polygon2D? _body;
     private Label? _healthLabel;
     private Color _baseColor = new(0.2f, 0.72f, 0.92f, 1.0f);
 
@@ -19,15 +19,18 @@ public partial class PlayerPresentation : Node2D
 
     public override void _Ready()
     {
-        _vfx = GetNode<PlayerVfx>("Vfx");
+        _body = GetNode<Polygon2D>("Body");
         _healthLabel = GetNode<Label>("HealthLabel");
-        _vfx.SetBaseColor(_baseColor);
+        _body.Color = _baseColor;
     }
 
     public void SetBaseColor(Color color)
     {
         _baseColor = color;
-        _vfx?.SetBaseColor(color);
+        if (_body is not null)
+        {
+            _body.Color = _baseColor;
+        }
     }
 
     public void UpdateHealth(int currentHealth, int maximumHealth)
@@ -37,14 +40,20 @@ public partial class PlayerPresentation : Node2D
             _healthLabel.Text = $"HP {currentHealth}";
         }
 
-        _vfx?.UpdateHealthFeedback(currentHealth, maximumHealth);
+        if (_body is not null && maximumHealth > 0)
+        {
+            float damageRatio = 1.0f - (float)currentHealth / maximumHealth;
+            _body.Color = _baseColor.Lerp(
+                Colors.White,
+                Mathf.Clamp(damageRatio, 0.0f, 1.0f) * 0.45f);
+        }
     }
 
     public void SetAlive(bool alive)
     {
-        if (_vfx is not null)
+        if (_body is not null)
         {
-            _vfx.Visible = alive;
+            _body.Visible = alive;
         }
 
         if (_healthLabel is not null)
