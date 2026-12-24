@@ -118,6 +118,7 @@ public partial class MatchAvatarManager : Node
             player.TeamId = matchPlayer.Team;
             player.Position = resolveSpawnPosition(matchPlayer.Team, matchPlayer.Slot);
             player.ControlBinding.IsOwnerConnected = participant.IsConnected;
+            player.SetReplicationVisibility(peerId, true);
 
             if (!RegisterAvatar(player, matchPlayer.MatchPlayerId))
             {
@@ -210,8 +211,18 @@ public partial class MatchAvatarManager : Node
             return false;
         }
 
+        int previousPeerId = player.ControlBinding.OwnerPeerId;
+        if (previousPeerId > 0
+            && previousPeerId != newPeerId
+            && Multiplayer.HasMultiplayerPeer()
+            && Array.IndexOf(Multiplayer.GetPeers(), previousPeerId) >= 0)
+        {
+            player.SetReplicationVisibility(previousPeerId, false);
+        }
+
         player.ControlBinding.OwnerPeerId = newPeerId;
         player.ControlBinding.IsOwnerConnected = ownerConnected;
+        player.SetReplicationVisibility(newPeerId, true);
         return true;
     }
 

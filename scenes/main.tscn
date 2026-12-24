@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/Main.cs" id="2_main"]
@@ -16,6 +16,7 @@
 [ext_resource type="Script" path="res://scripts/vision/LocalVisionAdapter.cs" id="14_local_vision"]
 [ext_resource type="Script" path="res://scripts/vision/VisionController.cs" id="15_vision_controller"]
 [ext_resource type="Script" path="res://scripts/vision/VisibilityRenderer.cs" id="16_vision_renderer"]
+[ext_resource type="Script" path="res://scripts/HostPlayerVisibilityCoordinator.cs" id="17_host_visibility"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("2_main")
@@ -31,6 +32,10 @@ script = ExtResource("11_match_avatar_manager")
 
 [node name="LocalVision" type="Node" parent="."]
 script = ExtResource("14_local_vision")
+
+[node name="HostPlayerVisibility" type="Node" parent="."]
+script = ExtResource("17_host_visibility")
+RefreshIntervalSeconds = 0.1
 
 [node name="VisionController" type="Node2D" parent="LocalVision"]
 script = ExtResource("15_vision_controller")
