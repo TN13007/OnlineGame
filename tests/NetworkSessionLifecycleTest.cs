@@ -76,10 +76,15 @@ public partial class NetworkSessionLifecycleTest : Node
 
             addressInput.Text = "127.0.0.1";
             joinButton.EmitSignal(BaseButton.SignalName.Pressed);
+            if (!addressInput.Visible || joinButton.Text != "Connect")
+            {
+                throw new InvalidOperationException("Join did not reveal the connection form.");
+            }
 
+            joinButton.EmitSignal(BaseButton.SignalName.Pressed);
             if (networkConnection.State != NetworkConnection.ConnectionState.Connecting)
             {
-                throw new InvalidOperationException("NetworkConnection did not enter Connecting after Join.");
+                throw new InvalidOperationException("NetworkConnection did not enter Connecting after Connect.");
             }
 
             if (!status.Text.StartsWith("Connecting"))
@@ -93,6 +98,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
 
             // Let a failed connection callback close an already-inactive ENet peer.
+            joinButton.EmitSignal(BaseButton.SignalName.Pressed);
             joinButton.EmitSignal(BaseButton.SignalName.Pressed);
             ulong connectionFailureDeadline = Time.GetTicksMsec() + 15_000;
             while (!IsConnectionRecoveryScheduled(status.Text)
