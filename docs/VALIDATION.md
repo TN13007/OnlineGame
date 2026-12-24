@@ -34,6 +34,12 @@ Run the multiplayer lifecycle integration test separately:
 
     godot --headless --path . res://scenes/tests/network_session_lifecycle_test.tscn
 
+Run the Host visibility pipeline performance profile:
+
+    godot --headless --path . res://scenes/tests/host_visibility_pipeline_profile_test.tscn
+
+Set `ONLINEGAME_PROFILE_COMMIT` and `ONLINEGAME_HOST_VISIBILITY_PROFILE_OUTPUT` to tag and persist the JSON report. The maximum scenario uses synthetic remote PeerIds: it measures the production Host coordinator and synchronizer visibility state, not ENet throughput or total Host frame time.
+
 Run the separate-process host/client integration test:
 
     python tools/run_multiplayer_e2e.py
