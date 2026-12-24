@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/Main.cs" id="2_main"]
@@ -57,6 +57,78 @@ script = ExtResource("13_bomb_mode")
 [node name="RoomLobby" parent="." instance=ExtResource("4_room_lobby")]
 
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_match_ui"]
+bg_color = Color(0.045, 0.055, 0.07, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.24, 0.3, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+
+[node name="MatchHud" type="PanelContainer" parent="CanvasLayer"]
+visible = false
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -72.0
+offset_right = 176.0
+offset_bottom = -16.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_match_ui")
+
+[node name="HealthLabel" type="Label" parent="CanvasLayer/MatchHud"]
+layout_mode = 2
+text = "HP 3/3"
+
+[node name="EscapeBackdrop" type="ColorRect" parent="CanvasLayer"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.52)
+mouse_filter = 0
+
+[node name="EscapeMenu" type="PanelContainer" parent="CanvasLayer"]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -136.0
+offset_top = -88.0
+offset_right = 136.0
+offset_bottom = 88.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_match_ui")
+
+[node name="Layout" type="VBoxContainer" parent="CanvasLayer/EscapeMenu"]
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="CanvasLayer/EscapeMenu/Layout"]
+layout_mode = 2
+text = "Game menu"
+horizontal_alignment = 1
+
+[node name="ResumeButton" type="Button" parent="CanvasLayer/EscapeMenu/Layout"]
+layout_mode = 2
+text = "Continue"
+
+[node name="LeaveRoomButton" type="Button" parent="CanvasLayer/EscapeMenu/Layout"]
+layout_mode = 2
+text = "Leave room"
+
 
 [node name="SessionPanel" type="PanelContainer" parent="CanvasLayer"]
 offset_left = 16.0
