@@ -222,9 +222,16 @@ public static class VisibilityPolygonCalculator
             minimumOffset,
             maximumOffset);
 
-        return sectorPolygon.Length >= 3
-            && new VisionFrame(origin, facing, sectorPolygon)
-                .IntersectsWorldCircle(circleCenter, circleRadius);
+        if (sectorPolygon.Length < 3)
+        {
+            return IntersectsFullPolygon(
+                spaceState, origin, facing, visionRadius, fieldOfViewDegrees,
+                rayCount, collisionMask, occluderVertices, excludedBody,
+                circleCenter, circleRadius);
+        }
+
+        return new VisionFrame(origin, facing, sectorPolygon)
+            .IntersectsWorldCircle(circleCenter, circleRadius);
     }
 
     private static bool IntersectsFullPolygon(
