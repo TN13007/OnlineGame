@@ -15,6 +15,9 @@ from pathlib import Path
 TEST_SCENE = "res://scenes/tests/network_peer_integration_test.tscn"
 STARTUP_TIMEOUT_SECONDS = 25
 SCENARIO_TIMEOUT_SECONDS = 45
+SPECTATING_SCENE = "res://scenes/tests/spectating_e2e_test.tscn"
+SPECTATING_CLIENT_COUNT = 5
+SPECTATING_TIMEOUT_SECONDS = 120
 
 
 def read_log(path: Path) -> str:
@@ -55,9 +58,64 @@ def stop_process(process: subprocess.Popen[bytes] | None) -> None:
         process.wait(timeout=5)
 
 
+def run_spectating(godot: str, project_root: Path) -> int:
+    """Run one Host and five Clients for the eliminated-Player spectating scenario."""
+    processes: dict[str, subprocess.Popen[bytes]] = {}
+
+    with tempfile.TemporaryDirectory(prefix="onlinegame-spectating-test-") as temp_dir:
+        temp_path = Path(temp_dir)
+
+        def start(name: str, role_arguments: list[str]) -> None:
+            with (temp_path / f"{name}.log").open("w", encoding="utf-8") as output:
+                processes[name] = subprocess.Popen(
+                    [godot, "--headless", "--path", str(project_root), SPECTATING_SCENE, "--"]
+                    + role_arguments
+                    + [f"--dir={temp_path}"],
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                )
+
+        def print_logs(stream) -> None:
+            for name in processes:
+                print(f"--- {name} log ---", file=stream)
+                print(read_log(temp_path / f"{name}.log"), file=stream)
+
+        try:
+            start("host", ["--role=host"])
+            wait_for_marker(
+                processes["host"], temp_path / "host.log", "E2E_HOST_READY", STARTUP_TIMEOUT_SECONDS
+            )
+            for index in range(SPECTATING_CLIENT_COUNT):
+                start(f"client-{index}", ["--role=client", f"--index={index}"])
+
+            deadline = time.monotonic() + SPECTATING_TIMEOUT_SECONDS
+            while time.monotonic() < deadline:
+                codes = {name: process.poll() for name, process in processes.items()}
+                failed = {name: code for name, code in codes.items() if code not in (None, 0)}
+                if failed:
+                    raise RuntimeError(f"Spectating processes failed: {failed}.")
+                if all(code == 0 for code in codes.values()):
+                    print("PASS: six-process spectating scenario.")
+                    print_logs(sys.stdout)
+                    return 0
+                time.sleep(0.1)
+
+            raise TimeoutError(f"Spectating scenario exceeded {SPECTATING_TIMEOUT_SECONDS} seconds.")
+        except Exception as error:
+            print(f"FAIL: {error}", file=sys.stderr)
+            print_logs(sys.stderr)
+            return 1
+        finally:
+            for process in processes.values():
+                stop_process(process)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", default="godot", help="Godot executable")
+    parser.add_argument(
+        "--scenario", choices=("all", "match", "spectating"), default="all", help="Scenario to run"
+    )
     args = parser.parse_args()
 
     godot = shutil.which(args.godot)
@@ -66,6 +124,16 @@ def main() -> int:
         return 2
 
     project_root = Path(__file__).resolve().parents[1]
+    if args.scenario == "spectating":
+        return run_spectating(godot, project_root)
+
+    exit_code = run_match(godot, project_root)
+    if exit_code != 0 or args.scenario == "match":
+        return exit_code
+    return run_spectating(godot, project_root)
+
+
+def run_match(godot: str, project_root: Path) -> int:
     host_process = None
     client_process = None
 
