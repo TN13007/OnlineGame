@@ -6,6 +6,7 @@ Choose checks based on the changed boundary. Exact baseline commands and CI orde
 
 - `scenes/tests/network_session_lifecycle_test.tscn` runs `tests/NetworkSessionLifecycleTest.cs` as a Godot scene. CI executes it with `godot --headless`; it exercises real Godot nodes, scenes, signals and local session lifecycle.
 - `scenes/tests/network_peer_integration_test.tscn` runs `tests/NetworkPeerIntegrationTest.cs` in two independent Godot processes. The Python standard-library runner `tools/run_multiplayer_e2e.py` starts the host and client, coordinates readiness, enforces timeouts, captures logs and cleans up both processes.
+- `scenes/tests/spectating_e2e_test.tscn` runs `tests/SpectatingE2ETest.cs` in six independent Godot processes (one Host and five Clients). It exercises eliminated-Player target selection, target death, zero-target camera clearing, reservation reconnect, per-process node/registry consistency and local movement/fire input gating.
 - `scenes/tests/visual_smoke_test.tscn` runs `tests/VisualSmokeTest.cs` in a virtual X11 display with Mesa software OpenGL. It captures the actual main scene before hosting and after the Host button opens the Lobby; GitHub Actions uploads both PNGs as a 14-day artifact.
 - The C# test scenes also check deterministic `RoomMembership`, `RoundOutcome`, `MatchScore`, `SideRotation` and `MatchResult` rules directly. The lifecycle harness also checks the engine-independent Player Domain/Runtime contracts (HP rules, restore, command validation/normalization, stale-input timeout and round movement reset) with a fake `IPlayerMotor`; these are pure assertions executed by the existing Godot scene, not a separate .NET test project. Python tests under `tests/validators/` continue to cover repository validation tools only; they are not gameplay tests.
 
@@ -51,6 +52,16 @@ The loopback scenario uses two actual Godot processes and verifies that:
 6. Tests assert that no duplicate Avatar is created, no stale PeerId index remains and all manager indexes are empty after Match/session teardown.
 
 The scripted eliminations are test inputs, not a simulation of weapon input or real combat. This is a real two-process ENet test on one CI machine, not a simulation inside one MultiplayerAPI. It does not prove behavior across physical machines, NAT/Radmin VPN, packet loss, full capacity, rendered camera output, visual/UI readability, controls, audio or human game feel. Those remain targeted human acceptance cases.
+
+## Six-process eliminated-Player spectating E2E
+
+Run the dedicated scenario with:
+
+    python tools/run_multiplayer_e2e.py --scenario spectating
+
+The Host configures a 3v3 Room, drives elimination and target disconnect/reconnect, and validates Host-side MatchPlayer/Avatar identity. Each Client reports the Player nodes actually present in its own SceneTree, its local Avatar registry mappings and its camera state. The test checks deterministic initial target selection, target-death reassignment, clearing the camera when no teammate is eligible, restoring the same replicated target after a reservation reconnect, and removing the old PeerId registry key. A living-player movement and local shot-request positive control is paired with checks that an eliminated Player cannot move or emit another local shot request.
+
+This is a six-process ENet test on one CI machine. It does not establish physical two-machine/Radmin behavior, packet-loss handling, camera usability or manual Previous/Next interaction acceptance. A local shot-request assertion verifies the Player input gate; it is not a substitute for a separate adversarial RPC/security test. The runner has a 120-second scenario limit; CI gives the step a 150-second process timeout.
 
 ## Rendered UI smoke screenshots
 
