@@ -1,96 +1,85 @@
 # Feature Catalog — OnlineGame
 
-- **Status:** Active catalog — confirmed product direction with draft, ready and implemented features
-- **Last updated:** 2026-12-24
-- **Product source:** docs/PROJECT-VISION.md
-- **Implementation truth:** current default-branch code, scenes, resources and recorded verification
+- **Last updated:** 2026-12-26
+- **Baseline:** `main` at `f3fcfe01a7fb530f530a369b6d70c7148bdb60f1`
+- **Product source:** [PROJECT-VISION.md](PROJECT-VISION.md)
+- **Implementation truth:** code, scenes and resources on `main`; acceptance is recorded separately.
 
-This is the canonical inventory of product capabilities. GitHub Issues track work; this catalog tracks what the game may contain and the verified lifecycle of each feature.
+This is the canonical capability inventory. GitHub Issues track work and evidence; this file tracks stable capability IDs and lifecycle status. Keep implementation detail in source, technical docs and Issues.
 
-## Status definitions
+## Lifecycle status
 
 | Status | Meaning |
 |---|---|
-| Draft | Idea or candidate capability; scope and behavior are not approved |
-| Ready | Owner-approved outcome and acceptance criteria are clear enough to implement |
+| Draft | Candidate idea or behavior not yet approved/implemented |
+| Ready | Owner-approved scope and acceptance criteria are clear |
 | In Progress | Active implementation exists on a working branch |
-| Implemented | Code/content has been merged into the default branch |
-| Verified | Acceptance criteria have been exercised and evidence recorded |
+| Implemented | Integrated into `main`, but acceptance is incomplete or not recorded |
+| Verified | Acceptance evidence exists for the stated scope |
 | Deferred | Intentionally postponed |
-| Rejected | Explicitly decided not to include |
+| Rejected | Explicitly excluded |
 
-**Implemented is not Verified.** A feature does not become Verified merely because it compiles or its Issue is closed. Record the relevant Issue/PR and test evidence when a feature changes state.
+**Implemented is not Verified.** Issue closure or CI success alone does not establish manual acceptance.
 
-## Candidate feature catalog
+## Capability catalog
 
-Priority is provisional and must not be interpreted as a committed delivery roadmap. PR #6, #8, #9, #11, #13, #15, #23, #25, #26, #27, #30 and #33 are merged. Feature status below reflects implementation integrated on `main`; manual acceptance remains separate and is not implied by a merge.
+Priority is provisional and is not a delivery commitment.
 
-| ID | Area | Candidate feature | Intended player value | Priority | Status | Dependencies / open questions |
+| ID | Area | Capability | Player value | Priority | Status | Evidence / boundary |
 |---|---|---|---|---|---|---|
-| CORE-01 | Core loop | Complete match and round flow | Gives competitive play a clear beginning, stakes and conclusion | Must candidate | Verified | PR #33 implements the host-authoritative elimination loop; PR #36 adds two-process E2E coverage. Owner manually accepted 1v1 Host/Client play on 2026-12-22: synchronized phases, real shooting, side switching and first-to-7 Match end at 7–2. Verified scope is 1v1 only; 2v2, Radmin/full capacity and Bomb Objective are excluded. Exact build SHA was not included in the supplied log. |
-| PLAYER-01 | Player | Top-down 2D movement | Allows deliberate positioning and dodging in the arena | Must candidate | Implemented | PR #6 is merged; local WASD movement relative to facing is implemented. Online server-authoritative movement is tracked separately in NET-02. |
-| PLAYER-02 | Player | Aim direction and facing | Makes threat direction and firing intent readable | Must candidate | Implemented | PR #6 is merged; horizontal mouse-driven facing is implemented. Vertical aiming and final controls remain open. |
-| PLAYER-03 | Player | Circular player representation | Keeps prototype visuals simple while making player position and identity readable | Must candidate | Implemented | PR #6 is merged; circular player bodies and temporary test colors are implemented. Team assignment is not implemented. |
-| PLAYER-04 | Player | Fast/slow movement with audible movement noise | Lets players trade movement speed for stealth and information control | Must candidate | Draft | Fast movement is audible at longer range; slow movement at shorter range; exact speeds, sound levels and hearing ranges open |
-| PICKUP-01 | Interaction | Pick up a weapon | Lets players acquire weapons from the arena | Could candidate | Draft | Whether pickups remain necessary alongside the buy phase |
-| ECON-01 | Economy | Pre-round buy phase and match economy | Lets players make equipment choices using money earned across rounds | Must candidate | Draft | CS:GO-style categories confirmed: round win/loss payouts, escalating loss-streak bonus, weapon-dependent kill rewards, plant/defuse rewards; exact values, prices, money cap/reset and buy duration open |
-| COMBAT-01 | Combat | Weapon firing | Creates the primary combat interaction | Must candidate | Implemented | PR #6 and PR #11 are merged; one server-authoritative hitscan pistol is implemented. Final weapon behavior remains open. |
-| COMBAT-02 | Combat | Hit detection and damage | Makes attacks produce consistent outcomes | Must candidate | Implemented | PR #6 and PR #11 are merged; server-authoritative raycast and damage are implemented. Final values remain open. |
-| COMBAT-03 | Combat | Death and elimination feedback | Makes round state immediately understandable | Must candidate | Implemented | PR #6 and PR #11 are merged; server-owned elimination and HP replication are implemented. Round scoring and spectator rules remain open. |
-| COMBAT-04 | Combat | Weapon identity and handling | Gives firearms distinct tactical roles | Should candidate | In Progress | Issue #66 implements Pistol, automatic Light Rifle and Sniper inside the shared Player Inventory; dagger/heavy rifle and numeric balance remain deferred until playtest |
-| ITEM-02 | Inventory | Shared carried-item inventory | Lets Players select weapons and objective items through one consistent list | Must candidate | In Progress | Issue #66 establishes ordered entries and Bomb projection; Issue #78 / PR #79 adds four shared slots, per-definition MaxStack, duplicate type instances and Host-validated InstanceId selection. General firearm pickup/drop and purchasing remain out of scope |
-| COMBAT-05 | Combat | Reload weapon | Allows players to replenish ammunition during combat | Must candidate | Draft | Reload input, duration, magazine and reserve ammunition rules |
-| COMBAT-06 | Combat | Aimed fire (ADS) | Improves accuracy at the cost of movement speed | Must candidate | Draft | ADS accuracy benefit, movement-speed penalty and control input open |
-| COMBAT-07 | Combat | Unaimed fire (hip-fire) | Allows mobile firing with reduced accuracy penalty | Must candidate | Draft | Wider spread than ADS; no ADS movement-speed penalty; exact spread open |
-| PLAYER-05 | Player | Left/right lean | Lets players peek and engage around cover by shifting the weapon toward the selected side, with a slight camera shift | Should candidate | Draft | Player remains represented as a circle; exact weapon offset, camera response, projectile origin, visibility and hit-detection behavior open |
-| PLAYER-06 | Player | Spectate living teammates after elimination | Lets an eliminated Player remain engaged with their Team until the next round | Must candidate | Implemented | PR #30 is merged: retains Player role, Team and Slot; target eligibility uses authoritative same-Team, connected and not-eliminated participant state; deterministic PeerId ordering. Two-instance camera/switching acceptance remains pending. |
-| WORLD-01 | Arena | Compact tactical arena | Creates cover, sightlines and positioning decisions | Must candidate | Implemented | Issue #14 / PR #15 integrated the five-zone map: two waiting rooms, Mid, A/B sites and connecting corridors. Owner visual/pathing acceptance remains pending |
-| WORLD-02 | Arena | Physical cover and projectile obstruction | Allows players to use space tactically and blocks shots where intended | Must candidate | Implemented | PR #6 is merged; existing solid arena geometry blocks the local hitscan ray. Keep projectile obstruction separate from vision occlusion. |
-| VISION-01 | Visibility | Forward field of view with obstacle-based occlusion | Limits information to the area in front of each player and hides targets behind obstacles | Must candidate | In Progress | Issue #55 / PR #56 separates observer input, map occluder reading, profile data, calculation, result publication and rendering. Dedicated VisionOccluder physics layer; host/network visibility authority and manual acceptance remain open |
-| VISION-02 | Visibility | Day/night field-of-view profile | Makes dark maps more restrictive by narrowing each player's forward field of view | Should candidate | Draft | Bright/outdoor maps use a 180-degree forward semicircle; dark/night maps use both a narrower angle and shorter vision radius; exact day/night values are open; visual lighting is separate |
-| TEAM-01 | Teams | Team assignment and sides | Gives Players clear team membership and supports the first mode's two sides | Must candidate | Implemented | Issue #12 / PR #13 implements Team A/B slot assignment. Owner confirmed physical spawn-side switching in the 1v1 Match/Round playtest; Team A/B to Attacker/Defender mapping and Bomb-mode rules remain open. |
-| MODE-01 | Game mode | Bomb objective and round victory rules | Gives teams opposing goals and a clear way to win a round | Must candidate | Ready | Core outcomes confirmed: elimination before plant; detonation or successful defuse after plant; timers/interactions remain open. No objective logic is part of Issue #14 |
-| BOMB-01 | Objective | Plant the bomb | Lets attackers activate the round objective | Must candidate | Draft | Attacking team chooses the carrier; selection procedure/timing, valid plant area, interaction and plant duration remain open |
-| BOMB-02 | Objective | Defuse the bomb | Lets defenders prevent detonation and win the round | Must candidate | Draft | Defuse interaction, duration and whether progress can be interrupted |
-| BOMB-03 | Objective | Bomb countdown and detonation | Creates a timed objective attackers can defend | Must candidate | Draft | Countdown duration and exact round-end handling |
-| ITEM-01 | Interaction | Drop or throw carried items | Lets players relinquish or toss weapons and the bomb during a round | Should candidate | Draft | Eligible items, controls, throw behavior/range and pickup rules open |
-| ROUND-01 | Match flow | Prepare and combat phases | Gives each match a timed preparation period before combat | Must candidate | Verified | PR #33 implements Prepare → Combat → Result → Prepare, elimination/timeout resolution, score/side rotation and connected-Player reset. Owner manual 1v1 Host/Client acceptance on 2026-12-22 confirms phase replication, repeated rounds and first-to-7 completion. Bomb Objective and 2v2/four-player acceptance are separate and remain outstanding. Exact build SHA was not included in the supplied log. |
-| NET-01 | Networking | Online session for four players | Enables four human players to join the same match | Must candidate | Implemented | PR #8 is merged: host-authoritative ENet listen server, direct IP/UDP joining and automatic client retry with Cancel. Host-loss recovery was manually retested successfully. Radmin two-machine testing and four-player/fifth-peer acceptance remain deferred. |
-| NET-02 | Networking | Player movement synchronization | Keeps remote player movement and facing consistent | Must candidate | Implemented | PR #8 is merged: MultiplayerSpawner and MultiplayerSynchronizer replicate server-owned Player spawn, movement and facing. Full four-peer acceptance and movement/facing verification after reconnect remain outstanding. |
-| NET-03 | Networking | Server-authoritative combat | Makes firing, hit detection, health and elimination consistent across peers | Must candidate | Implemented | Issue #10 / PR #11 is merged: client sends shot intent, server resolves cooldown/spread/raycast/damage, client predicts presentation, HP uses MultiplayerSynchronizer and server despawns depleted Players. Separate-peer and late-join manual acceptance remains pending. |
-| NET-04 | Networking | Configurable room lobby and spectator roles | Lets a host configure a room and lets players arrange teams before a match | Must candidate | Implemented | Issue #12 / PR #13 is merged: 12 Player slots, 6 Spectator slots, authoritative roles/lineup/config/phase, late-join Spectators and follow-target camera. Separate-peer capacity and UI acceptance remains pending. |
-| NET-05 | Networking | Player disconnect reservation and reconnect | Preserves a Player's Team/Slot and surviving character through a short connection interruption | Must candidate | Implemented | Issue #18 / PR #27 is merged. Owner retested two-instance in-Match Disconnect/reconnect: same character and exact position restored; disconnected character remained stationary/vulnerable; death while disconnected remained eliminated on reconnect. Exact 5s/29s boundaries, expiry fallback/capacity, pending-claim race and repeated cycles remain manual checks. |
-| AI-01 | Opponents | Bot or practice opponent | Enables testing without four human players | Could candidate | Draft | Needed for first slice or use test dummies? |
-| UI-01 | Interface | Combat HUD and status feedback | Communicates essential round and equipment state without exposing exact HP during live combat | Should candidate | Draft | Decide which non-health information is essential to the first mode |
-| UI-02 | Interface | Post-death damage recap | Shows the damage a player dealt after being eliminated | Could candidate | Draft | Presentation, aggregation scope and display duration remain open |
-| AUDIO-01 | Audio | Combat and spatial feedback | Communicates shots, hits, reloads and threats | Could candidate | Draft | 2D audio direction and accessibility |
-| MAP-01 | Content | Additional maps and layouts | Adds variety and replayability | Could candidate | Draft | One strong test arena first |
-| MATCH-01 | Online services | Session creation and joining | Lets four players enter the same match | Should candidate | Draft | Room code, lobby browser or invite flow not decided |
-| META-01 | Meta | Accounts, progression and cosmetics | Supports long-term retention | Won't candidate | Draft | Explicitly outside initial prototype unless re-scoped |
-| DIST-01 | Distribution | itch.io prototype build | Makes the prototype available for external playtesting | Should candidate | Draft | Browser vs downloadable desktop build; export and upload process not decided |
+| CORE-01 | Core loop | Complete Match/Round flow | Clear beginning, stakes and conclusion | Must | Verified | PR #33/#36; owner accepted 1v1 Host/Client phase, score, shooting, side-switch and first-to-7 scope on 2026-12-22. Not 2v2 or physical-network acceptance. |
+| PLAYER-01 | Player | Top-down movement | Positioning and dodging | Must | Implemented | Local WASD movement is integrated; online replication is NET-02. |
+| PLAYER-02 | Player | Aim direction and facing | Readable threat and firing direction | Must | Implemented | Horizontal mouse-driven facing is integrated; vertical aim/final controls remain open. |
+| PLAYER-03 | Player | Circular Player representation | Readable minimal prototype identity | Must | Implemented | Circular Player bodies are integrated. |
+| PLAYER-04 | Player | Fast/slow movement with audible movement noise | Trade speed for stealth/information | Must | Draft | Speeds, sound levels and hearing ranges remain open. |
+| PICKUP-01 | Interaction | Pick up a weapon | Acquire firearms in the arena | Could | Draft | Scope depends on the approved shop/loadout and firearm pickup rules. |
+| ECON-01 | Economy | Match wallet and round rewards | Make equipment choices using earned money | Must | Draft | Tracked by #85/#86; reward values, prices, caps and reset rules are not approved. |
+| COMBAT-01 | Combat | Weapon firing | Primary combat interaction | Must | Implemented | Host-authoritative hitscan is integrated; current authored firearms are Pistol, Light Rifle and Sniper. |
+| COMBAT-02 | Combat | Hit detection and damage | Consistent attack outcomes | Must | Implemented | Host resolves hitscan and damage. |
+| COMBAT-03 | Combat | Death and elimination feedback | Understand combat outcomes | Must | Implemented | Host-owned HP/elimination and replication are integrated. |
+| COMBAT-04 | Combat | Distinct firearm handling | Give firearms different tactical roles | Should | In Progress | WeaponDefinition/runtime separation and three firearms are integrated; Dagger/Heavy Rifle and final trade-offs are tracked by #88. |
+| ITEM-02 | Inventory | Shared carried-item Inventory | Select weapons and objective items consistently | Must | Implemented | Four shared slots, stacks, duplicate item types and InstanceId selection are integrated by #67/#76/#79/#81; Bomb membership remains Bomb-owned. |
+| COMBAT-05 | Combat | Reload | Replenish ammunition during combat | Must | Draft | Ammo, magazine and reload rules are outside the current increment. |
+| COMBAT-06 | Combat | Aimed fire (ADS) | Improve accuracy at movement cost | Must | Draft | Accuracy, movement penalty and input remain undecided. |
+| COMBAT-07 | Combat | Unaimed fire (hip-fire) | Allow mobile fire with wider spread | Must | Draft | Spread and handling remain undecided. |
+| PLAYER-05 | Player | Left/right lean | Peek around cover | Should | Draft | Weapon/camera offset and interaction with visibility/hit detection remain undecided. |
+| PLAYER-06 | Player | Spectate living teammates after elimination | Keep eliminated Players engaged with their Team | Must | In Progress | Core behavior from PR #30 is integrated. Follow-up six-process regression is in Draft PR #95; CI failed on its current head. Issue #19 is currently closed, so reconcile tracking before treating this as Verified. |
+| WORLD-01 | Arena | Compact tactical arena | Create cover and sightline choices | Must | Implemented | Five-zone arena is integrated by PR #15; visual/pathing acceptance is separate. |
+| WORLD-02 | Arena | Physical cover and projectile obstruction | Let geometry block shots | Must | Implemented | Existing solid arena geometry blocks hitscan; keep projectile obstruction distinct from Vision. |
+| VISION-01 | Visibility | Forward FOV and obstacle occlusion | Limit what each Player can see | Must | Verified | Modular map-configured Vision and Host-authoritative visibility integrated by PR #56/#63/#64/#65; owner manually tested and accepted the relevant PR scope. |
+| VISION-02 | Visibility | Day/night FOV profile | Make dark maps more restrictive | Should | Draft | Different profile values are supported as direction; exact day/night tuning and visual lighting remain open. |
+| TEAM-01 | Teams | Team assignment and side rotation | Establish two teams and change physical sides | Must | Implemented | Team A/B assignment and side rotation are integrated. Team A/B to Attacker/Defender role mapping remains an owner decision. |
+| MODE-01 | Game mode | Bomb objective and Round outcomes | Add objective pressure beyond elimination | Must | Verified | PR #54 and deterministic result tests; owner manually accepted the Bomb gameplay PR scope. Exact per-case manual matrix was not transcribed. |
+| BOMB-01 | Objective | Bomb spawn, pickup, carry, drop and plant | Let Attackers activate the objective | Must | Verified | Host-authoritative implementation in PR #54; owner manually accepted its gameplay scope. |
+| BOMB-02 | Objective | Bomb defuse | Let Defenders prevent detonation | Must | Verified | Host-authoritative defuse, cancellation and handoff in PR #54; owner manually accepted its gameplay scope. |
+| BOMB-03 | Objective | Bomb fuse, detonation and ordered result | Create a timed objective outcome | Must | Verified | PR #54 plus deterministic Round-boundary tests; owner manually accepted the delivered gameplay scope. |
+| ITEM-01 | Interaction | Drop or throw carried items | Relinquish or toss carried equipment | Should | Draft | General firearm drop/throw remains distinct from Bomb drop. |
+| ROUND-01 | Match flow | Prepare and Combat phases | Structure repeated Rounds | Must | Verified | PR #33/#36; owner accepted 1v1 Host/Client repeated-round and first-to-7 scope. |
+| NET-01 | Networking | Online session and room capacity | Let Players/Spectators join one Host | Must | Implemented | Host-authoritative ENet and 12-Player/6-Spectator room; PR #77 profiled real multi-process loopback, not physical networking. |
+| NET-02 | Networking | Player movement synchronization | Keep remote movement/facing consistent | Must | Implemented | Server-owned movement and MultiplayerSynchronizer replication are integrated. |
+| NET-03 | Networking | Server-authoritative combat | Keep hit/damage outcomes authoritative | Must | Implemented | Host validates shot intent and resolves cooldown, spread, raycast and damage; 1v1 real shooting was manually exercised. |
+| NET-04 | Networking | Configurable lobby and Player/Spectator roles | Configure rooms and team lineups | Must | Implemented | Authoritative room configuration, role, lineup and late-join Spectator behavior are integrated. |
+| NET-05 | Networking | Reservation and reconnect | Preserve Player identity through brief disconnects | Must | Implemented | PR #27 plus Match/Avatar lifecycle work; owner retested same Avatar/position on reconnect. Boundary/race and physical-network checks remain separate. |
+| AI-01 | Opponents | Bot or practice opponent | Practice without a full human lobby | Could | Draft | Need and behavior remain undecided. |
+| UI-01 | Interface | Connection/lobby and in-match status UI | Understand session and Match state | Should | Verified | Contextual UI, Match HUD and Escape flow integrated by PR #61; owner manually tested and accepted the PR scope. |
+| UI-02 | Interface | Post-death damage recap | Review damage dealt before elimination | Could | Draft | Presentation and aggregation rules remain open. |
+| AUDIO-01 | Audio | Combat/spatial feedback | Hear shots, hits and threats | Could | Draft | Playback wiring, direction and accessibility remain open. |
+| MAP-01 | Content | Additional maps | Add layout variety | Could | Draft | Current focus remains the integrated test arena. |
+| MATCH-01 | Online services | Session creation and joining flow | Enter a multiplayer session | Should | Draft | Direct IP/UDP exists; room code/browser/invite discovery is not decided. |
+| META-01 | Meta | Accounts, progression and cosmetics | Support long-term retention | Won't | Draft | Outside the current prototype scope; no account/save system implied. |
+| DIST-01 | Distribution | itch.io prototype build | Enable external playtesting | Should | Draft | Browser vs downloadable desktop build and export process remain open. |
 
-## Current prototype increment
+## Current delivery focus
 
-The integrated baseline includes local movement/combat (PR #6), host-authoritative multiplayer/lobby (PR #8/#13), server-authoritative combat (PR #11), reconnect reservation (PR #27), eliminated-Player teammate spectating (PR #30), and the elimination-based Match/Round loop (PR #33, merged at `a73f4723`). CORE-01 and ROUND-01 are Verified for the owner-accepted 1v1 Host/Client scope, supported by the PR #36 two-process E2E and the 2026-12-22 manual playtest. This does not establish 2v2/four-player networking, full room capacity, Radmin behavior or Bomb Objective acceptance. Exact HP display is a prototype/debug element, not the intended live-match HUD.
+- The next gameplay track is [Epic #74](https://github.com/TN13007/OnlineGame/issues/74), not a broad architecture rewrite.
+- [Decision #85](https://github.com/TN13007/OnlineGame/issues/85) must resolve the loadout/economy/equipment rules before dependent implementation Issues are marked Ready.
+- The remaining implementation Issues are #86–#93. Their order and dependencies are defined in Epic #74; do not duplicate their detailed acceptance checklists here.
+- [Epic #68](https://github.com/TN13007/OnlineGame/issues/68) remains later maintainability work.
 
-## Product detail
+## Catalog maintenance rules
 
-Detailed weapon groups, economy reward conditions, product decisions and the candidate first-slice sequence are maintained in docs/PROJECT-VISION.md. This catalog stays focused on stable capability IDs, player value, priority, dependencies and lifecycle.
-
-## Candidate first playable slice
-
-The proposed first-slice sequence is maintained in docs/PROJECT-VISION.md so product intent and sequencing have one source.
-
-## Feature lifecycle rules
-
-- Keep one stable ID per capability. Do not renumber IDs when titles change.
-- Split a feature when it contains independently testable player outcomes or separate dependencies.
-- Merge duplicate entries rather than creating parallel names for the same behavior.
-- Link Issues/PRs in the row or in a short detail section when work begins.
-- Update status only from repository evidence and recorded owner decisions.
-- Keep implementation detail in technical documents or Issues, not in this catalog.
-- Record important, difficult-to-reverse product/technical choices in docs/decisions using the decision template.
-
-## Open decisions
-
-The current open product decisions are maintained in docs/PROJECT-VISION.md. Do not duplicate that list here; link relevant decisions from feature rows and Issues when work begins.
+- Keep one stable ID per capability; do not renumber IDs when titles change.
+- Split capabilities when outcomes or dependencies can be accepted independently.
+- Update status only from integrated code and recorded acceptance evidence.
+- Link Issues/PRs where work starts; keep detailed requirements in those Issues.
+- Keep product rules in PROJECT-VISION/decision records and technical ownership in the relevant architecture documents.
