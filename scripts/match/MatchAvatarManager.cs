@@ -481,6 +481,9 @@ public partial class MatchAvatarManager : Node
         }
 
         _avatarsByPeerId[binding.OwnerPeerId] = player;
+        // A replicated OwnerPeerId change can arrive after the Room snapshot. Notify
+        // consumers such as the spectator camera after the registry contains the new key.
+        AvatarChanged?.Invoke();
     }
 
     private void OnPlayerCameraActiveChanged(PlayerController player, bool active)

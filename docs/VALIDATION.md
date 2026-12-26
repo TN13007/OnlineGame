@@ -44,6 +44,10 @@ Run the separate-process host/client integration test:
 
     python tools/run_multiplayer_e2e.py
 
+Run the six-process eliminated-Player spectating regression:
+
+    python tools/run_multiplayer_e2e.py --scenario spectating
+
 Run the opt-in real ENet Host capacity profile after import/build:
 
     python tools/run_host_capacity_profile.py --scenario all --output /tmp/host-capacity-profile.json
@@ -60,7 +64,7 @@ Run the rendered UI smoke screenshot test on Linux with Xvfb and Mesa software O
 
 The test captures the disconnected main screen and hosted Lobby into the output directory, then verifies Host/Disconnect lifecycle cleanup. CI installs Xvfb/Mesa and uploads the PNGs as a workflow artifact.
 
-The single-process test scene exits itself after its assertions. Do not add a short `--quit-after` frame limit; it can terminate the process before the asynchronous lifecycle checks finish. The separate-process runner starts two Godot processes, coordinates them through a temporary readiness file, captures both logs and terminates remaining processes on failure. CI wraps each integration command in a 60-second watchdog.
+The single-process test scene exits itself after its assertions. Do not add a short `--quit-after` frame limit; it can terminate the process before the asynchronous lifecycle checks finish. The existing runner command defaults to the Match scenario; `--scenario spectating` starts one Host and five Clients, and `--scenario all` runs both in sequence. The six-process scenario uses a 120-second internal deadline and CI wraps it in a 150-second watchdog. Both runners capture process logs and terminate remaining processes on failure.
 
 These establish resource import, C# compilation, Godot solution generation and basic main-scene startup.
 

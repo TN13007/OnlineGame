@@ -101,6 +101,9 @@ jobs:
       - name: Test host-client multiplayer across separate processes
         run: timeout 60s python tools/run_multiplayer_e2e.py
 
+      - name: Test eliminated Player spectating across six processes
+        run: timeout 150s python tools/run_multiplayer_e2e.py --scenario spectating
+
       - name: Install virtual display and software OpenGL
         run: |
           sudo apt-get update
