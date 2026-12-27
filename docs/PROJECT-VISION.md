@@ -1,8 +1,8 @@
 # Project Vision — OnlineGame
 
-- **Status:** Draft — product direction confirmed; detailed rules and tuning remain exploratory
+- **Status:** Draft — core economy/equipment rules owner-approved; implementation and remaining balance tuning are in progress
 - **Owner:** Project owner
-- **Last updated:** 2026-12-24
+- **Last updated:** 2026-12-27
 - **Genre direction:** 2D online multiplayer tactical shooter, inspired by Counter-Strike
 - **Engine:** Godot 4.7.2 .NET / C#
 
@@ -42,21 +42,24 @@ These are intended player-facing behaviors, not finalized numeric balance or imp
 
 ## Player Inventory and initial weapon behaviors
 
-Every Player starts a Match with one shared Inventory containing three firearms in this order:
+Every Player starts a Match with two default items in the same four-slot Inventory:
 
-1. **Pistol:** semi-automatic balanced baseline.
-2. **Light Rifle:** automatic while Fire is held; faster follow-up shots with wider spread.
-3. **Sniper:** semi-automatic, long range, higher damage and a slower cadence.
+1. **Pistol:** a free-issued semi-automatic firearm and the ranged fallback.
+2. **Dagger:** a free-issued close-range melee fallback. It is permanent, cannot be dropped or lost on death, and occupies one Inventory slot.
 
-The initial numeric values are prototype tuning, not final balance. Inventory owns item membership and selected-item identity; weapon scenes own their firing behavior. The carried Bomb is another Inventory entry, added and removed only from the Host-authoritative Bomb objective snapshot. It is not a separate equipment slot or a second Bomb ownership authority.
+The Pistol and Dagger each consume one shared Inventory slot. A Player who survives a Round keeps their carried firearms; a Player eliminated during a Round drops every carried firearm, including a previously looted firearm. At the next Prepare, an eliminated Player is issued a free Pistol and retains their Dagger. A surviving Player is not forced to replace their existing firearm with a Pistol.
+
+The intended firearm roster is Pistol, Dagger, Light Rifle, Heavy Rifle and Sniper. Dagger requires a genuine Host-authoritative melee path; it must not be represented as a long hitscan shot. Light Rifle is automatic while Fire is held. Pistol and Sniper fire once per press. Weapon-specific handling and balance remain subject to the approved archetype work and playtesting.
+
+Inventory owns item membership and selected-item identity; weapon scenes own their runtime firing behavior. The carried Bomb is another Inventory entry, added and removed only from the Host-authoritative Bomb objective snapshot. It is not a separate equipment slot or a second Bomb ownership authority.
 
 - Keys 1–4 select the corresponding current Inventory entry; the mouse wheel cycles through carried entries.
-- Fire uses the selected item only when it is a firearm. Holding Fire repeats for Light Rifle; Pistol and Sniper fire once per press.
+- Fire uses the selected usable firearm. Dagger uses its melee interaction when selected.
 - G drops the Bomb only when its Inventory entry is selected.
 - E plant/defuse behavior is independent of selected Inventory entry. Changing items does not interrupt planting.
-- Ammunition, magazine, reserve ammo and reload are not implemented in this increment; the HUD must not invent ammo values.
+- Ammunition, magazine, reserve ammo and reload are not implemented; the HUD must not invent ammo values.
 
-The first fixed loadout proves weapon identity and common item selection. Purchasing, economy, item pickup/drop for firearms and the remaining weapon families are separate increments.
+**Integrated-code boundary:** at the `main` baseline recorded in this document, the existing Player scene still starts with Pistol, Light Rifle and Sniper. The Pistol + Dagger starting loadout, death-drop/retention loop and melee Dagger are approved product rules, but are not yet implemented. Do not treat this Vision update as evidence that runtime behavior has changed.
 
 ## Visibility and map lighting
 
@@ -90,6 +93,88 @@ Round resolution:
 - Defenders win if they successfully defuse the bomb.
 
 The Bomb Site is map-authored. Planting requires the living, connected Attacker carrier to hold E while stationary inside a valid site; the selected equipment slot does not matter. Configurable defaults are 3 seconds to plant, 5 seconds to defuse and 40 seconds for the fuse. Defuse requires a living, connected Defender inside the planted Bomb's defuse area; release, leaving range, death or disconnect resets progress. Bomb is an entry in the shared Player Inventory, and G drops it only while that entry is selected. Buy-economy tuning and weapon drop/throw rules remain open.
+
+## Approved economy and between-Round equipment rules (2026-12-27)
+
+The owner approved the following core rules. Their implementation is tracked by Epic #74 and Issues #85–#93. Values explicitly marked TBD are not approved for implementation tuning and must not be guessed.
+
+### Match wallet and rewards
+
+- Each MatchPlayer has an independent wallet keyed by stable MatchPlayerId, not PeerId or Avatar instance.
+- Starting cash is **$800**.
+- Cash persists through Rounds, death, Avatar reset and valid reconnect within the same Match. A new Match starts a new wallet; there is no account/save persistence.
+- Death and losing a Round do not remove existing cash. The maximum wallet balance is **TBD**.
+- Team result rewards are credited individually to participating MatchPlayers using the following table:
+
+| Team Round result | Cash reward per Player |
+|---|---:|
+| Win | $3,000 |
+| First consecutive loss | $1,900 |
+| Second consecutive loss | $2,400 |
+| Third and later consecutive loss | $2,900 |
+| Draw | $2,000 |
+
+- Consecutive losses are tracked per Team. A Team win resets its loss streak. A draw neither increments nor resets the streak.
+- Individual rewards are credited to the responsible MatchPlayer:
+
+| Action | Cash reward |
+|---|---:|
+| Kill with Pistol | $300 |
+| Kill with Dagger | $600 |
+| Kill with Light Rifle | $300 |
+| Kill with Heavy Rifle | $300 |
+| Kill with Sniper | $100 |
+| Successful Bomb plant | $300 |
+| Successful Bomb defuse | $300 |
+
+- Weapon-dependent kill reward uses the Host-resolved weapon definition, including a firearm looted from the opposing Team. Plant/defuse rewards belong to the Player who completed that action.
+- Each committed Round is settled at most once. Client claims, duplicate events and late events cannot create rewards or alter the authoritative RoundResult.
+- Whether forfeited/disconnected non-participants receive the Team payout remains to be explicitly defined. No assist, survival or MVP reward is included in this ruleset.
+
+### Prepare shop and accepted prices
+
+- The existing Prepare phase is the buy window (20 seconds by default). Do not add a separate global Buy phase for the shop.
+- Purchases close when Combat begins. The first version is buy-only: no selling or refunds.
+- The Host validates Match/Player eligibility, active phase, item definition, authoritative price, wallet balance and Inventory capacity. A rejected purchase changes neither cash nor Inventory.
+- Accepted initial prices:
+
+| Item | Price |
+|---|---:|
+| Light Rifle | $2,700 |
+| Heavy Rifle | $3,300 |
+| Sniper | $4,500 |
+| HE grenade | $300 |
+| Flashbang | $200 |
+| Smoke grenade | $300 |
+| Pistol fallback | Free issue |
+| Dagger fallback | Free issue |
+| Light Armor | TBD |
+
+### Light Armor
+
+- Light Armor is a separate Armor value/pool, not an Inventory item; it does not consume one of the four shared Inventory slots.
+- A Player can buy Light Armor during Prepare.
+- Armor absorbs damage before the remaining damage reaches HP. The exact starting/max Armor points, price and damage-to-Armor conversion are **TBD**.
+- A Player who survives keeps their remaining Armor into the next Round. An eliminated Player loses all Armor; it is destroyed and cannot be looted.
+
+### Firearm death drops and looting
+
+- On elimination, every firearm carried by that Player drops into the world. This includes the default Pistol, purchased firearms and firearms previously looted from the opposing Team.
+- The Dagger is the permanent melee fallback and never drops.
+- Any eligible living Player may pick up a dropped firearm, regardless of which Team originally owned it. Pickup adds the exact firearm instance; it never silently replaces another Inventory entry.
+- If the looter survives the Round, that same firearm instance (same InstanceId) remains in their Inventory across the Round boundary. If the looter is later eliminated, the firearm drops again.
+- Firearms still on the ground are removed at Round end. The next Prepare does not recreate ground weapons.
+- An eliminated Player receives a free Pistol at the next Prepare; a surviving Player keeps their existing firearm loadout.
+- Voluntary/manual firearm drop controls, throwing physics and range are not included in this approval.
+
+### Utility retention and shared capacity
+
+- HE, Flashbang and Smoke are the initial utility set. Utility is stackable; a successful use consumes exactly one unit.
+- Unused utility remains in Inventory when its owner is eliminated and persists into later Rounds. Death does not remove stored utility.
+- Each Inventory entry consumes one of four shared slots. A utility stack consumes one slot up to its authored MaxStack. Exact MaxStack and grenade fuse, throw, range, radius, duration and effect tuning remain **TBD**.
+- The objective Bomb consumes one of the same four slots. If a Player's Inventory is full, Bomb pickup is rejected using the existing Bomb contract; the Player must intentionally free capacity. The system must not silently discard or replace another carried item.
+- Pistol and Dagger each occupy one slot. Firearms occupy one slot per instance. Light Armor occupies no Inventory slot.
+- BombObjectiveRuntime remains the only owner of objective Bomb carrier and state transitions. These economy/equipment rules do not change Bomb plant, defuse, fuse, Round outcome ordering or Match scoring.
 
 ## Inspiration and boundaries
 
@@ -165,10 +250,11 @@ This is an intermediate local test increment. It does not implement the intended
 
 ## Shared equipment capacity
 
-- Every Player has four Inventory slots shared by firearms, the carried Bomb and equipment.
-- Each occupied entry consumes one slot. Non-stackable firearms use one slot per runtime instance; duplicate firearm types are allowed.
-- Stackable equipment uses one slot per stack, with the per-item maximum authored in its item definition.
-- Carrying the Bomb consumes one of the same four slots. Players therefore trade weapon capacity for utility equipment.
+- Every Player has four Inventory slots shared by firearms, the carried Bomb and utility equipment.
+- Starting Pistol and Dagger each consume one slot. Every non-stackable firearm instance consumes one slot; duplicate firearm types are allowed.
+- Each stackable utility stack consumes one slot up to its authored MaxStack.
+- The carried objective Bomb consumes one of the same four slots. If there is no free slot, pickup is rejected; the game does not silently remove another item.
+- Light Armor is a separate Armor pool and consumes no Inventory slot.
 - Item type identity and individual carried-instance identity are separate.
 
 ## Product principles
@@ -186,11 +272,11 @@ This is an intermediate local test increment. It does not implement the intended
 - Exact arena dimensions, movement speed and collision feel.
 - Aim model: mouse-directed, movement-relative or another scheme.
 - Exact control mapping.
-- Buy economy values: starting funds, weapon prices, exact round/kill/objective rewards, loss-bonus progression, money cap and halftime reset behavior. The CS:GO-style reward categories are confirmed; numeric tuning is open.
+- Remaining economy tuning: maximum wallet balance and eligibility/payout behavior for forfeited Players. Starting cash ($800), team result rewards, loss-streak progression and individual kill/plant/defuse rewards are approved.
 - Weapon handling, recoil, spread, reload, ADS tuning, hip-fire spread, and equipment depth. Initial weapon groups are confirmed as pistol, dagger, light rifle, heavy rifle, and sniper; detailed stats and balance are deferred.
 - Movement speeds, movement-noise levels and hearing ranges.
 - Lean controls, weapon offset, slight camera shift, and interaction with cover, visibility, projectile origin and hit detection.
-- Weapon drop/throw rules, including eligible weapons, throw behavior and pickup rules. Bomb drop is already defined: G while the Bomb Inventory entry is selected; it has no throw velocity.
+- Voluntary/manual firearm drop controls and throwing physics/range remain open. Death-drop of every firearm, cross-Team firearm pickup, survival retention by the same InstanceId and Round-end cleanup are approved. Bomb drop is already defined: G while the Bomb Inventory entry is selected; it has no throw velocity.
 - BombSpawnPoint and Bomb Sites are map-authored. The current Bomb defaults are configurable: plant 3 seconds, defuse 5 seconds, fuse 40 seconds and an unplanted Round clock of 100 seconds (Room may override the Round clock).
 - Match progression is defined: first to 7 Round wins, side switch after every 3 played Rounds, and continue beyond 12 Rounds if neither Team has reached 7.
 - Exact day/night field-of-view angles and vision radii, fog-of-war presentation, and detailed visibility/lighting implementation.
@@ -222,12 +308,13 @@ Specific metrics and acceptance thresholds will be defined after the first playa
 
 These decisions materially affect the first slice and must not be silently assumed:
 
-1. **Combat controls:** movement, Fire, Inventory selection and Bomb interactions are set for the first increment: 1–4 selects the Inventory entry, mouse wheel cycles, E plants/defuses regardless of selection, and G drops only the selected Bomb entry. ADS, leaning, weapon drop/throw, purchase and reload controls remain open.
-2. **Combat feel:** what movement speeds and sound/hearing ranges should apply to fast/slow movement; how much should ADS slow movement and improve accuracy; what hip-fire spread, weapon behavior and time-to-kill should the first weapon use?
-3. **Buy economy values:** what starting budget, weapon prices, round rewards, kill rewards, objective rewards and loss-bonus progression should be used?
-4. **Weapon drops:** should non-Bomb weapons be droppable or throwable, and how should those items be picked up?
-5. **Visibility tuning and presentation:** what field-of-view angles and vision radii should apply by map lighting profile, and how should unseen areas be displayed?
-6. **Connection flow:** how should players join a session (for example, room code, lobby browser or direct invite)?
-7. **itch.io delivery:** browser build or downloadable desktop build first?
+1. **Combat controls:** 1–4 selects an Inventory entry, the mouse wheel cycles, E plants/defuses regardless of selection, and G drops only the selected Bomb entry. ADS, leaning, voluntary firearm drop/throw and reload controls remain open.
+2. **Combat feel:** movement speeds and sound/hearing ranges; ADS movement/accuracy trade-off; hip-fire spread, detailed weapon handling and time-to-kill.
+3. **Remaining economy/equipment tuning:** maximum wallet balance; Light Armor price, Armor points and damage conversion; utility MaxStack and grenade fuse/throw/range/radius/duration/effect values; whether forfeited Players receive the Team result payout.
+4. **Weapon handling:** exact firearm values and balance/playtest, including Dagger melee reach/cooldown and each weapon's drawback.
+5. **Team roles:** which Match Team A/B receives Attacker/Defender roles. Physical spawn-side rotation does not define this mapping.
+6. **Visibility tuning and presentation:** field-of-view angles and vision radii per map lighting profile and unseen-area presentation.
+7. **Connection flow:** room code, lobby browser or direct invite.
+8. **itch.io delivery:** browser build or downloadable desktop build first.
 
 Record accepted answers in this document or a decision record, then update the feature catalog and relevant Issues.
