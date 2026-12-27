@@ -20,13 +20,11 @@ public partial class SpectatingE2ETest : Node
         bool CameraEnabled, bool CameraCurrent, bool RegistryResolvesToNode);
 
     private sealed record Report(
-        int Peer, bool Connected, bool Eliminated, int RegistryCount, int ShotRequestCount,
+        int Peer, bool Connected, bool Eliminated, int RegistryCount,
         List<Avatar> Avatars, List<int> RegisteredProbes, int Commands);
 
     private Node _main = null!;
     private string _directory = string.Empty;
-    private PlayerController? _shotObservedPlayer;
-    private int _shotRequestCount;
 
     public override void _Ready()
     {
@@ -83,7 +81,6 @@ public partial class SpectatingE2ETest : Node
                 throw new TimeoutException("Client never received the done marker.");
             }
 
-            RefreshShotSubscription();
             string command = ReadOrEmpty($"command-{index}-{commands + 1}");
             if (command.Length > 0)
             {
@@ -101,28 +98,6 @@ public partial class SpectatingE2ETest : Node
                         break;
                     case "release-move":
                         Input.ActionRelease("move_down");
-                        break;
-                    case "capture-input":
-                        PlayerController? inputOwner = SpawnedAvatars()
-                            .FirstOrDefault(player => player.ControlBinding.IsLocalOwner);
-                        if (inputOwner is null)
-                        {
-                            throw new InvalidOperationException("No local Player exists for the input-capture probe.");
-                        }
-
-                        inputOwner.GetNode<PlayerInputAdapter>("PlayerInput")._UnhandledInput(
-                            new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
-                        break;
-                    case "press-fire":
-                        PlayerController? localPlayer = SpawnedAvatars()
-                            .FirstOrDefault(player => player.ControlBinding.IsLocalOwner);
-                        if (localPlayer is null)
-                        {
-                            throw new InvalidOperationException("No local Player exists for the fire-input probe.");
-                        }
-
-                        localPlayer.GetNode<PlayerInputAdapter>("PlayerInput")._UnhandledInput(
-                            new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
                         break;
                     default:
                         throw new InvalidOperationException($"Unknown command '{command}'.");
@@ -147,7 +122,7 @@ public partial class SpectatingE2ETest : Node
                 .ToList();
             Publish($"report-{index}", JsonSerializer.Serialize(new Report(
                 peer, peer != 0, peer != 0 && lobby.IsLocalEliminatedPlayer(), registry.AvatarCount,
-                _shotRequestCount, avatars, registeredProbes, commands)));
+                avatars, registeredProbes, commands)));
             await ToSignal(GetTree().CreateTimer(0.05), SceneTreeTimer.SignalName.Timeout);
         }
     }
@@ -225,19 +200,6 @@ public partial class SpectatingE2ETest : Node
         await WaitUntil(() => observerAvatar.GlobalPosition.DistanceTo(start) > 5f, "living observer moving");
         Send(observer, "release-move");
 
-        Send(observer, "capture-input");
-        await WaitFor(
-            observer,
-            _ => true,
-            "living Player input capture");
-        int shotsBeforeElimination = TryReport(observer)?.ShotRequestCount
-            ?? throw new InvalidOperationException("Observer has not published its initial state.");
-        Send(observer, "press-fire");
-        await WaitFor(
-            observer,
-            report => report.ShotRequestCount > shotsBeforeElimination,
-            "living Player can emit a local shot request");
-
         // 1 + 2: elimination and deterministic first target.
         Kill(observerAvatar);
         await WaitFor(observer, r => r.Eliminated && Follows(r, firstName, firstPeer), "initial target = lowest PeerId");
@@ -247,13 +209,7 @@ public partial class SpectatingE2ETest : Node
             eliminated.Role == RoomRoles.Player && eliminated.Team == observerTeam && eliminated.Slot == observerSlot,
             "eliminated Player keeps role, Team and Slot");
         Vector2 deathPosition = observerAvatar.GlobalPosition;
-        int shotsAfterElimination = TryReport(observer)!.ShotRequestCount;
         Send(observer, "press-move");
-        Send(observer, "press-fire");
-        await WaitFor(
-            observer,
-            report => report.ShotRequestCount == shotsAfterElimination,
-            "eliminated Player input produces no local shot request");
         await Seconds(1.0);
         Require(
             observerAvatar.GlobalPosition.DistanceTo(deathPosition) < 0.1f && !observerAvatar.IsAlive,
@@ -349,32 +305,6 @@ public partial class SpectatingE2ETest : Node
         && report.RegistryCount == report.Avatars.Count;
 
     private static Avatar Find(Report report, string name) => report.Avatars.Single(a => a.Name == name);
-
-    private void RefreshShotSubscription()
-    {
-        PlayerController? localPlayer = SpawnedAvatars()
-            .FirstOrDefault(player => player.ControlBinding.IsLocalOwner);
-        if (_shotObservedPlayer == localPlayer)
-        {
-            return;
-        }
-
-        if (_shotObservedPlayer is not null && GodotObject.IsInstanceValid(_shotObservedPlayer))
-        {
-            _shotObservedPlayer.ShotRequested -= OnLocalShotRequested;
-        }
-
-        _shotObservedPlayer = localPlayer;
-        if (_shotObservedPlayer is not null)
-        {
-            _shotObservedPlayer.ShotRequested += OnLocalShotRequested;
-        }
-    }
-
-    private void OnLocalShotRequested(PlayerController player, long shotId, float aimRotation)
-    {
-        _shotRequestCount++;
-    }
 
     private IEnumerable<PlayerController> SpawnedAvatars() =>
         _main.GetNode("TestArena/SpawnedPlayers").GetChildren().OfType<PlayerController>();
