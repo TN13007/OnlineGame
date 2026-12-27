@@ -92,7 +92,7 @@ Round resolution:
 - Attackers win if the bomb detonates before a successful defuse.
 - Defenders win if they successfully defuse the bomb.
 
-The Bomb Site is map-authored. Planting requires the living, connected Attacker carrier to hold E while stationary inside a valid site; the selected equipment slot does not matter. Configurable defaults are 3 seconds to plant, 5 seconds to defuse and 40 seconds for the fuse. Defuse requires a living, connected Defender inside the planted Bomb's defuse area; release, leaving range, death or disconnect resets progress. Bomb is an entry in the shared Player Inventory, and G drops it only while that entry is selected. Buy-economy tuning and weapon drop/throw rules remain open.
+The Bomb Site is map-authored. Planting requires the living, connected Attacker carrier to hold E while stationary inside a valid site; the selected equipment slot does not matter. Configurable defaults are 3 seconds to plant, 5 seconds to defuse and 40 seconds for the fuse. Defuse requires a living, connected Defender inside the planted Bomb's defuse area; release, leaving range, death or disconnect resets progress. Bomb is an entry in the shared Player Inventory, and G drops it only while that entry is selected. Core economy and death-drop/looting rules are recorded in the approved section below; maximum wallet balance and Armor/utility tuning remain open, as do voluntary firearm drop/throw controls.
 
 ## Approved economy and between-Round equipment rules (2026-12-27)
 
