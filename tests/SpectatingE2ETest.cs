@@ -122,7 +122,7 @@ public partial class SpectatingE2ETest : Node
                         }
 
                         localPlayer.GetNode<PlayerInputAdapter>("PlayerInput")._UnhandledInput(
-                            new InputEventAction { Action = "fire", Pressed = true });
+                            new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
                         break;
                     default:
                         throw new InvalidOperationException($"Unknown command '{command}'.");
