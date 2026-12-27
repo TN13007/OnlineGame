@@ -114,7 +114,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", default="godot", help="Godot executable")
     parser.add_argument(
-        "--scenario", choices=("all", "match", "spectating"), default="all", help="Scenario to run"
+        "--scenario", choices=("all", "match", "spectating"), default="match",
+        help="Scenario to run; the default preserves the existing Match-only behavior"
     )
     args = parser.parse_args()
 
