@@ -12,16 +12,6 @@ This file contains only active unresolved findings and decisions. Resolved evide
 
 ## Current unresolved findings
 
-### SPECTATING-E2E-01 — Six-process eliminated-Player spectator regression
-
-- **Recorded:** 2026-12-25.
-- **Tracking:** [Draft PR #95](https://github.com/TN13007/OnlineGame/pull/95); it references [Issue #19](https://github.com/TN13007/OnlineGame/issues/19), which is currently closed.
-- **Head:** `0619d5cffd817e34dd202ce79f872b647f0eadc4`, based on main `f3fcfe01a7fb530f530a369b6d70c7148bdb60f1`.
-- **CI:** [Run #51839439089](https://github.com/TN13007/OnlineGame/actions/runs/51839439089) failed at the six-process spectating step. Repository validation, validator tests, resource import, C# build, solution generation, main-scene smoke, Vision checks/profile, Host shutdown/port reuse and the existing two-process Host/Client test passed in that run.
-- **Coverage intended:** one Host + five Clients; target selection/reassignment, zero-target camera clearing, reconnect/PeerId rebind, per-process SceneTree/registry agreement and eliminated-Player input gating.
-- **Limitations:** the CI run is loopback on one machine. It does not prove physical two-machine/Radmin behavior or manual Previous/Next camera usability. The local shot-request probe is not an adversarial RPC/security test.
-- **Next check:** inspect the failed step's captured output, fix the demonstrated cause and rerun the same scenario plus full CI on the new exact head. Reconcile the closed Issue #19 with PR #95 before closing/marking the follow-up accepted.
-
 ### NET-LIFE-02 — Cancel behavior during reconnect is not manually confirmed
 
 - **First reported:** 2026-12-18.
@@ -35,6 +25,13 @@ This file contains only active unresolved findings and decisions. Resolved evide
 - **Unresolved:** the product docs do not establish which Match team (A/B) receives the Attacker or Defender role. Physical spawn-side rotation does not define that mapping.
 - **Next check:** obtain the owner's decision before changing team-role assignment or Bomb-mode behavior. Keep this as an explicit design discussion, not an implementation assumption.
 
-## Pending product decision
+## Approved product rules and remaining decisions
 
-[Issue #85](https://github.com/TN13007/OnlineGame/issues/85) is the decision gate for starting loadout, wallet/rewards, shop rules, weapon retention/drop and grenade behavior. The proposals in that Issue are not approved rules; do not implement or copy them into PROJECT-VISION until the owner accepts them.
+The owner approved the core starting loadout, Match wallet lifetime, $800 starting cash, Round payout/loss-streak and personal reward tables, buy-only Prepare shop direction, firearm death-drop/cross-Team looting/survival retention, utility retention after death, and separate non-slot Light Armor on 2026-12-27. The rules are recorded in [PROJECT-VISION.md](PROJECT-VISION.md) and [Issue #85](https://github.com/TN13007/OnlineGame/issues/85).
+
+### ECON-EQUIPMENT-01 — Remaining balance and edge decisions
+
+- **Approved core:** see PROJECT-VISION and Issue #85; do not revert to the former three-free-firearm starting loadout in new design work.
+- **Still open:** maximum wallet balance; Light Armor price, starting/max points and damage conversion; utility MaxStack and exact grenade fuse/throw/range/radius/duration/effect parameters; whether forfeited Players receive the Team result payout; voluntary/manual firearm drop controls.
+- **Also unresolved:** Team A/B to Attacker/Defender assignment. Physical side rotation does not define this mapping.
+- **Next:** implement the settled Match wallet and idempotent Round reward core in #86 without inventing the remaining tunables. Keep shop, Armor and grenade value tuning dependent on their explicit decisions.

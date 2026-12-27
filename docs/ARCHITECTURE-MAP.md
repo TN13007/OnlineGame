@@ -1,6 +1,6 @@
 # Architecture Map — OnlineGame
 
-**Reviewed against:** `main` at `e4270184c09dcbfb9d90d56abf21a05331354e03` (2026-12-25).
+**Reviewed against:** `main` at `2dfc4d6cea0359420fee4efbf74b48c2372f5b2c` (2026-12-27).
 **Detailed contracts:** [Player Architecture](PLAYER-ARCHITECTURE.md) and [System Lifecycle](SYSTEM-LIFECYCLE.md) remain the deeper references; this map is the cross-subsystem overview.  
 **Purpose:** record the implementation that exists today so future changes can preserve ownership and dependency direction. This is an as-built map, not a proposal to migrate the game to another architecture.
 
@@ -26,7 +26,7 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 | Match-local identity, frozen Team/Slot, current PeerId binding and permanent Forfeit | `MatchController` / `MatchRoster` | Room validates a resume claim; Main requests a rebind after that claim succeeds |
 | Score, played-round count, role assignment and physical side rotation | `MatchRuntime` | Main reads results and asks Room to end the Match when the target score is reached |
 | Round phase/timer and MatchPlayerId-keyed elimination | `RoundController` / `RoundParticipantState` | Main asks for Avatar reset/release; Bomb mode can own ordered outcome calculation during an active Bomb Match |
-| Player Avatar creation, registration, indexes, reset and release | `MatchAvatarManager` | Main requests lifecycle operations; other systems resolve Players through its registries |
+| Player Avatar creation, registration, indexes, reset and release | `MatchAvatarManager` | Main requests lifecycle operations; other systems resolve Players through its registries. On replicated OwnerPeerId rebind, it updates the PeerId index before emitting `AvatarChanged` so Main can refresh dependent spectator state against the new registry. |
 | Player HP/alive invariant | `PlayerState` | PlayerRuntime coordinates use cases; Godot adapters replicate/project state |
 | Player movement command buffering and stale-input timeout | `PlayerRuntime` | `PlayerSimulationAdapter` ticks it; `PlayerMovement` implements `IPlayerMotor` |
 | Player's four shared carried-item slots, item instances, stack quantities and selected `InstanceId` | `PlayerInventory` | Accepts item intents and projects carried entries; it does not own Bomb objective state or network permission |

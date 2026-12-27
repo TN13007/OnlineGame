@@ -1,9 +1,9 @@
 # Project Status
 
-**Reviewed:** 2026-12-26  
-**Integrated baseline:** `main` at `f3fcfe01a7fb530f530a369b6d70c7148bdb60f1`  
-**Main CI:** [Godot C# CI run #51838948467](https://github.com/TN13007/OnlineGame/actions/runs/51838948467) — Passed on this exact commit.  
-**Active follow-up:** [Draft PR #95](https://github.com/TN13007/OnlineGame/pull/95), based on this main commit.
+**Reviewed:** 2026-12-27  
+**Integrated baseline:** `main` at `2dfc4d6cea0359420fee4efbf74b48c2372f5b2c`  
+**Main CI:** [Godot C# CI run #52139200272](https://github.com/TN13007/OnlineGame/actions/runs/52139200272) — Passed on this exact commit.  
+**Latest merged follow-up:** [PR #97](https://github.com/TN13007/OnlineGame/pull/97) — six-process eliminated-Player spectating regression and PeerId rebind refresh.
 
 ## Integrated baseline
 
@@ -23,17 +23,18 @@
 - **Bomb Objective and result ordering:** owner confirmed manual testing and acceptance of the gameplay delivered by PR #54 before merge. The exact per-case Host/Client matrix was not transcribed; do not invent additional test observations.
 - **Vision and contextual UI:** owner manually tested and accepted the relevant merged PRs (#56/#65 and #61). This records acceptance of the tested scope, not a claim of full-capacity physical-network testing.
 - **Room capacity/performance:** PR #77 profiled a real multi-process loopback ENet Host at 1v1 and configured maximum capacity (12 Players + 6 Spectators). This is not a Radmin, NAT or separate-machine performance test.
-- **Spectating follow-up:** [PR #95](https://github.com/TN13007/OnlineGame/pull/95) is Draft. Its six-process test step failed on head `0619d5cffd817e34dd202ce79f872b647f0eadc4` in [CI run #51839439089](https://github.com/TN13007/OnlineGame/actions/runs/51839439089); earlier validation, import, build, smoke and two-process steps passed. The cause is not recorded here. PR #95 does not establish manual Previous/Next camera usability or physical two-machine acceptance. Issue #19 is currently closed although PR #95 still references it; reconcile tracking when reviewing that PR. Do not mark this follow-up Verified from the failed run.
+- **Spectating follow-up:** [PR #97](https://github.com/TN13007/OnlineGame/pull/97) merged as `2dfc4d6cea0359420fee4efbf74b48c2372f5b2c`. Push CI [#52138923963](https://github.com/TN13007/OnlineGame/actions/runs/52138923963) and PR CI [#52138930341](https://github.com/TN13007/OnlineGame/actions/runs/52138930341) both passed on exact head `305ae0a7e3904af8453e0748e9bb0b87fa063426`; main CI #52139200272 passed on the merge commit. The six-process loopback regression covers one Host and five Clients. Manual Previous/Next camera usability and physical two-machine/Radmin acceptance remain unverified.
 - **Other network acceptance:** manual Cancel during reconnect backoff and an in-progress retry remains unverified. Four-human 2v2 and physical two-machine/Radmin behavior are not established by the current 1v1 playtest.
 
 ## Active work and decisions
 
 - [Epic #74 — Weapon, equipment and economy](https://github.com/TN13007/OnlineGame/issues/74) is the next gameplay track.
-  - [#85](https://github.com/TN13007/OnlineGame/issues/85) is the decision gate. Starting loadout, wallet/rewards, prices, selling, death/drop and grenade rules are still proposals/open decisions.
-  - [#86](https://github.com/TN13007/OnlineGame/issues/86) economy and [#88](https://github.com/TN13007/OnlineGame/issues/88) weapon archetypes can proceed after the relevant #85 decisions are accepted.
-  - [#87](https://github.com/TN13007/OnlineGame/issues/87) shop depends on the approved economy and item catalog. [#89](https://github.com/TN13007/OnlineGame/issues/89) covers firearm pickup/drop. [#90–#93](https://github.com/TN13007/OnlineGame/issues/90) cover throwable lifecycle and HE/Flash/Smoke.
+  - [#85](https://github.com/TN13007/OnlineGame/issues/85) records the owner-approved core economy/equipment rules from 2026-12-27. Remaining decisions are wallet cap, Light Armor price/points/mitigation, grenade stack/effect tuning, forfeited-player payout eligibility and voluntary firearm drop controls.
+  - [#86](https://github.com/TN13007/OnlineGame/issues/86) is the next implementation slice: Match-scoped wallets and idempotent Round rewards.
+  - [#88](https://github.com/TN13007/OnlineGame/issues/88) can develop the approved firearm roster and default Dagger melee. [#87](https://github.com/TN13007/OnlineGame/issues/87) shop depends on wallet and item/Armor definitions.
+  - [#89](https://github.com/TN13007/OnlineGame/issues/89) implements firearm death-drop/looting/retention. [#90–#93](https://github.com/TN13007/OnlineGame/issues/90) cover utility lifecycle and HE/Flash/Smoke.
 - [Epic #68](https://github.com/TN13007/OnlineGame/issues/68) remains open for later RoomLobby/Main maintainability work and conditional review. It is not the immediate gameplay path.
-- No economy/loadout/grenade rules were changed during this documentation reconciliation. Keep [PROJECT-VISION.md](PROJECT-VISION.md) unchanged until the owner accepts the relevant decisions.
+- Core starting loadout, wallet lifetime, reward tables, buy-only Prepare shop direction, death/retention rules and initial utility prices are owner-approved and recorded in [PROJECT-VISION.md](PROJECT-VISION.md) and Issue #85. Remaining tuning values are explicitly marked TBD; code behavior has not yet been changed by this product decision.
 
 ## Canonical document routing
 

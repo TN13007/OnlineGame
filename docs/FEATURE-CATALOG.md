@@ -1,7 +1,7 @@
 # Feature Catalog — OnlineGame
 
-- **Last updated:** 2026-12-26
-- **Baseline:** `main` at `f3fcfe01a7fb530f530a369b6d70c7148bdb60f1`
+- **Last updated:** 2026-12-27
+- **Baseline:** `main` at `2dfc4d6cea0359420fee4efbf74b48c2372f5b2c`
 - **Product source:** [PROJECT-VISION.md](PROJECT-VISION.md)
 - **Implementation truth:** code, scenes and resources on `main`; acceptance is recorded separately.
 
@@ -32,18 +32,19 @@ Priority is provisional and is not a delivery commitment.
 | PLAYER-02 | Player | Aim direction and facing | Readable threat and firing direction | Must | Implemented | Horizontal mouse-driven facing is integrated; vertical aim/final controls remain open. |
 | PLAYER-03 | Player | Circular Player representation | Readable minimal prototype identity | Must | Implemented | Circular Player bodies are integrated. |
 | PLAYER-04 | Player | Fast/slow movement with audible movement noise | Trade speed for stealth/information | Must | Draft | Speeds, sound levels and hearing ranges remain open. |
-| PICKUP-01 | Interaction | Pick up a weapon | Acquire firearms in the arena | Could | Draft | Scope depends on the approved shop/loadout and firearm pickup rules. |
-| ECON-01 | Economy | Match wallet and round rewards | Make equipment choices using earned money | Must | Draft | Tracked by #85/#86; reward values, prices, caps and reset rules are not approved. |
+| PICKUP-01 | Interaction | Pick up a weapon | Acquire firearms in the arena | Could | Ready | Owner-approved: any eligible Player may loot a dropped firearm from either Team; a surviving looter retains the exact InstanceId across Rounds. Runtime implementation is tracked by #89. |
+| ECON-01 | Economy | Match wallet and round rewards | Make equipment choices using earned money | Must | Draft | Core rules approved 2026-12-27: $800 starting cash, MatchPlayerId wallet lifetime, team payout/loss streak and personal kill/plant/defuse rewards. Wallet cap and forfeit payout eligibility remain open; implementation is tracked by #86. |
 | COMBAT-01 | Combat | Weapon firing | Primary combat interaction | Must | Implemented | Host-authoritative hitscan is integrated; current authored firearms are Pistol, Light Rifle and Sniper. |
 | COMBAT-02 | Combat | Hit detection and damage | Consistent attack outcomes | Must | Implemented | Host resolves hitscan and damage. |
 | COMBAT-03 | Combat | Death and elimination feedback | Understand combat outcomes | Must | Implemented | Host-owned HP/elimination and replication are integrated. |
-| COMBAT-04 | Combat | Distinct firearm handling | Give firearms different tactical roles | Should | In Progress | WeaponDefinition/runtime separation and three firearms are integrated; Dagger/Heavy Rifle and final trade-offs are tracked by #88. |
-| ITEM-02 | Inventory | Shared carried-item Inventory | Select weapons and objective items consistently | Must | Implemented | Four shared slots, stacks, duplicate item types and InstanceId selection are integrated by #67/#76/#79/#81; Bomb membership remains Bomb-owned. |
+| COMBAT-04 | Combat | Distinct firearm handling | Give firearms different tactical roles | Should | In Progress | WeaponDefinition/runtime separation and Pistol, Light Rifle, Sniper are integrated. Dagger is owner-approved as the permanent default melee item; Heavy Rifle and distinct handling are tracked by #88. |
+| ARMOR-01 | Equipment | Light Armor | Add a purchasable damage-absorption pool | Should | Draft | Owner-approved as a separate value outside shared Inventory; death destroys it. Price, Armor points and damage conversion remain TBD; tracked by #85/#87. |
+| ITEM-02 | Inventory | Shared carried-item Inventory | Select weapons and objective items consistently | Must | Implemented | Four shared slots, stacks, duplicate item types and InstanceId selection are integrated by #67/#76/#79/#81; Bomb membership remains Bomb-owned. Light Armor is approved as a separate non-slot Armor pool. |
 | COMBAT-05 | Combat | Reload | Replenish ammunition during combat | Must | Draft | Ammo, magazine and reload rules are outside the current increment. |
 | COMBAT-06 | Combat | Aimed fire (ADS) | Improve accuracy at movement cost | Must | Draft | Accuracy, movement penalty and input remain undecided. |
 | COMBAT-07 | Combat | Unaimed fire (hip-fire) | Allow mobile fire with wider spread | Must | Draft | Spread and handling remain undecided. |
 | PLAYER-05 | Player | Left/right lean | Peek around cover | Should | Draft | Weapon/camera offset and interaction with visibility/hit detection remain undecided. |
-| PLAYER-06 | Player | Spectate living teammates after elimination | Keep eliminated Players engaged with their Team | Must | In Progress | Core behavior from PR #30 is integrated. Follow-up six-process regression is in Draft PR #95; CI failed on its current head. Issue #19 is currently closed, so reconcile tracking before treating this as Verified. |
+| PLAYER-06 | Player | Spectate living teammates after elimination | Keep eliminated Players engaged with their Team | Must | In Progress | PeerId registry refresh fix and six-process Host + five Client regression merged in PR #97; push/PR CI passed on exact head `305ae0a7e3904af8453e0748e9bb0b87fa063426`. Manual Previous/Next camera usability and physical two-machine/Radmin acceptance remain open. |
 | WORLD-01 | Arena | Compact tactical arena | Create cover and sightline choices | Must | Implemented | Five-zone arena is integrated by PR #15; visual/pathing acceptance is separate. |
 | WORLD-02 | Arena | Physical cover and projectile obstruction | Let geometry block shots | Must | Implemented | Existing solid arena geometry blocks hitscan; keep projectile obstruction distinct from Vision. |
 | VISION-01 | Visibility | Forward FOV and obstacle occlusion | Limit what each Player can see | Must | Verified | Modular map-configured Vision and Host-authoritative visibility integrated by PR #56/#63/#64/#65; owner manually tested and accepted the relevant PR scope. |
@@ -53,7 +54,7 @@ Priority is provisional and is not a delivery commitment.
 | BOMB-01 | Objective | Bomb spawn, pickup, carry, drop and plant | Let Attackers activate the objective | Must | Verified | Host-authoritative implementation in PR #54; owner manually accepted its gameplay scope. |
 | BOMB-02 | Objective | Bomb defuse | Let Defenders prevent detonation | Must | Verified | Host-authoritative defuse, cancellation and handoff in PR #54; owner manually accepted its gameplay scope. |
 | BOMB-03 | Objective | Bomb fuse, detonation and ordered result | Create a timed objective outcome | Must | Verified | PR #54 plus deterministic Round-boundary tests; owner manually accepted the delivered gameplay scope. |
-| ITEM-01 | Interaction | Drop or throw carried items | Relinquish or toss carried equipment | Should | Draft | General firearm drop/throw remains distinct from Bomb drop. |
+| ITEM-01 | Interaction | Drop or throw carried items | Relinquish or toss carried equipment | Should | Draft | Death-drop of firearms, cross-Team pickup and surviving-player retention are approved. Voluntary/manual drop controls and throwing behavior remain undecided; Bomb drop remains separate. |
 | ROUND-01 | Match flow | Prepare and Combat phases | Structure repeated Rounds | Must | Verified | PR #33/#36; owner accepted 1v1 Host/Client repeated-round and first-to-7 scope. |
 | NET-01 | Networking | Online session and room capacity | Let Players/Spectators join one Host | Must | Implemented | Host-authoritative ENet and 12-Player/6-Spectator room; PR #77 profiled real multi-process loopback, not physical networking. |
 | NET-02 | Networking | Player movement synchronization | Keep remote movement/facing consistent | Must | Implemented | Server-owned movement and MultiplayerSynchronizer replication are integrated. |
@@ -72,8 +73,8 @@ Priority is provisional and is not a delivery commitment.
 ## Current delivery focus
 
 - The next gameplay track is [Epic #74](https://github.com/TN13007/OnlineGame/issues/74), not a broad architecture rewrite.
-- [Decision #85](https://github.com/TN13007/OnlineGame/issues/85) must resolve the loadout/economy/equipment rules before dependent implementation Issues are marked Ready.
-- The remaining implementation Issues are #86–#93. Their order and dependencies are defined in Epic #74; do not duplicate their detailed acceptance checklists here.
+- [Decision #85](https://github.com/TN13007/OnlineGame/issues/85) has approved the core loadout/economy/equipment rules. Remaining tunables (wallet cap, Armor price/points/mitigation, utility stack/effect values and forfeit payout eligibility) stay open and must not be guessed.
+- Next implementation is #86 (Match wallet and reward settlement). #87–#93 follow the dependencies in Epic #74; #88 weapon handling can proceed independently on its approved scope.
 - [Epic #68](https://github.com/TN13007/OnlineGame/issues/68) remains later maintainability work.
 
 ## Catalog maintenance rules
