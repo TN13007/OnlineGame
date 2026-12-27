@@ -102,6 +102,17 @@ public partial class SpectatingE2ETest : Node
                     case "release-move":
                         Input.ActionRelease("move_down");
                         break;
+                    case "capture-input":
+                        PlayerController? inputOwner = SpawnedAvatars()
+                            .FirstOrDefault(player => player.ControlBinding.IsLocalOwner);
+                        if (inputOwner is null)
+                        {
+                            throw new InvalidOperationException("No local Player exists for the input-capture probe.");
+                        }
+
+                        inputOwner.GetNode<PlayerInputAdapter>("PlayerInput")._UnhandledInput(
+                            new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
+                        break;
                     case "press-fire":
                         PlayerController? localPlayer = SpawnedAvatars()
                             .FirstOrDefault(player => player.ControlBinding.IsLocalOwner);
@@ -110,7 +121,6 @@ public partial class SpectatingE2ETest : Node
                             throw new InvalidOperationException("No local Player exists for the fire-input probe.");
                         }
 
-                        Input.MouseMode = Input.MouseModeEnum.Captured;
                         localPlayer.GetNode<PlayerInputAdapter>("PlayerInput")._UnhandledInput(
                             new InputEventAction { Action = "fire", Pressed = true });
                         break;
@@ -215,6 +225,11 @@ public partial class SpectatingE2ETest : Node
         await WaitUntil(() => observerAvatar.GlobalPosition.DistanceTo(start) > 5f, "living observer moving");
         Send(observer, "release-move");
 
+        Send(observer, "capture-input");
+        await WaitFor(
+            observer,
+            _ => true,
+            "living Player input capture");
         int shotsBeforeElimination = TryReport(observer)?.ShotRequestCount
             ?? throw new InvalidOperationException("Observer has not published its initial state.");
         Send(observer, "press-fire");
