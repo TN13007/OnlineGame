@@ -481,6 +481,9 @@ public partial class MatchAvatarManager : Node
         }
 
         _avatarsByPeerId[binding.OwnerPeerId] = player;
+        // On a Client the Room snapshot can arrive before this replicated rebind, so
+        // consumers that resolve Avatars by PeerId (spectator camera) must refresh now.
+        AvatarChanged?.Invoke();
     }
 
     private void OnPlayerCameraActiveChanged(PlayerController player, bool active)
