@@ -55,6 +55,18 @@ Each run evaluates 7 purchase policies against all 7 opposing policies, with 100
 
 Both Players on a Team use the same policy. The model allows buying several Armor directions in one Prepare phase. Armor price is a hypothetical price **per direction**, not an approved shop price.
 
+### Explicit hit-model assumptions
+
+These values are synthetic calibration inputs, not measured accuracy:
+
+| Encounter band | Probability | Pistol hit chance | Light Rifle | Heavy Rifle | Sniper |
+|---|---:|---:|---:|---:|---:|
+| Close | 35% | 62% | 52% | 55% | 20% |
+| Mid | 45% | 45% | 52% | 50% | 38% |
+| Long | 20% | 25% | 40% | 48% | 62% |
+
+Hit direction is sampled as front 55%, left 20%, right 20%, back 5%. These assumptions strongly affect the value of front-only versus multi-direction Armor.
+
 ## Results
 
 The table shows each policy's average Team A win rate against the seven-policy pool, weighting each opposing policy equally. It is a relative policy-pool score, not a prediction of real player win rate. The $500 column averages two independent 100-match-per-matchup runs.
@@ -77,7 +89,7 @@ The table shows each policy's average Team A win rate against the seven-policy p
 
 ## Directional Armor sensitivity
 
-A separate 100,000-trial damage-soak calculation used 20-damage hits, 100 HP, 40 durability per equipped direction and 50% absorption. It measured average incoming damage required to eliminate a Player under three assumed hit-direction distributions:
+A separate damage-soak experiment ran 100,000 trials per combination (three hit-direction distributions × three Armor loadouts), using 20-damage hits, 100 HP, 40 durability per equipped direction and 50% absorption. It measured average incoming damage required to eliminate a Player under three assumed hit-direction distributions:
 
 | Hit-direction assumption | No Armor | Front only | All four directions |
 |---|---:|---:|---:|
