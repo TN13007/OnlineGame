@@ -58,6 +58,12 @@ class SimulationTests(unittest.TestCase):
         for _ in range(4): SIM.buy(p,300)
         self.assertLessEqual(p.slots,4)
 
+    def test_derived_ttk_values(self):
+        self.assertEqual(SIM.shots_to_kill(20, 40), 7)
+        self.assertEqual(SIM.shots_to_kill(30, 40), 5)
+        self.assertEqual(SIM.shots_to_kill(50, 40), 3)
+        self.assertAlmostEqual(SIM.theoretical_ttk(30, .20, 40), .80)
+
     def test_sniper_long_range_assumption(self):
         self.assertEqual(max(SIM.HIT["long"],key=SIM.HIT["long"].get),"sniper")
 
