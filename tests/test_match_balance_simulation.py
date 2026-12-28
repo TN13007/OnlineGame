@@ -1,36 +1,71 @@
-# AGENTS.md
+import importlib.util
+import random
+import sys
+import unittest
+from pathlib import Path
 
-Đây là entry point AI duy nhất. Đọc file này đầu task; chỉ mở tài liệu khác khi cần.
+SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "simulate_match_balance.py"
+SPEC = importlib.util.spec_from_file_location("simulate_match_balance", SCRIPT)
+SIM = importlib.util.module_from_spec(SPEC)
+assert SPEC and SPEC.loader
+sys.modules[SPEC.name] = SIM
+SPEC.loader.exec_module(SIM)
 
-## Nguồn sự thật
-- Chủ repo quyết định gameplay, kiến trúc, acceptance và merge. AI thực hiện scope đã duyệt, kiểm chứng và báo cáo trung thực.
-- Code/scene/resource trên `main` là implementation tích hợp. Issue là yêu cầu; PR/branch chưa merge là đề xuất; Vision là ý định; test/log chỉ chứng minh phần đã chạy.
-- Docs lệch code: xác minh code/test. Không tự sửa ADR hoặc suy diễn quyết định owner.
+class SimulationTests(unittest.TestCase):
+    def test_armor_absorbs_half(self):
+        p = SIM.Player(0, "hybrid", armor={"front":40.0})
+        old = SIM.SECTORS
+        try:
+            SIM.SECTORS = (("front",1.0),)
+            hp, blocked = SIM.damage(p,30,random.Random(1))
+        finally:
+            SIM.SECTORS = old
+        self.assertEqual((hp,blocked,p.armor["front"]),(15.0,15.0,25.0))
 
-## Task level
-- **Small:** typo, link, đoạn docs, sửa cục bộ rõ. Chỉ đọc file này và file đích; kiểm tra link/validator liên quan.
-- **Normal:** bug/feature có scope rõ. Đọc Issue/PR, source/test bị ảnh hưởng và domain doc liên quan. Lập plan ngắn; preview trước khi đổi behavior.
-- **Architectural:** đổi ownership/lifecycle, API, persisted data, network protocol, dependency, scene contract hoặc quyết định khó đảo ngược. Đọc WORKFLOW, SYSTEM-LIFECYCLE, ADR/domain docs và history liên quan; xin owner duyệt trước khi implement.
+    def test_armor_overflow_reaches_hp(self):
+        p = SIM.Player(0,"hybrid",armor={"front":10.0})
+        old = SIM.SECTORS
+        try:
+            SIM.SECTORS = (("front",1.0),)
+            hp, blocked = SIM.damage(p,30,random.Random(2))
+        finally:
+            SIM.SECTORS = old
+        self.assertEqual((hp,blocked,p.armor["front"]),(20.0,10.0,0.0))
 
-## Canonical document routing
-- Baseline/blocker/handoff: [PROJECT-STATUS](docs/PROJECT-STATUS.md).
-- Feature IDs/lifecycle: [FEATURE-CATALOG](docs/FEATURE-CATALOG.md).
-- Product intent: [PROJECT-VISION](docs/PROJECT-VISION.md).
-- Process/planning/approval: [WORKFLOW](docs/WORKFLOW.md).
-- Branch/commit/PR: [CONTRIBUTING](CONTRIBUTING.md).
-- Network setup/behavior/tests: [NETWORKING](docs/NETWORKING.md).
-- Ownership/lifecycle: [SYSTEM-LIFECYCLE](docs/SYSTEM-LIFECYCLE.md).
-- As-built subsystem ownership and dependency map: [ARCHITECTURE-MAP](docs/ARCHITECTURE-MAP.md).
-- Open findings/history: [SESSION-LOG](docs/SESSION-LOG.md); [archive](docs/history/2026-12.md) chỉ đọc theo truy vấn.
-- Godot/C#, testing, commands: [GODOT-DEVELOPMENT](docs/GODOT-DEVELOPMENT.md), [GODOT-TESTING](docs/GODOT-TESTING.md), [VALIDATION](docs/VALIDATION.md).
+    def test_directions_are_independent(self):
+        p = SIM.Player(0,"hybrid",armor={"front":0.0,"left":40.0})
+        old = SIM.SECTORS
+        try:
+            SIM.SECTORS = (("front",1.0),)
+            hp, blocked = SIM.damage(p,20,random.Random(3))
+        finally:
+            SIM.SECTORS = old
+        self.assertEqual((hp,blocked,p.armor["left"]),(20.0,0.0,40.0))
 
-## Ranh giới bắt buộc
-- Kiểm tra branch, worktree, remote và HEAD thực tế; không ghi đè work chưa xác nhận. Tạo branch từ latest `main`.
-- Thay đổi tài liệu có thể dùng branch `docs/<kebab-case-description>` không cần Issue; các loại branch khác phải theo định dạng có Issue ID trong CONTRIBUTING.
-- Không sửa/push `main`, rewrite history, force-push hoặc tự merge.
-- Xin owner duyệt trước khi đổi gameplay, ownership/architecture, public contract, persisted data, network protocol, dependency hoặc scope đáng kể. Theo Approval Matrix trong WORKFLOW.
-- Không thêm abstraction/framework hoặc cleanup ngoài scope. Lỗi còn sau hai lần sửa có mục tiêu: dừng và nêu bằng chứng thiếu.
-- Không đánh dấu **Verified** nếu thiếu acceptance evidence. CI/build không thay manual playtest.
+    def test_death_reset_and_survivor_retention(self):
+        ps=[SIM.Player(0,"hybrid",guns=[],armor={}),
+            SIM.Player(0,"hybrid",guns=["pistol","light_rifle"],armor={"front":10}),
+            SIM.Player(1,"hybrid"),SIM.Player(1,"hybrid")]
+        ps[0].alive=False
+        SIM.prepare(ps)
+        self.assertEqual(ps[0].guns,["pistol"])
+        self.assertEqual(ps[0].armor,{})
+        self.assertEqual(ps[1].guns,["pistol","light_rifle"])
+        self.assertEqual(ps[1].armor,{"front":10})
 
-## Verification và handoff
-Chọn test theo boundary; exact commands ở VALIDATION/GODOT-TESTING. Ghi command, commit, kết quả trung thực; bàn giao thay đổi, acceptance còn thiếu, rủi ro và bước tiếp theo.
+    def test_inventory_capacity(self):
+        p=SIM.Player(0,"hybrid",cash=20000)
+        for _ in range(4): SIM.buy(p,300)
+        self.assertLessEqual(p.slots,4)
+
+    def test_sniper_long_range_assumption(self):
+        self.assertEqual(max(SIM.HIT["long"],key=SIM.HIT["long"].get),"sniper")
+
+    def test_seed_and_first_to_seven(self):
+        a=SIM.match("light_rifle","armor_first",500,random.Random(42))
+        b=SIM.match("light_rifle","armor_first",500,random.Random(42))
+        self.assertEqual(a,b)
+        self.assertLessEqual(a.rounds,40)
+        self.assertIn(7,a.score)
+
+if __name__=="__main__": unittest.main()
