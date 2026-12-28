@@ -1,8 +1,8 @@
 # Project Status
 
-**Reviewed:** 2026-12-27  
-**Integrated baseline:** `main` at `2dfc4d6cea0359420fee4efbf74b48c2372f5b2c`  
-**Main CI:** [Godot C# CI run #52139200272](https://github.com/TN13007/OnlineGame/actions/runs/52139200272) — Passed on this exact commit.  
+**Reviewed:** 2026-12-29  
+**Latest inspected main:** `9e79865dd76cc92b0fa99aae5186c7c751da256e`.  
+**Most recent recorded Main CI:** [Godot C# CI run #52139200272](https://github.com/TN13007/OnlineGame/actions/runs/52139200272) passed on the earlier merge baseline `2dfc4d6cea0359420fee4efbf74b48c2372f5b2c`; this is not CI evidence for the latest inspected main.  
 **Latest merged follow-up:** [PR #97](https://github.com/TN13007/OnlineGame/pull/97) — six-process eliminated-Player spectating regression and PeerId rebind refresh.
 
 ## Integrated baseline
@@ -29,12 +29,12 @@
 ## Active work and decisions
 
 - [Epic #74 — Weapon, equipment and economy](https://github.com/TN13007/OnlineGame/issues/74) is the next gameplay track.
-  - [#85](https://github.com/TN13007/OnlineGame/issues/85) records the owner-approved core economy/equipment rules from 2026-12-27. Remaining decisions are wallet cap, Light Armor price/points/mitigation, grenade stack/effect tuning, forfeited-player payout eligibility and voluntary firearm drop controls.
+  - [#85](https://github.com/TN13007/OnlineGame/issues/85) records the owner-approved economy and v1 combat baseline: 100 HP; Pistol 20/0.24 s, Light Rifle 20/0.16 s, Heavy Rifle 30/0.20 s, Sniper 50/1.00 s; directional Armor 40 durability per equipped direction with 50% absorption. Remaining decisions are wallet cap, Armor price/hit-sector boundaries/replacement behavior, grenade stack/effect tuning and voluntary firearm drop controls. Forfeit payout eligibility is resolved: forfeited Players receive no later Team Round payouts.
   - [#86](https://github.com/TN13007/OnlineGame/issues/86) is the next implementation slice: Match-scoped wallets and idempotent Round rewards.
-  - [#88](https://github.com/TN13007/OnlineGame/issues/88) can develop the approved firearm roster and default Dagger melee. [#87](https://github.com/TN13007/OnlineGame/issues/87) shop depends on wallet and item/Armor definitions.
+  - [#88](https://github.com/TN13007/OnlineGame/issues/88) implements the approved damage/cadence baseline and distinct firearm handling; spread, range, recoil and Dagger melee values still need design/playtest. [#87](https://github.com/TN13007/OnlineGame/issues/87) Shop depends on wallet and item/Armor definitions.
   - [#89](https://github.com/TN13007/OnlineGame/issues/89) implements firearm death-drop/looting/retention. [#90–#93](https://github.com/TN13007/OnlineGame/issues/90) cover utility lifecycle and HE/Flash/Smoke.
 - [Epic #68](https://github.com/TN13007/OnlineGame/issues/68) remains open for later RoomLobby/Main maintainability work and conditional review. It is not the immediate gameplay path.
-- Core starting loadout, wallet lifetime, reward tables, buy-only Prepare shop direction, death/retention rules and initial utility prices are owner-approved and recorded in [PROJECT-VISION.md](PROJECT-VISION.md) and Issue #85. Remaining tuning values are explicitly marked TBD; code behavior has not yet been changed by this product decision.
+- Core starting loadout, wallet lifetime, reward tables, buy-only Prepare shop direction, death/retention rules, initial utility prices and v1 combat/Armor numerical baseline are owner-approved and recorded in [PROJECT-VISION.md](PROJECT-VISION.md) and Issue #85. Armor price and remaining behavior choices are still TBD. The numerical combat decision has not yet changed runtime code or weapon Resources.
 
 ## Canonical document routing
 
