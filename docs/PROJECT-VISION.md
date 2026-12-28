@@ -2,7 +2,7 @@
 
 - **Status:** Draft — core economy/equipment rules owner-approved; implementation and remaining balance tuning are in progress
 - **Owner:** Project owner
-- **Last updated:** 2026-12-27
+- **Last updated:** 2026-12-29
 - **Genre direction:** 2D online multiplayer tactical shooter, inspired by Counter-Strike
 - **Engine:** Godot 4.7.2 .NET / C#
 
@@ -49,7 +49,7 @@ Every Player starts a Match with two default items in the same four-slot Invento
 
 The Pistol and Dagger each consume one shared Inventory slot. A Player who survives a Round keeps their carried firearms; a Player eliminated during a Round drops every carried firearm, including a previously looted firearm. At the next Prepare, an eliminated Player is issued a free Pistol and retains their Dagger. A surviving Player is not forced to replace their existing firearm with a Pistol.
 
-The intended firearm roster is Pistol, Dagger, Light Rifle, Heavy Rifle and Sniper. Dagger requires a genuine Host-authoritative melee path; it must not be represented as a long hitscan shot. Light Rifle is automatic while Fire is held. Pistol and Sniper fire once per press. Weapon-specific handling and balance remain subject to the approved archetype work and playtesting.
+The intended firearm roster is Pistol, Dagger, Light Rifle, Heavy Rifle and Sniper. Dagger requires a genuine Host-authoritative melee path; it must not be represented as a long hitscan shot. Light Rifle is automatic while Fire is held. Pistol and Sniper fire once per press. The approved v1 damage/firing intervals are: Pistol 20 / 0.24 s; Light Rifle 20 / 0.16 s; Heavy Rifle 30 / 0.20 s; Sniper 50 / 1.00 s. Remaining handling, range, spread and recoil behavior still require implementation and playtesting.
 
 Inventory owns item membership and selected-item identity; weapon scenes own their runtime firing behavior. The carried Bomb is another Inventory entry, added and removed only from the Host-authoritative Bomb objective snapshot. It is not a separate equipment slot or a second Bomb ownership authority.
 
@@ -148,14 +148,18 @@ The owner approved the following core rules. Their implementation is tracked by 
 | Smoke grenade | $300 |
 | Pistol fallback | Free issue |
 | Dagger fallback | Free issue |
-| Light Armor | TBD |
+| Directional Armor | TBD |
 
-### Light Armor
+### Directional Armor and combat baseline
 
-- Light Armor is a separate Armor value/pool, not an Inventory item; it does not consume one of the four shared Inventory slots.
-- A Player can buy Light Armor during Prepare.
-- Armor absorbs damage before the remaining damage reaches HP. The exact starting/max Armor points, price and damage-to-Armor conversion are **TBD**.
-- A Player who survives keeps their remaining Armor into the next Round. An eliminated Player loses all Armor; it is destroyed and cannot be looted.
+- Maximum Player HP is **100**.
+- Armor is a separate defensive system, not an Inventory item; it does not consume one of the four shared Inventory slots.
+- A Player may equip independent Armor pieces in front, back, left and right directions relative to the Player's local facing axes. Each equipped direction has **40 durability**.
+- Armor absorbs **50%** of incoming damage assigned to that direction, limited by that direction's remaining durability. Only the hit direction loses durability; any damage not absorbed is applied to HP. An empty/broken direction provides no absorption.
+- No headshot multiplier or armor penetration is included in v1.
+- Armor follows the Player root transform and inherits its existing aim-driven rotation; it must not own or replicate a separate aim rotation.
+- A Player who survives keeps remaining Armor into the next Round. An eliminated Player loses all Armor; it is destroyed and cannot be looted.
+- Armor price, exact directional hit-sector boundaries, initial equipped directions and replacement behavior remain **TBD**. It is not purchasable until the required purchase/equip decisions are approved.
 
 ### Firearm death drops and looting
 
@@ -310,8 +314,8 @@ These decisions materially affect the first slice and must not be silently assum
 
 1. **Combat controls:** 1–4 selects an Inventory entry, the mouse wheel cycles, E plants/defuses regardless of selection, and G drops only the selected Bomb entry. ADS, leaning, voluntary firearm drop/throw and reload controls remain open.
 2. **Combat feel:** movement speeds and sound/hearing ranges; ADS movement/accuracy trade-off; hip-fire spread, detailed weapon handling and time-to-kill.
-3. **Remaining economy/equipment tuning:** maximum wallet balance; Light Armor price, Armor points and damage conversion; utility MaxStack and grenade fuse/throw/range/radius/duration/effect values; whether forfeited Players receive the Team result payout.
-4. **Weapon handling:** exact firearm values and balance/playtest, including Dagger melee reach/cooldown and each weapon's drawback.
+3. **Remaining economy/equipment tuning:** maximum wallet balance; directional Armor price, hit-sector boundaries and replacement behavior; utility MaxStack and grenade fuse/throw/range/radius/duration/effect values. Forfeited Players receive no subsequent Team payout.
+4. **Weapon handling:** remaining range/spread/recoil/handling, Dagger melee reach/cooldown and each weapon's drawback. Damage and firing intervals are already approved in the v1 baseline.
 5. **Team roles:** which Match Team A/B receives Attacker/Defender roles. Physical spawn-side rotation does not define this mapping.
 6. **Visibility tuning and presentation:** field-of-view angles and vision radii per map lighting profile and unseen-area presentation.
 7. **Connection flow:** room code, lobby browser or direct invite.
