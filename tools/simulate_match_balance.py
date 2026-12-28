@@ -171,7 +171,7 @@ def match(a, b, armor_price, rng):
         loss = "loss_1" if streak[loser] == 1 else "loss_2" if streak[loser] == 2 else "loss_3_plus"
         for p in players: p.cash += PAYOUT["win"] if p.team == winner else PAYOUT[loss]
         if trailing is not None and winner == trailing: comeback = True
-    winner = 0 if score[0] > score[1] else 1 if score[1] > score[0] else None
+    winner = None if max(score) < 7 else (0 if score[0] > score[1] else 1 if score[1] > score[0] else None)
     return Result(winner, tuple(score), rounds, comeback, eligible, max(score)<7,
                   max(score)-min(score)>=5, kills, shots, hits, absorbed,
                   statistics.mean(p.cash for p in players), sum(p.purchases for p in players))
