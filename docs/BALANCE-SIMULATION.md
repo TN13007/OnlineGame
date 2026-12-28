@@ -39,7 +39,7 @@ python tools/simulate_match_balance.py \
   --output /tmp/balance-500-1500.json
 ```
 
-Each run evaluates 7 purchase policies against all 7 opposing policies, with 100 matches for every ordered matchup and each hypothetical Armor price: 7 × 7 × 100 × 3 = **14,700 matches per run**. The two runs therefore covered **29,400 simulated matches**; the $500 scenario was repeated with a second seed. The script emits a JSON matrix and a 95% Wilson interval for each ordered matchup. No match hit the simulation's 40-Round safety cap in these runs.
+Each run evaluates 7 purchase policies against all 7 opposing policies, with 100 matches for every ordered matchup and each hypothetical Armor price: 7 × 7 × 100 × 3 = **14,700 matches per run**. The two runs therefore covered **29,400 simulated matches**; the $500 scenario was repeated with a second seed. The script emits a JSON matrix and a 95% Wilson interval for each ordered matchup. Each simulated Round has a 35-second elimination timeout and each Match has a 40-Round safety cap; both are simulator-only guards, not approved game rules. No match hit the 40-Round safety cap in these runs.
 
 ## Policies compared
 
@@ -95,10 +95,10 @@ Using `(shots to kill - 1) × firing interval`, with no misses, reloads, movemen
 |---|---:|---:|
 | Pistol | 5 shots / 0.96 s | 7 shots / 1.44 s |
 | Light Rifle | 5 / 0.64 s | 7 / 0.96 s |
-| Heavy Rifle | 4 / 0.60 s | 6 / 1.00 s |
+| Heavy Rifle | 4 / 0.60 s | 5 / 0.80 s |
 | Sniper | 2 / 1.00 s | 3 / 2.00 s |
 
-These are deterministic calculations, not measured combat times. Actual time-to-death will depend on misses, movement, hit direction, visibility, server timing and feedback.
+Heavy Rifle's armored count is five: the first two hits absorb 15 Armor each; the third absorbs the remaining 10 and applies 20 to HP; the fourth and fifth hits apply full damage. These are deterministic calculations, not measured combat times. Actual time-to-death will depend on misses, movement, hit direction, visibility, server timing and feedback.
 
 ## Player-experience research
 
