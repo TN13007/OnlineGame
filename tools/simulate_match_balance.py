@@ -91,6 +91,20 @@ def buy(player, armor_price):
         return
     raise ValueError(s)
 
+
+def shots_to_kill(damage, armor_durability=0.0):
+    hp = 100.0
+    hits = 0
+    while hp > 0:
+        hits += 1
+        absorbed = min(damage * 0.5, armor_durability) if armor_durability > 0 else 0.0
+        armor_durability = max(0.0, armor_durability - absorbed)
+        hp -= damage - absorbed
+    return hits
+
+def theoretical_ttk(damage, interval, armor_durability=0.0):
+    return (shots_to_kill(damage, armor_durability) - 1) * interval
+
 def damage(target, amount, rng):
     direction = rng.choices([x[0] for x in SECTORS], weights=[x[1] for x in SECTORS], k=1)[0]
     durability = target.armor.get(direction, 0)
@@ -185,7 +199,7 @@ def wilson(wins, n):
 
 def run(n, prices, seed):
     data={"seed":seed,"matches_per_ordered_pair_per_price":n,"strategies":STRATEGIES,
-      "assumptions":{"HP":100,"cash":800,"starting_items":"Pistol + Dagger","Armor": "40 durability/direction, 50% absorption",
+      "assumptions":{"HP":100,"cash":800,"round_timeout_seconds":35,"match_safety_cap_rounds":40,"starting_items":"Pistol + Dagger","Armor": "40 durability/direction, 50% absorption",
         "sector_probabilities":dict(SECTORS),"range_weights":RANGES,"synthetic_hit_probabilities":HIT,
         "payouts":PAYOUT,"Armor prices":prices,"Armor price is hypothetical per direction":True,
         "team policies":"both Players use the same policy","dead Player":"loses guns/Armor, receives free Pistol next Prepare",
