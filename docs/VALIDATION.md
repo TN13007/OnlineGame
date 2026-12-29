@@ -1,5 +1,27 @@
 # Repository Validation
 
+## Tiered test runner
+
+Use the shared cross-platform runner for the common development loop:
+
+    python tools/run_tests.py quick
+    python tools/run_tests.py logic
+    python tools/run_tests.py network
+    python tools/run_tests.py full
+
+Append `--dry-run` to print the selected command plan without executing it.
+
+| Mode | Checks | Use |
+|---|---|---|
+| `quick` | Repository validation and Python unittest suite | After documentation, tooling or small code edits; does not compile or run Godot |
+| `logic` | Quick checks, Godot import/build/main-scene smoke, Vision contract/integration scenes and the in-process lifecycle test scene | After deterministic rules, scene composition or local lifecycle changes |
+| `network` | Quick checks, Godot import/build/main-scene smoke, lifecycle test scene, Host/Client Match E2E and six-process spectating E2E | After network, reconnect, replication or session lifecycle changes |
+| `full` | Every check in the current CI workflow, including the Host visibility profile and three rendered smoke scenes | Before PR handoff and merge |
+
+The lifecycle scene contains several deterministic domain assertions, but it also starts a local Host and exercises session lifecycle. The current project does not expose all gameplay assertions as a standalone engine-free unit-test suite. Python unittest covers repository validators and the test-runner plan only; it does not replace Godot gameplay tests.
+
+The runner reuses the existing scripts and scenes. It fails fast on a non-zero subprocess exit or timeout and streams subprocess output. `logic`, `network` and `full` require the configured Godot 4.7.2 .NET executable and .NET SDK from `global.json`. On Linux, `full` also requires `xvfb-run` and Mesa software OpenGL; CI installs these before invoking the runner. On Windows/macOS, rendered smoke scenes launch Godot directly.
+
 ## Static validation
 
 Run from the repository root:
