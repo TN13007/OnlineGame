@@ -196,6 +196,8 @@ public sealed class MatchEconomyRuntime
                 out nextLossStreaks[teamId]);
         }
 
+        Dictionary<int, long> nextBalances = new();
+        List<MatchEconomyPlayerSettlement> playerSettlements = new();
         try
         {
             foreach (int matchPlayerId in participantIds)
@@ -209,8 +211,6 @@ public sealed class MatchEconomyRuntime
                 AddCredit(credits, personalReward.Key, personalReward.Value);
             }
 
-            Dictionary<int, long> nextBalances = new();
-            List<MatchEconomyPlayerSettlement> playerSettlements = new();
             foreach (KeyValuePair<int, long> credit in credits)
             {
                 if (!_roster.TryGetMatchPlayer(credit.Key, out MatchPlayer? creditedPlayer)
