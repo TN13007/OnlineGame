@@ -170,6 +170,8 @@ public partial class NetworkPeerIntegrationTest : Node
         PlayerController shotProbeTarget = GetPlayerForTeam(spawnedPlayers, teamId: 0);
         PlayerController shotProbeShooter = GetPlayerForTeam(spawnedPlayers, teamId: 1);
         shotProbeTarget.RestoreHealth();
+        shotProbeTarget.ClearMovementCommand();
+        shotProbeShooter.ClearMovementCommand();
         shotProbeTarget.GlobalPosition = new Vector2(150.0f, 0.0f);
         shotProbeShooter.GlobalPosition = new Vector2(-100.0f, 0.0f);
         if (!shotProbeShooter.Inventory.TrySelectItem("starting_pistol"))
@@ -619,7 +621,27 @@ public partial class NetworkPeerIntegrationTest : Node
             () => localInventoryPlayer.Inventory.SelectedItemInstanceId == "starting_pistol",
             "Client receiving the Host-selected Pistol");
         CombatNetwork combatNetwork = main.GetNode<CombatNetwork>("CombatNetwork");
-        combatNetwork.SubmitShot(localInventoryPlayer, shotId: 1, aimRotation: Mathf.Pi / 2.0f);
+        PlayerController remoteHostTarget = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        if (!combatNetwork.IsSessionActive
+            || !localInventoryPlayer.ControlBinding.IsLocalOwner
+            || !localInventoryPlayer.ControlBinding.IsOwnerConnected
+            || !localInventoryPlayer.IsAlive
+            || localInventoryPlayer.Inventory.SelectedItemInstanceId != "starting_pistol")
+        {
+            throw new InvalidOperationException(
+                $"Client shot preconditions failed: session={combatNetwork.IsSessionActive}, " +
+                $"localOwner={localInventoryPlayer.ControlBinding.IsLocalOwner}, " +
+                $"connected={localInventoryPlayer.ControlBinding.IsOwnerConnected}, " +
+                $"alive={localInventoryPlayer.IsAlive}, selected={localInventoryPlayer.Inventory.SelectedItemInstanceId}.");
+        }
+        await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        Vector2 shotDirection = (remoteHostTarget.GetShotOrigin() - localInventoryPlayer.GetShotOrigin()).Normalized();
+        float shotAimRotation = Vector2.Up.AngleTo(shotDirection);
+        GD.Print(
+            $"E2E_CLIENT_SHOT_PRECONDITIONS_PASS peer={Multiplayer.GetUniqueId()} " +
+            $"shooter={localInventoryPlayer.GlobalPosition} target={remoteHostTarget.GlobalPosition} " +
+            $"direction={shotDirection} rotation={shotAimRotation}.");
+        combatNetwork.SubmitShot(localInventoryPlayer, shotId: 1, aimRotation: shotAimRotation);
         WriteMarker(readyFile, "client-shot-probe-requested");
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "host-shot-probe-completed")),
