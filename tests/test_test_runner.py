@@ -45,6 +45,9 @@ class TestRunnerPlanTests(unittest.TestCase):
 
     def test_network_runs_real_multiplayer_scenarios(self) -> None:
         names = self.names("network")
+        self.assertIn("Test visibility polygon occlusion", names)
+        self.assertIn("Test Vision module contracts and renderer composition", names)
+        self.assertIn("Test production Player Vision integration", names)
         self.assertIn("Test multiplayer host shutdown and port reuse", names)
         self.assertIn("Test host-client multiplayer across separate processes", names)
         self.assertIn("Test eliminated Player spectating across six processes", names)
