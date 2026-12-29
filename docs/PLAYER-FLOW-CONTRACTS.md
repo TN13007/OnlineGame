@@ -82,7 +82,7 @@ These are separate capabilities. A consumer receives only the one it needs; ther
 |---|---|---|---|
 | `IPlayerMovementCommands` | Submit normalized movement intent; clear pending movement | PlayerMovementNetwork after Host authentication; local Player input adapter | Finite-value validation, normalization, stale-input policy, command buffer |
 | `IPlayerLifeQuery` | IsAlive, current/max health | Combat, Bomb, Round integration, HUD | Canonical life/health state |
-| `IPlayerDamageReceiver` | Apply typed `DamageInfo`; return/notify confirmed damage outcome as appropriate | Authoritative damage source / Combat | Applying Player HP rules and emitting depletion facts |
+| `IPlayerDamageReceiver` | `DamageApplicationResult TakeDamage(DamageInfo)`; synchronous authoritative result | Host-authoritative damage source / Weapon runtime | Directional mitigation, HP application and upward depletion fact |
 | `IPlayerCombatActions` | Resolve authoritative shot from aim input; confirm/reject local shot; show remote shot | Combat flow | Resolve through currently selected carried weapon; keep shot correlation and weapon runtime details private |
 | `IPlayerSpatialQuery` | Position, velocity, facing/aim origin/direction, visibility bounds | Bomb/interaction and Vision | Return facts from the Player actor and Aim adapter; no Match policy |
 | `IPlayerInventoryCommands` | Select a carried InstanceId; add/remove an entry or stack quantity through validated owner APIs | Inventory Network, item transfer or feature flow | Slot capacity, uniqueness, stack limits, selection invariants |
@@ -93,7 +93,9 @@ These are separate capabilities. A consumer receives only the one it needs; ther
 ### Contract constraints
 
 - Split command and query interfaces when a caller needs only one side; a consumer should not receive mutation authority just to display data.
-- `IPlayerDamageReceiver` should reuse the existing typed `DamageInfo` concept and `IDamageable` boundary where possible; do not create a second damage vocabulary.
+- `IPlayerDamageReceiver` reuses `DamageInfo` and the existing `IDamageable` boundary. Change the return contract to `DamageApplicationResult`; do not create a second damage vocabulary.
+- `DamageInfo` must include the actual world-space hit travel direction, in addition to hit point and surface normal. The direction is produced by the authoritative weapon after spread; a surface normal is not a substitute for incoming direction.
+- `DamageApplicationResult` is returned synchronously to the damage source. It reports requested, absorbed and HP-applied damage, previous/current HP and depletion. It does not expose Armor component internals or become a network payload.
 - Inventory commands must distinguish all-or-nothing operations from partial stack acceptance. A purchase/transfer flow must not mistake partial `TryAddQuantity` acceptance for a successful full purchase.
 - Inventory snapshots contain stable IDs and values, not Godot Nodes or live `IUsableItem` references.
 - The Bomb entry is a projection of BombObjectiveRuntime's carrier state. Inventory membership must never grant or revoke objective ownership independently.
@@ -114,7 +116,7 @@ These are separate capabilities. A consumer receives only the one it needs; ther
 | **RoundController** | No direct Player component access | Own Player HP or Avatar Node lifetime | Round owns phase, elimination/result and payout eligibility by MatchPlayerId. Main/application composition asks MatchAvatarManager to apply lifecycle operations. |
 | **Vision** | Spatial/aim query and replication-visibility capability | Inspect arbitrary Player child nodes or own Player transform | Vision owns visibility policy and geometry; Player supplies facts and the narrow per-recipient presentation/replication operation. |
 | **HUD/UI** | Immutable HUD read model and upward change notification | Read `Player.Inventory`, `Player.Health` or child Nodes directly | UI owns display policy. Main/composition may bind the local Player projection to the HUD. |
-| **Item runtime / damage source** | Existing typed damage-receiver capability on target | Mutate PlayerState or Health adapter directly | Damage source owns hit/source facts; Player owns HP application. `IDamageable.TakeDamage(DamageInfo)` is already the right kind of narrow contract. |
+| **Item runtime / damage source** | Typed damage-receiver capability on target, returning `DamageApplicationResult` | Mutate PlayerState, Armor or Health adapter directly | Damage source owns hit/source facts; Player owns mitigation and HP application. `IDamageable` is the narrow target contract. |
 | **Shop / purchase (future)** | Inventory capacity/membership commands and read queries | Mutate Inventory directly or let Player own Wallet/prices | A future PurchaseFlowHandler would coordinate Shop rules, Match wallet and Inventory; not implemented or needed for this task. |
 
 ## 6. Flow ownership: which Handlers are justified?
@@ -211,12 +213,154 @@ Acceptance criteria:
 - Existing gameplay, replication, RPC and reconnect behavior remains unchanged unless separately approved.
 - Tests prove rejection, duplicate/stale requests, invalid identity, missing capability and cleanup/lifecycle paths.
 
-## 11. Open decisions before implementation
 
-1. **Combat boundary:** Should authoritative hit resolution remain inside the selected weapon runtime (current behavior), or should the weapon return a hit candidate and let CombatShotFlowHandler apply damage? This changes damage ownership and test seams; do not choose silently.
-2. **Damage result contract:** Should `IDamageable.TakeDamage(DamageInfo)` remain void plus upward elimination notification, or return a typed `DamageResult` synchronously? The choice affects kill attribution and reward ordering.
-3. **Inventory transfer semantics:** Which commands must be all-or-nothing (purchase, pickup, drop) versus partial (stack fill)? Existing `TryAddQuantity` can partially accept.
-4. **HUD projection shape:** Which values are actually needed by the current HUD? Keep the first snapshot minimal; do not expose the whole Inventory.
-5. **Avatar lifecycle surface:** Which operations should remain direct methods on PlayerController versus a dedicated lifecycle capability implemented by it? Preserve MatchAvatarManager as the sole node-lifetime owner either way.
+## 11. Combat and damage contract decision
+
+**Decision status:** recommended target design based on accepted ADR 0002, current source and owner-approved Issue #85. This section defines the boundary; it does not claim the runtime API has already changed.
+
+### 11.1 Preserve the existing authority split
+
+Keep the existing server-authoritative weapon responsibilities from [ADR 0002](decisions/0002-server-authoritative-combat.md):
+
+- Host validates and resolves the shot using the Host-selected Inventory weapon. A Client sends only shot ID and aim angle; it never selects a weapon or submits a hit/damage claim.
+- The selected weapon runtime owns authoritative cooldown, spread, raycast and hit detection.
+- The weapon runtime initiates damage by calling the target's narrow `IDamageable` contract.
+- The target Player owns defensive mitigation and HP mutation. The weapon must not know the target's Health, Armor, PlayerState or Player scene structure.
+- Client prediction remains presentation-only. Host-confirmed shot results reconcile the shooter and render remote shots.
+
+Do **not** move raycast/hit detection into a generic Combat service or make CombatShotFlowHandler apply HP directly. That would split the accepted weapon authority boundary and make every weapon depend on a central damage implementation.
+
+### 11.2 Explicit shot flow
+
+Target call flow:
+
+```text
+Local input
+  -> upward ShotRequested notification
+  -> application composition / CombatNetwork
+  -> sender authentication, request shape, replay and rate-limit checks
+  -> CombatShotFlowHandler
+  -> IPlayerCombatActions.ResolveAuthoritativeShot(...)
+  -> Host-selected weapon runtime
+  -> raycast / hit detection
+  -> IDamageable.TakeDamage(DamageInfo)
+  -> PlayerDamageHandler
+  -> Armor mitigation -> Player HP application
+  <- DamageApplicationResult (synchronous)
+  <- ShotResolution / ShotResult
+  -> CombatNetwork sends confirmed shot presentation result
+  -> client presentation reconciles prediction
+```
+
+Responsibilities:
+
+| Owner | Owns | Must not own |
+|---|---|---|
+| `CombatNetwork` | RPC endpoints, sender identity, request validation, monotonic shot IDs, rate limiting, session gate, result transport | Player child Nodes, weapon selection rules, raycast, HP or Armor |
+| `CombatShotFlowHandler` | The authoritative shot use case after transport authentication: resolve the Player combat capability, invoke it once, classify fired/rejected result and return the resolution | RPC attributes, peer authentication, anti-replay storage, weapon cooldown/spread/raycast, damage/HP rules |
+| `PlayerController` / `IPlayerCombatActions` | Hide Aim and Inventory composition; resolve current Host-selected weapon and return a stable shot resolution | Network sender validation, Match rules, RPC |
+| `HitscanWeapon` | Host cooldown, spread, raycast, hit facts and construction of `DamageInfo` | Target HP/Armor implementation or Match reward policy |
+| Target `IDamageable` / Player damage pipeline | Validate and apply damage to the target's own Armor/HP; return exact result | Shooter Inventory, shooter input, Match economy or Network transport |
+| `MatchAvatarManager` / Match identity boundary | Map actor to stable MatchPlayerId and relay lethal fact upward | Resolve weapon hit or mutate Player HP |
+| `Main` / Match Economy | Consume upward lethal fact and record the accepted personal reward | Participate in the synchronous damage call or infer damage from UI events |
+
+`CombatShotFlowHandler` is justified only as the application use-case boundary between the authenticated Network request and Player combat capability. It must own the shot execution/result mapping, not merely wrap an arbitrary one-line call. If implementation proves that it only forwards without owning any workflow rule, keep that orchestration in the existing focused Combat feature instead of adding a pass-through class.
+
+### 11.3 Player combat capability
+
+Replace the current broad call pattern (`CombatNetwork` reading `ControlBinding`, `Inventory.SelectedItemInstanceId`, `GetShotOrigin()` and then calling shot methods) with two narrow capabilities:
+
+- `IPlayerCombatActions.ResolveAuthoritativeShot(AuthoritativeShotCommand)` returns an immutable `AuthoritativeShotResolution` containing the Host-selected `WeaponInstanceId`, authoritative shot origin and `ShotResult`.
+- `IPlayerCombatPresentation` exposes only `ConfirmShot`, `ShowRemoteShot` and `RejectShot` for presentation reconciliation.
+
+The client request does not contain `WeaponInstanceId`; the Host-selected Inventory entry supplies it. Returning the selected InstanceId and origin as part of one resolution prevents CombatNetwork from reaching into Inventory/Aim and guarantees that the broadcast presentation metadata corresponds to the weapon actually used.
+
+The transport adapter still authenticates PeerId and resolves the current Player actor before calling the Handler. The Player capability itself is not an authentication mechanism. Expose a narrow owner/connection query only if the resolver cannot already guarantee that the returned actor belongs to the authenticated sender; never expose the `PlayerControlBinding` child.
+
+### 11.4 Damage receiver contract
+
+Change the target contract from a fire-and-forget call to a synchronous command/result:
+
+```csharp
+public interface IDamageable
+{
+    DamageApplicationResult TakeDamage(DamageInfo damageInfo);
+}
+```
+
+The result should contain only stable outcome facts:
+
+- `RequestedDamage`
+- `AbsorbedDamage`
+- `HealthDamageApplied`
+- `PreviousHealth`
+- `CurrentHealth`
+- `WasDepleted`
+- `WasApplied` (true when Armor durability or HP actually changed)
+
+The exact type name may follow repository naming conventions, but the semantics must remain explicit. Do not return a PlayerHealth Node, Armor object, mutable PlayerState or a generic success boolean.
+
+Why synchronous result:
+- The hit source needs to know whether the target accepted any damage; the current `HitscanWeapon` sets `ShotResult.DamagedTarget=true` merely because the collider implements `IDamageable`, even if the target is already dead or rejects the call.
+- `PlayerRuntime.ApplyDamage` already computes and returns `PlayerDamageResult`, but `PlayerController.TakeDamage` currently discards it and `IDamageable.TakeDamage` is void.
+- The result is part of the same authoritative hit call. An event would introduce ordering ambiguity and would be the wrong mechanism for a caller that needs an immediate answer.
+
+Set `ShotResult.DamagedTarget` from `DamageApplicationResult.WasApplied`, not from interface presence. A wall/non-damageable collider remains a hit but not a damaged target. A dead/stopping target may be hit but returns no applied damage.
+
+### 11.5 Player-owned damage pipeline and directional Armor
+
+The target Player is the only owner allowed to decide how incoming damage changes its own defense and HP.
+
+- `DamageInfo` carries source identity/item identity, hit position, hit normal, requested damage and **actual world-space hit travel direction**.
+- The authoritative weapon supplies hit travel direction after spread. It points from source toward target. Do not infer it from the source Node position, requested aim angle or hit normal.
+- The Player adapter converts the incoming vector (`-HitDirection`, pointing from target toward source) into the Player root's local facing frame. Armor orientation follows the character root rotation as approved in Issue #85; do not use a separately computed Aim rotation.
+- A Player-owned `PlayerDamageHandler` coordinates the Armor mitigation capability and the existing HP state/runtime. It returns `DamageApplicationResult` to the damage source.
+- Armor owns its four independent durability pools. It is not part of Inventory and does not expose its mutable state to Weapon or Combat.
+- The HP domain continues to own HP bounds, alive/dead transition and depletion. Armor mitigation happens before the HP mutation.
+- Under the approved rule, the matched direction absorbs 50% of incoming damage, capped by that direction's remaining durability; the absorbed amount reduces only that direction's durability and the unabsorbed remainder reaches HP. No Armor/broken direction means all incoming damage reaches HP.
+- Exact front/back/left/right angular sector boundaries remain unresolved. Do not invent them. The local facing basis is fixed by the Player root; only the sector cutoffs remain open.
+- Damage/Armor mutation is Host-authoritative. Clients receive existing HP state replication and the future Armor state projection; do not replicate the `DamageApplicationResult` as a per-hit state stream.
+
+Keep `PlayerDamageHandler` inside the Player subsystem. It is not a Combat handler: it enforces the target Player's own defensive and HP invariants. Weapon calls the target's `IDamageable` capability; it does not call Armor or HP separately.
+
+### 11.6 Lethal notification and economy attribution
+
+Keep the current upward fact path:
+
+```text
+Player damage pipeline detects HP depletion
+  -> PlayerController emits EliminatedBy(DamageInfo)
+  -> MatchAvatarManager resolves victim MatchPlayerId and relays PlayerKilled
+  -> Main checks Host / active Match / active Combat
+  -> MatchEconomyRuntime.TryRecordKillReward(
+       roundIndex,
+       SourceMatchPlayerId,
+       victimMatchPlayerId,
+       SourceItemId)
+```
+
+This is an upward notification, not the return channel for damage. The damage source gets `DamageApplicationResult` synchronously; Match/Economy receives the lethal fact through the existing upward event path. Keep both channels because they serve different consumers.
+
+Preserve `SourceMatchPlayerId` and `SourceItemId` from the Host-selected weapon in `DamageInfo`; the Economy must not infer the killer or weapon from PeerId, currently selected client UI or the later Inventory state. The victim identity is resolved by MatchAvatarManager from the actual target Avatar.
+
+### 11.7 Required regression coverage before source migration
+
+Add focused assertions before changing the contract:
+- Non-damageable hit: `Hit=true`, `DamagedTarget=false`.
+- Damageable live target: result reports exact applied damage.
+- Dead/stopping target: result reports no mutation and `DamagedTarget=false`.
+- Lethal hit: exactly one upward `EliminatedBy` and `Eliminated` fact; correct MatchPlayerId and source ItemId reach Economy.
+- Weapon metadata: resolution returns the Host-selected WeaponInstanceId and shot origin used for the raycast.
+- Direction: `DamageInfo.HitDirection` equals the actual post-spread ray direction; hit normal is not substituted.
+- Armor: no Armor, empty direction, partial durability, exact durability depletion, remaining HP damage and independent directions. Sector-boundary cases remain blocked until the owner approves cutoffs.
+- Duplicate/stale shot request and rejected cooldown preserve current replay/rate-limit behavior.
+- Host/Client test confirms only Host mutates HP/Armor and clients only reconcile presentation.
+
+## 12. Remaining decisions before implementation
+
+1. **Inventory transfer semantics:** Which commands must be all-or-nothing (purchase, pickup, drop) versus partial (stack fill)? Existing `TryAddQuantity` can partially accept.
+2. **HUD projection shape:** Which values are actually needed by the current HUD? Keep the first snapshot minimal; do not expose the whole Inventory.
+3. **Avatar lifecycle surface:** Which operations should remain direct methods on PlayerController versus a dedicated lifecycle capability implemented by it? Preserve MatchAvatarManager as the sole node-lifetime owner either way.
+4. **Armor rounding:** Approved Armor absorbs 50% of damage, but the conversion of odd integer damage values to absorbed/HP damage is not specified. Do not invent floor/ceil/rounding behavior; settle it before Armor implementation.
 
 No code or runtime contract has been changed by this proposal. Each open decision that changes ownership, public API, replication, or behavior requires owner approval under [WORKFLOW.md](WORKFLOW.md).
