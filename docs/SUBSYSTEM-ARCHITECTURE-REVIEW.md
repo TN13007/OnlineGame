@@ -88,7 +88,7 @@ The order below is the requested review sequence. It is an analysis order, not a
 | 2 | Item | Definition/content data vs per-instance runtime behavior vs world pickup/drop representation and presentation | Documented in [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md); detailed Inventory boundary cross-linked below |
 | 3 | Inventory | Carried instance membership, shared capacity, stacks, selection and transitions between carried/world states | Documented in [INVENTORY-ARCHITECTURE.md](INVENTORY-ARCHITECTURE.md); future transfer/replication features remain unimplemented |
 | 4 | Match | Stable Match identity, roster, result/score, economy and relationship to Avatar/Room/Round | Documented in [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md); client score projection and a Forfeit/pending-personal-reward edge remain noted |
-| 5 | Room | Participant admission, role/slot configuration, reservation/reconnect and Room snapshot/UI projection | Not yet reviewed in this series |
+| 5 | Room | Participant admission, role/slot configuration, reservation/reconnect and Room snapshot/UI projection | Documented in [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md); RoundCount is displayed but not consumed by Match runtime |
 | 6 | Mode (including Bomb) | Mode-specific objectives, world objects, rule runtimes and ordered Round-result integration | Not yet reviewed in this series |
 | 7 | Network | Transport/session lifecycle vs feature RPC boundaries, authentication, replication and recipient projections | Not yet reviewed in this series |
 
