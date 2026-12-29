@@ -50,9 +50,16 @@ public partial class SpectatingE2ETest : Node
                 await RunClient(int.Parse(Argument("--index")));
             }
 
-            // Close the session through the UI first, as the Match E2E does, instead of
-            // quitting the engine with a live ENet peer.
-            Press("CanvasLayer/SessionPanel/Layout/DisconnectButton");
+            // Clients are shut down one at a time by the Host. Only the Host still has
+            // an active session here and closes it after every remote peer has left.
+            NetworkConnection connection = _main.GetNode<NetworkConnection>("NetworkConnection");
+            if (connection.IsServer || connection.IsConnectionEstablished)
+            {
+                Press("CanvasLayer/SessionPanel/Layout/DisconnectButton");
+                await WaitUntil(
+                    () => connection.State == ConnectionState.Disconnected,
+                    "local session teardown");
+            }
             await NextFrame();
 
             GD.Print($"PASS: spectating E2E ({role}).");
@@ -99,6 +106,13 @@ public partial class SpectatingE2ETest : Node
                     case "release-move":
                         Input.ActionRelease("move_down");
                         break;
+                    case "shutdown":
+                        LeaveThroughMenu();
+                        await WaitUntil(
+                            () => connection.State == ConnectionState.Disconnected,
+                            "ordered Client disconnect");
+                        Publish($"shutdown-{index}-done", "ok");
+                        return;
                     default:
                         throw new InvalidOperationException($"Unknown command '{command}'.");
                 }
@@ -123,7 +137,7 @@ public partial class SpectatingE2ETest : Node
             Publish($"report-{index}", JsonSerializer.Serialize(new Report(
                 peer, peer != 0, peer != 0 && lobby.IsLocalEliminatedPlayer(), registry.AvatarCount,
                 avatars, registeredProbes, commands)));
-            await ToSignal(GetTree().CreateTimer(0.05), SceneTreeTimer.SignalName.Timeout);
+            await NextFrame();
         }
     }
 
@@ -283,8 +297,20 @@ public partial class SpectatingE2ETest : Node
         Require(Find(TryReport(observer)!, observerName).Alive == false, "observer still eliminated");
         Require(match.TryGetMatchPlayerId(observerPeer, out int stillId) && stillId == observerMatchId, "observer identity stable");
 
-        Publish("done", "ok");
-        await Seconds(1.0);
+        // Tear down remote peers sequentially while the Host remains available to
+        // process each disconnect. Simultaneous exits caused late RPC sends during
+        // ENet shutdown and made the six-process test nondeterministic.
+        for (int index = 0; index < ClientCount; index++)
+        {
+            Send(index, "shutdown");
+            await WaitUntil(
+                () => ReadOrEmpty($"shutdown-{index}-done") == "ok",
+                $"Client {index} ordered shutdown acknowledgement");
+            int expectedConnectedPlayers = ClientCount - index;
+            await WaitUntil(
+                () => lobby.GetPlayerPeerIds().Count == expectedConnectedPlayers,
+                $"Host observing Client {index} disconnect");
+        }
     }
 
     /// <summary>Exactly one camera is enabled and current, and it belongs to the expected Avatar.</summary>
