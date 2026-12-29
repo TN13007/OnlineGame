@@ -12,6 +12,15 @@ This file contains only active unresolved findings and decisions. Resolved evide
 
 ## Current unresolved findings
 
+### TEST-E2E-01 — Six-process spectating process exit in CI
+
+- **First observed:** 2026-12-29.
+- **Evidence:** baseline `main` SHA `9e79865dd76cc92b0fa99aae5186c7c751da256e`, push run [#52507920306](https://github.com/TN13007/OnlineGame/actions/runs/52507920306); repeated on branch SHA `d342297404c8959e73cf6faf60e6fa380d94b371`, push run [#52508315606](https://github.com/TN13007/OnlineGame/actions/runs/52508315606).
+- **Observed result:** six-process spectating reached the elimination, target-death and reconnect PASS markers, then one Client exited with code `-6`. Logs also reported `ERROR: Unable to send packet on channel 0, max channels: 0` and teardown warnings from `NetworkConnection.DestroyTransport`.
+- **Status:** cause not established. These runs used the existing spectating harness and occurred before the final #101 runner change; no gameplay/network code was changed in #101.
+- **Next:** compare the final PR #102 full run. If the process exit recurs, isolate and track it separately; do not weaken or skip the six-process gate to obtain a green CI run.
+
+
 ### NET-LIFE-02 — Cancel behavior during reconnect is not manually confirmed
 
 - **First reported:** 2026-12-18.
