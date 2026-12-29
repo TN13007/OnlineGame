@@ -63,58 +63,21 @@ The ownership claims above are reflected in these implementation files:
 
 ## 3. Dependency graph: current integrated implementation
 
-This is a logical dependency graph, not a literal SceneTree nesting diagram. Arrows show that the target consumes a contract or participates in the named workflow; they do not imply shared ownership.
+The following flows separate independent foundations from the workflows that join them. They are logical dependencies, not SceneTree nesting.
 
-    Godot platform contracts
-    (SceneTree, Physics, Multiplayer API, Resources)
-          |                         |                     |
-          v                         v                     v
-   Player subsystem          NetworkConnection       Map / Resources
-   PlayerState/Runtime      (ENet transport)       Collision + settings
-   PlayerController                |
-          |                 RoomLobby uses the
-          |                 Multiplayer API too
-          |                        |
-          |              accepted Room participants
-          |                        |
-          |                        v
-          |                 MatchRoster candidate
-          |                        |
-          |                 MatchController
-          |                  /           \
-          |                 v             v
-          |           MatchRuntime   MatchAvatarManager
-          |                 |             |
-          |            accepted           v
-          |            RoundResult   PlayerController instances
-          |                 |             |
-          |                 v             +----> feature systems
-          |           RoundController
-          |           GameState / RoundParticipantState
-          |                 |
-          |                 +----> BombRoundRuntime (Bomb mode only)
-          |                 |
-          |                 +----> MatchEconomyRuntime settlement
-          |
-          +---- Player owns its local Inventory and damage-facing contracts
+| Flow | Current dependency path | Boundary |
+|---|---|---|
+| Player core | PlayerState → PlayerRuntime + IPlayerMotor → PlayerController and its adapters | Player Domain/Application is independent of Room, Match and ENet. The Player scene composes it with Godot input, physics, view and Inventory. |
+| Transport and Room | Godot Multiplayer API → NetworkConnection (ENet transport); RoomLobby separately uses Godot Multiplayer API | RoomLobby does not own or directly wrap NetworkConnection. Main currently connects their lifecycle events. |
+| Room admission to Match | RoomLobby validated participant snapshot → Main workflow → MatchRoster candidate → MatchController commit | Room identity/role/reservation is not MatchPlayer identity. |
+| Match identity to Avatar | Committed MatchRoster + Player PackedScene/spawner → MatchAvatarManager → PlayerController instances | MatchAvatarManager owns Avatar nodes and lookup indexes; MatchController owns Match identity and rules. Main currently coordinates their commit/start sequence. |
+| Match and Round | MatchRoster → RoundController; RoundController commits RoundResult → Main → MatchController.RecordRoundResult → MatchRuntime | Round owns phase/elimination/result commitment; MatchRuntime owns score/side rotation. |
+| Economy settlement | MatchController creates MatchEconomyRuntime from MatchRoster; RoundController supplies eligible MatchPlayerIds; Main passes trusted kill/Bomb action facts and accepted RoundResult | Economy is Match-scoped and does not own Combat, Bomb, Inventory or Round state. MatchEconomyNetwork only projects private balances. |
+| Item and combat | InventoryItemDefinition → WeaponDefinition; PlayerInventory owns carried instances/selection; CombatNetwork resolves the selected Host weapon → HitscanWeapon → DamageInfo/IDamageable → Player damage path | Item definitions, Inventory membership, firing runtime and HP mutation have distinct owners. |
+| Bomb mode | Match/Round/Player/map facts → BombModeController → BombObjectiveRuntime/BombRoundRuntime; BombNetwork handles intents/snapshots | BombObjectiveRuntime owns objective state. The Inventory Bomb entry is a projection, not the objective source of truth. |
+| Vision | Map collision/settings + VisionProfile → LocalVisionAdapter; Room/Avatar/observer facts + Vision geometry → HostPlayerVisibilityCoordinator | Local camera visibility and Host-authoritative per-recipient replication policy are separate pipelines. |
 
-   Item definitions + PlayerInventory + Weapon runtime + Damage contract
-          |                         |
-          +----> Combat <------------+
-          +----> Shop (planned)
-          +----> Firearm pickup/drop (planned)
-          +----> Throwable utilities (planned)
-
-   BombObjectiveRuntime + BombModeController + BombNetwork
-          |
-          +----> Bomb Inventory projection (not ownership)
-
-   VisionMapSettings + VisionProfile + Vision geometry
-          |
-          +----> LocalVisionAdapter
-          +----> HostPlayerVisibilityCoordinator
-
-Important qualifications: Player Domain/Application is independently testable and does not depend on NetworkConnection or RoomLobby. NetworkConnection and RoomLobby share Godot's Multiplayer API, but RoomLobby does not own the ENet transport. Room admission, Match commit and Avatar creation are coordinated by Main in the current implementation. The diagram shows conceptual prerequisites; it does not assert that each arrow is currently encapsulated by a dedicated GameSession façade.
+Important qualifications: these are conceptual dependency paths supported by current initializers and call sites. Main coordinates Room admission, Match commit, Avatar creation, Round-to-Match result flow and several cross-feature events. No integrated GameSession façade currently encapsulates those workflows.
 
 ## 4. Feature dependency matrix
 
