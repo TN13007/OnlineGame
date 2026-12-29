@@ -94,7 +94,7 @@ These establish resource import, C# compilation, Godot solution generation and b
 
 ## CI expectations
 
-GitHub Actions runs repository validation, validator regression tests, Godot import, C# build, solution generation and main-scene smoke checks on working-branch pushes and PRs targeting main. A PR is not ready for handoff until checks pass on its exact latest head SHA.
+GitHub Actions runs the full verification suite on PRs targeting `main` and on pushes to `main`. Feature-branch pushes are validated by the PR workflow after a PR is opened; this avoids running the same commit once for `push` and again for `pull_request`. A PR is not ready for handoff until the full suite passes on its exact latest head SHA.
 
 The current MainProtect ruleset does not yet require a status check. See docs/QUALITY-GATES.md; a green CI run is currently verified evidence, not an enforced merge restriction.
 
