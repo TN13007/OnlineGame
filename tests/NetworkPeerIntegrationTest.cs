@@ -930,7 +930,7 @@ public partial class NetworkPeerIntegrationTest : Node
 
         // CharacterBody2D teleports must reach the physics server before the immediate RayCast2D query.
         await main.ToSignal(main.GetTree(), SceneTree.SignalName.PhysicsFrame);
-        await ToSignal(main.GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
+        await main.ToSignal(main.GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
 
         Vector2 direction = (target.GetShotOrigin() - shooter.GetShotOrigin()).Normalized();
         float aimRotation = Vector2.Up.AngleTo(direction);
