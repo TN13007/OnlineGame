@@ -51,11 +51,11 @@ The loopback scenario uses two actual Godot processes and verifies that:
 2. The Host starts a Match and MatchAvatarManager creates exactly one authoritative Avatar for each frozen MatchPlayerId. Both processes observe replicated Prepare.
 3. The existing offline-reservation path runs: the Client disconnects during Combat, the Host eliminates that reserved Player while offline, and the same hidden Avatar remains allocated. Prepare restores health, spawn, visibility and collision on that same instance while the owner remains offline; the Client then reconnects and rebinds the same MatchPlayerId / Avatar to its new PeerId.
 4. The previous P1 path runs separately: the connected Client Player is eliminated, both peers observe the hidden/non-collidable actor, the Client disconnects during Result, Prepare restores the same Avatar while the Client is offline, then the Client reconnects during that same Prepare and regains control before Combat.
-5. The test verifies both peers' starting wallet, Host Pistol kill + Team reward settlement, the Client's Team loss payouts and the same wallet after each reconnect. The Client has no authoritative MatchEconomyRuntime and receives only its own balance.
-6. The test continues the normal first-to-7 Match, verifies scripted eliminations, score changes, side rotation, phase/barrier replication, Match-end cleanup and host-loss detection.
-6. Tests assert that no duplicate Avatar is created, no stale PeerId index remains and all manager indexes are empty after Match/session teardown.
+5. The test verifies both peers' starting wallet, rejects a Client-originated attempt to call the owner-only wallet RPC, and sends a real Client shot request through CombatNetwork to Host-authoritative HitscanWeapon damage.
+6. The Host uses real CombatNetwork/HitscanWeapon Pistol shots for lethal eliminations. MatchEconomy receives the Host-resolved MatchPlayerId and WeaponDefinition.ItemId; the test verifies Team payout, Pistol kill reward and wallet preservation after each reconnect.
+7. The test continues the normal first-to-7 Match, verifies score changes, side rotation, phase/barrier replication, Match-end cleanup and host-loss detection. It also asserts no duplicate Avatar or stale PeerId index remains after teardown.
 
-The scripted eliminations are test inputs, not a simulation of weapon input or real combat. This is a real two-process ENet test on one CI machine, not a simulation inside one MultiplayerAPI. It does not prove behavior across physical machines, NAT/Radmin VPN, packet loss, full capacity, rendered camera output, visual/UI readability, controls, audio or human game feel. Those remain targeted human acceptance cases.
+This is a real two-process ENet test on one CI machine, not a simulation inside one MultiplayerAPI. It exercises Client shot RPC authorization and the actual Host hitscan damage/reward path, but remains a 1v1 scenario. It does not prove 2v2, four independent human Players, physical machines, NAT/Radmin VPN, packet loss, full capacity, rendered camera output, visual/UI readability, controls, audio or human game feel. Those remain targeted human acceptance cases.
 
 ## Rendered UI smoke screenshots
 
@@ -101,3 +101,18 @@ Re-test the changed journey and nearby systems that share its input, scene, reso
 ## Export validation
 
 For release candidates, install matching export templates, export the configured target platform and launch the exported build. Editor startup and headless smoke tests do not prove exported builds work.
+
+
+## Economy manual acceptance — 2v2
+
+The automated economy integration currently uses one Host and one Client. Before marking the feature manually accepted, run one Match with four independent Players (two per Team) and record the exact build SHA, machines/network and logs.
+
+- [ ] All four Players receive exactly $800 at Match start; each sees only their own balance.
+- [ ] A Host-confirmed Pistol kill credits the actual shooter by $300, not the victim or another Player.
+- [ ] Successful Plant and Defuse each credit the responsible MatchPlayer by $300.
+- [ ] Round settlement pays every eligible participating Player on both Teams once; repeat callbacks or reconnects do not duplicate it.
+- [ ] Win, first/second/third-plus consecutive loss and Draw payout/loss-streak behavior match the approved table.
+- [ ] A temporary disconnect preserves the same MatchPlayer wallet after a valid reconnect; a Forfeit receives no later Team payout and cannot rejoin.
+- [ ] Match end clears the runtime; a new Match starts all four wallets at $800.
+
+The 2v2 manual gate is separate from the two-process CI result. Do not mark it passed based on pure 2v2 rules assertions or 1v1 ENet coverage.
