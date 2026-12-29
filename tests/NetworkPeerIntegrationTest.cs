@@ -910,13 +910,13 @@ public partial class NetworkPeerIntegrationTest : Node
 
         PlayerHealth targetHealth = target.GetNode<PlayerHealth>("Health");
         target.TakeDamage(new DamageInfo(
-            targetHealth.CurrentHealth - 20,
+            targetHealth.CurrentHealth - 1,
             null,
             target.GlobalPosition,
             Vector2.Zero));
-        if (targetHealth.CurrentHealth != 20)
+        if (targetHealth.CurrentHealth != 1)
         {
-            throw new InvalidOperationException("Could not prepare the target at exactly 20 HP for a single Pistol hit.");
+            throw new InvalidOperationException("Could not prepare the target at exactly 1 HP for the current 1-damage Pistol definition.");
         }
 
         Vector2 direction = (target.GetShotOrigin() - shooter.GetShotOrigin()).Normalized();
