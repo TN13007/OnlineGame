@@ -322,6 +322,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public void RestoreHealth()
     {
+        _runtime?.ClearMovement();
         _healthService?.Restore();
     }
 
