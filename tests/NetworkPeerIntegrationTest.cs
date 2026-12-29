@@ -923,18 +923,43 @@ public partial class NetworkPeerIntegrationTest : Node
 
         // CharacterBody2D teleports must reach the physics server before the immediate RayCast2D query.
         await main.ToSignal(main.GetTree(), SceneTree.SignalName.PhysicsFrame);
+        await ToSignal(main.GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
 
         Vector2 direction = (target.GetShotOrigin() - shooter.GetShotOrigin()).Normalized();
         float aimRotation = Vector2.Up.AngleTo(direction);
+        CombatNetwork combatNetwork = main.GetNode<CombatNetwork>("CombatNetwork");
+        if (!combatNetwork.IsSessionActive
+            || !Multiplayer.HasMultiplayerPeer()
+            || !shooter.ControlBinding.IsLocalOwner
+            || !shooter.ControlBinding.IsOwnerConnected
+            || !shooter.IsAlive
+            || shooter.ControlBinding.OwnerPeerId != Multiplayer.GetUniqueId())
+        {
+            throw new InvalidOperationException(
+                $"Host shot preconditions failed: active={combatNetwork.IsSessionActive}, " +
+                $"peer={Multiplayer.GetUniqueId()}, owner={shooter.ControlBinding.OwnerPeerId}, " +
+                $"localOwner={shooter.ControlBinding.IsLocalOwner}, connected={shooter.ControlBinding.IsOwnerConnected}, " +
+                $"alive={shooter.IsAlive}.");
+        }
+
+        if (!main.GetNode<MatchAvatarManager>("MatchAvatarManager")
+            .TryGetMatchPlayerId(shooter, out int shooterMatchPlayerId)
+            || shooterMatchPlayerId <= 0)
+        {
+            throw new InvalidOperationException("Host shot shooter has no authoritative MatchPlayerId.");
+        }
+
         GD.Print(
             $"E2E_HOST_SHOT_SETUP shooter={shooter.GetShotOrigin()} target={target.GetShotOrigin()} " +
             $"direction={direction} angle={aimRotation} selected={shooter.Inventory.SelectedItemInstanceId}.");
-        main.GetNode<CombatNetwork>("CombatNetwork").SubmitShot(shooter, shotId, aimRotation);
-        if (target.IsAlive)
+        ShotResult? shotResult = combatNetwork.SubmitShot(shooter, shotId, aimRotation);
+        if (shotResult is not ShotResult result || !result.WasFired || !result.Hit || target.IsAlive)
         {
             throw new InvalidOperationException(
-                $"Host-authoritative Pistol shot {shotId} did not eliminate the target through HitscanWeapon; " +
-                $"HP={targetHealth.CurrentHealth}, shooter={shooter.GetShotOrigin()}, target={target.GetShotOrigin()}.");
+                $"Host-authoritative Pistol shot {shotId} did not hit/eliminate through HitscanWeapon; " +
+                $"result={shotResult}, HP={targetHealth.CurrentHealth}, " +
+                $"shooter={shooter.GetShotOrigin()}, target={target.GetShotOrigin()}, " +
+                $"matchPlayer={shooterMatchPlayerId}.");
         }
 
         GD.Print($"E2E_REAL_HOST_PISTOL_KILL_PASS shot={shotId} sourceItem=pistol instance=starting_pistol");
