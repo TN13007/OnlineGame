@@ -328,6 +328,11 @@ public partial class NetworkConnection : Node
     {
         ENetMultiplayerPeer? peer = _networkPeer;
         ENetConnection? host = _networkHost;
+        if (peer is null && host is null)
+        {
+            return;
+        }
+
         _networkPeer = null;
         _networkHost = null;
 
