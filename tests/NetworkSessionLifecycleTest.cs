@@ -38,11 +38,6 @@ public partial class NetworkSessionLifecycleTest : Node
                 ?? throw new InvalidOperationException("Main scene root is not a Main controller.");
 
             NetworkConnection networkConnection = main.GetNode<NetworkConnection>("NetworkConnection");
-        MatchController matchController = main.GetNode<MatchController>("MatchController");
-        if (matchController.Economy is not null)
-        {
-            throw new InvalidOperationException("MatchEconomyRuntime survived session teardown.");
-        }
             PanelContainer sessionPanel = main.GetNode<PanelContainer>("CanvasLayer/SessionPanel");
             PanelContainer matchHud = main.GetNode<PanelContainer>("CanvasLayer/MatchHud");
             Label matchHealth = main.GetNode<Label>("CanvasLayer/MatchHud/Layout/HealthLabel");
@@ -1948,6 +1943,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
         MatchController matchController = main.GetNode<MatchController>("MatchController");
         if (matchController.Runtime is not null
+            || matchController.Economy is not null
             || matchController.TeamAScore != 0
             || matchController.TeamBScore != 0
             || matchController.PlayedRounds != 0
