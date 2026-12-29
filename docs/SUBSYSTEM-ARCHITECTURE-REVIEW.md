@@ -110,6 +110,7 @@ RoundController and Round state will be traced where Match and Mode cross them. 
 - [INVENTORY-ARCHITECTURE.md](INVENTORY-ARCHITECTURE.md): carried entries, shared capacity, stacks, selection and transfer boundary.
 - [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md): Match identity, roster, scoring, Economy and Match lifecycle.
 - [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md): Room membership, role/slot, reconnect reservation, snapshot and Lobby UI boundary.
+- [MODE-ARCHITECTURE.md](MODE-ARCHITECTURE.md): Bomb Mode rules/runtime, Bomb world object, site geometry, Round-result and network projection.
 - [DEPENDENCY-MATRIX.md](DEPENDENCY-MATRIX.md): foundation prerequisites and feature consumers.
 - [SYSTEM-LIFECYCLE.md](SYSTEM-LIFECYCLE.md): lifecycle, subscriptions, cleanup and failure handling.
 - [NETWORKING.md](NETWORKING.md): current network behavior and multiplayer acceptance limits.
