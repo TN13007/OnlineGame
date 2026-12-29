@@ -17,6 +17,7 @@ public partial class NetworkSessionLifecycleTest : Node
         try
         {
             AssertPlayerDomain();
+            AssertPlayerDamageServices();
             AssertPlayerRuntime();
             AssertRoomSubsystems();
             AssertEliminatedSpectatingEligibility();
@@ -1791,11 +1792,127 @@ public partial class NetworkSessionLifecycleTest : Node
         }
     }
 
+    private static void AssertPlayerDamageServices()
+    {
+        PlayerHealthService health = new(new PlayerState(new PlayerConfiguration(100)));
+        ArmorService armor = new(initialDurabilityPerDirection: 40);
+        PlayerDamageService damage = new(armor, health);
+
+        DamageApplicationResult first = damage.ApplyDamage(new PlayerDamageCommand(30, 0.0f, -1.0f));
+        if (first.RequestedDamage != 30
+            || first.AbsorbedDamage != 15
+            || first.HealthDamageApplied != 15
+            || first.PreviousHealth != 100
+            || first.CurrentHealth != 85
+            || !first.WasApplied
+            || armor.GetDurability(ArmorDirection.Front) != 25)
+        {
+            throw new InvalidOperationException("PlayerDamageService did not coordinate the first 30-damage Front hit.");
+        }
+
+        DamageApplicationResult second = damage.ApplyDamage(new PlayerDamageCommand(30, 0.0f, -1.0f));
+        DamageApplicationResult third = damage.ApplyDamage(new PlayerDamageCommand(30, 0.0f, -1.0f));
+        DamageApplicationResult fourth = damage.ApplyDamage(new PlayerDamageCommand(30, 0.0f, -1.0f));
+        if (second.AbsorbedDamage != 15
+            || second.CurrentHealth != 70
+            || third.AbsorbedDamage != 10
+            || third.HealthDamageApplied != 20
+            || third.CurrentHealth != 50
+            || armor.GetDurability(ArmorDirection.Front) != 0
+            || fourth.AbsorbedDamage != 0
+            || fourth.HealthDamageApplied != 30
+            || fourth.CurrentHealth != 20)
+        {
+            throw new InvalidOperationException("Directional Armor did not absorb only its remaining durability or pass overflow to Health.");
+        }
+
+        if (armor.GetDurability(ArmorDirection.Back) != 40
+            || armor.GetDurability(ArmorDirection.Left) != 40
+            || armor.GetDurability(ArmorDirection.Right) != 40)
+        {
+            throw new InvalidOperationException("Damage to one Armor direction changed another direction's durability.");
+        }
+
+        PlayerHealthService oddHealth = new(new PlayerState(new PlayerConfiguration(100)));
+        ArmorService oddArmor = new(initialDurabilityPerDirection: 40);
+        PlayerDamageService oddDamage = new(oddArmor, oddHealth);
+        DamageApplicationResult odd = oddDamage.ApplyDamage(new PlayerDamageCommand(15, 0.0f, -1.0f));
+        if (odd.AbsorbedDamage != 7
+            || odd.HealthDamageApplied != 8
+            || odd.CurrentHealth != 92
+            || oddArmor.GetDurability(ArmorDirection.Front) != 33)
+        {
+            throw new InvalidOperationException("Odd damage must preserve the full amount; the temporary baseline rounds Armor absorption down.");
+        }
+
+        PlayerHealthService noArmorHealth = new(new PlayerState(new PlayerConfiguration(100)));
+        PlayerDamageService noArmorDamage = new(new ArmorService(), noArmorHealth);
+        DamageApplicationResult noArmor = noArmorDamage.ApplyDamage(
+            new PlayerDamageCommand(15, 0.0f, -1.0f));
+        if (noArmor.AbsorbedDamage != 0
+            || noArmor.HealthDamageApplied != 15
+            || noArmor.CurrentHealth != 85)
+        {
+            throw new InvalidOperationException("Unequipped Armor must pass all incoming damage to Health.");
+        }
+
+        if (ArmorService.ResolveDirection(0.0f, -1.0f) != ArmorDirection.Front
+            || ArmorService.ResolveDirection(0.0f, 1.0f) != ArmorDirection.Back
+            || ArmorService.ResolveDirection(-1.0f, 0.0f) != ArmorDirection.Left
+            || ArmorService.ResolveDirection(1.0f, 0.0f) != ArmorDirection.Right
+            || ArmorService.ResolveDirection(1.0f, -1.0f) != ArmorDirection.Front
+            || ArmorService.ResolveDirection(0.0f, 0.0f) != ArmorDirection.None)
+        {
+            throw new InvalidOperationException("Armor direction classification or diagonal tie handling is inconsistent.");
+        }
+
+        ArmorService breakingArmor = new(initialDurabilityPerDirection: 40);
+        ArmorDamageResult broken = breakingArmor.ApplyDamage(100, ArmorDirection.Back);
+        if (broken.AbsorbedDamage != 40
+            || !broken.WasBroken
+            || breakingArmor.GetDurability(ArmorDirection.Back) != 0
+            || breakingArmor.GetDurability(ArmorDirection.Front) != 40)
+        {
+            throw new InvalidOperationException("Armor breakage must affect only the hit direction and report the transition.");
+        }
+
+        PlayerHealthService deadHealth = new(new PlayerState(new PlayerConfiguration(100)));
+        deadHealth.ApplyDamage(100);
+        ArmorService untouchedArmor = new(initialDurabilityPerDirection: 40);
+        PlayerDamageService deadDamage = new(untouchedArmor, deadHealth);
+        DamageApplicationResult afterDeath = deadDamage.ApplyDamage(
+            new PlayerDamageCommand(30, 0.0f, -1.0f));
+        if (afterDeath.WasApplied
+            || afterDeath.AbsorbedDamage != 0
+            || untouchedArmor.GetDurability(ArmorDirection.Front) != 40
+            || deadHealth.CurrentHealth != 0)
+        {
+            throw new InvalidOperationException("A dead Player must not consume Armor durability or receive damage.");
+        }
+
+        PlayerHealthService lethalHealth = new(new PlayerState(new PlayerConfiguration(10)));
+        PlayerDamageService lethalDamage = new(new ArmorService(), lethalHealth);
+        int depletedEvents = 0;
+        lethalHealth.Depleted += () => depletedEvents++;
+        DamageApplicationResult lethal = lethalDamage.ApplyDamage(
+            new PlayerDamageCommand(10, 0.0f, 0.0f));
+        DamageApplicationResult duplicate = lethalDamage.ApplyDamage(
+            new PlayerDamageCommand(10, 0.0f, 0.0f));
+        if (!lethal.WasDepleted
+            || !lethal.WasApplied
+            || duplicate.WasDepleted
+            || duplicate.WasApplied
+            || depletedEvents != 1)
+        {
+            throw new InvalidOperationException("Health depletion must be applied and reported exactly once.");
+        }
+    }
+
     private static void AssertPlayerRuntime()
     {
-        PlayerState state = new(new PlayerConfiguration(3, 180.0f));
+        PlayerHealthService health = new(new PlayerState(new PlayerConfiguration(3, 180.0f)));
         FakePlayerMotor motor = new();
-        PlayerRuntime runtime = new(state, motor);
+        PlayerRuntime runtime = new(health, motor);
 
         if (!runtime.ReceiveMovement(new PlayerMovementCommand(2.0f, 0.0f, MathF.PI / 2.0f)))
         {
@@ -1832,7 +1949,7 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("PlayerRuntime accepted a non-finite movement command.");
         }
 
-        runtime.ApplyDamage(3);
+        health.ApplyDamage(3);
         if (runtime.ReceiveMovement(new PlayerMovementCommand(1.0f, 0.0f, 0.0f)))
         {
             throw new InvalidOperationException("PlayerRuntime accepted movement after Player depletion.");
@@ -1851,10 +1968,10 @@ public partial class NetworkSessionLifecycleTest : Node
         // PlayerController resets CharacterBody2D.Rotation before resetting PlayerRuntime.
         motor.SetCurrentRotationForTest(0.0f);
         runtime.ResetMovement(0.0f);
-        runtime.Restore();
+        health.Restore();
         runtime.Tick(0.016f);
-        if (!runtime.State.IsAlive
-            || runtime.State.CurrentHealth != 3
+        if (!health.IsAlive
+            || health.CurrentHealth != 3
             || MathF.Abs(motor.DirectionX) > 0.001f
             || MathF.Abs(motor.DirectionY) > 0.001f
             || MathF.Abs(motor.TargetRotation) > 0.001f)
