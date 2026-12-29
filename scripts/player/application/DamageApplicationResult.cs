@@ -1,3 +1,5 @@
+using System;
+
 public readonly struct DamageApplicationResult
 {
     public int RequestedDamage { get; }
@@ -6,6 +8,7 @@ public readonly struct DamageApplicationResult
     public int PreviousHealth { get; }
     public int CurrentHealth { get; }
     public bool WasDepleted { get; }
+    public bool WasArmorBroken { get; }
     public bool WasApplied { get; }
 
     public DamageApplicationResult(
@@ -15,6 +18,7 @@ public readonly struct DamageApplicationResult
         int previousHealth,
         int currentHealth,
         bool wasDepleted,
+        bool wasArmorBroken,
         bool wasApplied)
     {
         RequestedDamage = requestedDamage;
@@ -23,12 +27,13 @@ public readonly struct DamageApplicationResult
         PreviousHealth = previousHealth;
         CurrentHealth = currentHealth;
         WasDepleted = wasDepleted;
+        WasArmorBroken = wasArmorBroken;
         WasApplied = wasApplied;
     }
 
     public static DamageApplicationResult NotApplied(int requestedDamage, int currentHealth)
     {
         return new DamageApplicationResult(
-            Math.Max(requestedDamage, 0), 0, 0, currentHealth, currentHealth, false, false);
+            Math.Max(requestedDamage, 0), 0, 0, currentHealth, currentHealth, false, false, false);
     }
 }

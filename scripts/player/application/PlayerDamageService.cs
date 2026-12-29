@@ -34,6 +34,7 @@ public sealed class PlayerDamageService
             healthResult.PreviousHealth,
             healthResult.CurrentHealth,
             healthResult.WasDepleted,
+            armorResult.WasBroken,
             armorResult.AbsorbedDamage > 0 || healthResult.Changed);
     }
 }

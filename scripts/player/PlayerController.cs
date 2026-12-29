@@ -131,13 +131,15 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _physics = GetNode<PlayerPhysicsAdapter>("Physics");
 
         _movement.Initialize(this);
-        _healthService = new PlayerHealthService(
+        PlayerHealthService healthService = new(
             new PlayerState(new PlayerConfiguration(_health.MaximumHealth)));
-        _armorService = new ArmorService();
-        _damageService = new PlayerDamageService(_armorService, _healthService);
-        _runtime = new PlayerRuntime(_healthService, _movement);
-        _healthService.HealthChanged += OnHealthServiceChanged;
-        _healthService.Depleted += OnPlayerDepleted;
+        ArmorService armorService = new();
+        _healthService = healthService;
+        _armorService = armorService;
+        _damageService = new PlayerDamageService(armorService, healthService);
+        _runtime = new PlayerRuntime(healthService, _movement);
+        healthService.HealthChanged += OnHealthServiceChanged;
+        healthService.Depleted += OnPlayerDepleted;
 
         _health.HealthValueChanged += OnHealthChanged;
         _health.Initialize(this);

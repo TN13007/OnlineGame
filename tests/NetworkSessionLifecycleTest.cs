@@ -1818,6 +1818,7 @@ public partial class NetworkSessionLifecycleTest : Node
             || third.AbsorbedDamage != 10
             || third.HealthDamageApplied != 20
             || third.CurrentHealth != 50
+            || !third.WasArmorBroken
             || armor.GetDurability(ArmorDirection.Front) != 0
             || fourth.AbsorbedDamage != 0
             || fourth.HealthDamageApplied != 30

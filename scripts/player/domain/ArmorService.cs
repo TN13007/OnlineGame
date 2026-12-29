@@ -4,6 +4,8 @@ public sealed class ArmorService
 {
     private readonly int[] _durability = new int[4];
 
+    // Zero means no Armor is equipped. A positive value initializes all four
+    // independent directional pools; the Player loadout decides when to equip them.
     public ArmorService(int initialDurabilityPerDirection = 0)
     {
         if (initialDurabilityPerDirection < 0)
@@ -54,6 +56,8 @@ public sealed class ArmorService
         return new ArmorDamageResult(direction, amount, absorbed, previousDurability, currentDurability);
     }
 
+    // Temporary test baseline: four equal 90-degree sectors. Exact diagonal ties
+    // resolve to Front/Back so the classification is deterministic.
     public static ArmorDirection ResolveDirection(float localIncomingX, float localIncomingY)
     {
         if (!float.IsFinite(localIncomingX)
