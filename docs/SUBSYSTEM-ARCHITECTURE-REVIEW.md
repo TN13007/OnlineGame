@@ -108,6 +108,8 @@ RoundController and Round state will be traced where Match and Mode cross them. 
 - [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md): Player Domain/Application, world Avatar and actor contracts.
 - [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md): definitions, item runtime, presentation and world representation.
 - [INVENTORY-ARCHITECTURE.md](INVENTORY-ARCHITECTURE.md): carried entries, shared capacity, stacks, selection and transfer boundary.
+- [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md): Match identity, roster, scoring, Economy and Match lifecycle.
+- [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md): Room membership, role/slot, reconnect reservation, snapshot and Lobby UI boundary.
 - [DEPENDENCY-MATRIX.md](DEPENDENCY-MATRIX.md): foundation prerequisites and feature consumers.
 - [SYSTEM-LIFECYCLE.md](SYSTEM-LIFECYCLE.md): lifecycle, subscriptions, cleanup and failure handling.
 - [NETWORKING.md](NETWORKING.md): current network behavior and multiplayer acceptance limits.
