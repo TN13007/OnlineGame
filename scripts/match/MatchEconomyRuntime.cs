@@ -1,6 +1,23 @@
 using System;
 using System.Collections.Generic;
 
+public readonly record struct MatchEconomyPlayerSettlement(
+    int MatchPlayerId,
+    int TeamId,
+    long BalanceBefore,
+    long TeamPayout,
+    long PersonalReward,
+    long BalanceAfter);
+
+public sealed record MatchEconomySettlement(
+    int RoundIndex,
+    int? WinningTeamId,
+    IReadOnlyList<MatchEconomyPlayerSettlement> Players,
+    int TeamALossStreakBefore,
+    int TeamALossStreakAfter,
+    int TeamBLossStreakBefore,
+    int TeamBLossStreakAfter);
+
 /// <summary>
 /// Match-scoped authoritative wallets and exactly-once personal/Team Round rewards.
 /// The roster supplies stable Match identity and permanent Forfeit eligibility.
@@ -136,6 +153,15 @@ public sealed class MatchEconomyRuntime
         RoundResult result,
         IReadOnlyCollection<int> participatingMatchPlayerIds)
     {
+        return TrySettleRound(result, participatingMatchPlayerIds, out _);
+    }
+
+    public bool TrySettleRound(
+        RoundResult result,
+        IReadOnlyCollection<int> participatingMatchPlayerIds,
+        out MatchEconomySettlement? settlement)
+    {
+        settlement = null;
         if (result is null
             || participatingMatchPlayerIds is null
             || _activeRoundIndex != result.RoundIndex
@@ -156,6 +182,7 @@ public sealed class MatchEconomyRuntime
             }
         }
 
+        int[] previousLossStreaks = { _teamLossStreaks[0], _teamLossStreaks[1] };
         long[] teamPayouts = new long[2];
         int[] nextLossStreaks = new int[2];
         Dictionary<int, long> credits = new();
@@ -183,16 +210,32 @@ public sealed class MatchEconomyRuntime
             }
 
             Dictionary<int, long> nextBalances = new();
+            List<MatchEconomyPlayerSettlement> playerSettlements = new();
             foreach (KeyValuePair<int, long> credit in credits)
             {
-                nextBalances.Add(
-                    credit.Key,
-                    checked(_balances[credit.Key] + credit.Value));
-            }
+                if (!_roster.TryGetMatchPlayer(credit.Key, out MatchPlayer? creditedPlayer)
+                    || creditedPlayer is null)
+                {
+                    return false;
+                }
 
-            foreach (KeyValuePair<int, long> nextBalance in nextBalances)
-            {
-                _balances[nextBalance.Key] = nextBalance.Value;
+                long balanceBefore = _balances[credit.Key];
+                long balanceAfter = checked(balanceBefore + credit.Value);
+                long teamPayout = participantIds.Contains(credit.Key)
+                    ? teamPayouts[creditedPlayer.Team]
+                    : 0;
+                long personalReward = _pendingPersonalRewards.TryGetValue(credit.Key, out long reward)
+                    ? reward
+                    : 0;
+
+                nextBalances.Add(credit.Key, balanceAfter);
+                playerSettlements.Add(new MatchEconomyPlayerSettlement(
+                    credit.Key,
+                    creditedPlayer.Team,
+                    balanceBefore,
+                    teamPayout,
+                    personalReward,
+                    balanceAfter));
             }
         }
         catch (OverflowException)
@@ -201,12 +244,25 @@ public sealed class MatchEconomyRuntime
             return false;
         }
 
+        foreach (KeyValuePair<int, long> nextBalance in nextBalances)
+        {
+            _balances[nextBalance.Key] = nextBalance.Value;
+        }
+
         _teamLossStreaks[0] = nextLossStreaks[0];
         _teamLossStreaks[1] = nextLossStreaks[1];
         _settledRoundIndices.Add(result.RoundIndex);
         _activeRoundIndex = null;
         _pendingPersonalRewards.Clear();
         _recordedRewardEvents.Clear();
+        settlement = new MatchEconomySettlement(
+            result.RoundIndex,
+            result.WinningTeamId,
+            Array.AsReadOnly(playerSettlements.ToArray()),
+            previousLossStreaks[0],
+            nextLossStreaks[0],
+            previousLossStreaks[1],
+            nextLossStreaks[1]);
         return true;
     }
 
