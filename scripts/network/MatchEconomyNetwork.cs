@@ -43,9 +43,6 @@ public partial class MatchEconomyNetwork : Node
                 _matchEpoch = 1;
             }
 
-            // Send the epoch before private balances. Reliable ordering on this endpoint
-            // prevents a delayed previous-Match balance from replacing a new one.
-            Rpc(MethodName.ReceiveMatchEpoch, _matchEpoch);
         }
     }
 
@@ -58,7 +55,6 @@ public partial class MatchEconomyNetwork : Node
             return;
         }
 
-        Rpc(MethodName.ReceiveMatchEpoch, _matchEpoch);
         foreach (MatchPlayer player in roster.Players)
         {
             PublishBalance(player.MatchPlayerId, economy);
@@ -132,24 +128,6 @@ public partial class MatchEconomyNetwork : Node
         if (Array.IndexOf(Multiplayer.GetPeers(), peerId) >= 0)
         {
             RpcId(peerId, MethodName.ReceivePrivateBalance, _matchEpoch, balance);
-        }
-    }
-
-    [Rpc(
-        MultiplayerApi.RpcMode.Authority,
-        CallLocal = true,
-        TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void ReceiveMatchEpoch(int matchEpoch)
-    {
-        if (matchEpoch <= 0 || matchEpoch < _lastReceivedMatchEpoch)
-        {
-            return;
-        }
-
-        if (matchEpoch > _lastReceivedMatchEpoch)
-        {
-            _lastReceivedMatchEpoch = matchEpoch;
-            ClearLocalBalance();
         }
     }
 

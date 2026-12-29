@@ -1090,7 +1090,6 @@ public partial class Main : Node2D
             _roundController.BroadcastCurrentPhase();
             _bombNetwork.BroadcastCurrentSnapshot();
             _inventoryNetwork.BroadcastCurrentMatchEpoch();
-            _matchEconomyNetwork.PublishAllBalances();
         }
 
         UpdateSessionStatus();
