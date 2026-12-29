@@ -7,7 +7,6 @@ import argparse
 import os
 import subprocess
 import sys
-from pathlib import PurePosixPath
 
 
 def classify_paths(paths: list[str]) -> str:
@@ -21,7 +20,6 @@ def classify_paths(paths: list[str]) -> str:
     for raw_path in paths:
         path = raw_path.replace("\\", "/").lstrip("./")
         lowered = path.lower()
-        parts = PurePosixPath(lowered).parts
 
         if (
             lowered.startswith("docs/")
