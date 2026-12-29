@@ -11,6 +11,8 @@ Use the shared cross-platform runner for the common development loop:
 
 Append `--dry-run` to print the selected command plan without executing it.
 
+If Godot or .NET is not on `PATH`, pass its executable path with `--godot "<path>" --dotnet "<path>"`, or set `GODOT_BIN` / `DOTNET_BIN` in the environment.
+
 | Mode | Checks | Use |
 |---|---|---|
 | `quick` | Repository validation and Python unittest suite | After documentation, tooling or small code edits; does not compile or run Godot |
