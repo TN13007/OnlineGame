@@ -1,6 +1,6 @@
 # Architecture Map — OnlineGame
 
-**Reviewed against:** `main` at `2dfc4d6cea0359420fee4efbf74b48c2372f5b2c` (2026-12-27).
+**Baseline for this implementation:** `main` at `9e79865dd76cc92b0fa99aae5186c7c751da256e` (2026-12-29). This branch records the #86 Match economy implementation candidate; it is not integrated into `main` until merged.
 **Detailed contracts:** [Player Architecture](PLAYER-ARCHITECTURE.md) and [System Lifecycle](SYSTEM-LIFECYCLE.md) remain the deeper references; this map is the cross-subsystem overview.  
 **Purpose:** record the implementation that exists today so future changes can preserve ownership and dependency direction. This is an as-built map, not a proposal to migrate the game to another architecture.
 
@@ -25,6 +25,8 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 | Room participants, role, Team/Slot while in Room, ResumeToken and 30s reservation | `RoomLobby` via `RoomMembership`; configuration and lifecycle via their dedicated objects | Main reacts to Room events; snapshots project Room-owned state |
 | Match-local identity, frozen Team/Slot, current PeerId binding and permanent Forfeit | `MatchController` / `MatchRoster` | Room validates a resume claim; Main requests a rebind after that claim succeeds |
 | Score, played-round count, role assignment and physical side rotation | `MatchRuntime` | Main reads results and asks Room to end the Match when the target score is reached |
+| Match-scoped wallets, personal reward accumulation, Team loss streaks and settlement records | `MatchEconomyRuntime`, owned by `MatchController` | Main supplies Host-confirmed action facts and settles only after MatchController accepts a RoundResult |
+| Owner-only wallet projection and local balance cache | `MatchEconomyNetwork` | Host sends the current balance only to the owning Player's current PeerId; no shared Room/Player snapshot carries wallet data |
 | Round phase/timer and MatchPlayerId-keyed elimination | `RoundController` / `RoundParticipantState` | Main asks for Avatar reset/release; Bomb mode can own ordered outcome calculation during an active Bomb Match |
 | Player Avatar creation, registration, indexes, reset and release | `MatchAvatarManager` | Main requests lifecycle operations; other systems resolve Players through its registries. On replicated OwnerPeerId rebind, it updates the PeerId index before emitting `AvatarChanged` so Main can refresh dependent spectator state against the new registry. |
 | Player HP/alive invariant | `PlayerState` | PlayerRuntime coordinates use cases; Godot adapters replicate/project state |
@@ -81,13 +83,15 @@ Main
 │   ├── RoomLifecycle
 │   └── RoomReplication
 ├── MatchController
-│   └── MatchRuntime + MatchRoster
+│   ├── MatchRuntime + MatchRoster
+│   └── MatchEconomyRuntime
 ├── RoundController
 │   └── GameState + RoundParticipantState + RoundTimer + ArenaState
 ├── MatchAvatarManager
 ├── CombatNetwork
 ├── PlayerMovementNetwork
 ├── PlayerInventoryNetwork
+├── MatchEconomyNetwork
 ├── BombNetwork
 ├── BombModeController
 └── LocalVisionAdapter + HostPlayerVisibilityCoordinator
@@ -195,3 +199,14 @@ Not established by those checks alone:
 - Full-player-count Vision performance.
 
 Keep these acceptance gaps open in their relevant Issues. CI/build is not manual gameplay acceptance.
+
+
+## Match economy integration — Issue #86
+
+- `MatchController` creates `MatchEconomyRuntime` only when a candidate MatchRoster is successfully committed. Each MatchPlayerId receives an independent $800 wallet. The runtime is not attached to PlayerController or Avatar and is cleared by EndMatch/ResetSession.
+- `MatchEconomyRuntime` owns balances, pending personal rewards, Team loss streaks and settled Round identities. It does not own Match score, Round phase, Combat, Bomb, Inventory or UI.
+- `RoundController.GetPayoutEligibleMatchPlayerIds()` supplies the active Round's non-Forfeited participant identities. Economy does not blindly pay the full MatchRoster. A valid disconnected reservation remains a participant; terminal Forfeit removes payout eligibility.
+- `CombatNetwork` resolves the authenticated shooter to MatchPlayerId on the Host and passes that identity into the selected authoritative item. `HitscanWeapon` supplies its actual `WeaponDefinition.ItemId` in `DamageInfo`. `PlayerController` forwards lethal damage context before elimination; `MatchAvatarManager` maps the victim back to MatchPlayerId and Main records the reward against the active Round.
+- `BombObjectiveRuntime` captures the successful Plant/Defuse actor before clearing carrier/interactor state. `BombModeController` forwards that action identity; Main records the approved reward against the active Round.
+- Main calls `MatchController.RecordRoundResult(result)` first. Only an accepted result is passed with the RoundController participant list to Economy settlement. Duplicate result/action events and events after the active Round are rejected.
+- `MatchEconomyNetwork` is a separate scene-level network adapter. It uses reliable Authority RPCs and `RpcId` to send each balance only to the owning current PeerId. Wallets are never placed in RoomSnapshot, Player MultiplayerSynchronizer state or a broadcast economy snapshot. A Match epoch rejects stale balance updates; reconnect republishes the same MatchPlayer wallet after PeerId rebinding.

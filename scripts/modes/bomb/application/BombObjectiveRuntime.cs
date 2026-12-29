@@ -6,7 +6,10 @@ public sealed class BombObjectiveRuntime
 {
     private readonly BombObjectiveRules _rules;
     public event Action<BombObjectiveEvent>? EventEmitted;
+    public event Action<BombObjectiveEvent, int>? SuccessfulActionCompleted;
     public BombObjectiveState State { get; } = new();
+
+    private int _lastSuccessfulActionActorMatchPlayerId;
 
     public BombObjectiveRuntime(BombObjectiveRules rules)
     {
@@ -109,11 +112,18 @@ public sealed class BombObjectiveRuntime
             return BombObjectiveEvent.None;
         }
 
+        _lastSuccessfulActionActorMatchPlayerId = 0;
         BombObjectiveEvent objectiveEvent = State.Phase is BombObjectivePhase.Carried or BombObjectivePhase.Planting
             ? AdvancePlant(interactingActor, deltaSeconds)
             : State.Phase is BombObjectivePhase.Planted or BombObjectivePhase.Defusing
                 ? AdvanceDefuseAndFuse(interactingActor, deltaSeconds)
                 : BombObjectiveEvent.None;
+
+        if ((objectiveEvent is BombObjectiveEvent.BombPlanted or BombObjectiveEvent.BombDefused)
+            && _lastSuccessfulActionActorMatchPlayerId > 0)
+        {
+            SuccessfulActionCompleted?.Invoke(objectiveEvent, _lastSuccessfulActionActorMatchPlayerId);
+        }
 
         if (objectiveEvent is BombObjectiveEvent.PlantCancelled
             or BombObjectiveEvent.BombPlanted
@@ -129,6 +139,7 @@ public sealed class BombObjectiveRuntime
 
     public void ResetForRound()
     {
+        _lastSuccessfulActionActorMatchPlayerId = 0;
         State.Reset();
         EventEmitted?.Invoke(BombObjectiveEvent.BombReset);
     }
@@ -168,6 +179,7 @@ public sealed class BombObjectiveRuntime
         }
 
         BombActorSnapshot validCarrier = interactingActor!.Value;
+        _lastSuccessfulActionActorMatchPlayerId = validCarrier.MatchPlayerId;
         State.BombPosition = validCarrier.Position;
         State.ActiveInteractorMatchPlayerId = validCarrier.MatchPlayerId;
         State.Phase = BombObjectivePhase.Planting;
@@ -225,6 +237,7 @@ public sealed class BombObjectiveRuntime
             progressEvent = BombObjectiveEvent.DefuseProgressed;
             if (State.DefuseProgressSeconds >= _rules.DefuseDurationSeconds)
             {
+                _lastSuccessfulActionActorMatchPlayerId = defuser.MatchPlayerId;
                 State.Phase = BombObjectivePhase.Defused;
                 State.ActiveInteractorMatchPlayerId = null;
                 State.DefuseProgressSeconds = 0.0;

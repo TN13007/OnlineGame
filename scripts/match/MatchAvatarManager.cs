@@ -29,6 +29,7 @@ public partial class MatchAvatarManager : Node
     public event Action<PlayerController>? PlayerInventoryChanged;
     public event Action<PlayerController>? PlayerDropItemRequested;
     public event Action<int, PlayerController>? PlayerEliminated;
+    public event Action<int, DamageInfo>? PlayerKilled;
 
     public int AvatarCount => _avatars.Count;
     public IEnumerable<PlayerController> Avatars => _avatars;
@@ -334,6 +335,7 @@ public partial class MatchAvatarManager : Node
             player.InventoryItemSelectionRequested += OnPlayerInventoryItemSelectionRequested;
             player.InventoryChanged += OnPlayerInventoryChanged;
             player.DropItemRequested += OnPlayerDropItemRequested;
+            player.EliminatedBy += OnPlayerEliminatedBy;
             player.Eliminated += OnPlayerDepleted;
         }
 
@@ -397,6 +399,7 @@ public partial class MatchAvatarManager : Node
             player.InventoryItemSelectionRequested -= OnPlayerInventoryItemSelectionRequested;
             player.InventoryChanged -= OnPlayerInventoryChanged;
             player.DropItemRequested -= OnPlayerDropItemRequested;
+            player.EliminatedBy -= OnPlayerEliminatedBy;
             player.Eliminated -= OnPlayerDepleted;
             if (!_isExitingTree)
             {
@@ -519,6 +522,14 @@ public partial class MatchAvatarManager : Node
     private void OnPlayerDropItemRequested(PlayerController player)
     {
         PlayerDropItemRequested?.Invoke(player);
+    }
+
+    private void OnPlayerEliminatedBy(PlayerController player, DamageInfo damageInfo)
+    {
+        if (_matchPlayerIdsByAvatar.TryGetValue(player, out int victimMatchPlayerId))
+        {
+            PlayerKilled?.Invoke(victimMatchPlayerId, damageInfo);
+        }
     }
 
     private void OnPlayerDepleted(PlayerController player)

@@ -32,6 +32,7 @@ The owner approved the core starting loadout, Match wallet lifetime, $800 starti
 ### ECON-EQUIPMENT-01 — Remaining balance and edge decisions
 
 - **Approved core:** see PROJECT-VISION and Issue #85; do not revert to the former three-free-firearm starting loadout in new design work.
-- **Still open:** maximum wallet balance; Light Armor price, starting/max points and damage conversion; utility MaxStack and exact grenade fuse/throw/range/radius/duration/effect parameters; whether forfeited Players receive the Team result payout; voluntary/manual firearm drop controls.
+- **Still open:** maximum wallet balance; Light Armor price, starting/max points and damage conversion; utility MaxStack and exact grenade fuse/throw/range/radius/duration/effect parameters; voluntary/manual firearm drop controls.
+- **Resolved:** a Forfeited Player receives no subsequent Team Round payout and cannot rejoin the Match; a valid temporary disconnect remains eligible while its reservation is active.
 - **Also unresolved:** Team A/B to Attacker/Defender assignment. Physical side rotation does not define this mapping.
-- **Next:** implement the settled Match wallet and idempotent Round reward core in #86 without inventing the remaining tunables. Keep shop, Armor and grenade value tuning dependent on their explicit decisions.
+- **Implementation candidate:** #86 is being implemented on `feat/86-match-economy-rewards`; the code is not integrated into `main` until its PR is reviewed and merged. Keep shop, Armor and grenade value tuning dependent on their explicit decisions.

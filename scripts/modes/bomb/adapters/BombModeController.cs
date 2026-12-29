@@ -39,6 +39,7 @@ public partial class BombModeController : Node
     private bool _roundEnded;
     private double _snapshotElapsedSeconds;
 
+    public event Action<BombObjectiveEvent, int>? SuccessfulActionCompleted;
     public event Action<BombModeSnapshot>? SnapshotReady;
 
     public int CurrentRoundIndex =>
@@ -271,6 +272,7 @@ public partial class BombModeController : Node
         if (_objective is not null)
         {
             _objective.EventEmitted -= OnObjectiveEventEmitted;
+            _objective.SuccessfulActionCompleted -= OnSuccessfulActionCompleted;
             _objective.ResetForRound();
         }
 
@@ -361,6 +363,7 @@ public partial class BombModeController : Node
 
         _objective = new BombObjectiveRuntime(bombRules);
         _objective.EventEmitted += OnObjectiveEventEmitted;
+        _objective.SuccessfulActionCompleted += OnSuccessfulActionCompleted;
         _roundRuntime = new BombRoundRuntime(
             roundIndex: matchRuntime.PlayedRounds + 1,
             playedRoundsBeforeRound: matchRuntime.PlayedRounds,
@@ -390,6 +393,7 @@ public partial class BombModeController : Node
         if (_objective is not null)
         {
             _objective.EventEmitted -= OnObjectiveEventEmitted;
+            _objective.SuccessfulActionCompleted -= OnSuccessfulActionCompleted;
             _objective.ResetForRound();
         }
 
@@ -684,6 +688,15 @@ public partial class BombModeController : Node
     private void ClearInteractionStates()
     {
         _interactionStates.Clear();
+    }
+
+    private void OnSuccessfulActionCompleted(BombObjectiveEvent objectiveEvent, int actorMatchPlayerId)
+    {
+        if (_matchActive && IsServer() && actorMatchPlayerId > 0
+            && (objectiveEvent is BombObjectiveEvent.BombPlanted or BombObjectiveEvent.BombDefused))
+        {
+            SuccessfulActionCompleted?.Invoke(objectiveEvent, actorMatchPlayerId);
+        }
     }
 
     private void OnObjectiveEventEmitted(BombObjectiveEvent objectiveEvent)

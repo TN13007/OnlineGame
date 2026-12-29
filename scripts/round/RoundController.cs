@@ -179,6 +179,26 @@ public partial class RoundController : Node
         ApplyPhase(GameState.RoundPhase.Inactive);
     }
 
+    public IReadOnlyList<int> GetPayoutEligibleMatchPlayerIds()
+    {
+        if (!_isServer || !_matchActive || _matchRoster is null)
+        {
+            return Array.Empty<int>();
+        }
+
+        List<int> participatingMatchPlayerIds = new();
+        foreach (MatchPlayer matchPlayer in _matchRoster.Players)
+        {
+            if (!_matchRoster.IsForfeited(matchPlayer.MatchPlayerId)
+                && _participantStates.ContainsKey(matchPlayer.MatchPlayerId))
+            {
+                participatingMatchPlayerIds.Add(matchPlayer.MatchPlayerId);
+            }
+        }
+
+        return participatingMatchPlayerIds;
+    }
+
     public bool IsEliminated(int matchPlayerId)
     {
         return _participantStates.TryGetValue(matchPlayerId, out RoundParticipantState? state)

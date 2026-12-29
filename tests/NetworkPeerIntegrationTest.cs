@@ -98,6 +98,14 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(readyFile),
             "client confirmation of its Player and Prepare phase");
+        MatchEconomyNetwork hostEconomyNetwork = main.GetNode<MatchEconomyNetwork>("MatchEconomyNetwork");
+        if (!hostEconomyNetwork.TryGetLocalBalance(out long hostStartingBalance) || hostStartingBalance != 800)
+        {
+            throw new InvalidOperationException($"Host's private starting wallet expected $800, got ${hostStartingBalance}.");
+        }
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-initial-wallet-confirmed")),
+            "client receiving its own $800 starting wallet");
         await RunHostVisibilityAcceptance(main, spawnedPlayers, readyFile);
 
         PlayerController hostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
@@ -154,6 +162,11 @@ public partial class NetworkPeerIntegrationTest : Node
             "host reserving the offline Player during Combat");
 
         PlayerController offlinePlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        PlayerController offlineKiller = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        if (!avatarManager.TryGetMatchPlayerId(offlineKiller, out int offlineKillerMatchPlayerId))
+        {
+            throw new InvalidOperationException("Host killer did not resolve to its stable MatchPlayerId.");
+        }
         ulong offlineAvatarInstanceId = offlinePlayer.GetInstanceId();
         int offlinePreviousPeerId = offlinePlayer.ControlBinding.OwnerPeerId;
         if (offlinePlayer.ControlBinding.IsOwnerConnected
@@ -169,9 +182,11 @@ public partial class NetworkPeerIntegrationTest : Node
         PlayerHealth offlineHealth = offlinePlayer.GetNode<PlayerHealth>("Health");
         offlinePlayer.TakeDamage(new DamageInfo(
             offlineHealth.CurrentHealth,
-            offlinePlayer,
+            offlineKiller,
             offlinePlayer.GlobalPosition,
-            Vector2.Zero));
+            Vector2.Zero,
+            offlineKillerMatchPlayerId,
+            "pistol"));
 
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Result
@@ -222,6 +237,13 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "client-offline-reconnected")),
             "client reconnecting after its offline Avatar was reset");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-offline-reconnected-wallet-confirmed")),
+            "reconnected client receiving its preserved $2,700 wallet");
+        if (!hostEconomyNetwork.TryGetLocalBalance(out long hostAfterFirstWin) || hostAfterFirstWin != 4100)
+        {
+            throw new InvalidOperationException($"Host wallet after first Team win and Pistol kill expected $4,100, got ${hostAfterFirstWin}.");
+        }
         RoomParticipant offlineResumedParticipant = GetParticipantForTeam(roomLobby, teamId: 1);
         PlayerController offlineResumedAvatar = GetPlayerForTeam(spawnedPlayers, teamId: 1);
         if (!offlineResumedParticipant.IsConnected
@@ -254,14 +276,21 @@ public partial class NetworkPeerIntegrationTest : Node
             "client ready for connected-elimination warm-up");
 
         PlayerController connectedDeadAvatar = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        PlayerController p1Killer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        if (!avatarManager.TryGetMatchPlayerId(p1Killer, out int p1KillerMatchPlayerId))
+        {
+            throw new InvalidOperationException("Host P1 killer did not resolve to its stable MatchPlayerId.");
+        }
         ulong p1AvatarInstanceId = connectedDeadAvatar.GetInstanceId();
         int p1OldPeerId = connectedDeadAvatar.ControlBinding.OwnerPeerId;
         PlayerHealth connectedHealth = connectedDeadAvatar.GetNode<PlayerHealth>("Health");
         connectedDeadAvatar.TakeDamage(new DamageInfo(
             connectedHealth.CurrentHealth,
-            connectedDeadAvatar,
+            p1Killer,
             connectedDeadAvatar.GlobalPosition,
-            Vector2.Zero));
+            Vector2.Zero,
+            p1KillerMatchPlayerId,
+            "pistol"));
 
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Result
@@ -317,6 +346,13 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "client-p1-reconnected")),
             "client reconnecting during P1 Prepare");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-p1-wallet-confirmed")),
+            "reconnected client receiving its preserved $5,100 wallet");
+        if (!hostEconomyNetwork.TryGetLocalBalance(out long hostAfterSecondWin) || hostAfterSecondWin != 7400)
+        {
+            throw new InvalidOperationException($"Host wallet after second Team win and Pistol kill expected $7,400, got ${hostAfterSecondWin}.");
+        }
         RoomParticipant p1Participant = GetParticipantForTeam(roomLobby, teamId: 1);
         if (!p1Participant.IsConnected
             || connectedDeadAvatar.GetInstanceId() != p1AvatarInstanceId
@@ -450,6 +486,11 @@ public partial class NetworkPeerIntegrationTest : Node
                 $"First-to-7 after the offline-reservation warm-up produced an unexpected final score: {matchController.TeamAScore}-{matchController.TeamBScore}.");
         }
 
+        if (matchController.Economy is not null)
+        {
+            throw new InvalidOperationException("Match end did not release MatchEconomyRuntime.");
+        }
+
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "client-match-ended")),
             "client observing Match completion");
@@ -506,7 +547,16 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => IsTwoPlayerMatchReady(roomLobby, roundController, spawnedPlayers),
             "room snapshot, replicated Players and Prepare phase");
+        MatchEconomyNetwork clientEconomyNetwork = main.GetNode<MatchEconomyNetwork>("MatchEconomyNetwork");
+        await WaitUntil(
+            () => clientEconomyNetwork.TryGetLocalBalance(out long balance) && balance == 800,
+            "client receiving its private $800 starting wallet");
         AssertClientIsTeamB(main, roomLobby, spawnedPlayers);
+        if (main.GetNode<MatchController>("MatchController").Economy is not null)
+        {
+            throw new InvalidOperationException("Client unexpectedly owns the Host's authoritative MatchEconomyRuntime.");
+        }
+        WriteMarker(readyFile, "client-initial-wallet-confirmed");
         File.WriteAllText(readyFile, "client-ready");
         await RunClientVisibilityAcceptance(main, spawnedPlayers, readyFile);
         await WaitUntil(
@@ -553,6 +603,10 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => IsResumedClientReady(main, roomLobby, spawnedPlayers),
             "client reconnecting after its offline Avatar was reset");
+        await WaitUntil(
+            () => clientEconomyNetwork.TryGetLocalBalance(out long balance) && balance == 2700,
+            "reconnected client receiving the first-loss payout and preserved wallet");
+        WriteMarker(readyFile, "client-offline-reconnected-wallet-confirmed");
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Prepare,
             "client observing Prepare after offline elimination reset");
@@ -607,6 +661,10 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => IsResumedClientReady(main, roomLobby, spawnedPlayers),
             "client reconnecting in P1 Prepare");
+        await WaitUntil(
+            () => clientEconomyNetwork.TryGetLocalBalance(out long balance) && balance == 5100,
+            "reconnected client receiving the second-loss payout and preserved wallet");
+        WriteMarker(readyFile, "client-p1-wallet-confirmed");
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Prepare,
             "client observing P1 Prepare after reconnect");

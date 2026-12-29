@@ -24,6 +24,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertPlayerReservations();
             AssertMatchRoundSystems();
             AssertMatchRulesetAndRuntime();
+            MatchEconomyAssertions.Run();
             await BombGameplayAssertions.RunAsync(this);
             AssertRoundParticipantState();
             AssertMatchRosterIdentity();
@@ -37,9 +38,14 @@ public partial class NetworkSessionLifecycleTest : Node
                 ?? throw new InvalidOperationException("Main scene root is not a Main controller.");
 
             NetworkConnection networkConnection = main.GetNode<NetworkConnection>("NetworkConnection");
+        MatchController matchController = main.GetNode<MatchController>("MatchController");
+        if (matchController.Economy is not null)
+        {
+            throw new InvalidOperationException("MatchEconomyRuntime survived session teardown.");
+        }
             PanelContainer sessionPanel = main.GetNode<PanelContainer>("CanvasLayer/SessionPanel");
             PanelContainer matchHud = main.GetNode<PanelContainer>("CanvasLayer/MatchHud");
-            Label matchHealth = main.GetNode<Label>("CanvasLayer/MatchHud/HealthLabel");
+            Label matchHealth = main.GetNode<Label>("CanvasLayer/MatchHud/Layout/HealthLabel");
             ColorRect escapeBackdrop = main.GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");
             PanelContainer escapeMenu = main.GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
             main.GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");

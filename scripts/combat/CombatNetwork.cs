@@ -9,13 +9,17 @@ public partial class CombatNetwork : Node
 {
     private const double MinimumRequestIntervalSeconds = 0.05;
     private Func<int, PlayerController?>? _resolvePlayer;
+    private Func<PlayerController, int?>? _resolveMatchPlayerId;
     private bool _sessionActive;
     private readonly Dictionary<int, long> _lastShotIds = new();
     private readonly Dictionary<int, double> _lastRequestTimes = new();
 
-    public void Initialize(Func<int, PlayerController?> resolvePlayer)
+    public void Initialize(
+        Func<int, PlayerController?> resolvePlayer,
+        Func<PlayerController, int?> resolveMatchPlayerId)
     {
         _resolvePlayer = resolvePlayer ?? throw new ArgumentNullException(nameof(resolvePlayer));
+        _resolveMatchPlayerId = resolveMatchPlayerId ?? throw new ArgumentNullException(nameof(resolveMatchPlayerId));
     }
 
     public void SubmitShot(PlayerController player, long shotId, float aimRotation)
@@ -85,6 +89,13 @@ public partial class CombatNetwork : Node
             return;
         }
 
+        if (_resolveMatchPlayerId?.Invoke(player) is not int shooterMatchPlayerId
+            || shooterMatchPlayerId <= 0)
+        {
+            RejectShot(senderPeerId, player, shotId);
+            return;
+        }
+
         double now = Time.GetTicksMsec() * 0.001;
         if (_lastRequestTimes.TryGetValue(senderPeerId, out double previousRequest)
             && now - previousRequest < MinimumRequestIntervalSeconds)
@@ -117,7 +128,7 @@ public partial class CombatNetwork : Node
 
         string weaponInstanceId = player.Inventory.SelectedItemInstanceId;
         Vector2 origin = player.GetShotOrigin();
-        ShotResult result = player.ResolveAuthoritativeShot(aimRotation);
+        ShotResult result = player.ResolveAuthoritativeShot(aimRotation, shooterMatchPlayerId);
         if (!result.WasFired)
         {
             RejectShot(senderPeerId, player, shotId);
