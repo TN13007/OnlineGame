@@ -79,6 +79,7 @@ Role and physical spawn side are derived from completed Rounds, not stored in Pl
 - Personal reward events are recorded during an active Round using MatchPlayerId and trusted action facts. Kill reward lookup uses the actual weapon ItemId; Bomb plant/defuse reward attribution uses the MatchPlayerId captured by the Mode.
 - Team payouts and personal rewards are calculated into temporary credit/balance collections before applying a settlement. Overflow or invalid participant data rejects the settlement without partially changing that Economy settlement.
 - Each Round can begin and settle once, in order. Duplicate or late events are rejected. Only the participant IDs supplied by RoundController and not marked Forfeit receive Team Round payout.
+- As-built edge case: a personal reward recorded before a participant becomes Forfeited remains in `_pendingPersonalRewards` and is included in settlement even if that participant is absent from Round's Team-payout participant list. #85 explicitly excludes later Team Round payouts for Forfeit, but does not separately state whether an already-earned pending personal reward should be withheld. Treat this as an open product-policy edge, not an assumed bug.
 - Wallets remain keyed to MatchPlayerId, so death, Avatar reset and PeerId rebind do not create a new wallet. EndMatch/ResetSession disposes the runtime and all wallets.
 - The maximum wallet balance is still an open decision in #85; current runtime uses `long` and checked overflow but does not enforce a product wallet cap.
 
