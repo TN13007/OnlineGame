@@ -308,7 +308,7 @@ public partial class SpectatingE2ETest : Node
                 $"Client {index} ordered shutdown acknowledgement");
             int expectedConnectedPlayers = ClientCount - index;
             await WaitUntil(
-                () => lobby.GetPlayerPeerIds().Count == expectedConnectedPlayers,
+                () => lobby.GetPlayerSnapshot().Count(item => item.IsConnected) == expectedConnectedPlayers,
                 $"Host observing Client {index} disconnect");
         }
     }
