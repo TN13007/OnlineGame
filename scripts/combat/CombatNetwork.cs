@@ -100,7 +100,7 @@ public partial class CombatNetwork : Node
             || shooterMatchPlayerId <= 0)
         {
             RejectShot(senderPeerId, player, shotId);
-            return;
+            return null;
         }
 
         double now = Time.GetTicksMsec() * 0.001;
@@ -130,7 +130,7 @@ public partial class CombatNetwork : Node
         if (player.ControlBinding.OwnerPeerId != senderPeerId || !player.IsAlive || !player.ControlBinding.IsOwnerConnected)
         {
             RejectShot(senderPeerId, player, shotId);
-            return;
+            return null;
         }
 
         string weaponInstanceId = player.Inventory.SelectedItemInstanceId;
