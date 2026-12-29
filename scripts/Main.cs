@@ -771,7 +771,9 @@ public partial class Main : Node2D
             if (_matchController.Economy is not MatchEconomyRuntime economy
                 || !economy.BeginRound(roundIndex))
             {
-                GD.PushError($"[Economy][Host] Could not begin rewards for Round {roundIndex}.");
+                AbortActiveMatch(
+                    $"[Economy][Host] Could not begin rewards for Round {roundIndex}; aborting Match to prevent an unsettled Round.");
+                return;
             }
         }
 
@@ -834,21 +836,25 @@ public partial class Main : Node2D
 
         if (!_matchController.RecordRoundResult(result))
         {
-            GD.PushError(
-                $"[Match][Host] MatchRuntime rejected RoundResult {result.RoundIndex}; score was not advanced.");
+            AbortActiveMatch(
+                $"[Match][Host] MatchRuntime rejected RoundResult {result.RoundIndex}; aborting Match because the Round has already resolved.");
             return;
         }
 
         if (_matchController.Economy is not MatchEconomyRuntime economy
-            || !economy.TrySettleRound(result, _roundController.GetPayoutEligibleMatchPlayerIds()))
+            || !economy.TrySettleRound(
+                result,
+                _roundController.GetPayoutEligibleMatchPlayerIds(),
+                out MatchEconomySettlement? settlement)
+            || settlement is null)
         {
-            GD.PushError(
-                $"[Economy][Host] Accepted RoundResult {result.RoundIndex} could not be settled exactly once.");
+            AbortActiveMatch(
+                $"[Economy][Host] Accepted RoundResult {result.RoundIndex} could not be settled exactly once; aborting Match to prevent score/wallet divergence.");
+            return;
         }
-        else
-        {
-            _matchEconomyNetwork.PublishAllBalances();
-        }
+
+        _matchEconomyNetwork.PublishAllBalances();
+        LogEconomySettlement(settlement);
 
         string winner = result.WinningTeamId is int winnerTeam
             ? $"Team {winnerTeam + 1}"
@@ -861,6 +867,35 @@ public partial class Main : Node2D
         {
             _roomLobby.RequestMatchEnd();
         }
+    }
+
+    private void AbortActiveMatch(string reason)
+    {
+        GD.PushError(reason);
+        if (_roomLobby.IsMatchActive)
+        {
+            _roomLobby.RequestMatchEnd();
+        }
+    }
+
+    private static void LogEconomySettlement(MatchEconomySettlement settlement)
+    {
+        List<string> playerEntries = new();
+        foreach (MatchEconomyPlayerSettlement player in settlement.Players)
+        {
+            playerEntries.Add(
+                $"P{player.MatchPlayerId}/T{player.TeamId}: ${player.BalanceBefore} -> ${player.BalanceAfter} " +
+                $"(team +${player.TeamPayout}, personal +${player.PersonalReward})");
+        }
+
+        string winner = settlement.WinningTeamId is int winnerTeam
+            ? $"Team {winnerTeam}"
+            : "Draw";
+        GD.Print(
+            $"[Economy][Host] Settled Round {settlement.RoundIndex}; winner={winner}; " +
+            $"loss streak A {settlement.TeamALossStreakBefore}->{settlement.TeamALossStreakAfter}, " +
+            $"B {settlement.TeamBLossStreakBefore}->{settlement.TeamBLossStreakAfter}; " +
+            $"players=[{string.Join("; ", playerEntries)}].");
     }
 
     private void OnMatchActiveChanged(bool active)
