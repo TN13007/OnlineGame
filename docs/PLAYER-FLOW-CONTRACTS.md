@@ -314,7 +314,8 @@ The target Player is the only owner allowed to decide how incoming damage change
 - `DamageInfo` carries source identity/item identity, hit position, hit normal, requested damage and **actual world-space hit travel direction**.
 - The authoritative weapon supplies hit travel direction after spread. It points from source toward target. Do not infer it from the source Node position, requested aim angle or hit normal.
 - The Player adapter converts the incoming vector (`-HitDirection`, pointing from target toward source) into the Player root's local facing frame. Armor orientation follows the character root rotation as approved in Issue #85; do not use a separately computed Aim rotation.
-- A Player-owned `PlayerDamageHandler` coordinates the Armor mitigation capability and the existing HP state/runtime. It returns `DamageApplicationResult` to the damage source.
+- `PlayerController` adapts the Godot/combat-facing `DamageInfo` into an engine-independent `PlayerDamageCommand` containing requested amount and target-local incoming direction. Do not pass `Node2D Source`, MatchPlayerId or ItemId into `PlayerState`.
+- A Player-owned `PlayerDamageHandler` coordinates the Armor mitigation capability and the existing HP state/runtime. It returns `DamageApplicationResult` to the damage source while preserving the original `DamageInfo` for the upward lethal-attribution notification.
 - Armor owns its four independent durability pools. It is not part of Inventory and does not expose its mutable state to Weapon or Combat.
 - The HP domain continues to own HP bounds, alive/dead transition and depletion. Armor mitigation happens before the HP mutation.
 - Under the approved rule, the matched direction absorbs 50% of incoming damage, capped by that direction's remaining durability; the absorbed amount reduces only that direction's durability and the unabsorbed remainder reaches HP. No Armor/broken direction means all incoming damage reaches HP.
