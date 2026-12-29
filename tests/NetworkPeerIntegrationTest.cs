@@ -106,6 +106,20 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "client-initial-wallet-confirmed")),
             "client receiving its own $800 starting wallet");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-forged-wallet-requested")),
+            "client attempting to forge a private wallet update");
+        for (int frame = 0; frame < 20; frame++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        if (!hostEconomyNetwork.TryGetLocalBalance(out long balanceAfterForgery)
+            || balanceAfterForgery != MatchEconomyRules.StartingBalance)
+        {
+            throw new InvalidOperationException(
+                $"Host accepted a Client-forged wallet update; expected $800, got ${balanceAfterForgery}.");
+        }
+        GD.Print("E2E_ECONOMY_CLIENT_WALLET_FORGERY_REJECTED");
         await RunHostVisibilityAcceptance(main, spawnedPlayers, readyFile);
 
         PlayerController hostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
@@ -152,6 +166,27 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Combat,
             "offline-reservation warm-up Combat");
+
+        PlayerController shotProbeTarget = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        PlayerController shotProbeShooter = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        shotProbeTarget.RestoreHealth();
+        shotProbeTarget.GlobalPosition = new Vector2(150.0f, 0.0f);
+        shotProbeShooter.GlobalPosition = new Vector2(-100.0f, 0.0f);
+        if (!shotProbeShooter.Inventory.TrySelectItem("starting_pistol"))
+        {
+            throw new InvalidOperationException("Could not select the Client's Pistol for the real shot RPC probe.");
+        }
+        WriteMarker(readyFile, "host-shot-probe-ready");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-shot-probe-requested")),
+            "Client submitting a real Pistol shot request");
+        await WaitUntil(
+            () => shotProbeTarget.GetNode<PlayerHealth>("Health").CurrentHealth == 80,
+            "Host applying the Client's authoritative Pistol hit");
+        shotProbeTarget.RestoreHealth();
+        WriteMarker(readyFile, "host-shot-probe-completed");
+        GD.Print("E2E_COMBAT_CLIENT_SHOT_RPC_PASS damage=20 weapon=pistol");
+
         roundController.ResultDurationSeconds = 0.5;
         roundController.PrepareDurationSeconds = 2.0;
         await WaitUntil(
@@ -179,14 +214,7 @@ public partial class NetworkPeerIntegrationTest : Node
                 "Disconnect did not retain the existing, non-controllable reservation Avatar and MatchPlayerId.");
         }
 
-        PlayerHealth offlineHealth = offlinePlayer.GetNode<PlayerHealth>("Health");
-        offlinePlayer.TakeDamage(new DamageInfo(
-            offlineHealth.CurrentHealth,
-            offlineKiller,
-            offlinePlayer.GlobalPosition,
-            Vector2.Zero,
-            offlineKillerMatchPlayerId,
-            "pistol"));
+        FireHostPistolKill(main, offlineKiller, offlinePlayer, shotId: 1);
 
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Result
@@ -283,14 +311,7 @@ public partial class NetworkPeerIntegrationTest : Node
         }
         ulong p1AvatarInstanceId = connectedDeadAvatar.GetInstanceId();
         int p1OldPeerId = connectedDeadAvatar.ControlBinding.OwnerPeerId;
-        PlayerHealth connectedHealth = connectedDeadAvatar.GetNode<PlayerHealth>("Health");
-        connectedDeadAvatar.TakeDamage(new DamageInfo(
-            connectedHealth.CurrentHealth,
-            p1Killer,
-            connectedDeadAvatar.GlobalPosition,
-            Vector2.Zero,
-            p1KillerMatchPlayerId,
-            "pistol"));
+        FireHostPistolKill(main, p1Killer, connectedDeadAvatar, shotId: 2);
 
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Result
@@ -551,6 +572,12 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => clientEconomyNetwork.TryGetLocalBalance(out long balance) && balance == 800,
             "client receiving its private $800 starting wallet");
+        clientEconomyNetwork.RpcId(
+            1,
+            new StringName("ReceivePrivateBalance"),
+            1,
+            999999L);
+        WriteMarker(readyFile, "client-forged-wallet-requested");
         AssertClientIsTeamB(main, roomLobby, spawnedPlayers);
         if (main.GetNode<MatchController>("MatchController").Economy is not null)
         {
@@ -584,6 +611,20 @@ public partial class NetworkPeerIntegrationTest : Node
         }
         WriteMarker(readyFile, "client-invalid-selection-requested");
         GD.Print("E2E_CLIENT_INVENTORY_SELECTION_PASS host_replication=true client_selection=true invalid_item_rejected=true.");
+
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "host-shot-probe-ready")),
+            "Host preparing the real shot RPC probe");
+        await WaitUntil(
+            () => localInventoryPlayer.Inventory.SelectedItemInstanceId == "starting_pistol",
+            "Client receiving the Host-selected Pistol");
+        CombatNetwork combatNetwork = main.GetNode<CombatNetwork>("CombatNetwork");
+        combatNetwork.SubmitShot(localInventoryPlayer, shotId: 1, aimRotation: Mathf.Pi / 2.0f);
+        WriteMarker(readyFile, "client-shot-probe-requested");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "host-shot-probe-completed")),
+            "Host confirming the authoritative Pistol hit");
+        GD.Print("E2E_CLIENT_COMBAT_SHOT_REQUEST_PASS");
         GD.Print("E2E_CLIENT_MATCH_READY team=1.");
 
         await WaitUntil(
@@ -881,6 +922,44 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => Time.GetTicksMsec() >= deadline,
             "Host visibility coordinator cadence");
+    }
+
+    private static void FireHostPistolKill(
+        Node main,
+        PlayerController shooter,
+        PlayerController target,
+        long shotId)
+    {
+        if (!shooter.Inventory.TrySelectItem("starting_pistol"))
+        {
+            throw new InvalidOperationException("Host could not select the Pistol for the authoritative kill probe.");
+        }
+
+        shooter.GlobalPosition = new Vector2(-100.0f, 0.0f);
+        target.GlobalPosition = new Vector2(150.0f, 0.0f);
+        target.RestoreHealth();
+
+        PlayerHealth targetHealth = target.GetNode<PlayerHealth>("Health");
+        target.TakeDamage(new DamageInfo(
+            targetHealth.CurrentHealth - 20,
+            null,
+            target.GlobalPosition,
+            Vector2.Zero));
+        if (targetHealth.CurrentHealth != 20)
+        {
+            throw new InvalidOperationException("Could not prepare the target at exactly 20 HP for a single Pistol hit.");
+        }
+
+        Vector2 direction = (target.GetShotOrigin() - shooter.GetShotOrigin()).Normalized();
+        float aimRotation = Vector2.Up.AngleTo(direction);
+        main.GetNode<CombatNetwork>("CombatNetwork").SubmitShot(shooter, shotId, aimRotation);
+        if (target.IsAlive)
+        {
+            throw new InvalidOperationException(
+                $"Host-authoritative Pistol shot {shotId} did not eliminate the target through HitscanWeapon.");
+        }
+
+        GD.Print($"E2E_REAL_HOST_PISTOL_KILL_PASS shot={shotId} sourceItem=pistol instance=starting_pistol");
     }
 
     private static bool IsTwoPlayerMatchReady(
