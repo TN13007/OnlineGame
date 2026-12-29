@@ -194,7 +194,7 @@ public partial class NetworkPeerIntegrationTest : Node
                 "Disconnect did not retain the existing, non-controllable reservation Avatar and MatchPlayerId.");
         }
 
-        FireHostPistolKill(main, offlineKiller, offlinePlayer, shotId: 1);
+        await FireHostPistolKill(main, offlineKiller, offlinePlayer, shotId: 1);
 
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Result
@@ -291,7 +291,7 @@ public partial class NetworkPeerIntegrationTest : Node
         }
         ulong p1AvatarInstanceId = connectedDeadAvatar.GetInstanceId();
         int p1OldPeerId = connectedDeadAvatar.ControlBinding.OwnerPeerId;
-        FireHostPistolKill(main, p1Killer, connectedDeadAvatar, shotId: 2);
+        await FireHostPistolKill(main, p1Killer, connectedDeadAvatar, shotId: 2);
 
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Result
@@ -891,21 +891,23 @@ public partial class NetworkPeerIntegrationTest : Node
             "Host visibility coordinator cadence");
     }
 
-    private static void FireHostPistolKill(
+    private static async Task FireHostPistolKill(
         Node main,
         PlayerController shooter,
         PlayerController target,
         long shotId)
     {
-        if (!shooter.Inventory.TrySelectItem("starting_pistol"))
+        if (!shooter.Inventory.TrySelectItem("starting_pistol")
+            || shooter.Inventory.SelectedItemInstanceId != "starting_pistol")
         {
             throw new InvalidOperationException("Host could not select the Pistol for the authoritative kill probe.");
         }
 
         shooter.ClearMovementCommand();
         target.ClearMovementCommand();
-        shooter.GlobalPosition = new Vector2(-100.0f, 0.0f);
-        target.GlobalPosition = new Vector2(150.0f, 0.0f);
+        // This lane is clear of the arena's mid-cover and site walls.
+        shooter.GlobalPosition = new Vector2(-100.0f, 220.0f);
+        target.GlobalPosition = new Vector2(150.0f, 220.0f);
         target.RestoreHealth();
 
         PlayerHealth targetHealth = target.GetNode<PlayerHealth>("Health");
@@ -919,13 +921,20 @@ public partial class NetworkPeerIntegrationTest : Node
             throw new InvalidOperationException("Could not prepare the target at exactly 1 HP for the current 1-damage Pistol definition.");
         }
 
+        // CharacterBody2D teleports must reach the physics server before the immediate RayCast2D query.
+        await main.ToSignal(main.GetTree(), SceneTree.SignalName.PhysicsFrame);
+
         Vector2 direction = (target.GetShotOrigin() - shooter.GetShotOrigin()).Normalized();
         float aimRotation = Vector2.Up.AngleTo(direction);
+        GD.Print(
+            $"E2E_HOST_SHOT_SETUP shooter={shooter.GetShotOrigin()} target={target.GetShotOrigin()} " +
+            $"direction={direction} angle={aimRotation} selected={shooter.Inventory.SelectedItemInstanceId}.");
         main.GetNode<CombatNetwork>("CombatNetwork").SubmitShot(shooter, shotId, aimRotation);
         if (target.IsAlive)
         {
             throw new InvalidOperationException(
-                $"Host-authoritative Pistol shot {shotId} did not eliminate the target through HitscanWeapon.");
+                $"Host-authoritative Pistol shot {shotId} did not eliminate the target through HitscanWeapon; " +
+                $"HP={targetHealth.CurrentHealth}, shooter={shooter.GetShotOrigin()}, target={target.GetShotOrigin()}.");
         }
 
         GD.Print($"E2E_REAL_HOST_PISTOL_KILL_PASS shot={shotId} sourceItem=pistol instance=starting_pistol");
