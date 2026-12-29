@@ -127,6 +127,14 @@ def run_steps(steps: list[Step], root: Path, dry_run: bool = False) -> int:
         if dry_run:
             continue
         environment = os.environ.copy()
+        # CI exports artifact destinations for the runner process; pass each one only
+        # to the test that owns that artifact (headless scenes must not capture screenshots).
+        for key in (
+            "ONLINEGAME_PROFILE_COMMIT",
+            "ONLINEGAME_HOST_VISIBILITY_PROFILE_OUTPUT",
+            "ONLINEGAME_SCREENSHOT_DIR",
+        ):
+            environment.pop(key, None)
         environment.update(step.env)
         profile_output = environment.get("ONLINEGAME_HOST_VISIBILITY_PROFILE_OUTPUT")
         screenshot_dir = environment.get("ONLINEGAME_SCREENSHOT_DIR")
