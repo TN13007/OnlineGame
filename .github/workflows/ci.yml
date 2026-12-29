@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -55,15 +57,29 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes xvfb libgl1-mesa-dri
 
-      - name: Run full verification suite
+      - name: Select verification tier for this changeset
+        id: select
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            python tools/select_test_mode.py --base "$BASE_SHA" --head "$HEAD_SHA"
+          else
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+            echo "Selected test mode: full (default-branch push or manual run)"
+          fi
+
+      - name: Run selected verification suite
         env:
           ONLINEGAME_PROFILE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           ONLINEGAME_HOST_VISIBILITY_PROFILE_OUTPUT: ${{ runner.temp }}/host-visibility-pipeline.json
           ONLINEGAME_SCREENSHOT_DIR: ${{ runner.temp }}/visual-smoke
-        run: python tools/run_tests.py full
+        run: python tools/run_tests.py ${{ steps.select.outputs.mode }}
 
       - name: Upload Host visibility pipeline profile
-        if: ${{ always() }}
+        if: ${{ always() && steps.select.outputs.mode == 'full' }}
         uses: actions/upload-artifact@v4
         with:
           name: host-visibility-pipeline-${{ github.sha }}
