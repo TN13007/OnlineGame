@@ -101,7 +101,7 @@ def build_steps(
         raise ValueError(f"Unknown test mode: {mode}")
 
     steps.extend(_bootstrap(root, godot, dotnet))
-    if mode in {"logic", "full"}:
+    if mode in {"logic", "network", "full"}:
         steps.extend(_logic(godot))
     if mode == "logic":
         steps.append(_lifecycle(godot))
