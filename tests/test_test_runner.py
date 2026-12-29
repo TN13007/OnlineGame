@@ -101,6 +101,38 @@ class TestRunnerPlanTests(unittest.TestCase):
         self.assertEqual(run_steps(steps, self.root), 7)
         self.assertEqual(run_process.call_count, 1)
 
+    @patch("tools.run_tests.subprocess.run")
+    def test_artifact_environment_is_scoped_to_owning_steps(self, run_process) -> None:
+        run_process.return_value.returncode = 0
+        with patch.dict(
+            "os.environ",
+            {
+                "ONLINEGAME_PROFILE_COMMIT": "ci-sha",
+                "ONLINEGAME_HOST_VISIBILITY_PROFILE_OUTPUT": "/tmp/profile.json",
+                "ONLINEGAME_SCREENSHOT_DIR": "/tmp/screenshots",
+            },
+        ):
+            steps = [
+                Step("ordinary scene", ("godot",), 10),
+                Step("visual scene", ("godot",), 10, {"ONLINEGAME_SCREENSHOT_DIR": "/tmp/visual"}),
+                Step("profile scene", ("godot",), 10, {
+                    "ONLINEGAME_PROFILE_COMMIT": "profile-sha",
+                    "ONLINEGAME_HOST_VISIBILITY_PROFILE_OUTPUT": "/tmp/profile-output.json",
+                }),
+            ]
+            self.assertEqual(run_steps(steps, self.root), 0)
+
+        ordinary_env = run_process.call_args_list[0].kwargs["env"]
+        visual_env = run_process.call_args_list[1].kwargs["env"]
+        profile_env = run_process.call_args_list[2].kwargs["env"]
+        for key in ("ONLINEGAME_PROFILE_COMMIT", "ONLINEGAME_HOST_VISIBILITY_PROFILE_OUTPUT", "ONLINEGAME_SCREENSHOT_DIR"):
+            self.assertNotIn(key, ordinary_env)
+        self.assertEqual(visual_env["ONLINEGAME_SCREENSHOT_DIR"], "/tmp/visual")
+        self.assertNotIn("ONLINEGAME_PROFILE_COMMIT", visual_env)
+        self.assertEqual(profile_env["ONLINEGAME_PROFILE_COMMIT"], "profile-sha")
+        self.assertEqual(profile_env["ONLINEGAME_HOST_VISIBILITY_PROFILE_OUTPUT"], "/tmp/profile-output.json")
+        self.assertNotIn("ONLINEGAME_SCREENSHOT_DIR", profile_env)
+
     @patch("tools.run_tests.subprocess.run", side_effect=subprocess.TimeoutExpired("test", 5))
     def test_runner_reports_timeout_as_failure(self, _run_process) -> None:
         self.assertEqual(run_steps([Step("timed step", ("python",), 5)], self.root), 1)
