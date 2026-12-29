@@ -14,6 +14,8 @@ public partial class CombatNetwork : Node
     private readonly Dictionary<int, long> _lastShotIds = new();
     private readonly Dictionary<int, double> _lastRequestTimes = new();
 
+    public bool IsSessionActive => _sessionActive;
+
     public void Initialize(
         Func<int, PlayerController?> resolvePlayer,
         Func<PlayerController, int?> resolveMatchPlayerId)
