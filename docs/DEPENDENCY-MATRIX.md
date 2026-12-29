@@ -67,54 +67,54 @@ This is a logical dependency graph, not a literal SceneTree nesting diagram. Arr
 
     Godot platform contracts
     (SceneTree, Physics, Multiplayer API, Resources)
-              |
-              +----------------------+----------------------+
-              |                      |                      |
-              v                      v                      v
-       Player subsystem       NetworkConnection         Map / Resources
-       PlayerState/Runtime          |                 Collision + settings
-       PlayerController             |                      |
-              |                 RoomLobby                  +------> Vision
-              |                      |
-              |             accepted participants
-              |                      |
-              +----------+-----------+
-                         |
-                         v
-                 Match identity
-           MatchController / MatchRoster
-                 |             |
-                 |             +--------------------+
-                 v                                  v
-          MatchRuntime                      MatchAvatarManager
-                 |                                  |
-            RoundResult                      PlayerController
-                 |                                  |
-                 v                                  +----> feature systems
-           RoundController
-           GameState / RoundParticipantState
-                 |
-                 +--------------------> BombRoundRuntime (Bomb mode only)
-                 |
-                 +--------------------> MatchEconomyRuntime settlement
+          |                         |                     |
+          v                         v                     v
+   Player subsystem          NetworkConnection       Map / Resources
+   PlayerState/Runtime      (ENet transport)       Collision + settings
+   PlayerController                |
+          |                 RoomLobby uses the
+          |                 Multiplayer API too
+          |                        |
+          |              accepted Room participants
+          |                        |
+          |                        v
+          |                 MatchRoster candidate
+          |                        |
+          |                 MatchController
+          |                  /           \
+          |                 v             v
+          |           MatchRuntime   MatchAvatarManager
+          |                 |             |
+          |            accepted           v
+          |            RoundResult   PlayerController instances
+          |                 |             |
+          |                 v             +----> feature systems
+          |           RoundController
+          |           GameState / RoundParticipantState
+          |                 |
+          |                 +----> BombRoundRuntime (Bomb mode only)
+          |                 |
+          |                 +----> MatchEconomyRuntime settlement
+          |
+          +---- Player owns its local Inventory and damage-facing contracts
 
-    PlayerInventory + Item Definitions + Weapon runtime + Damage contract
-                 |
-                 +----> Combat
-                 +----> Shop (planned)
-                 +----> Firearm pickup/drop (planned)
-                 +----> Throwable utilities (planned)
+   Item definitions + PlayerInventory + Weapon runtime + Damage contract
+          |                         |
+          +----> Combat <------------+
+          +----> Shop (planned)
+          +----> Firearm pickup/drop (planned)
+          +----> Throwable utilities (planned)
 
-    BombObjectiveRuntime + BombModeController + BombNetwork
-                 |
-                 +----> Bomb Inventory projection (not ownership)
+   BombObjectiveRuntime + BombModeController + BombNetwork
+          |
+          +----> Bomb Inventory projection (not ownership)
 
-    VisionMapSettings + VisionProfile + Vision geometry
-                 |
-                 +----> LocalVisionAdapter
-                 +----> HostPlayerVisibilityCoordinator
+   VisionMapSettings + VisionProfile + Vision geometry
+          |
+          +----> LocalVisionAdapter
+          +----> HostPlayerVisibilityCoordinator
 
-Important qualification: Room admission, Match commit and Avatar creation are coordinated by Main in the current implementation. The diagram shows conceptual prerequisites; it does not assert that each arrow is currently encapsulated by a dedicated GameSession façade.
+Important qualifications: Player Domain/Application is independently testable and does not depend on NetworkConnection or RoomLobby. NetworkConnection and RoomLobby share Godot's Multiplayer API, but RoomLobby does not own the ENet transport. Room admission, Match commit and Avatar creation are coordinated by Main in the current implementation. The diagram shows conceptual prerequisites; it does not assert that each arrow is currently encapsulated by a dedicated GameSession façade.
 
 ## 4. Feature dependency matrix
 
@@ -133,12 +133,12 @@ Important qualification: Room admission, Match commit and Avatar creation are co
 | Firearm pickup/drop (#89) | Player + Inventory + Weapon runtime/InstanceId + Match/Round lifecycle | Host network adapter and world-item presentation | BombObjectiveRuntime |
 | Throwable lifecycle (#90) | Item definitions + shared Inventory stacks + Player intent + Match/Round lifecycle + Host authority | A focused projectile/effect runtime and network adapter | Objective Bomb state or a generic all-items framework |
 | HE (#91) | Throwable lifecycle + damage contract + Host target validation | World collision/occlusion and effect presentation | Vision as a mandatory prerequisite for basic damage |
-| Flashbang (#92) | Throwable lifecycle + Match/Player identity + Vision/observer effect contract | Audio/visual presentation | HP damage pipeline unless the approved design adds damage |
+| Flashbang (#92) | Throwable lifecycle + Match/Player identity + a timed Player-effect owner (not yet integrated) + Vision/observer effect contract | Audio/visual presentation | HP damage pipeline unless the approved design adds damage |
 | Smoke (#93) | Throwable lifecycle + Map/Vision + Host visibility policy | Replicated cloud presentation; projectile collision only if separately specified | Local-only visual hiding as the authority |
 | Directional Armor | Player damage path + facing/transform contract + death/Prepare lifecycle | Host-authoritative purchase/equip boundary when Shop exists | Shared Inventory slots; aim/rotation duplication |
 | New map | Map scene/resource authoring and validated required feature settings | Bomb/Vision settings where that mode requires them | Economy or weapon runtime for basic geometry |
 
-The table states feature prerequisites, not an implementation order that every project change must follow. A feature may be implemented independently when it consumes only a subset of the foundations.
+The table states feature prerequisites, not an implementation order that every project change must follow. A feature may be implemented independently when it consumes only a subset of the foundations. Rows for Shop, firearm pickup/drop, Throwable, HE, Flashbang, Smoke and directional Armor describe planned dependencies; those feature owners are not claimed to exist in the current integrated code.
 
 ## 5. Critical contracts and dependency rules
 
