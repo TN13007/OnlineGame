@@ -42,7 +42,18 @@ public static class MatchEconomyAssertions
 
         RoundResult firstWin = RoundResult.TeamWin(1, 0, RoundOutcomeReason.TeamCannotContinue);
         if (economy.TrySettleRound(firstWin, new[] { 1, 1, 3, 4 })
-            || !economy.TrySettleRound(firstWin, new[] { 1, 2, 3, 4 })
+            || economy.ActiveRoundIndex != 1)
+        {
+            throw new InvalidOperationException("Economy accepted a duplicate participant or changed Round state after rejecting settlement.");
+        }
+        AssertBalance(economy, 1, MatchEconomyRules.StartingBalance);
+        AssertStreaks(economy, teamA: 0, teamB: 0);
+
+        if (!economy.TrySettleRound(
+                firstWin,
+                new[] { 1, 2, 3, 4 },
+                out MatchEconomySettlement? firstSettlement)
+            || firstSettlement is null
             || economy.TrySettleRound(firstWin, new[] { 1, 2, 3, 4 })
             || economy.ActiveRoundIndex is not null
             || economy.TryRecordBombReward(1, 1, MatchEconomyAction.BombPlant)
@@ -50,6 +61,7 @@ public static class MatchEconomyAssertions
         {
             throw new InvalidOperationException("Round settlement was not exactly once or accepted a late action.");
         }
+        AssertSettlementReport(firstSettlement);
 
         AssertBalance(economy, 1, 4400);
         AssertBalance(economy, 2, 4100);
@@ -170,6 +182,58 @@ public static class MatchEconomyAssertions
         {
             throw new InvalidOperationException("Authoritative DamageInfo did not preserve MatchPlayer and weapon identity.");
         }
+    }
+
+    private static void AssertSettlementReport(MatchEconomySettlement settlement)
+    {
+        if (settlement.RoundIndex != 1
+            || settlement.WinningTeamId != 0
+            || settlement.TeamALossStreakBefore != 0
+            || settlement.TeamALossStreakAfter != 0
+            || settlement.TeamBLossStreakBefore != 0
+            || settlement.TeamBLossStreakAfter != 1
+            || settlement.Players.Count != 4)
+        {
+            throw new InvalidOperationException("Settlement report omitted the Round result or Team loss-streak transition.");
+        }
+
+        AssertPlayerSettlement(settlement, 1, 0, 800, 3000, 600, 4400);
+        AssertPlayerSettlement(settlement, 2, 0, 800, 3000, 300, 4100);
+        AssertPlayerSettlement(settlement, 3, 1, 800, 1900, 300, 3000);
+        AssertPlayerSettlement(settlement, 4, 1, 800, 1900, 0, 2700);
+    }
+
+    private static void AssertPlayerSettlement(
+        MatchEconomySettlement settlement,
+        int matchPlayerId,
+        int teamId,
+        long balanceBefore,
+        long teamPayout,
+        long personalReward,
+        long balanceAfter)
+    {
+        foreach (MatchEconomyPlayerSettlement player in settlement.Players)
+        {
+            if (player.MatchPlayerId != matchPlayerId)
+            {
+                continue;
+            }
+
+            if (player.TeamId == teamId
+                && player.BalanceBefore == balanceBefore
+                && player.TeamPayout == teamPayout
+                && player.PersonalReward == personalReward
+                && player.BalanceAfter == balanceAfter)
+            {
+                return;
+            }
+
+            throw new InvalidOperationException(
+                $"Incorrect settlement breakdown for MatchPlayerId {matchPlayerId}.");
+        }
+
+        throw new InvalidOperationException(
+            $"Settlement report omitted MatchPlayerId {matchPlayerId}.");
     }
 
     private static void AssertBombActionAttribution()
