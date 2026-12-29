@@ -2,6 +2,18 @@
 
 Choose checks based on the changed boundary. Exact baseline commands and CI order are maintained in docs/VALIDATION.md.
 
+## Fast local test selection
+
+The common entry point is `python tools/run_tests.py <mode>`; see [VALIDATION.md](VALIDATION.md) for the mode matrix and exact commands.
+
+- `quick`: repository validators and their Python regression tests only.
+- `logic`: quick checks, import/build/main-scene smoke, Vision contract/integration scenes and the existing lifecycle scene. The lifecycle scene also contains deterministic domain assertions, so this is not a pure engine-free unit-test run.
+- `network`: all `logic` checks plus lifecycle, two-process Host/Client Match E2E and six-process spectating E2E.
+- `full`: the complete CI suite, including Host visibility profiling and rendered smoke screenshots.
+
+Use the narrowest mode that covers the changed boundary. The network tier includes logic coverage so tiers are cumulative. GitHub Actions selects a PR tier from changed paths: docs/validator-only → `quick`; known Vision → `logic`; known networking/session/room/match/bomb → `network`; unknown or broad changes → `full`. Mixed changes choose the strongest tier. Default-branch pushes and manual runs always execute `full`. Run `full` before handoff when changes cross unclassified boundaries or when the selected tier is insufficient. The runner calls the existing scenes and scripts; it does not replace real multi-process tests with mocks or change their acceptance scope. On Linux, the full mode needs `xvfb-run` and Mesa software OpenGL. Windows/macOS launch the rendered Godot smoke scenes directly.
+
+
 ## Current automated test harness
 
 - `scenes/tests/network_session_lifecycle_test.tscn` runs `tests/NetworkSessionLifecycleTest.cs` as a Godot scene. CI executes it with `godot --headless`; it exercises real Godot nodes, scenes, signals and local session lifecycle.
