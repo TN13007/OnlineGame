@@ -87,12 +87,20 @@ The order below is the requested review sequence. It is an analysis order, not a
 | 1 | Player | Logical Player state/runtime vs in-world Avatar, movement/damage capabilities, identity boundary and visual/physics adapters | Documented in [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md); findings remain proposals unless separately approved |
 | 2 | Item | Definition/content data vs per-instance runtime behavior vs world pickup/drop representation and presentation | Documented in [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md); detailed Inventory boundary cross-linked below |
 | 3 | Inventory | Carried instance membership, shared capacity, stacks, selection and transitions between carried/world states | Documented in [INVENTORY-ARCHITECTURE.md](INVENTORY-ARCHITECTURE.md); future transfer/replication features remain unimplemented |
-| 4 | Match | Stable Match identity, roster, result/score, economy and relationship to Avatar/Room/Round | Documented in [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md); client score projection and a Forfeit/pending-personal-reward edge remain noted |
-| 5 | Room | Participant admission, role/slot configuration, reservation/reconnect and Room snapshot/UI projection | Documented in [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md); RoundCount is displayed but not consumed by Match runtime |
-| 6 | Mode (including Bomb) | Mode-specific objectives, world objects, rule runtimes and ordered Round-result integration | Documented in [MODE-ARCHITECTURE.md](MODE-ARCHITECTURE.md); dedicated two-process Bomb RPC acceptance remains open |
-| 7 | Network | Transport/session lifecycle vs feature RPC boundaries, authentication, replication and recipient projections | Documented in [NETWORK-ARCHITECTURE.md](NETWORK-ARCHITECTURE.md); Client-originated Combat and full Bomb RPC process coverage remain open |
+| 4 | Match | Stable Match identity, roster, result/score, economy and relationship to Avatar/Room/Round | Documented in [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md); client score projection, Avatar event-relay coupling and the legacy result-overload contract remain noted |
+| 5 | Room | Participant admission, role/slot configuration, reservation/reconnect and Room snapshot/UI projection | Documented in [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md); RoundCount is unused by Match runtime; Client membership is a snapshot read model, not reservation authority |
+| 6 | Mode (including Bomb) | Mode-specific objectives, world objects, rule runtimes and ordered Round-result integration | Documented in [MODE-ARCHITECTURE.md](MODE-ARCHITECTURE.md); Bomb epoch watermark is reset on Room snapshot re-sync; dedicated two-process Bomb RPC acceptance remains open |
+| 7 | Network | Transport/session lifecycle vs feature RPC boundaries, authentication, replication and recipient projections | Documented in [NETWORK-ARCHITECTURE.md](NETWORK-ARCHITECTURE.md); Inventory epoch restart and Combat per-PeerId cleanup risks are noted; Client-originated Combat and full Bomb RPC process coverage remain open |
 
 RoundController and Round state will be traced where Match and Mode cross them. They remain distinct owners in the as-built architecture; this sequence does not merge Round into Match or Mode.
+
+### Cross-subsystem pattern confirmed
+
+- **Logical state/rules:** PlayerState/Runtime, RoomMembership/Configuration/Lifecycle, MatchRoster/Runtime/Economy and BombObjective/Round runtimes own their respective facts. A UI or world Node is not their canonical owner merely because it displays them.
+- **World actors:** PlayerController is the Player actor facade; MatchAvatarManager owns its SceneTree lifetime. BombWorldObject and BombSiteArea report world facts and render projections; BombObjectiveRuntime owns the objective. Room has no world actor.
+- **Presentation and replication:** RoomSnapshot, Player MultiplayerSynchronizer fields, Round phase, Bomb snapshot and private wallet updates are different projections with different authority/recipient rules. None is a complete replicated game state.
+- **Composition:** Main is the application composition/routing root. RoomLobby and MatchAvatarManager have verified responsibility concentrations, but their current boundaries are not evidence that a global EventBus, generic NetworkManager or a new universal coordinator is needed.
+- **Current highest-value follow-up:** add focused regression tests for the documented epoch and per-peer cleanup cases before refactoring ownership. Preserve current logic/world/presentation separation while addressing demonstrated lifecycle gaps.
 
 ## 6. Scope and change control
 
