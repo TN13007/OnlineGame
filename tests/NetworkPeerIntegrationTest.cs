@@ -628,7 +628,7 @@ public partial class NetworkPeerIntegrationTest : Node
             expectedSide: 1,
             context: "client after offline elimination reset");
         WriteMarker(readyFile, "client-offline-reconnected");
-        GD.Print($"E2E_CLIENT_OFFLINE_PLAYER_RESUMED peer={main.Multiplayer.GetUniqueId()}.");
+        GD.Print($"E2E_CLIENT_OFFLINE_PLAYER_RESUMED peer={main.shooter.Multiplayer.GetUniqueId()}.");
 
         // P1 regression: die while connected, disconnect in Result, reconnect during Prepare.
         await WaitUntil(
@@ -851,7 +851,7 @@ public partial class NetworkPeerIntegrationTest : Node
                 && TryGetPlayerForTeam(spawnedPlayers, teamId: 0) is null,
             "enemy Avatar hidden outside the observer forward field of view");
         PlayerController localPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
-        if (localPlayer.ControlBinding.OwnerPeerId != main.Multiplayer.GetUniqueId())
+        if (localPlayer.ControlBinding.OwnerPeerId != main.shooter.Multiplayer.GetUniqueId())
         {
             throw new InvalidOperationException("Visibility filtering removed the local owner's own Player.");
         }
@@ -929,15 +929,15 @@ public partial class NetworkPeerIntegrationTest : Node
         float aimRotation = Vector2.Up.AngleTo(direction);
         CombatNetwork combatNetwork = main.GetNode<CombatNetwork>("CombatNetwork");
         if (!combatNetwork.IsSessionActive
-            || !Multiplayer.HasMultiplayerPeer()
+            || !shooter.Multiplayer.HasMultiplayerPeer()
             || !shooter.ControlBinding.IsLocalOwner
             || !shooter.ControlBinding.IsOwnerConnected
             || !shooter.IsAlive
-            || shooter.ControlBinding.OwnerPeerId != Multiplayer.GetUniqueId())
+            || shooter.ControlBinding.OwnerPeerId != shooter.Multiplayer.GetUniqueId())
         {
             throw new InvalidOperationException(
                 $"Host shot preconditions failed: active={combatNetwork.IsSessionActive}, " +
-                $"peer={Multiplayer.GetUniqueId()}, owner={shooter.ControlBinding.OwnerPeerId}, " +
+                $"peer={shooter.Multiplayer.GetUniqueId()}, owner={shooter.ControlBinding.OwnerPeerId}, " +
                 $"localOwner={shooter.ControlBinding.IsLocalOwner}, connected={shooter.ControlBinding.IsOwnerConnected}, " +
                 $"alive={shooter.IsAlive}.");
         }
@@ -970,7 +970,7 @@ public partial class NetworkPeerIntegrationTest : Node
         RoundController roundController,
         Node spawnedPlayers)
     {
-        int localPeerId = roomLobby.Multiplayer.GetUniqueId();
+        int localPeerId = roomLobby.shooter.Multiplayer.GetUniqueId();
         bool localAvatarReady = spawnedPlayers.GetChildren().OfType<PlayerController>().Any(player =>
             player.ControlBinding.OwnerPeerId == localPeerId && player.IsAlive);
         bool avatarsReady = roomLobby.Multiplayer.IsServer()
@@ -994,7 +994,7 @@ public partial class NetworkPeerIntegrationTest : Node
             return false;
         }
 
-        int localPeerId = main.Multiplayer.GetUniqueId();
+        int localPeerId = main.shooter.Multiplayer.GetUniqueId();
         if (!spawnedPlayers.GetChildren().OfType<PlayerController>().Any(player =>
             player.ControlBinding.OwnerPeerId == localPeerId))
         {
@@ -1014,7 +1014,7 @@ public partial class NetworkPeerIntegrationTest : Node
 
     private static void AssertTeamAssignments(Node main, RoomLobby roomLobby)
     {
-        int hostPeerId = main.Multiplayer.GetUniqueId();
+        int hostPeerId = main.shooter.Multiplayer.GetUniqueId();
         RoomParticipant host = GetParticipantForTeam(roomLobby, 0);
         RoomParticipant client = GetParticipantForTeam(roomLobby, 1);
         if (host.PeerId != hostPeerId || !host.IsConnected || !client.IsConnected)
@@ -1026,7 +1026,7 @@ public partial class NetworkPeerIntegrationTest : Node
 
     private static void AssertClientIsTeamB(Node main, RoomLobby roomLobby, Node spawnedPlayers)
     {
-        int localPeerId = main.Multiplayer.GetUniqueId();
+        int localPeerId = main.shooter.Multiplayer.GetUniqueId();
         RoomParticipant localParticipant = GetParticipantForTeam(roomLobby, 1);
         PlayerController localPlayer = GetPlayerForTeam(spawnedPlayers, 1);
         if (localParticipant.PeerId != localPeerId
