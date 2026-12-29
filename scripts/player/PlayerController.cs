@@ -15,7 +15,6 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private DamageInfo? _pendingEliminationDamage;
 
     private PlayerHealthService? _healthService;
-    private ArmorService? _armorService;
     private PlayerDamageService? _damageService;
     private PlayerRuntime? _runtime;
     private PlayerMovement? _movement;
@@ -135,7 +134,6 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             new PlayerState(new PlayerConfiguration(_health.MaximumHealth)));
         ArmorService armorService = new();
         _healthService = healthService;
-        _armorService = armorService;
         _damageService = new PlayerDamageService(armorService, healthService);
         _runtime = new PlayerRuntime(healthService, _movement);
         healthService.HealthChanged += OnHealthServiceChanged;
