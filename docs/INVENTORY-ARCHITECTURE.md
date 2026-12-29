@@ -145,6 +145,23 @@ Inventory cannot independently grant or transfer Bomb ownership. `BombWorldObjec
 - Dynamic purchased/picked-up/stacked items will need an authoritative replication path for membership and quantity. Do not assume selection replication automatically provides it.
 - Inventory must validate local state invariants (membership/capacity/quantity). The Host-facing feature boundary must validate sender, Match/Round/life/phase and the right to perform the transition before calling those operations.
 
+### Public operation and notification contract
+
+| Kind | Current surface | Semantics / boundary |
+|---|---|---|
+| Mutations | `TryAddInstance`, `TryAddQuantity`, `TryRemoveQuantity`, `RemoveItem`, `AddBombItem`, `RemoveBombItem`, `ResetForRound`, `TrySelectItem` | Public state operations; none authenticates a peer or independently proves Host authority |
+| Queries | `UsedSlots`, `FreeSlots`, `HasFreeSlot`, `HasBombItem`, `IsBombSelected`, `IsSelectedAutomatic`, `GetInstanceIdAt`, `GetQuantity`, `GetCycledInstanceId` | Read the current local collection; no public immutable full-membership/quantity snapshot exists |
+| Notification | `InventoryChanged` | Payload-free invalidation signal, not a typed delta or transaction result |
+| Selection intent | Player input → `InventoryItemSelectionRequested` → `PlayerInventoryNetwork` | Separate from the collection notification; Host validates participant and then calls `TrySelectItem` |
+
+`InventoryChanged` is emitted for more than membership changes: changing `SelectedItemInstanceId` also emits it. PlayerController forwards it without additional data, MatchAvatarManager relays it, and Main uses it to refresh the local HUD. Consumers must therefore re-query the Inventory; they cannot infer whether a slot, quantity or selection changed from the event itself.
+
+The exported `SelectedItemInstanceId` setter is also the property replicated by Godot. It accepts any string and does not enforce membership. The current network request path does not use that setter: `PlayerInventoryNetwork.ProcessSelection` calls `TrySelectItem`, which checks membership. Treat the exported property as a replication-facing state field, not as the public selection command API. This is a local API/invariant risk for direct callers, not evidence that a remote client can write the Host's authoritative property.
+
+### Dynamic stack identity and replication
+
+When `TryAddQuantity` creates a new stack entry, it generates its `InstanceId` with `Guid.NewGuid()`. This is appropriate for a Host-created runtime entry, but it means clients must not independently replay the same add operation and expect matching IDs. A future dynamic Inventory replication contract must send Host-authored entry identity, definition/type, quantity, ordering and selection (as needed); clients should apply the authoritative projection rather than regenerate it locally. The current selection-only synchronizer does not provide this contract.
+
 ## 7. Round and Match lifecycle: current behavior vs approved rules
 
 ### As-built behavior
