@@ -90,7 +90,7 @@ The order below is the requested review sequence. It is an analysis order, not a
 | 4 | Match | Stable Match identity, roster, result/score, economy and relationship to Avatar/Room/Round | Documented in [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md); client score projection and a Forfeit/pending-personal-reward edge remain noted |
 | 5 | Room | Participant admission, role/slot configuration, reservation/reconnect and Room snapshot/UI projection | Documented in [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md); RoundCount is displayed but not consumed by Match runtime |
 | 6 | Mode (including Bomb) | Mode-specific objectives, world objects, rule runtimes and ordered Round-result integration | Documented in [MODE-ARCHITECTURE.md](MODE-ARCHITECTURE.md); dedicated two-process Bomb RPC acceptance remains open |
-| 7 | Network | Transport/session lifecycle vs feature RPC boundaries, authentication, replication and recipient projections | Not yet reviewed in this series |
+| 7 | Network | Transport/session lifecycle vs feature RPC boundaries, authentication, replication and recipient projections | Documented in [NETWORK-ARCHITECTURE.md](NETWORK-ARCHITECTURE.md); Client-originated Combat and full Bomb RPC process coverage remain open |
 
 RoundController and Round state will be traced where Match and Mode cross them. They remain distinct owners in the as-built architecture; this sequence does not merge Round into Match or Mode.
 
