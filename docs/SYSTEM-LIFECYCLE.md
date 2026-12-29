@@ -489,3 +489,11 @@ The concrete Match/Round/Avatar references in `BombModeController` and `BombNetw
 - Terminal Forfeit removes the Player from subsequent Round payout eligibility. No later Team payout is awarded. Personal rewards already earned before Forfeit remain earned; no new action reward can be recorded for a Forfeited actor.
 - Death, Prepare reset and Avatar replacement do not touch MatchEconomyRuntime.
 - Match end clears Economy with MatchController.EndMatch. Session reset calls MatchEconomyNetwork.ResetSession and MatchController.ResetSession before transport teardown. Cleanup is idempotent; the network cache is not an alternate source of wallet truth.
+
+
+### Match economy settlement failure and traceability
+
+- `MatchEconomyRuntime.TrySettleRound` validates participants and prepares every resulting balance before mutating any wallet. A rejected settlement leaves balances, loss streaks and the active Round unchanged.
+- `Main` invokes settlement only after `MatchController.RecordRoundResult` accepts the result. If a Round cannot begin its economy window, the Match rejects the result, or settlement fails, the Host ends the active Match rather than allowing another Round to continue with score/wallet divergence.
+- A successful settlement returns a per-Player breakdown (previous balance, Team payout, personal reward and resulting balance) plus the Team loss-streak transition. Main logs this once after the authoritative mutation and then publishes owner-only balances.
+- This is a fail-closed invariant path, not a retry queue or persistent transaction system. A failure ends the current Match and is visible in the Host log; no automatic replay is attempted.
