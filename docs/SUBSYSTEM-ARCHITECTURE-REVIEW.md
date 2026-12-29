@@ -105,6 +105,9 @@ RoundController and Round state will be traced where Match and Mode cross them. 
 ## 7. Related references
 
 - [ARCHITECTURE-MAP.md](ARCHITECTURE-MAP.md): current cross-subsystem ownership and runtime flows.
+- [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md): Player Domain/Application, world Avatar and actor contracts.
+- [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md): definitions, item runtime, presentation and world representation.
+- [INVENTORY-ARCHITECTURE.md](INVENTORY-ARCHITECTURE.md): carried entries, shared capacity, stacks, selection and transfer boundary.
 - [DEPENDENCY-MATRIX.md](DEPENDENCY-MATRIX.md): foundation prerequisites and feature consumers.
 - [SYSTEM-LIFECYCLE.md](SYSTEM-LIFECYCLE.md): lifecycle, subscriptions, cleanup and failure handling.
 - [NETWORKING.md](NETWORKING.md): current network behavior and multiplayer acceptance limits.
