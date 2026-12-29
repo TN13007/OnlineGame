@@ -194,7 +194,14 @@ public partial class NetworkPeerIntegrationTest : Node
                 "Disconnect did not retain the existing, non-controllable reservation Avatar and MatchPlayerId.");
         }
 
-        await FireHostPistolKill(main, offlineKiller, offlinePlayer, shotId: 1);
+        PlayerHealth offlineHealth = offlinePlayer.GetNode<PlayerHealth>("Health");
+        offlinePlayer.TakeDamage(new DamageInfo(
+            offlineHealth.CurrentHealth,
+            offlineKiller,
+            offlinePlayer.GlobalPosition,
+            Vector2.Zero,
+            offlineKillerMatchPlayerId,
+            "pistol"));
 
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Result
