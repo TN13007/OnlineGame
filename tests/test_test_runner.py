@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import subprocess
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from tools.run_tests import build_steps
+from tools.run_tests import Step, build_steps, run_steps
 
 
 class TestRunnerPlanTests(unittest.TestCase):
@@ -88,6 +90,20 @@ class TestRunnerPlanTests(unittest.TestCase):
         timeouts = {step.name: step.timeout for step in steps}
         self.assertEqual(timeouts["Test eliminated Player spectating across six processes"], 150)
         self.assertEqual(timeouts["Profile complete Host visibility pipeline at representative and maximum recipient counts"], 120)
+
+    @patch("tools.run_tests.subprocess.run")
+    def test_runner_stops_after_first_failed_step(self, run_process) -> None:
+        run_process.return_value.returncode = 7
+        steps = [
+            Step("failing step", ("python", "-c", "raise SystemExit(7)"), 10),
+            Step("must not run", ("python", "-c", "pass"), 10),
+        ]
+        self.assertEqual(run_steps(steps, self.root), 7)
+        self.assertEqual(run_process.call_count, 1)
+
+    @patch("tools.run_tests.subprocess.run", side_effect=subprocess.TimeoutExpired("test", 5))
+    def test_runner_reports_timeout_as_failure(self, _run_process) -> None:
+        self.assertEqual(run_steps([Step("timed step", ("python",), 5)], self.root), 1)
 
 
 if __name__ == "__main__":
