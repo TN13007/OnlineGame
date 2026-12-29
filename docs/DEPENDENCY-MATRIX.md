@@ -1,0 +1,216 @@
+# Dependency and Foundation Matrix
+
+**Reviewed:** 2026-12-29  
+**As-built baseline:** main at 68bf32af5a4998b954cd3875a5af091eb7735d6c.  
+**Purpose:** identify the foundations that make other capabilities possible, the contracts they provide, and the systems that own their state and lifecycle. This is an evidence-based map of the integrated implementation, not a proposal to migrate the architecture.
+
+Related references: [Architecture Map](ARCHITECTURE-MAP.md), [System Lifecycle](SYSTEM-LIFECYCLE.md), [Player Architecture](PLAYER-ARCHITECTURE.md), [Networking](NETWORKING.md), [Godot Testing](GODOT-TESTING.md).
+
+## 1. How to read the matrix
+
+OnlineGame does not have one universal foundation. It has several foundations that are partly independent and meet at explicit contracts:
+
+- **Player foundation:** actor state and use cases can exist without a Room, Match or network connection.
+- **Session foundation:** transport and Room membership make multiplayer participation possible, but do not own Player gameplay state.
+- **Match identity and Avatar foundation:** converts accepted Room participants into stable Match identities and managed Player scene instances.
+- **Round foundation:** owns the repeated Prepare/Combat/Result lifecycle and per-Round eligibility.
+- **Item and damage foundations:** provide reusable contracts for firearms, melee, equipment and consumables; they are not themselves Shop or Bomb systems.
+- **Feature foundations:** Economy, Bomb and Vision are specialized owners. Their dependents need them only when the feature uses that capability.
+
+Dependency labels used below:
+
+| Label | Meaning |
+|---|---|
+| **Direct** | The source code stores or receives the dependency through a field, constructor, initializer or direct method call. |
+| **Workflow** | A state transition or event is coordinated across owners; the caller does not become the owner of the callee's state. |
+| **Data/contract** | A consumer reads a Resource, immutable value, ID or typed result without owning it. |
+| **Projection** | A system displays or replicates another owner's state; it is not an alternative source of truth. |
+| **Independent** | The subsystem's core rules can run without the other subsystem. An integration adapter may still connect them in the full game. |
+
+The word *foundation* describes a reusable prerequisite, not a reason to make every feature depend on it. For example, Combat can produce damage without Economy; Economy consumes trusted combat outcomes to award money.
+
+## 2. Foundation and ownership matrix
+
+| Foundation / owner | State or responsibility it owns | Requires / depends on | Provides to other systems | Lifecycle and authority |
+|---|---|---|---|---|
+| **Player Domain — PlayerState** | HP, alive/dead invariant, damage and restore rules | Player configuration and typed values only | Deterministic health/death rules | Owned by PlayerRuntime inside one Player scene; no Room, Match, PeerId, RPC or SceneTree dependency |
+| **Player Application — PlayerRuntime** | Player use cases, movement command buffer, stale-input timeout and simulation tick | PlayerState, IPlayerMotor | Damage/movement use cases to Player adapters | Composed by PlayerController; simulation is authoritative on Host |
+| **Player scene — PlayerController and child adapters** | Godot actor composition, input/view/physics/health/presentation projection, Inventory component integration | Player Domain/Application, Godot CharacterBody2D and child-node contracts | Actor facade and typed Player events to Avatar/gameplay systems | PlayerController owns its child composition, but not Match identity or Avatar node lifetime |
+| **Session transport — NetworkConnection** | ENet peer, connection state, connection timeout and reconnect timers | Godot Multiplayer API and transport configuration | Connection / peer lifecycle events to the application | Owns the local transport and disposes it on disconnect/ExitTree; does not own Room membership or Match cleanup |
+| **Room — RoomLobby and Room helpers** | Participants, role, Room Team/Slot, ResumeToken, reservation, configuration and Room snapshots | Godot Multiplayer API; local UI/scene contracts | Validated participant snapshots and Match start/end, resume and reservation-expiry events | RoomLobby owns Room state and its helper objects; it does not own Player state or MatchPlayer identity |
+| **Match identity and rules — MatchController, MatchRoster, MatchRuntime** | Stable MatchPlayerId, frozen Match Team/Slot, current PeerId binding, Forfeit, score, played rounds, role and side rotation | Candidate seeds from accepted Room participants; MatchRuleset; sequential RoundResult | Stable Match identity and Match scoring/role facts | MatchController owns roster/runtime lifecycle; PeerId is a replaceable routing key, not the stable identity |
+| **Avatar lifecycle — MatchAvatarManager** | Player scene creation/registration, per-process Avatar registry, MatchPlayerId/PeerId indexes, reset, rebind, release | Player PackedScene, MultiplayerSpawner/container, candidate MatchRoster and spawn positions | Player resolution to network, mode, combat and spectator adapters | Sole owner of gameplay Avatar node lifetime; it does not own Player HP/movement rules or Match roster policy |
+| **Round — GameState, RoundController, RoundParticipantState** | Round phase/time, per-Round elimination, result commitment and payout eligibility | GameState; committed MatchRoster; map barriers and Round timing rules | Prepare/Combat/Result transitions, sequential RoundResult and eligible MatchPlayer IDs | RoundController owns Round lifecycle; Bomb mode may own ordered Bomb outcome calculation but commits through RoundController |
+| **Item definitions — InventoryItemDefinition, WeaponDefinition** | Authored item identity/display/stack rules; firearm configuration | Godot Resource authoring and validation | Data consumed by Inventory, Shop (planned), weapon runtimes and utility runtimes | Shared authored Resources; no per-Player quantity, ownership, cooldown or runtime state |
+| **Player Inventory — PlayerInventory** | Four shared slots, item instances, quantities and selected InstanceId | Item definitions and Player scene composition | Carried-item membership, selection and HUD projection | Per-Player owner; does not own Bomb carrier state, weapon firing state, prices or network authorization |
+| **Damage contract — DamageInfo, IDamageable, Player damage path** | Typed damage amount/source/context; PlayerState applies HP rules | A damage source and an IDamageable target | Shared damage input for firearms and future damage-producing features | Player Domain owns HP mutation; each Host-authoritative damage source decides whether and when to submit damage |
+| **Firearm runtime — HitscanWeapon** | Per-instance cooldown, spread RNG, raycast/hit resolution and weapon presentation requests | WeaponDefinition, owner Player/Aim, Inventory selection and damage contract | Authoritative shot result and damage attribution | Runtime instance is associated with its Player; Host resolves actual hit/damage |
+| **Feature RPC boundaries — Combat, Movement, Inventory, Bomb and Economy adapters** | Request validation, sender/epoch checks, transport and selected state projections for one feature | Godot Multiplayer API plus the specific feature owner/resolver it was initialized with | Authenticated intent to the owning runtime and replicated result/snapshot | Each adapter owns only its RPC boundary/cache. They are not one generic gameplay authority or global message bus |
+| **Economy — MatchEconomyRuntime** | MatchPlayer wallets, personal rewards, Team loss streaks and exactly-once Round settlements | MatchRoster identity; active Round index; accepted RoundResult and payout-eligible MatchPlayer IDs; trusted action attribution | Authoritative balances and settlement breakdown | Created/cleared with MatchController Match lifecycle; mutation is Host-only |
+| **Bomb objective and mode — BombObjectiveRuntime, BombRoundRuntime, BombModeController** | Objective phase/carrier/position/progress/fuse and Bomb-specific ordered outcome | Bomb rules; trusted Player/Match/Round facts; map Bomb Sites/spawn/world object | Objective events/snapshots and a committed RoundResult | BombObjectiveRuntime owns objective state; BombModeController is the Host integration adapter; BombNetwork handles Bomb RPC/snapshots |
+| **Map and Vision — map scene, VisionMapSettings, VisionProfile and visibility systems** | Map collision geometry/settings; Vision configuration; local viewport and per-recipient visibility policy | Map-owned colliders/profile; active observer; Host Room/Avatar facts for multiplayer visibility | Local FOV rendering and Host replication visibility decisions | Map owns geometry; Vision profiles are authored data; local and Host visibility pipelines have separate runtime responsibilities |
+| **Presentation — Session UI, Room UI, Match HUD and menus** | Local visual state only | Read-only or event-driven projections from connection, Room, Player, Inventory, Economy and spectator state | User feedback and local intents | UI must not become the authority for gameplay, price, wallet, Inventory or visibility decisions |
+
+### Evidence in source
+
+The ownership claims above are reflected in these implementation files:
+
+- Player: [PlayerState](../scripts/player/domain/PlayerState.cs), [PlayerRuntime](../scripts/player/application/PlayerRuntime.cs), [PlayerController](../scripts/player/PlayerController.cs), [PlayerInventory](../scripts/player/PlayerInventory.cs).
+- Session and Room: [NetworkConnection](../scripts/network/NetworkConnection.cs), [RoomLobby](../scripts/lobby/RoomLobby.cs).
+- Match and Round: [MatchController](../scripts/match/MatchController.cs), [MatchRoster](../scripts/match/MatchRoster.cs), [MatchRuntime](../scripts/match/application/MatchRuntime.cs), [MatchAvatarManager](../scripts/match/MatchAvatarManager.cs), [RoundController](../scripts/round/RoundController.cs), [GameState](../scripts/round/GameState.cs).
+- Items and combat: [InventoryItemDefinition](../scripts/player/InventoryItemDefinition.cs), [WeaponDefinition](../scripts/combat/WeaponDefinition.cs), [HitscanWeapon](../scripts/combat/HitscanWeapon.cs), [DamageInfo](../scripts/combat/DamageInfo.cs), [IDamageable](../scripts/combat/IDamageable.cs), [CombatNetwork](../scripts/combat/CombatNetwork.cs).
+- Other feature boundaries: [PlayerMovementNetwork](../scripts/network/PlayerMovementNetwork.cs), [PlayerInventoryNetwork](../scripts/network/PlayerInventoryNetwork.cs), [MatchEconomyRuntime](../scripts/match/MatchEconomyRuntime.cs), [MatchEconomyNetwork](../scripts/network/MatchEconomyNetwork.cs), [BombObjectiveRuntime](../scripts/modes/bomb/application/BombObjectiveRuntime.cs), [BombModeController](../scripts/modes/bomb/adapters/BombModeController.cs), [BombNetwork](../scripts/modes/bomb/adapters/BombNetwork.cs), [HostPlayerVisibilityCoordinator](../scripts/HostPlayerVisibilityCoordinator.cs).
+
+## 3. Dependency graph: current integrated implementation
+
+This is a logical dependency graph, not a literal SceneTree nesting diagram. Arrows show that the target consumes a contract or participates in the named workflow; they do not imply shared ownership.
+
+    Godot platform contracts
+    (SceneTree, Physics, Multiplayer API, Resources)
+              |
+              +----------------------+----------------------+
+              |                      |                      |
+              v                      v                      v
+       Player subsystem       NetworkConnection         Map / Resources
+       PlayerState/Runtime          |                 Collision + settings
+       PlayerController             |                      |
+              |                 RoomLobby                  +------> Vision
+              |                      |
+              |             accepted participants
+              |                      |
+              +----------+-----------+
+                         |
+                         v
+                 Match identity
+           MatchController / MatchRoster
+                 |             |
+                 |             +--------------------+
+                 v                                  v
+          MatchRuntime                      MatchAvatarManager
+                 |                                  |
+            RoundResult                      PlayerController
+                 |                                  |
+                 v                                  +----> feature systems
+           RoundController
+           GameState / RoundParticipantState
+                 |
+                 +--------------------> BombRoundRuntime (Bomb mode only)
+                 |
+                 +--------------------> MatchEconomyRuntime settlement
+
+    PlayerInventory + Item Definitions + Weapon runtime + Damage contract
+                 |
+                 +----> Combat
+                 +----> Shop (planned)
+                 +----> Firearm pickup/drop (planned)
+                 +----> Throwable utilities (planned)
+
+    BombObjectiveRuntime + BombModeController + BombNetwork
+                 |
+                 +----> Bomb Inventory projection (not ownership)
+
+    VisionMapSettings + VisionProfile + Vision geometry
+                 |
+                 +----> LocalVisionAdapter
+                 +----> HostPlayerVisibilityCoordinator
+
+Important qualification: Room admission, Match commit and Avatar creation are coordinated by Main in the current implementation. The diagram shows conceptual prerequisites; it does not assert that each arrow is currently encapsulated by a dedicated GameSession façade.
+
+## 4. Feature dependency matrix
+
+| Capability | Required foundations | Optional / feature-specific dependency | Must not depend on |
+|---|---|---|---|
+| Local Player movement and HP | Player Domain/Application and Player scene adapters | None for local deterministic rules | Room, Match, Economy or Bomb |
+| Online movement | Player + NetworkConnection + Room/Match admission + Avatar lookup | PlayerMovementNetwork and transform replication | Economy, CombatNetwork or Bomb |
+| Firearm combat | Player + Avatar lookup + Inventory/Weapon runtime + damage contract | CombatNetwork for remote intent and result transport | Economy or Shop |
+| Elimination and Round reset | Player alive/dead state + MatchPlayerId + Avatar lifecycle + Round | Mode-specific outcome owner | Wallet/Shop |
+| Reconnect | NetworkConnection + Room reservation + MatchRoster rebind + Avatar rebind | Visibility/spectator refresh | Player Domain identity being replaced by PeerId |
+| Spectating | Room role/elimination eligibility + Avatar registry + local camera | Host visibility policy and spectator target transport | Economy, Inventory transaction or Bomb state |
+| Bomb objective | Player facts + Match identity/roles + Round + map sites/spawn + Bomb runtime | BombNetwork and one-way Inventory Bomb projection | General throwable lifecycle; Shop; firearm pickup system |
+| Match economy | MatchRoster + RoundResult + payout eligibility + trusted kill/plant/defuse facts | MatchEconomyNetwork for private balance projection | PlayerInventory or Shop as a prerequisite |
+| Shop (#87) | Match identity + Round Prepare state + Economy + Item definitions + PlayerInventory | UI presentation and a Host purchase use case | Bomb carrier ownership or a second slot/catalog authority |
+| Weapon handling (#88) | Item/Weapon definitions + Player Inventory selection + Player aim + damage contract | CombatNetwork for online input/results | Wallet/Shop; weapon handling can be developed independently of them |
+| Firearm pickup/drop (#89) | Player + Inventory + Weapon runtime/InstanceId + Match/Round lifecycle | Host network adapter and world-item presentation | BombObjectiveRuntime |
+| Throwable lifecycle (#90) | Item definitions + shared Inventory stacks + Player intent + Match/Round lifecycle + Host authority | A focused projectile/effect runtime and network adapter | Objective Bomb state or a generic all-items framework |
+| HE (#91) | Throwable lifecycle + damage contract + Host target validation | World collision/occlusion and effect presentation | Vision as a mandatory prerequisite for basic damage |
+| Flashbang (#92) | Throwable lifecycle + Match/Player identity + Vision/observer effect contract | Audio/visual presentation | HP damage pipeline unless the approved design adds damage |
+| Smoke (#93) | Throwable lifecycle + Map/Vision + Host visibility policy | Replicated cloud presentation; projectile collision only if separately specified | Local-only visual hiding as the authority |
+| Directional Armor | Player damage path + facing/transform contract + death/Prepare lifecycle | Host-authoritative purchase/equip boundary when Shop exists | Shared Inventory slots; aim/rotation duplication |
+| New map | Map scene/resource authoring and validated required feature settings | Bomb/Vision settings where that mode requires them | Economy or weapon runtime for basic geometry |
+
+The table states feature prerequisites, not an implementation order that every project change must follow. A feature may be implemented independently when it consumes only a subset of the foundations.
+
+## 5. Critical contracts and dependency rules
+
+### Stable identity is not transport identity
+
+- MatchPlayerId is the stable identity inside one Match.
+- PeerId is the current network route to a participant and can change after a valid reconnect.
+- Room owns reservation/admission; MatchController/MatchRoster owns Match identity and rebind; MatchAvatarManager owns Avatar lookup/lifetime.
+- Round and Economy key their participant state by MatchPlayerId, not by a PeerId that can be replaced.
+
+Evidence: [MatchRoster](../scripts/match/MatchRoster.cs), [Networking](NETWORKING.md), and the reconnect assertions in [NetworkSessionLifecycleTest](../tests/NetworkSessionLifecycleTest.cs).
+
+### Round state, Match state and mode outcome are different owners
+
+- RoundController owns phase, timer, elimination and acceptance of one sequential RoundResult.
+- MatchRuntime consumes the accepted result and owns score, played-Round count, role and side rotation.
+- BombRoundRuntime owns the ordering of Bomb-specific objective/clock/viability facts before it submits a RoundResult.
+- Economy settles only after Match accepts the RoundResult and Round supplies payout-eligible MatchPlayerIds.
+
+No one of these should mutate another owner's canonical state directly.
+
+### Inventory membership is not item behavior
+
+- PlayerInventory owns slot membership, quantity and selected InstanceId.
+- InventoryItemDefinition / WeaponDefinition own authored type/configuration data.
+- HitscanWeapon owns runtime firing state and hit resolution for its firearm instance.
+- BombObjectiveRuntime owns objective carrier/phase/progress; the Inventory Bomb entry is only a projection.
+- Future projectile/utility owners should own their own flight/effect lifecycle and use the shared Inventory contract only for carried quantity.
+
+### Network is cross-cutting, not one giant gameplay dependency
+
+- NetworkConnection owns transport and local connection/reconnect lifecycle.
+- RoomLobby owns Room admission and Room snapshots.
+- CombatNetwork, PlayerMovementNetwork, PlayerInventoryNetwork, BombNetwork and MatchEconomyNetwork are feature-specific RPC/projection adapters.
+- A feature should depend on the network boundary that transports its intent/state, not on unrelated network adapters.
+- Host validates intent using its authoritative owner/runtime state. Client-supplied PeerId, MatchPlayerId, ItemId, InstanceId, damage or result is not proof of authority.
+
+### Vision, Economy and Bomb are specialized foundations
+
+- Economy is required by Shop, but not by Combat.
+- Vision is required by effects that alter observation, such as Flashbang and Smoke, but not by ordinary Inventory or wallet logic.
+- Bomb is a game mode feature with its own objective/outcome runtime; it is not the universal foundation for all throwable items.
+- Map data owns collision and authored site/spawn configuration; feature adapters consume it rather than maintaining duplicate geometry or site registries.
+
+## 6. Current composition boundary and architectural gap
+
+At this baseline, Main is the scene-level application composition root. It directly resolves and initializes many siblings in scenes/main.tscn, including MatchController, RoundController, MatchAvatarManager, feature RPC adapters, Bomb mode and Vision systems. scripts/Main.cs also routes Player events and coordinates Room/Match/Round/reconnect/Economy/spectator/HUD workflows.
+
+This is an **as-built fact**, not an endorsement that Main should permanently know every gameplay subsystem. There is no integrated GameSession façade/composition node in this baseline. Do not draw one as existing architecture, and do not silently change ownership while updating this matrix.
+
+The architectural concern is the application boundary's direct knowledge of feature internals. A future GameSession/Gameplay composition boundary may reduce that coupling, but it would change scene composition, dependency ownership and lifecycle routing. It requires a separate design/owner approval and regression plan. The current document records evidence and dependencies; it does not implement that refactor.
+
+## 7. Verification evidence and limits
+
+| Evidence | What it supports | What it does not establish |
+|---|---|---|
+| [NetworkSessionLifecycleTest](../tests/NetworkSessionLifecycleTest.cs) and [GODOT-TESTING](GODOT-TESTING.md) | In-process Godot lifecycle, Player Domain/Runtime, Room helper, Match/Round, Inventory, Economy and Bomb assertions; scene-level lifecycle wiring | Physical networking, human game feel or every remote request path |
+| [NetworkPeerIntegrationTest](../tests/NetworkPeerIntegrationTest.cs) | Two independent Godot processes over loopback ENet; Match flow, reconnect, Host hitscan damage/reward, private wallet projection and wallet preservation | Four independent human Players, Radmin/two-machine network, packet loss, Client-originated shot RPC |
+| Spectating E2E documented in [GODOT-TESTING](GODOT-TESTING.md) | One Host + five Client processes; spectator eligibility, registry/rebind and movement-input gating | Actual rendered camera usability, physical network or firing authorization |
+| [Host visibility pipeline profile](GODOT-TESTING.md) | Current Host visibility coordinator production path under documented synthetic loopback workload | General game frame-time guarantee or all real-network workloads |
+| PR #100 test report | Automated 1v1 economy ENet path; owner reported a successful manual 2v2 test on 2026-12-29 | Exact manual build SHA, machine/network setup and per-case logs were not recorded; this is not proof of Radmin or four-machine acceptance |
+
+Tests are evidence for their described paths, not proof that all consumers or future features are complete. Use [VALIDATION](VALIDATION.md) to choose the check tier for a change and [QUALITY-GATES](QUALITY-GATES.md) for acceptance status.
+
+## 8. Using this matrix when planning a feature
+
+Before starting a feature:
+
+1. Identify which rows it consumes. Do not make it depend on an unrelated feature merely because a shared coordinator currently connects them.
+2. Identify the canonical owner for every state the feature reads or mutates.
+3. Classify each connection as Direct, Workflow, Data/contract or Projection.
+4. Define how a request is validated on Host and how its accepted result is returned or replicated.
+5. Define the owning Match/Round/Room/Player lifecycle and cleanup rule.
+6. Add tests at the lowest deterministic boundary and at the integration/network boundary the feature actually crosses.
+7. Update this matrix only when verified implementation changes a dependency or owner; proposals belong in Issues/PR design text until integrated.
