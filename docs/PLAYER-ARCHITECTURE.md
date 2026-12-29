@@ -1,9 +1,8 @@
 # Player Architecture
 
 **Tracking:** [Issue #47](https://github.com/TN13007/OnlineGame/issues/47)  
-**Implementation branch:** `refactor/47-player-clean-architecture`  
-**Baseline:** `750cc637489bed1ffca60cce8d05b367f8ceedfd`  
-**Status:** implementation is on the branch; CI and manual acceptance are pending.
+**Integrated baseline reviewed:** `68bf32af5a4998b954cd3875a5af091eb7735d6c`  
+**Status:** as-built architecture reference for the integrated baseline. This document separates verified implementation from proposed boundary improvements; it does not approve or implement an architectural refactor.
 
 This document describes the Player subsystem's Clean Architecture boundaries. It is a practical Godot composition, not a requirement to turn every Node into a separate layer.
 
@@ -179,3 +178,147 @@ The existing `NetworkSessionLifecycleTest` harness now includes deterministic Do
 The existing separate-process `NetworkPeerIntegrationTest` is updated for the moved binding/health/presentation nodes and explicitly distinguishes connected-dead from disconnected-alive states. It remains the integration gate for reconnect, Prepare, elimination and replication.
 
 CI must pass on the exact final branch head. Because this refactor changes input, camera, physics and multiplayer boundaries, owner manual acceptance is still required after CI; CI does not prove Radmin/two-machine behavior or game feel.
+
+
+## 10. Player as a logical actor and a world Avatar
+
+The current implementation has two related but distinct concepts. Do not treat them as the same ownership boundary.
+
+| Concept | Current representation | Owns |
+|---|---|---|
+| Player Domain | Engine-independent `PlayerState` | Health value, alive/dead invariant, damage amount application and restore |
+| Player Application | Engine-independent `PlayerRuntime` | Player use cases, movement command buffer, stale-input timeout and calls to `IPlayerMotor` |
+| Player actor facade | `PlayerController` | Composition of one Player scene, public actor operations and forwarding local/confirmed events |
+| World Avatar | Instantiated `PlayerController : CharacterBody2D` in the world | Transform, collision body, visible body/presentation, camera subtree, Inventory subtree and replication properties |
+| Match identity | `MatchRoster` / `MatchController` | Stable MatchPlayerId, frozen Team/Slot, current PeerId binding and Forfeit state |
+| Avatar lifetime/lookup | `MatchAvatarManager` | Spawn/register/rebind/reset/release and indexes between MatchPlayerId, PeerId and PlayerController |
+
+**Important as-built qualification:** the logical Domain/Application objects are separate from Godot, but the world Avatar is not a separate presentation-only object. The same `PlayerController` node is the physical `CharacterBody2D`, scene composition root and actor facade. A future split between a logical Player entity and a replaceable world representation is not required by the current design and should only be introduced if a concrete use case needs multiple representations, avatar replacement, persistence across scene transitions or headless simulation.
+
+The word *Player* can therefore refer to:
+- a participant identity in Room;
+- a stable Match participant (`MatchPlayerId`);
+- the per-actor Domain/Application state;
+- the in-world Avatar node;
+- a human-controlled local or remote participant.
+
+Use the specific term in APIs and documents. In particular, do not use PeerId as a durable Player identity.
+
+## 11. Player's outward communication contract
+
+Player is a foundational actor capability provider. It should not know which feature consumes a capability. Feature owners depend on Player-facing operations; Player does not import Room, Match, Bomb, Shop, CombatNetwork or other feature controllers.
+
+### Commands and requests
+
+| Intent / command | Current entry point | Validation / execution owner |
+|---|---|---|
+| Movement command | `ReceiveMovementCommand` | PlayerRuntime validates finite values, normalizes direction and buffers intent; PlayerMovement applies it on Host |
+| Damage received | `TakeDamage(DamageInfo)` / `IDamageable` | PlayerController forwards to PlayerRuntime; PlayerState applies HP amount |
+| Restore / Prepare reset | `RestoreHealth`, `ResetForRound` | Player Domain owns health restore; MatchAvatarManager invokes Avatar reset as part of Round lifecycle |
+| Item selection | Input event → `InventoryItemSelectionRequested` | PlayerInventoryNetwork validates sender and Inventory membership |
+| Fire request | `ShotRequested` | CombatNetwork validates sender, sequence/rate and current actor binding; weapon runtime resolves authoritative shot |
+| Interaction hold | `InteractUpdated` | Consumed by the relevant interaction/mode adapter |
+| Drop request | `DropItemRequested` | Currently routed by Main to BombNetwork; this is objective-Bomb behavior, not a generic item-drop contract |
+
+These are not interchangeable categories. An input/request says a participant wants an action; a confirmed state change says the authoritative owner accepted and applied it. Host validation must not be delegated to a client-side Player event.
+
+### Queries and facts
+
+Current consumers read facts such as:
+- alive/dead and health;
+- world position, velocity, facing/aim origin and visibility bounds;
+- current owner binding/connection projection;
+- carried entries, selected InstanceId and stack quantity;
+- camera/presentation state.
+
+Some are exposed through `PlayerController`; others are reached through public child accessors such as `Inventory`, `Aim` and `ControlBinding`. That is an implementation fact, not a recommended permanent API. Prefer explicit actor-level queries or narrow capability ports when a real consumer requires them. Do not create one large `IPlayer` interface containing every property and operation.
+
+### Notifications
+
+The current PlayerController events are:
+- intent/request events: `InputUpdated`, `ShotRequested`, `InteractUpdated`, `InventoryItemSelectionRequested`, `DropItemRequested`;
+- state/observation events: `InventoryChanged`, `Eliminated`, `EliminatedBy`, `CameraActiveChanged`.
+
+`MatchAvatarManager` subscribes to Player events and republishes manager-level events, adding MatchPlayerId where needed for elimination/kill attribution. This makes it a current event relay as well as the Avatar registry/lifecycle owner. It must not become the owner of Player rules or feature workflows.
+
+A future contract should preserve the semantic difference between:
+1. **Intent submitted** — untrusted request from local input or a remote participant.
+2. **Command accepted/rejected** — authoritative decision by the owning feature boundary.
+3. **State changed** — notification emitted by the system that owns the changed state.
+
+Do not introduce a global EventBus. Direct C# events or explicit method calls at the existing composition boundary are sufficient unless a demonstrated lifecycle/scale problem requires another mechanism.
+
+## 12. External consumers and dependency direction
+
+| Consumer | Player capability it needs | Player must not know about |
+|---|---|---|
+| PlayerMovementNetwork | movement intent receiver and alive/owner validation facts | RPC transport, sender lookup or ENet |
+| CombatNetwork / weapon runtime | aim origin/direction, selected usable item, damage receiver and shot presentation feedback | sender validation, Match roster lookup or network RPC |
+| PlayerInventoryNetwork | authoritative selection operation and inventory membership query | RPC transport and sender identity |
+| Bomb mode adapter | position/velocity, alive/connected facts, Inventory Bomb projection and interaction intent | Bomb objective phase, plant/defuse rules or BombNetwork |
+| RoundController | elimination fact associated with MatchPlayerId | Round score, phase, timer or result rules inside Player |
+| MatchController / MatchRoster | no direct Player Domain dependency; MatchAvatarManager maps Avatar to MatchPlayerId | Player HP/movement internals |
+| Vision | observer position/facing and world collision bounds | visibility policy ownership inside Player |
+| HUD / local presentation | read-only health, Inventory and local view projections | authority over gameplay state |
+| Shop (planned) | purchase result applied to Inventory, plus eligibility supplied by Match/Round/Economy owners | wallet balance/rules or shop catalog ownership |
+| Armor (planned) | damage intake with hit direction/position and Player facing | Armor pricing/shop flow and Inventory slot membership |
+| Flashbang (planned) | timed Player effect/status capability if approved | projectile flight or throwable inventory ownership |
+
+Dependency rule:
+- Player owns its actor-level facts and the operations that mutate them.
+- Match owns participant identity and team/slot assignment.
+- Room owns admission, role and reconnect reservation.
+- Network adapters own transport and sender validation.
+- Mode owns objective-specific rules and outcome evaluation.
+- World objects own their world-space lifecycle and collision/presentation.
+- UI observes projections; it does not become a gameplay state owner.
+
+## 13. Verified gaps and proposed improvements
+
+The following are observations against the current source, not approved implementation tasks.
+
+| Finding | Current evidence | Why it matters | Proposed direction (approval required before code) |
+|---|---|---|---|
+| Actor facade exposes child internals | `PlayerController.ControlBinding`, `Inventory` and `Aim` are public | External consumers can couple to scene structure and adapter implementation | Introduce only narrow actor/capability methods for proven consumers; keep child nodes private where practical |
+| Inventory mixes membership and shot-result bookkeeping | `PlayerInventory` owns `_pendingShots` and forwards Predict/Resolve/Confirm/Reject to `IUsableItem` | Inventory is both carried-item state and a temporary combat presentation correlation store | Decide whether shot prediction/result correlation belongs to a combat/weapon-use boundary; preserve Inventory as membership/quantity/selection owner |
+| Damage metadata is not part of HP calculation | `PlayerController.TakeDamage(DamageInfo)` reports the full info, then `PlayerRuntime.ApplyDamage` / `PlayerState.ApplyDamage` receive only `Amount` | Directional Armor and hit-sector effects cannot be implemented correctly at the current HP mutation seam | Add a Player-owned damage-resolution step before HP mutation; pass resolved effective damage to PlayerState. Preserve source attribution for elimination/reward separately |
+| Generic-looking drop event has one objective-specific consumer | `DropItemRequested` is forwarded to `BombNetwork.SubmitDropBomb` | Name suggests any carried item can be dropped although current behavior is Bomb-specific | Rename or narrow the intent when the relevant approved drop feature is implemented; do not imply voluntary firearm drop exists |
+| Manager relays most Player events | `MatchAvatarManager` exposes Player input, shot, interaction, Inventory and elimination events | Registry/lifecycle and event routing are combined, increasing its knowledge of actor event details | Keep identity mapping and Avatar lifecycle there; consider a small explicit application boundary for cross-feature routing rather than adding more feature logic to the manager |
+| Main routes cross-feature Player workflows | Main subscribes to manager events and routes movement, combat, Inventory and Bomb requests | Top-level app composition currently knows feature-level message wiring | A GameSession/Gameplay coordinator may own those workflows, while Main remains at NetworkConnection, RoomLobby, GameSession and UI level. This is a separate architectural proposal, not an existing class |
+
+### Damage intake seam required before directional Armor
+
+The safe ownership direction is:
+
+```text
+DamageInfo
+   |
+   v
+Player damage intake
+   |
+   v
+Player-owned damage resolver
+   |  reads Player facing + hit position/normal
+   |  applies equipped defensive state
+   v
+effective damage
+   |
+   v
+PlayerState.ApplyDamage(effectiveAmount)
+   |
+   v
+health projection / elimination notification
+```
+
+The resolver belongs on the Player side because Player owns the HP mutation boundary. Armor's durability and mitigation rules can be a separate capability/state owner composed by Player; the Player Domain should not depend on Shop, Economy, Network or a specific weapon. Preserve the approved Armor design (four independently equipped directions, 40 durability per piece, 50% absorption) while keeping unresolved hit-sector boundaries and replacement behavior explicitly undecided.
+
+### What this document does not authorize
+
+- It does not authorize changing PlayerController's public API or scene tree.
+- It does not authorize moving MatchPlayerId into Player.
+- It does not authorize a generic EventBus, global PlayerManager or monolithic PlayerNetworkController.
+- It does not authorize changing Inventory capacity, item behavior, weapon lifecycle or voluntary drop rules.
+- It does not create GameSession or move Main wiring.
+- It does not change gameplay, replication properties, RPC payloads or persisted data.
+
+Any such implementation needs a separate scoped proposal, owner approval and lifecycle/network regression plan.
