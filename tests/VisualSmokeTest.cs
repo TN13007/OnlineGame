@@ -34,7 +34,7 @@ public partial class VisualSmokeTest : Node
             PanelContainer sessionPanel = main.GetNode<PanelContainer>(
                 "CanvasLayer/SessionPanel");
             PanelContainer matchHud = main.GetNode<PanelContainer>("CanvasLayer/MatchHud");
-            Label matchHealth = main.GetNode<Label>("CanvasLayer/MatchHud/HealthLabel");
+            Label matchHealth = main.GetNode<Label>("CanvasLayer/MatchHud/Layout/HealthLabel");
             PanelContainer inventoryBar = main.GetNode<PanelContainer>("CanvasLayer/InventoryBar");
             Label inventoryLabel = main.GetNode<Label>("CanvasLayer/InventoryBar/ItemsLabel");
             ColorRect escapeBackdrop = main.GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");

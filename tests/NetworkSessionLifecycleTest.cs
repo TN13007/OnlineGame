@@ -24,6 +24,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertPlayerReservations();
             AssertMatchRoundSystems();
             AssertMatchRulesetAndRuntime();
+            MatchEconomyAssertions.Run();
             await BombGameplayAssertions.RunAsync(this);
             AssertRoundParticipantState();
             AssertMatchRosterIdentity();
@@ -39,7 +40,7 @@ public partial class NetworkSessionLifecycleTest : Node
             NetworkConnection networkConnection = main.GetNode<NetworkConnection>("NetworkConnection");
             PanelContainer sessionPanel = main.GetNode<PanelContainer>("CanvasLayer/SessionPanel");
             PanelContainer matchHud = main.GetNode<PanelContainer>("CanvasLayer/MatchHud");
-            Label matchHealth = main.GetNode<Label>("CanvasLayer/MatchHud/HealthLabel");
+            Label matchHealth = main.GetNode<Label>("CanvasLayer/MatchHud/Layout/HealthLabel");
             ColorRect escapeBackdrop = main.GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");
             PanelContainer escapeMenu = main.GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
             main.GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
@@ -1942,6 +1943,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
         MatchController matchController = main.GetNode<MatchController>("MatchController");
         if (matchController.Runtime is not null
+            || matchController.Economy is not null
             || matchController.TeamAScore != 0
             || matchController.TeamBScore != 0
             || matchController.PlayedRounds != 0

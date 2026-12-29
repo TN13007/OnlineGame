@@ -9,16 +9,27 @@ public partial class CombatNetwork : Node
 {
     private const double MinimumRequestIntervalSeconds = 0.05;
     private Func<int, PlayerController?>? _resolvePlayer;
+    private Func<PlayerController, int?>? _resolveMatchPlayerId;
     private bool _sessionActive;
     private readonly Dictionary<int, long> _lastShotIds = new();
     private readonly Dictionary<int, double> _lastRequestTimes = new();
 
-    public void Initialize(Func<int, PlayerController?> resolvePlayer)
+
+    public void Initialize(
+        Func<int, PlayerController?> resolvePlayer,
+        Func<PlayerController, int?> resolveMatchPlayerId)
     {
         _resolvePlayer = resolvePlayer ?? throw new ArgumentNullException(nameof(resolvePlayer));
+        _resolveMatchPlayerId = resolveMatchPlayerId ?? throw new ArgumentNullException(nameof(resolveMatchPlayerId));
     }
 
-    public void SubmitShot(PlayerController player, long shotId, float aimRotation)
+    public bool IsSessionActive => _sessionActive;
+
+    /// <summary>
+    /// Returns the synchronous authoritative result on Host. Client calls return null
+    /// after submitting the request; their result arrives through ReceiveShotResult.
+    /// </summary>
+    public ShotResult? SubmitShot(PlayerController player, long shotId, float aimRotation)
     {
         if (!_sessionActive
             || _resolvePlayer is null
@@ -29,16 +40,16 @@ public partial class CombatNetwork : Node
             || shotId <= 0
             || !float.IsFinite(aimRotation))
         {
-            return;
+            return null;
         }
 
         if (Multiplayer.IsServer())
         {
-            ProcessShot(player.ControlBinding.OwnerPeerId, shotId, aimRotation);
-            return;
+            return ProcessShot(player.ControlBinding.OwnerPeerId, shotId, aimRotation);
         }
 
         RpcId(1, MethodName.SubmitShotRequest, shotId, aimRotation);
+        return null;
     }
 
     public void SetSessionActive(bool active)
@@ -73,23 +84,30 @@ public partial class CombatNetwork : Node
         ProcessShot(Multiplayer.GetRemoteSenderId(), shotId, aimRotation);
     }
 
-    private void ProcessShot(int senderPeerId, long shotId, float aimRotation)
+    private ShotResult? ProcessShot(int senderPeerId, long shotId, float aimRotation)
     {
         if (!_sessionActive || _resolvePlayer is null || senderPeerId <= 0 || shotId <= 0)
         {
-            return;
+            return null;
         }
 
         if (_resolvePlayer(senderPeerId) is not PlayerController player)
         {
-            return;
+            return null;
+        }
+
+        if (_resolveMatchPlayerId?.Invoke(player) is not int shooterMatchPlayerId
+            || shooterMatchPlayerId <= 0)
+        {
+            RejectShot(senderPeerId, player, shotId);
+            return null;
         }
 
         double now = Time.GetTicksMsec() * 0.001;
         if (_lastRequestTimes.TryGetValue(senderPeerId, out double previousRequest)
             && now - previousRequest < MinimumRequestIntervalSeconds)
         {
-            return;
+            return null;
         }
 
         _lastRequestTimes[senderPeerId] = now;
@@ -98,13 +116,13 @@ public partial class CombatNetwork : Node
             || aimRotation < -Mathf.Pi
             || aimRotation > Mathf.Pi)
         {
-            return;
+            return null;
         }
 
         if (_lastShotIds.TryGetValue(senderPeerId, out long previousShotId)
             && shotId <= previousShotId)
         {
-            return;
+            return null;
         }
 
         _lastShotIds[senderPeerId] = shotId;
@@ -112,16 +130,16 @@ public partial class CombatNetwork : Node
         if (player.ControlBinding.OwnerPeerId != senderPeerId || !player.IsAlive || !player.ControlBinding.IsOwnerConnected)
         {
             RejectShot(senderPeerId, player, shotId);
-            return;
+            return null;
         }
 
         string weaponInstanceId = player.Inventory.SelectedItemInstanceId;
         Vector2 origin = player.GetShotOrigin();
-        ShotResult result = player.ResolveAuthoritativeShot(aimRotation);
+        ShotResult result = player.ResolveAuthoritativeShot(aimRotation, shooterMatchPlayerId);
         if (!result.WasFired)
         {
             RejectShot(senderPeerId, player, shotId);
-            return;
+            return result;
         }
 
         Rpc(
@@ -134,6 +152,7 @@ public partial class CombatNetwork : Node
             result.HitPosition,
             result.HitNormal,
             result.Direction);
+        return result;
     }
 
     private void RejectShot(int senderPeerId, PlayerController player, long shotId)

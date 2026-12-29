@@ -14,6 +14,7 @@ public partial class Main : Node2D
 
     private MatchAvatarManager _avatarManager = null!;
     private CombatNetwork _combatNetwork = null!;
+    private MatchEconomyNetwork _matchEconomyNetwork = null!;
     private RoomLobby _roomLobby = null!;
     private GameState _gameState = null!;
     private RoundController _roundController = null!;
@@ -42,6 +43,7 @@ public partial class Main : Node2D
     private OptionButton _joinRoleOption = null!;
     private PanelContainer _matchHudPanel = null!;
     private Label _matchHealthLabel = null!;
+    private Label _matchMoneyLabel = null!;
     private PanelContainer _inventoryBar = null!;
     private Label _inventoryLabel = null!;
     private ColorRect _escapeBackdrop = null!;
@@ -67,7 +69,8 @@ public partial class Main : Node2D
         _disconnectButton = GetNode<Button>("CanvasLayer/SessionPanel/Layout/DisconnectButton");
         _joinRoleOption = GetNode<OptionButton>("CanvasLayer/SessionPanel/Layout/JoinRoleOption");
         _matchHudPanel = GetNode<PanelContainer>("CanvasLayer/MatchHud");
-        _matchHealthLabel = GetNode<Label>("CanvasLayer/MatchHud/HealthLabel");
+        _matchHealthLabel = GetNode<Label>("CanvasLayer/MatchHud/Layout/HealthLabel");
+        _matchMoneyLabel = GetNode<Label>("CanvasLayer/MatchHud/Layout/MoneyLabel");
         _inventoryBar = GetNode<PanelContainer>("CanvasLayer/InventoryBar");
         _inventoryLabel = GetNode<Label>("CanvasLayer/InventoryBar/ItemsLabel");
         _escapeBackdrop = GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");
@@ -104,10 +107,12 @@ public partial class Main : Node2D
         Node2D spawnedPlayers = GetNode<Node2D>("TestArena/SpawnedPlayers");
         _avatarManager = GetNode<MatchAvatarManager>("MatchAvatarManager");
         _combatNetwork = GetNode<CombatNetwork>("CombatNetwork");
+        _matchEconomyNetwork = GetNode<MatchEconomyNetwork>("MatchEconomyNetwork");
         _roomLobby = GetNode<RoomLobby>("RoomLobby");
         _gameState = GetNode<GameState>("GameState");
         _roundController = GetNode<RoundController>("RoundController");
         _matchController = GetNode<MatchController>("MatchController");
+        _matchEconomyNetwork.Initialize(_matchController);
         _networkConnection = GetNode<NetworkConnection>("NetworkConnection");
         _movementNetwork = GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
         _bombNetwork = GetNode<BombNetwork>("BombNetwork");
@@ -140,7 +145,12 @@ public partial class Main : Node2D
         _avatarManager.PlayerInventoryChanged += OnPlayerInventoryChanged;
         _avatarManager.PlayerDropItemRequested += OnPlayerDropItemRequested;
         _avatarManager.PlayerEliminated += OnPlayerEliminated;
-        _combatNetwork.Initialize(_avatarManager.ResolvePlayer);
+        _avatarManager.PlayerKilled += OnPlayerKilled;
+        _combatNetwork.Initialize(
+            _avatarManager.ResolvePlayer,
+            player => _avatarManager.TryGetMatchPlayerId(player, out int matchPlayerId)
+                ? matchPlayerId
+                : null);
         _inventoryNetwork.Initialize(_avatarManager);
         _movementNetwork.Initialize(_avatarManager.ResolvePlayer);
 
@@ -167,6 +177,8 @@ public partial class Main : Node2D
 
         _bombNetwork.Initialize(_avatarManager, _matchController, _bombModeController);
         _bombModeController.SnapshotReady += _bombNetwork.BroadcastSnapshot;
+        _bombModeController.SuccessfulActionCompleted += OnBombActionCompleted;
+        _matchEconomyNetwork.LocalBalanceChanged += OnLocalBalanceChanged;
 
         _hostButton.Pressed += OnHostPressed;
         _joinButton.Pressed += OnJoinPressed;
@@ -246,6 +258,7 @@ public partial class Main : Node2D
             _avatarManager.PlayerInventoryChanged -= OnPlayerInventoryChanged;
             _avatarManager.PlayerDropItemRequested -= OnPlayerDropItemRequested;
             _avatarManager.PlayerEliminated -= OnPlayerEliminated;
+            _avatarManager.PlayerKilled -= OnPlayerKilled;
         }
 
         if (_roomLobby is not null)
@@ -262,6 +275,12 @@ public partial class Main : Node2D
         if (_bombModeController is not null)
         {
             _bombModeController.SnapshotReady -= _bombNetwork.BroadcastSnapshot;
+            _bombModeController.SuccessfulActionCompleted -= OnBombActionCompleted;
+        }
+
+        if (_matchEconomyNetwork is not null)
+        {
+            _matchEconomyNetwork.LocalBalanceChanged -= OnLocalBalanceChanged;
         }
 
         ResetLocalSession();
@@ -429,6 +448,24 @@ public partial class Main : Node2D
         }
     }
 
+    private void OnPlayerKilled(int victimMatchPlayerId, DamageInfo damageInfo)
+    {
+        if (!_networkConnection.IsServer
+            || !_roomLobby.IsMatchActive
+            || _roundController.CurrentPhase != GameState.RoundPhase.Combat
+            || _matchController.Economy is not MatchEconomyRuntime economy
+            || economy.ActiveRoundIndex is not int roundIndex)
+        {
+            return;
+        }
+
+        economy.TryRecordKillReward(
+            roundIndex,
+            damageInfo.SourceMatchPlayerId,
+            victimMatchPlayerId,
+            damageInfo.SourceItemId);
+    }
+
     private void OnPlayerEliminated(int matchPlayerId, PlayerController player)
     {
         if (!_networkConnection.IsServer || !_roomLobby.IsMatchActive)
@@ -472,6 +509,10 @@ public partial class Main : Node2D
         {
             GD.PushError(
                 $"[Match][Host] MatchPlayerId {matchPlayerId} could not rebind its existing Avatar to PeerId {newPeerId}.");
+        }
+        else
+        {
+            _matchEconomyNetwork.PublishBalanceForMatchPlayer(matchPlayerId);
         }
     }
 
@@ -722,6 +763,20 @@ public partial class Main : Node2D
 
     private void OnRoundPhaseChanged(GameState.RoundPhase phase)
     {
+        if (_networkConnection.IsServer
+            && _roomLobby.IsMatchActive
+            && phase == GameState.RoundPhase.Combat)
+        {
+            int roundIndex = _matchController.PlayedRounds + 1;
+            if (_matchController.Economy is not MatchEconomyRuntime economy
+                || !economy.BeginRound(roundIndex))
+            {
+                AbortActiveMatch(
+                    $"[Economy][Host] Could not begin rewards for Round {roundIndex}; aborting Match to prevent an unsettled Round.");
+                return;
+            }
+        }
+
         if (_roomLobby.IsMatchActive)
         {
             _bombModeController.OnRoundPhaseChanged(phase);
@@ -781,10 +836,25 @@ public partial class Main : Node2D
 
         if (!_matchController.RecordRoundResult(result))
         {
-            GD.PushError(
-                $"[Match][Host] MatchRuntime rejected RoundResult {result.RoundIndex}; score was not advanced.");
+            AbortActiveMatch(
+                $"[Match][Host] MatchRuntime rejected RoundResult {result.RoundIndex}; aborting Match because the Round has already resolved.");
             return;
         }
+
+        if (_matchController.Economy is not MatchEconomyRuntime economy
+            || !economy.TrySettleRound(
+                result,
+                _roundController.GetPayoutEligibleMatchPlayerIds(),
+                out MatchEconomySettlement? settlement)
+            || settlement is null)
+        {
+            AbortActiveMatch(
+                $"[Economy][Host] Accepted RoundResult {result.RoundIndex} could not be settled exactly once; aborting Match to prevent score/wallet divergence.");
+            return;
+        }
+
+        _matchEconomyNetwork.PublishAllBalances();
+        LogEconomySettlement(settlement);
 
         string winner = result.WinningTeamId is int winnerTeam
             ? $"Team {winnerTeam + 1}"
@@ -797,6 +867,35 @@ public partial class Main : Node2D
         {
             _roomLobby.RequestMatchEnd();
         }
+    }
+
+    private void AbortActiveMatch(string reason)
+    {
+        GD.PushError(reason);
+        if (_roomLobby.IsMatchActive)
+        {
+            _roomLobby.RequestMatchEnd();
+        }
+    }
+
+    private static void LogEconomySettlement(MatchEconomySettlement settlement)
+    {
+        List<string> playerEntries = new();
+        foreach (MatchEconomyPlayerSettlement player in settlement.Players)
+        {
+            playerEntries.Add(
+                $"P{player.MatchPlayerId}/T{player.TeamId}: ${player.BalanceBefore} -> ${player.BalanceAfter} " +
+                $"(team +${player.TeamPayout}, personal +${player.PersonalReward})");
+        }
+
+        string winner = settlement.WinningTeamId is int winnerTeam
+            ? $"Team {winnerTeam}"
+            : "Draw";
+        GD.Print(
+            $"[Economy][Host] Settled Round {settlement.RoundIndex}; winner={winner}; " +
+            $"loss streak A {settlement.TeamALossStreakBefore}->{settlement.TeamALossStreakAfter}, " +
+            $"B {settlement.TeamBLossStreakBefore}->{settlement.TeamBLossStreakAfter}; " +
+            $"players=[{string.Join("; ", playerEntries)}].");
     }
 
     private void OnMatchActiveChanged(bool active)
@@ -813,6 +912,7 @@ public partial class Main : Node2D
         _bombNetwork.SetSessionActive(active);
         _bombNetwork.SetMatchActive(active);
         _inventoryNetwork.SetMatchActive(active);
+        _matchEconomyNetwork.SetMatchActive(active);
         _roundController.SetCombatResolutionOwnedExternally(active);
         _roundController.SetMatchActive(
             active,
@@ -834,6 +934,11 @@ public partial class Main : Node2D
         else
         {
             _localVisionAdapter.ClearObserver();
+        }
+
+        if (active && _networkConnection.IsServer)
+        {
+            _matchEconomyNetwork.PublishAllBalances();
         }
 
         RefreshSpectatorCamera();
@@ -1013,6 +1118,7 @@ public partial class Main : Node2D
     private void OnRoomChanged()
     {
         RefreshSpectatorCamera();
+        RefreshMatchHud();
 
         if (_networkConnection.IsServer && _roomLobby.IsMatchActive)
         {
@@ -1052,6 +1158,7 @@ public partial class Main : Node2D
         RunCleanupStep("BombModeController.ResetSession", () => _bombModeController?.ResetSession());
         RunCleanupStep("BombNetwork.ResetSession", () => _bombNetwork?.ResetSession());
         RunCleanupStep("PlayerInventoryNetwork.ResetSession", () => _inventoryNetwork?.ResetSession());
+        RunCleanupStep("MatchEconomyNetwork.ResetSession", () => _matchEconomyNetwork?.ResetSession());
         RunCleanupStep("HostPlayerVisibilityCoordinator.Clear", () => _hostPlayerVisibility?.Clear());
         RunCleanupStep("LocalVisionAdapter.ClearObserver", () => _localVisionAdapter?.ClearObserver());
         RunCleanupStep("MatchAvatarManager.ReleaseAll", () => _avatarManager?.ReleaseAll());
@@ -1131,22 +1238,63 @@ public partial class Main : Node2D
         UpdateMatchHud();
     }
 
+    private void OnLocalBalanceChanged()
+    {
+        UpdateMatchHud();
+    }
+
+    private void OnBombActionCompleted(BombObjectiveEvent objectiveEvent, int actorMatchPlayerId)
+    {
+        if (!_networkConnection.IsServer
+            || !_roomLobby.IsMatchActive
+            || _roundController.CurrentPhase != GameState.RoundPhase.Combat
+            || _matchController.Economy is not MatchEconomyRuntime economy
+            || economy.ActiveRoundIndex is not int roundIndex)
+        {
+            return;
+        }
+
+        MatchEconomyAction action = objectiveEvent switch
+        {
+            BombObjectiveEvent.BombPlanted => MatchEconomyAction.BombPlant,
+            BombObjectiveEvent.BombDefused => MatchEconomyAction.BombDefuse,
+            _ => (MatchEconomyAction)(-1)
+        };
+
+        if (action is not (MatchEconomyAction.BombPlant or MatchEconomyAction.BombDefuse)
+            || !economy.TryRecordBombReward(roundIndex, actorMatchPlayerId, action))
+        {
+            GD.PushError(
+                $"[Economy][Host] Could not record successful Bomb action {objectiveEvent} for MatchPlayerId {actorMatchPlayerId} in Round {roundIndex}.");
+        }
+    }
+
     private void UpdateMatchHud()
     {
-        bool showHealth = _roomLobby.IsMatchActive
+        bool showPlayerHud = _roomLobby.IsMatchActive
             && _localHudPlayer is not null
-            && GodotObject.IsInstanceValid(_localHudPlayer)
-            && _localHudPlayer.IsAlive
+            && GodotObject.IsInstanceValid(_localHudPlayer);
+        bool showHealth = showPlayerHud
+            && _localHudPlayer!.IsAlive
             && _localHudHealth is not null
             && GodotObject.IsInstanceValid(_localHudHealth);
 
-        _matchHudPanel.Visible = showHealth;
+        _matchHudPanel.Visible = showPlayerHud;
+        _matchHealthLabel.Visible = showHealth;
+        _matchMoneyLabel.Visible = showPlayerHud;
         _inventoryBar.Visible = showHealth;
-        if (showHealth)
+        if (showPlayerHud)
         {
-            _matchHealthLabel.Text =
-                $"HP {_localHudHealth!.CurrentHealth}/{_localHudHealth.MaximumHealth}";
-            _inventoryLabel.Text = _localHudPlayer!.Inventory.GetHudText();
+            if (showHealth)
+            {
+                _matchHealthLabel.Text =
+                    $"HP {_localHudHealth!.CurrentHealth}/{_localHudHealth.MaximumHealth}";
+                _inventoryLabel.Text = _localHudPlayer!.Inventory.GetHudText();
+            }
+
+            _matchMoneyLabel.Text = _matchEconomyNetwork.TryGetLocalBalance(out long balance)
+                ? $"Cash ${balance:N0}"
+                : "Cash —";
         }
     }
 

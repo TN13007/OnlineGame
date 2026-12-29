@@ -1,9 +1,10 @@
 # Project Status
 
 **Reviewed:** 2026-12-29  
-**Latest inspected main:** `9e79865dd76cc92b0fa99aae5186c7c751da256e`.  
-**Most recent recorded Main CI:** [Godot C# CI run #52139200272](https://github.com/TN13007/OnlineGame/actions/runs/52139200272) passed on the earlier merge baseline `2dfc4d6cea0359420fee4efbf74b48c2372f5b2c`; this is not CI evidence for the latest inspected main.  
-**Latest merged follow-up:** [PR #97](https://github.com/TN13007/OnlineGame/pull/97) — six-process eliminated-Player spectating regression and PeerId rebind refresh.
+**Integrated baseline:** `main` at `d76ca20e933806c44cdab9858c964aa2cfc95b64`.  
+**Main CI:** [Godot C# CI run #52520338187](https://github.com/TN13007/OnlineGame/actions/runs/52520338187) — Passed on this exact commit.  
+**Current implementation candidate:** [PR #100](https://github.com/TN13007/OnlineGame/pull/100), branch `feat/86-match-economy-rewards`; not integrated into `main`.  
+**Latest merged gameplay-design follow-up:** [PR #99](https://github.com/TN13007/OnlineGame/pull/99) — exploratory 2v2 balance simulation and approved v1 combat baseline documentation.
 
 ## Integrated baseline
 
@@ -15,6 +16,7 @@
 - Player Inventory: four shared slots, stack quantities, item-definition identity and per-instance selection. The carried objective Bomb is projected from Bomb-owned state. Integrated by [PRs #67](https://github.com/TN13007/OnlineGame/pull/67), [#76](https://github.com/TN13007/OnlineGame/pull/76), [#79](https://github.com/TN13007/OnlineGame/pull/79) and [#81](https://github.com/TN13007/OnlineGame/pull/81).
 - Vision: modular map-configured forward FOV and obstacle occlusion, with Host-authoritative per-recipient visibility. Integrated by [PRs #56](https://github.com/TN13007/OnlineGame/pull/56), [#63](https://github.com/TN13007/OnlineGame/pull/63), [#64](https://github.com/TN13007/OnlineGame/pull/64) and [#65](https://github.com/TN13007/OnlineGame/pull/65).
 - Contextual connection/lobby controls, in-match status UI and Escape menu are integrated by [PR #61](https://github.com/TN13007/OnlineGame/pull/61).
+- Tiered verification runner is integrated by [PR #102](https://github.com/TN13007/OnlineGame/pull/102); PRs select a conservative CI tier, while main pushes and manual runs use the full suite.
 - Architecture ownership/regression baseline is recorded in [ARCHITECTURE-MAP.md](ARCHITECTURE-MAP.md). Vision and Host capacity profiling are complete for their documented loopback workloads; the measured Host visibility optimization is in [PR #84](https://github.com/TN13007/OnlineGame/pull/84).
 
 ## Acceptance and verification boundaries
@@ -24,17 +26,18 @@
 - **Vision and contextual UI:** owner manually tested and accepted the relevant merged PRs (#56/#65 and #61). This records acceptance of the tested scope, not a claim of full-capacity physical-network testing.
 - **Room capacity/performance:** PR #77 profiled a real multi-process loopback ENet Host at 1v1 and configured maximum capacity (12 Players + 6 Spectators). This is not a Radmin, NAT or separate-machine performance test.
 - **Spectating follow-up:** [PR #97](https://github.com/TN13007/OnlineGame/pull/97) merged as `2dfc4d6cea0359420fee4efbf74b48c2372f5b2c`. Push CI [#52138923963](https://github.com/TN13007/OnlineGame/actions/runs/52138923963) and PR CI [#52138930341](https://github.com/TN13007/OnlineGame/actions/runs/52138930341) both passed on exact head `305ae0a7e3904af8453e0748e9bb0b87fa063426`; main CI #52139200272 passed on the merge commit. The six-process loopback regression covers one Host and five Clients. Manual Previous/Next camera usability and physical two-machine/Radmin acceptance remain unverified.
+- **Balance simulation:** [PR #99](https://github.com/TN13007/OnlineGame/pull/99) adds a synthetic 2v2 economy/combat model and tests. Its hit rates, encounter bands and directional hit distribution are assumptions, not telemetry. It does not simulate Bomb objectives or validate human balance, and it changes no runtime gameplay code or weapon Resources. Treat [BALANCE-SIMULATION.md](BALANCE-SIMULATION.md) as exploratory evidence only.
 - **Other network acceptance:** manual Cancel during reconnect backoff and an in-progress retry remains unverified. Four-human 2v2 and physical two-machine/Radmin behavior are not established by the current 1v1 playtest.
 
 ## Active work and decisions
 
-- [Epic #74 — Weapon, equipment and economy](https://github.com/TN13007/OnlineGame/issues/74) is the next gameplay track.
+- [Epic #74 — Weapon, equipment and economy](https://github.com/TN13007/OnlineGame/issues/74) is the current gameplay track.
   - [#85](https://github.com/TN13007/OnlineGame/issues/85) records the owner-approved economy and v1 combat baseline: 100 HP; Pistol 20/0.24 s, Light Rifle 20/0.16 s, Heavy Rifle 30/0.20 s, Sniper 50/1.00 s; directional Armor 40 durability per equipped direction with 50% absorption. Remaining decisions are wallet cap, Armor price/hit-sector boundaries/replacement behavior, grenade stack/effect tuning and voluntary firearm drop controls. Forfeit payout eligibility is resolved: forfeited Players receive no later Team Round payouts.
-  - [#86](https://github.com/TN13007/OnlineGame/issues/86) is the next implementation slice: Match-scoped wallets and idempotent Round rewards.
+  - [#86](https://github.com/TN13007/OnlineGame/issues/86) is being implemented in [PR #100](https://github.com/TN13007/OnlineGame/pull/100): Match-scoped wallets, Host-confirmed personal rewards, Team loss streaks, exactly-once settlement and private balance projection. Its automated ENet coverage is 1v1; manual 2v2 acceptance remains for the owner after CI/review.
   - [#88](https://github.com/TN13007/OnlineGame/issues/88) implements the approved damage/cadence baseline and distinct firearm handling; spread, range, recoil and Dagger melee values still need design/playtest. [#87](https://github.com/TN13007/OnlineGame/issues/87) Shop depends on wallet and item/Armor definitions.
   - [#89](https://github.com/TN13007/OnlineGame/issues/89) implements firearm death-drop/looting/retention. [#90–#93](https://github.com/TN13007/OnlineGame/issues/90) cover utility lifecycle and HE/Flash/Smoke.
 - [Epic #68](https://github.com/TN13007/OnlineGame/issues/68) remains open for later RoomLobby/Main maintainability work and conditional review. It is not the immediate gameplay path.
-- Core starting loadout, wallet lifetime, reward tables, buy-only Prepare shop direction, death/retention rules, initial utility prices and v1 combat/Armor numerical baseline are owner-approved and recorded in [PROJECT-VISION.md](PROJECT-VISION.md) and Issue #85. Armor price and remaining behavior choices are still TBD. The numerical combat decision has not yet changed runtime code or weapon Resources.
+- Core starting loadout, wallet lifetime, reward tables, buy-only Prepare shop direction, death/retention rules, initial utility prices and v1 combat/Armor numerical baseline are owner-approved and recorded in [PROJECT-VISION.md](PROJECT-VISION.md) and Issue #85. Armor price and remaining behavior choices are still TBD. The balance simulation is exploratory and does not change those runtime rules or settle Armor pricing.
 
 ## Canonical document routing
 

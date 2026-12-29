@@ -1,7 +1,7 @@
 # Feature Catalog — OnlineGame
 
-- **Last updated:** 2026-12-27
-- **Baseline:** `main` at `2dfc4d6cea0359420fee4efbf74b48c2372f5b2c`
+- **Last updated:** 2026-12-29
+- **Baseline:** `main` at `9e79865dd76cc92b0fa99aae5186c7c751da256e`
 - **Product source:** [PROJECT-VISION.md](PROJECT-VISION.md)
 - **Implementation truth:** code, scenes and resources on `main`; acceptance is recorded separately.
 
@@ -33,7 +33,7 @@ Priority is provisional and is not a delivery commitment.
 | PLAYER-03 | Player | Circular Player representation | Readable minimal prototype identity | Must | Implemented | Circular Player bodies are integrated. |
 | PLAYER-04 | Player | Fast/slow movement with audible movement noise | Trade speed for stealth/information | Must | Draft | Speeds, sound levels and hearing ranges remain open. |
 | PICKUP-01 | Interaction | Pick up a weapon | Acquire firearms in the arena | Could | Ready | Owner-approved: any eligible Player may loot a dropped firearm from either Team; a surviving looter retains the exact InstanceId across Rounds. Runtime implementation is tracked by #89. |
-| ECON-01 | Economy | Match wallet and round rewards | Make equipment choices using earned money | Must | Draft | Core rules approved 2026-12-27: $800 starting cash, MatchPlayerId wallet lifetime, team payout/loss streak and personal kill/plant/defuse rewards. Wallet cap and forfeit payout eligibility remain open; implementation is tracked by #86. |
+| ECON-01 | Economy | Match wallet and round rewards | Make equipment choices using earned money | Must | In Progress | Core rules approved 2026-12-27. #86 implementation candidate adds MatchPlayerId wallets, Host-confirmed action rewards, Team loss streaks, exactly-once settlement and owner-only balance projection. Wallet cap remains TBD; Forfeit receives no later Team payout. Not integrated into main yet. |
 | COMBAT-01 | Combat | Weapon firing | Primary combat interaction | Must | Implemented | Host-authoritative hitscan is integrated; current authored firearms are Pistol, Light Rifle and Sniper. |
 | COMBAT-02 | Combat | Hit detection and damage | Consistent attack outcomes | Must | Implemented | Host resolves hitscan and damage. |
 | COMBAT-03 | Combat | Death and elimination feedback | Understand combat outcomes | Must | Implemented | Host-owned HP/elimination and replication are integrated. |
@@ -73,8 +73,8 @@ Priority is provisional and is not a delivery commitment.
 ## Current delivery focus
 
 - The next gameplay track is [Epic #74](https://github.com/TN13007/OnlineGame/issues/74), not a broad architecture rewrite.
-- [Decision #85](https://github.com/TN13007/OnlineGame/issues/85) has approved the core loadout/economy/equipment rules. Remaining tunables (wallet cap, Armor price/points/mitigation, utility stack/effect values and forfeit payout eligibility) stay open and must not be guessed.
-- Next implementation is #86 (Match wallet and reward settlement). #87–#93 follow the dependencies in Epic #74; #88 weapon handling can proceed independently on its approved scope.
+- [Decision #85](https://github.com/TN13007/OnlineGame/issues/85) has approved the core loadout/economy/equipment rules. Remaining tunables (wallet cap, Armor price/points/mitigation and utility stack/effect values) stay open and must not be guessed.
+- #86 is in implementation on `feat/86-match-economy-rewards`; #87–#93 follow the dependencies in Epic #74. #88 weapon handling can proceed independently on its approved scope.
 - [Epic #68](https://github.com/TN13007/OnlineGame/issues/68) remains later maintainability work.
 
 ## Catalog maintenance rules

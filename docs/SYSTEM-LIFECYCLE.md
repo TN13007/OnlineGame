@@ -108,6 +108,8 @@ This section records the integrated ownership boundaries. Main composes feature 
 | Network connection | `NetworkConnection` child | ENet peer, MultiplayerAPI attachment, connection state, signal subscriptions and retry timers | Disconnect / `_ExitTree` stops timers, detaches and closes the peer |
 | Room membership and reservation | `RoomLobby` | Room participants, ResumeToken, PeerId membership and 30-second reservation | Room leave, reservation expiry or session reset; never touches PlayerController |
 | Match identity | `MatchController` / `MatchRoster` | Frozen Team/Slot, match-local MatchPlayerId and current PeerId indexes | Forfeit releases the PeerId binding; Match end clears the roster |
+| Match economy | `MatchController` owns `MatchEconomyRuntime` | Created after successful MatchRoster commit; initializes one $800 wallet per MatchPlayerId | Match end/session reset clears balances, pending rewards, loss streaks and settlement records |
+| Private balance projection | `MatchEconomyNetwork` child | Main initializes it with MatchController; Host projects a balance to the owning current PeerId | Match end/session reset clears the local cache; no wallet data is placed in shared snapshots |
 | Round state | `RoundController` | MatchPlayerId-keyed RoundParticipantState, phase/timer and outcome state | Prepare resets non-Forfeited Round state; Match/session end clears it |
 | Avatar lifetime and per-process lookup | `MatchAvatarManager` child | Creates authoritative Avatars, registers replicated client Avatars, owns MatchPlayerId and derived PeerId indexes, and subscribes to actor events | Forfeit, Match end, local session reset or manager `_ExitTree`; unregisters and queues owned nodes for deletion |
 | Player Domain | `PlayerState` | HP, alive/dead invariants, damage and restore rules | Godot, Input, PeerId, Match identity or presentation |
@@ -461,3 +463,37 @@ The concrete Match/Round/Avatar references in `BombModeController` and `BombNetw
 - Because each process has one active game camera, there is one map-geometry cache and one visibility renderer per process, not one copy per replicated Avatar. Switching to a Spectator/eliminated-player target replaces the observer; camera deactivation clears the polygons, and MatchAvatarManager always revokes an Avatar as a possible observer before unregistering it. Late camera-off events from an old target cannot clear the new target.
 - MatchAvatarManager remains the only Avatar registry/lifetime owner. Main remains the composition root and only routes the manager's camera event into LocalVisionAdapter.
 - This runtime is local presentation only. MultiplayerSynchronizer continues replicating Player transforms to connected peers; the overlay is not server authority and does not hide replicated information. Host-side visibility filtering requires a separate network design and acceptance matrix.
+
+
+## Match economy and private wallet lifecycle — Issue #86
+
+### Ownership and initialization
+
+- `MatchController.CommitMatchStart` creates `MatchEconomyRuntime` from the exact committed `MatchRoster`. Each MatchPlayerId receives $800. Failed/uncommitted Match starts do not create wallets.
+- `MatchEconomyRuntime` owns wallet balances, pending personal reward totals, per-Team loss streaks, active Round identity and settled Round identities. It borrows the MatchRoster for stable identity and Forfeit eligibility; it does not own the roster or Match score.
+- `MatchEconomyNetwork` is a scene child initialized by Main with MatchController. It owns only the local projected balance cache and the RPC/epoch boundary, not wallet state.
+- Main starts the Economy Round when the Host enters Combat. It forwards Host-resolved kill and successful Bomb action facts; it does not calculate reward values or mutate wallet balances directly.
+
+### Reward and settlement order
+
+1. On a successful Combat shot, CombatNetwork resolves the sender's Player and MatchPlayerId on the Host. The selected authoritative item supplies its WeaponDefinition ItemId; DamageInfo carries both facts through PlayerController.
+2. On lethal damage, PlayerController emits the damage context before its normal elimination event. MatchAvatarManager resolves the victim MatchPlayerId and Main records a deduplicated kill reward against the active Economy Round.
+3. BombObjectiveRuntime captures the actor MatchPlayerId at the successful Plant/Defuse transition, before clearing carrier/interactor. BombModeController forwards the typed action and actor to Main.
+4. RoundController commits its RoundResult. Main calls MatchController.RecordRoundResult first; only after acceptance does it pass the RoundController's non-Forfeited participant IDs to MatchEconomyRuntime.TrySettleRound.
+5. Economy calculates Team payouts and personal credits without changing Match score. A Round identity can settle once; stale action callbacks after settlement are rejected.
+6. After settlement, MatchEconomyNetwork sends each connected owner only their own current balance. Host reads its own authoritative wallet locally.
+
+### Disconnect, Forfeit and cleanup
+
+- A valid disconnected reservation remains in the active Round participant set and keeps its wallet. On successful resume, Main rebinds the existing MatchPlayerId to the new PeerId and republishes that wallet.
+- Terminal Forfeit removes the Player from subsequent Round payout eligibility. No later Team payout is awarded. Personal rewards already earned before Forfeit remain earned; no new action reward can be recorded for a Forfeited actor.
+- Death, Prepare reset and Avatar replacement do not touch MatchEconomyRuntime.
+- Match end clears Economy with MatchController.EndMatch. Session reset calls MatchEconomyNetwork.ResetSession and MatchController.ResetSession before transport teardown. Cleanup is idempotent; the network cache is not an alternate source of wallet truth.
+
+
+### Match economy settlement failure and traceability
+
+- `MatchEconomyRuntime.TrySettleRound` validates participants and prepares every resulting balance before mutating any wallet. A rejected settlement leaves balances, loss streaks and the active Round unchanged.
+- `Main` invokes settlement only after `MatchController.RecordRoundResult` accepts the result. If a Round cannot begin its economy window, the Match rejects the result, or settlement fails, the Host ends the active Match rather than allowing another Round to continue with score/wallet divergence.
+- A successful settlement returns a per-Player breakdown (previous balance, Team payout, personal reward and resulting balance) plus the Team loss-streak transition. Main logs this once after the authoritative mutation and then publishes owner-only balances.
+- This is a fail-closed invariant path, not a retry queue or persistent transaction system. A failure ends the current Match and is visible in the Host log; no automatic replay is attempted.

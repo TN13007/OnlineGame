@@ -413,9 +413,15 @@ public partial class PlayerInventory : Node2D
         return true;
     }
 
-    public ShotResult ResolveAuthoritativeShot(Vector2 origin, Vector2 direction)
+    public ShotResult ResolveAuthoritativeShot(
+        Vector2 origin,
+        Vector2 direction,
+        int sourceMatchPlayerId)
     {
-        return GetSelectedEntry()?.UsableItem?.ResolveAuthoritativeShot(origin, direction)
+        return GetSelectedEntry()?.UsableItem?.ResolveAuthoritativeShot(
+            origin,
+            direction,
+            sourceMatchPlayerId)
             ?? ShotResult.NotFired;
     }
 

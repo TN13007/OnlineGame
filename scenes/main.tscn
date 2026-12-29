@@ -1,4 +1,4 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/Main.cs" id="2_main"]
@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombNetwork.cs" id="12_bomb_network"]
 [ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombModeController.cs" id="13_bomb_mode"]
 [ext_resource type="Script" path="res://scripts/network/PlayerInventoryNetwork.cs" id="14_inventory_network"]
+[ext_resource type="Script" path="res://scripts/network/MatchEconomyNetwork.cs" id="20_economy_network"]
 [ext_resource type="Script" path="res://scripts/vision/LocalVisionAdapter.cs" id="15_local_vision"]
 [ext_resource type="Script" path="res://scripts/vision/VisionController.cs" id="16_vision_controller"]
 [ext_resource type="Script" path="res://scripts/vision/VisibilityRenderer.cs" id="17_vision_renderer"]
@@ -88,6 +89,9 @@ script = ExtResource("13_bomb_mode")
 [node name="PlayerInventoryNetwork" type="Node" parent="."]
 script = ExtResource("14_inventory_network")
 
+[node name="MatchEconomyNetwork" type="Node" parent="."]
+script = ExtResource("20_economy_network")
+
 [node name="RoomLobby" parent="." instance=ExtResource("4_room_lobby")]
 
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
@@ -97,14 +101,22 @@ visible = false
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 16.0
-offset_top = -72.0
-offset_right = 176.0
+offset_top = -104.0
+offset_right = 196.0
 offset_bottom = -16.0
 theme = ExtResource("19_ui_theme")
 
-[node name="HealthLabel" type="Label" parent="CanvasLayer/MatchHud"]
+[node name="Layout" type="VBoxContainer" parent="CanvasLayer/MatchHud"]
 layout_mode = 2
-text = "HP 3/3"
+theme_override_constants/separation = 2
+
+[node name="HealthLabel" type="Label" parent="CanvasLayer/MatchHud/Layout"]
+layout_mode = 2
+text = "HP 100/100"
+
+[node name="MoneyLabel" type="Label" parent="CanvasLayer/MatchHud/Layout"]
+layout_mode = 2
+text = "Cash $800"
 
 [node name="InventoryBar" type="PanelContainer" parent="CanvasLayer"]
 visible = false

@@ -2,13 +2,14 @@ using System;
 using Godot;
 
 /// <summary>
-/// Match-scoped composition of roster identity and the engine-independent MatchRuntime.
-/// MatchRuntime is the single source of truth for scoring, played-round count, role and side rotation.
+/// Match-scoped composition of roster identity, MatchRuntime and MatchEconomyRuntime.
+/// MatchRuntime remains the single source of truth for score, played rounds, role and side rotation.
 /// </summary>
 public partial class MatchController : Node
 {
     private MatchRoster? _roster;
     private MatchRuntime? _runtime;
+    private MatchEconomyRuntime? _economy;
     private int _lastTeamAScore;
     private int _lastTeamBScore;
     private int _lastPlayedRounds;
@@ -26,12 +27,13 @@ public partial class MatchController : Node
     public int MatchPlayerCount => _roster?.Count ?? 0;
     public MatchRoster? Roster => _roster;
     public MatchRuntime? Runtime => _runtime;
+    public MatchEconomyRuntime? Economy => _economy;
     public MatchRuleset? Ruleset => _runtime?.Ruleset;
 
     public bool PrepareMatchStart(MatchRuleset ruleset)
     {
         ArgumentNullException.ThrowIfNull(ruleset);
-        if (_roster is not null || _runtime is not null)
+        if (_roster is not null || _runtime is not null || _economy is not null)
         {
             return false;
         }
@@ -47,12 +49,14 @@ public partial class MatchController : Node
 
     public bool CommitMatchStart(MatchRoster candidateRoster)
     {
-        if (candidateRoster is null || _roster is not null || _runtime is null)
+        if (candidateRoster is null || _roster is not null || _runtime is null || _economy is not null)
         {
             return false;
         }
 
+        MatchEconomyRuntime economy = new(candidateRoster);
         _roster = candidateRoster;
+        _economy = economy;
         return true;
     }
 
@@ -70,6 +74,7 @@ public partial class MatchController : Node
 
         _roster = null;
         _runtime = null;
+        _economy = null;
     }
 
     public void ResetSession()

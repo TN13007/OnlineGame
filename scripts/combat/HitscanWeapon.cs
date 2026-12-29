@@ -98,7 +98,7 @@ public partial class HitscanWeapon : Node2D, IUsableItem
         return true;
     }
 
-    public ShotResult ResolveAuthoritativeShot(Vector2 origin, Vector2 direction)
+    public ShotResult ResolveAuthoritativeShot(Vector2 origin, Vector2 direction, int sourceMatchPlayerId)
     {
         if (!_hasValidDefinition
             || !Multiplayer.IsServer()
@@ -117,7 +117,7 @@ public partial class HitscanWeapon : Node2D, IUsableItem
         }
 
         Vector2 shotDirection = ApplySpread(direction.Normalized());
-        ShotResult result = ResolveHit(origin, shotDirection);
+        ShotResult result = ResolveHit(origin, shotDirection, sourceMatchPlayerId);
         _lastAuthoritativeShotTime = now;
         return result;
     }
@@ -159,7 +159,7 @@ public partial class HitscanWeapon : Node2D, IUsableItem
         return direction.Rotated(_rng.RandfRange(-halfRadians, halfRadians));
     }
 
-    private ShotResult ResolveHit(Vector2 origin, Vector2 direction)
+    private ShotResult ResolveHit(Vector2 origin, Vector2 direction, int sourceMatchPlayerId)
     {
         if (_weaponRay is null)
         {
@@ -189,7 +189,9 @@ public partial class HitscanWeapon : Node2D, IUsableItem
                     Definition!.Damage,
                     _owner,
                     hitPosition,
-                    hitNormal));
+                    hitNormal,
+                    sourceMatchPlayerId,
+                    Definition!.ItemId));
                 damagedTarget = true;
             }
         }

@@ -19,7 +19,7 @@ Use the narrowest mode that covers the changed boundary. The network tier includ
 - `scenes/tests/network_session_lifecycle_test.tscn` runs `tests/NetworkSessionLifecycleTest.cs` as a Godot scene. CI executes it with `godot --headless`; it exercises real Godot nodes, scenes, signals and local session lifecycle.
 - `scenes/tests/network_peer_integration_test.tscn` runs `tests/NetworkPeerIntegrationTest.cs` in two independent Godot processes. The Python standard-library runner `tools/run_multiplayer_e2e.py` starts the host and client, coordinates readiness, enforces timeouts, captures logs and cleans up both processes.
 - `scenes/tests/visual_smoke_test.tscn` runs `tests/VisualSmokeTest.cs` in a virtual X11 display with Mesa software OpenGL. It captures the actual main scene before hosting and after the Host button opens the Lobby; GitHub Actions uploads both PNGs as a 14-day artifact.
-- The C# test scenes also check deterministic `RoomMembership`, `RoundOutcome`, `MatchScore`, `SideRotation` and `MatchResult` rules directly. The lifecycle harness also checks the engine-independent Player Domain/Runtime contracts (HP rules, restore, command validation/normalization, stale-input timeout and round movement reset) with a fake `IPlayerMotor`; these are pure assertions executed by the existing Godot scene, not a separate .NET test project. Python tests under `tests/validators/` continue to cover repository validation tools only; they are not gameplay tests.
+- The C# test scenes also check deterministic `RoomMembership`, `RoundOutcome`, `MatchScore`, `SideRotation` and `MatchResult` rules directly. The lifecycle harness also checks Player Domain/Runtime and MatchEconomy rules (independent $800 wallets, every approved payout tier, Draw/loss-streak behavior, Forfeit eligibility, personal reward mapping, duplicate/late events and Bomb action actor attribution); these are pure assertions executed by the existing Godot scene, not a separate .NET test project. Python tests under `tests/validators/` continue to cover repository validation tools only; they are not gameplay tests.
 
 - `scenes/tests/spectating_e2e_test.tscn` runs `tests/SpectatingE2ETest.cs` with one Host and five independent Clients. Run it with `python tools/run_multiplayer_e2e.py --scenario spectating`. It checks eliminated-Player identity/Team/Slot retention, deterministic teammate target selection, target-death reassignment, the no-target state on disconnect, reconnect to the same Avatar with a new PeerId, per-Client registry visibility and movement-input gating for living versus eliminated Players.
 
@@ -63,10 +63,11 @@ The loopback scenario uses two actual Godot processes and verifies that:
 2. The Host starts a Match and MatchAvatarManager creates exactly one authoritative Avatar for each frozen MatchPlayerId. Both processes observe replicated Prepare.
 3. The existing offline-reservation path runs: the Client disconnects during Combat, the Host eliminates that reserved Player while offline, and the same hidden Avatar remains allocated. Prepare restores health, spawn, visibility and collision on that same instance while the owner remains offline; the Client then reconnects and rebinds the same MatchPlayerId / Avatar to its new PeerId.
 4. The previous P1 path runs separately: the connected Client Player is eliminated, both peers observe the hidden/non-collidable actor, the Client disconnects during Result, Prepare restores the same Avatar while the Client is offline, then the Client reconnects during that same Prepare and regains control before Combat.
-5. The test continues the normal first-to-7 Match, verifies authoritative scripted eliminations, score changes, side rotation, phase/barrier replication, Match-end cleanup and host-loss detection.
-6. Tests assert that no duplicate Avatar is created, no stale PeerId index remains and all manager indexes are empty after Match/session teardown.
+5. The test verifies both peers' starting wallet and rejects a Client-originated attempt to call the owner-only wallet RPC.
+6. The Host uses a real CombatNetwork/HitscanWeapon Pistol shot for the connected-Player lethal elimination. The offline-reservation lifecycle case keeps deterministic DamageInfo attribution so that reconnect coverage is independent of hitbox/visibility behavior. MatchEconomy receives the Host-resolved MatchPlayerId and WeaponDefinition.ItemId on the real shot path; the test verifies Team payout, Pistol kill reward and wallet preservation after each reconnect.
+7. The test continues the normal first-to-7 Match, verifies score changes, side rotation, phase/barrier replication, Match-end cleanup and host-loss detection. It also asserts no duplicate Avatar or stale PeerId index remains after teardown.
 
-The scripted eliminations are test inputs, not a simulation of weapon input or real combat. This is a real two-process ENet test on one CI machine, not a simulation inside one MultiplayerAPI. It does not prove behavior across physical machines, NAT/Radmin VPN, packet loss, full capacity, rendered camera output, visual/UI readability, controls, audio or human game feel. Those remain targeted human acceptance cases.
+This is a real two-process ENet test on one CI machine, not a simulation inside one MultiplayerAPI. It exercises the Host-authoritative hitscan damage/reward path, but does not drive PlayerInputAdapter or a Client-originated combat shot RPC. It remains a 1v1 scenario and does not prove 2v2, four independent human Players, physical machines, NAT/Radmin VPN, packet loss, full capacity, rendered camera output, visual/UI readability, controls, audio or human game feel. Those remain targeted human acceptance cases.
 
 ## Rendered UI smoke screenshots
 
@@ -112,3 +113,19 @@ Re-test the changed journey and nearby systems that share its input, scene, reso
 ## Export validation
 
 For release candidates, install matching export templates, export the configured target platform and launch the exported build. Editor startup and headless smoke tests do not prove exported builds work.
+
+
+## Economy manual acceptance — 2v2
+
+The automated economy integration currently uses one Host and one Client. Before marking the feature manually accepted, run one Match with four independent Players (two per Team) and record the exact build SHA, machines/network and logs.
+
+- [ ] All four Players receive exactly $800 at Match start; each sees only their own balance.
+- [ ] A Host-confirmed Pistol kill credits the actual shooter by $300, not the victim or another Player.
+- [ ] A Client-originated shot request is resolved by Host against authoritative positions and credits the authenticated sender, not a Client-supplied identity.
+- [ ] Successful Plant and Defuse each credit the responsible MatchPlayer by $300.
+- [ ] Round settlement pays every eligible participating Player on both Teams once; repeat callbacks or reconnects do not duplicate it.
+- [ ] Win, first/second/third-plus consecutive loss and Draw payout/loss-streak behavior match the approved table.
+- [ ] A temporary disconnect preserves the same MatchPlayer wallet after a valid reconnect; a Forfeit receives no later Team payout and cannot rejoin.
+- [ ] Match end clears the runtime; a new Match starts all four wallets at $800.
+
+The 2v2 manual gate is separate from the two-process CI result. Do not mark it passed based on pure 2v2 rules assertions or 1v1 ENet coverage.

@@ -98,6 +98,28 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(readyFile),
             "client confirmation of its Player and Prepare phase");
+        MatchEconomyNetwork hostEconomyNetwork = main.GetNode<MatchEconomyNetwork>("MatchEconomyNetwork");
+        if (!hostEconomyNetwork.TryGetLocalBalance(out long hostStartingBalance) || hostStartingBalance != 800)
+        {
+            throw new InvalidOperationException($"Host's private starting wallet expected $800, got ${hostStartingBalance}.");
+        }
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-initial-wallet-confirmed")),
+            "client receiving its own $800 starting wallet");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-forged-wallet-requested")),
+            "client attempting to forge a private wallet update");
+        for (int frame = 0; frame < 20; frame++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        if (!hostEconomyNetwork.TryGetLocalBalance(out long balanceAfterForgery)
+            || balanceAfterForgery != MatchEconomyRules.StartingBalance)
+        {
+            throw new InvalidOperationException(
+                $"Host accepted a Client-forged wallet update; expected $800, got ${balanceAfterForgery}.");
+        }
+        GD.Print("E2E_ECONOMY_CLIENT_WALLET_FORGERY_REJECTED");
         await RunHostVisibilityAcceptance(main, spawnedPlayers, readyFile);
 
         PlayerController hostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
@@ -144,6 +166,7 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Combat,
             "offline-reservation warm-up Combat");
+
         roundController.ResultDurationSeconds = 0.5;
         roundController.PrepareDurationSeconds = 2.0;
         await WaitUntil(
@@ -154,6 +177,11 @@ public partial class NetworkPeerIntegrationTest : Node
             "host reserving the offline Player during Combat");
 
         PlayerController offlinePlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        PlayerController offlineKiller = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        if (!avatarManager.TryGetMatchPlayerId(offlineKiller, out int offlineKillerMatchPlayerId))
+        {
+            throw new InvalidOperationException("Host killer did not resolve to its stable MatchPlayerId.");
+        }
         ulong offlineAvatarInstanceId = offlinePlayer.GetInstanceId();
         int offlinePreviousPeerId = offlinePlayer.ControlBinding.OwnerPeerId;
         if (offlinePlayer.ControlBinding.IsOwnerConnected
@@ -169,9 +197,11 @@ public partial class NetworkPeerIntegrationTest : Node
         PlayerHealth offlineHealth = offlinePlayer.GetNode<PlayerHealth>("Health");
         offlinePlayer.TakeDamage(new DamageInfo(
             offlineHealth.CurrentHealth,
-            offlinePlayer,
+            offlineKiller,
             offlinePlayer.GlobalPosition,
-            Vector2.Zero));
+            Vector2.Zero,
+            offlineKillerMatchPlayerId,
+            "pistol"));
 
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Result
@@ -222,6 +252,13 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "client-offline-reconnected")),
             "client reconnecting after its offline Avatar was reset");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-offline-reconnected-wallet-confirmed")),
+            "reconnected client receiving its preserved $2,700 wallet");
+        if (!hostEconomyNetwork.TryGetLocalBalance(out long hostAfterFirstWin) || hostAfterFirstWin != 4100)
+        {
+            throw new InvalidOperationException($"Host wallet after first Team win and Pistol kill expected $4,100, got ${hostAfterFirstWin}.");
+        }
         RoomParticipant offlineResumedParticipant = GetParticipantForTeam(roomLobby, teamId: 1);
         PlayerController offlineResumedAvatar = GetPlayerForTeam(spawnedPlayers, teamId: 1);
         if (!offlineResumedParticipant.IsConnected
@@ -254,14 +291,14 @@ public partial class NetworkPeerIntegrationTest : Node
             "client ready for connected-elimination warm-up");
 
         PlayerController connectedDeadAvatar = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        PlayerController p1Killer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        if (!avatarManager.TryGetMatchPlayerId(p1Killer, out int p1KillerMatchPlayerId))
+        {
+            throw new InvalidOperationException("Host P1 killer did not resolve to its stable MatchPlayerId.");
+        }
         ulong p1AvatarInstanceId = connectedDeadAvatar.GetInstanceId();
         int p1OldPeerId = connectedDeadAvatar.ControlBinding.OwnerPeerId;
-        PlayerHealth connectedHealth = connectedDeadAvatar.GetNode<PlayerHealth>("Health");
-        connectedDeadAvatar.TakeDamage(new DamageInfo(
-            connectedHealth.CurrentHealth,
-            connectedDeadAvatar,
-            connectedDeadAvatar.GlobalPosition,
-            Vector2.Zero));
+        await FireHostPistolKill(main, p1Killer, connectedDeadAvatar, shotId: 2);
 
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Result
@@ -317,6 +354,13 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "client-p1-reconnected")),
             "client reconnecting during P1 Prepare");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-p1-wallet-confirmed")),
+            "reconnected client receiving its preserved $5,100 wallet");
+        if (!hostEconomyNetwork.TryGetLocalBalance(out long hostAfterSecondWin) || hostAfterSecondWin != 7400)
+        {
+            throw new InvalidOperationException($"Host wallet after second Team win and Pistol kill expected $7,400, got ${hostAfterSecondWin}.");
+        }
         RoomParticipant p1Participant = GetParticipantForTeam(roomLobby, teamId: 1);
         if (!p1Participant.IsConnected
             || connectedDeadAvatar.GetInstanceId() != p1AvatarInstanceId
@@ -450,6 +494,11 @@ public partial class NetworkPeerIntegrationTest : Node
                 $"First-to-7 after the offline-reservation warm-up produced an unexpected final score: {matchController.TeamAScore}-{matchController.TeamBScore}.");
         }
 
+        if (matchController.Economy is not null)
+        {
+            throw new InvalidOperationException("Match end did not release MatchEconomyRuntime.");
+        }
+
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "client-match-ended")),
             "client observing Match completion");
@@ -506,7 +555,22 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => IsTwoPlayerMatchReady(roomLobby, roundController, spawnedPlayers),
             "room snapshot, replicated Players and Prepare phase");
+        MatchEconomyNetwork clientEconomyNetwork = main.GetNode<MatchEconomyNetwork>("MatchEconomyNetwork");
+        await WaitUntil(
+            () => clientEconomyNetwork.TryGetLocalBalance(out long balance) && balance == 800,
+            "client receiving its private $800 starting wallet");
+        clientEconomyNetwork.RpcId(
+            1,
+            new StringName("ReceivePrivateBalance"),
+            1,
+            999999L);
+        WriteMarker(readyFile, "client-forged-wallet-requested");
         AssertClientIsTeamB(main, roomLobby, spawnedPlayers);
+        if (main.GetNode<MatchController>("MatchController").Economy is not null)
+        {
+            throw new InvalidOperationException("Client unexpectedly owns the Host's authoritative MatchEconomyRuntime.");
+        }
+        WriteMarker(readyFile, "client-initial-wallet-confirmed");
         File.WriteAllText(readyFile, "client-ready");
         await RunClientVisibilityAcceptance(main, spawnedPlayers, readyFile);
         await WaitUntil(
@@ -534,6 +598,7 @@ public partial class NetworkPeerIntegrationTest : Node
         }
         WriteMarker(readyFile, "client-invalid-selection-requested");
         GD.Print("E2E_CLIENT_INVENTORY_SELECTION_PASS host_replication=true client_selection=true invalid_item_rejected=true.");
+
         GD.Print("E2E_CLIENT_MATCH_READY team=1.");
 
         await WaitUntil(
@@ -553,6 +618,10 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => IsResumedClientReady(main, roomLobby, spawnedPlayers),
             "client reconnecting after its offline Avatar was reset");
+        await WaitUntil(
+            () => clientEconomyNetwork.TryGetLocalBalance(out long balance) && balance == 2700,
+            "reconnected client receiving the first-loss payout and preserved wallet");
+        WriteMarker(readyFile, "client-offline-reconnected-wallet-confirmed");
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Prepare,
             "client observing Prepare after offline elimination reset");
@@ -607,6 +676,10 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => IsResumedClientReady(main, roomLobby, spawnedPlayers),
             "client reconnecting in P1 Prepare");
+        await WaitUntil(
+            () => clientEconomyNetwork.TryGetLocalBalance(out long balance) && balance == 5100,
+            "reconnected client receiving the second-loss payout and preserved wallet");
+        WriteMarker(readyFile, "client-p1-wallet-confirmed");
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Prepare,
             "client observing P1 Prepare after reconnect");
@@ -823,6 +896,80 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => Time.GetTicksMsec() >= deadline,
             "Host visibility coordinator cadence");
+    }
+
+    private static async Task FireHostPistolKill(
+        Node main,
+        PlayerController shooter,
+        PlayerController target,
+        long shotId)
+    {
+        if (!shooter.Inventory.TrySelectItem("starting_pistol")
+            || shooter.Inventory.SelectedItemInstanceId != "starting_pistol")
+        {
+            throw new InvalidOperationException("Host could not select the Pistol for the authoritative kill probe.");
+        }
+
+        shooter.ClearMovementCommand();
+        target.ClearMovementCommand();
+        // This lane is clear of the arena's mid-cover and site walls.
+        shooter.GlobalPosition = new Vector2(-100.0f, 220.0f);
+        target.GlobalPosition = new Vector2(150.0f, 220.0f);
+        target.RestoreHealth();
+
+        PlayerHealth targetHealth = target.GetNode<PlayerHealth>("Health");
+        target.TakeDamage(new DamageInfo(
+            targetHealth.CurrentHealth - 1,
+            null,
+            target.GlobalPosition,
+            Vector2.Zero));
+        if (targetHealth.CurrentHealth != 1)
+        {
+            throw new InvalidOperationException("Could not prepare the target at exactly 1 HP for the current 1-damage Pistol definition.");
+        }
+
+        // CharacterBody2D teleports must reach the physics server before the immediate RayCast2D query.
+        await main.ToSignal(main.GetTree(), SceneTree.SignalName.PhysicsFrame);
+        await main.ToSignal(main.GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
+
+        Vector2 direction = (target.GetShotOrigin() - shooter.GetShotOrigin()).Normalized();
+        float aimRotation = Vector2.Up.AngleTo(direction);
+        CombatNetwork combatNetwork = main.GetNode<CombatNetwork>("CombatNetwork");
+        if (!combatNetwork.IsSessionActive
+            || !shooter.Multiplayer.HasMultiplayerPeer()
+            || !shooter.ControlBinding.IsLocalOwner
+            || !shooter.ControlBinding.IsOwnerConnected
+            || !shooter.IsAlive
+            || shooter.ControlBinding.OwnerPeerId != shooter.Multiplayer.GetUniqueId())
+        {
+            throw new InvalidOperationException(
+                $"Host shot preconditions failed: active={combatNetwork.IsSessionActive}, " +
+                $"peer={shooter.Multiplayer.GetUniqueId()}, owner={shooter.ControlBinding.OwnerPeerId}, " +
+                $"localOwner={shooter.ControlBinding.IsLocalOwner}, connected={shooter.ControlBinding.IsOwnerConnected}, " +
+                $"alive={shooter.IsAlive}.");
+        }
+
+        if (!main.GetNode<MatchAvatarManager>("MatchAvatarManager")
+            .TryGetMatchPlayerId(shooter, out int shooterMatchPlayerId)
+            || shooterMatchPlayerId <= 0)
+        {
+            throw new InvalidOperationException("Host shot shooter has no authoritative MatchPlayerId.");
+        }
+
+        GD.Print(
+            $"E2E_HOST_SHOT_SETUP shooter={shooter.GetShotOrigin()} target={target.GetShotOrigin()} " +
+            $"direction={direction} angle={aimRotation} selected={shooter.Inventory.SelectedItemInstanceId}.");
+        ShotResult? shotResult = combatNetwork.SubmitShot(shooter, shotId, aimRotation);
+        if (shotResult is not ShotResult result || !result.WasFired || !result.Hit || target.IsAlive)
+        {
+            throw new InvalidOperationException(
+                $"Host-authoritative Pistol shot {shotId} did not hit/eliminate through HitscanWeapon; " +
+                $"result={shotResult}, HP={targetHealth.CurrentHealth}, " +
+                $"shooter={shooter.GetShotOrigin()}, target={target.GetShotOrigin()}, " +
+                $"matchPlayer={shooterMatchPlayerId}.");
+        }
+
+        GD.Print($"E2E_REAL_HOST_PISTOL_KILL_PASS shot={shotId} sourceItem=pistol instance=starting_pistol");
     }
 
     private static bool IsTwoPlayerMatchReady(

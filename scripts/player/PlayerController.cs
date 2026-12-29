@@ -12,6 +12,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private Color _bodyColor = new(0.2f, 0.72f, 0.92f, 1.0f);
     private bool _sessionStopping;
     private bool _localInputSuspended;
+    private DamageInfo? _pendingEliminationDamage;
 
     private PlayerRuntime? _runtime;
     private PlayerMovement? _movement;
@@ -106,6 +107,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public event Action<PlayerController>? InventoryChanged;
     public event Action<PlayerController>? DropItemRequested;
     public event Action<PlayerController>? Eliminated;
+    public event Action<PlayerController, DamageInfo>? EliminatedBy;
     public event Action<PlayerController, bool>? CameraActiveChanged;
 
     public override void _Ready()
@@ -244,6 +246,11 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public ShotResult ResolveAuthoritativeShot(float aimRotation)
     {
+        return ResolveAuthoritativeShot(aimRotation, sourceMatchPlayerId: 0);
+    }
+
+    public ShotResult ResolveAuthoritativeShot(float aimRotation, int sourceMatchPlayerId)
+    {
         if (_aim is null || _inventory is null)
         {
             return ShotResult.NotFired;
@@ -251,7 +258,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
         return _inventory.ResolveAuthoritativeShot(
             _aim.GetOrigin(),
-            _aim.GetDirection(aimRotation));
+            _aim.GetDirection(aimRotation),
+            sourceMatchPlayerId);
     }
 
     public void ConfirmShot(long shotId, ShotResult result)
@@ -279,7 +287,15 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         if (!_sessionStopping)
         {
             _health?.ReportDamageReceived(damageInfo);
-            _runtime?.ApplyDamage(damageInfo.Amount);
+            _pendingEliminationDamage = damageInfo;
+            try
+            {
+                _runtime?.ApplyDamage(damageInfo.Amount);
+            }
+            finally
+            {
+                _pendingEliminationDamage = null;
+            }
         }
     }
 
@@ -411,9 +427,16 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     private void OnPlayerDepleted()
     {
-        if (!_sessionStopping)
+        if (_sessionStopping)
         {
-            Eliminated?.Invoke(this);
+            return;
         }
+
+        if (_pendingEliminationDamage is DamageInfo damageInfo)
+        {
+            EliminatedBy?.Invoke(this, damageInfo);
+        }
+
+        Eliminated?.Invoke(this);
     }
 }
