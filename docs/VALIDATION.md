@@ -17,7 +17,7 @@ If Godot or .NET is not on `PATH`, pass its executable path with `--godot "<path
 |---|---|---|
 | `quick` | Repository validation and Python unittest suite | After documentation, tooling or small code edits; does not compile or run Godot |
 | `logic` | Quick checks, Godot import/build/main-scene smoke, Vision contract/integration scenes and the in-process lifecycle test scene | After deterministic rules, scene composition or local lifecycle changes |
-| `network` | Quick checks, Godot import/build/main-scene smoke, lifecycle test scene, Host/Client Match E2E and six-process spectating E2E | After network, reconnect, replication or session lifecycle changes |
+| `network` | All `logic` checks plus Host/Client Match E2E and six-process spectating E2E | After network, reconnect, replication or session lifecycle changes |
 | `full` | Every check in the current CI workflow, including the Host visibility profile and three rendered smoke scenes | Before PR handoff, for unknown/broad changes, and on default-branch/manual runs |
 
 The lifecycle scene contains several deterministic domain assertions, but it also starts a local Host and exercises session lifecycle. The current project does not expose all gameplay assertions as a standalone engine-free unit-test suite. Python unittest covers repository validators and the test-runner plan only; it does not replace Godot gameplay tests.
