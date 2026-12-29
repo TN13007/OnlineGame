@@ -18,9 +18,11 @@ If Godot or .NET is not on `PATH`, pass its executable path with `--godot "<path
 | `quick` | Repository validation and Python unittest suite | After documentation, tooling or small code edits; does not compile or run Godot |
 | `logic` | Quick checks, Godot import/build/main-scene smoke, Vision contract/integration scenes and the in-process lifecycle test scene | After deterministic rules, scene composition or local lifecycle changes |
 | `network` | Quick checks, Godot import/build/main-scene smoke, lifecycle test scene, Host/Client Match E2E and six-process spectating E2E | After network, reconnect, replication or session lifecycle changes |
-| `full` | Every check in the current CI workflow, including the Host visibility profile and three rendered smoke scenes | Before PR handoff and merge |
+| `full` | Every check in the current CI workflow, including the Host visibility profile and three rendered smoke scenes | Before PR handoff, for unknown/broad changes, and on default-branch/manual runs |
 
 The lifecycle scene contains several deterministic domain assertions, but it also starts a local Host and exercises session lifecycle. The current project does not expose all gameplay assertions as a standalone engine-free unit-test suite. Python unittest covers repository validators and the test-runner plan only; it does not replace Godot gameplay tests.
+
+GitHub Actions automatically selects a tier for each PR changeset with `tools/select_test_mode.py`: documentation and validator-only changes use `quick`; known Vision changes use `logic`; known networking/session/room/match/bomb changes use `network`; unknown, mixed-risk, project/configuration, workflow, runner or other gameplay changes use `full`. Mixed changes select the strongest tier. An empty or unclassifiable changeset fails closed to `full`. Default-branch pushes and manual workflow runs always use `full`. The classifier is intentionally conservative; update its mapping and regression tests when subsystem boundaries change. The PR workflow runs only once per PR commit; feature-branch pushes do not start a second run.
 
 The runner reuses the existing scripts and scenes. It fails fast on a non-zero subprocess exit or timeout and streams subprocess output. `logic`, `network` and `full` require the configured Godot 4.7.2 .NET executable and .NET SDK from `global.json`. On Linux, `full` also requires `xvfb-run` and Mesa software OpenGL; CI installs these before invoking the runner. On Windows/macOS, rendered smoke scenes launch Godot directly.
 
@@ -96,7 +98,7 @@ These establish resource import, C# compilation, Godot solution generation and b
 
 ## CI expectations
 
-GitHub Actions runs the full verification suite on PRs targeting `main` and on pushes to `main`. Feature-branch pushes are validated by the PR workflow after a PR is opened; this avoids running the same commit once for `push` and again for `pull_request`. A PR is not ready for handoff until the full suite passes on its exact latest head SHA.
+GitHub Actions runs the automatically selected verification tier on PRs targeting `main` and the full suite on pushes to `main` and manual workflow runs. Feature-branch pushes do not start a separate run; PR commits are classified once, avoiding duplicate push and pull-request runs. Before handoff, review the selected tier and run `full` for broad changes or whenever the classifier's coverage is insufficient. The default fallback is `full`, not `quick`.
 
 The current MainProtect ruleset does not yet require a status check. See docs/QUALITY-GATES.md; a green CI run is currently verified evidence, not an enforced merge restriction.
 
