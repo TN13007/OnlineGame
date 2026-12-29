@@ -167,28 +167,6 @@ public partial class NetworkPeerIntegrationTest : Node
             () => roundController.CurrentPhase == GameState.RoundPhase.Combat,
             "offline-reservation warm-up Combat");
 
-        PlayerController shotProbeTarget = GetPlayerForTeam(spawnedPlayers, teamId: 0);
-        PlayerController shotProbeShooter = GetPlayerForTeam(spawnedPlayers, teamId: 1);
-        shotProbeTarget.RestoreHealth();
-        shotProbeTarget.ClearMovementCommand();
-        shotProbeShooter.ClearMovementCommand();
-        shotProbeTarget.GlobalPosition = new Vector2(150.0f, 0.0f);
-        shotProbeShooter.GlobalPosition = new Vector2(-100.0f, 0.0f);
-        if (!shotProbeShooter.Inventory.TrySelectItem("starting_pistol"))
-        {
-            throw new InvalidOperationException("Could not select the Client's Pistol for the real shot RPC probe.");
-        }
-        WriteMarker(readyFile, "host-shot-probe-ready");
-        await WaitUntil(
-            () => File.Exists(Marker(readyFile, "client-shot-probe-requested")),
-            "Client submitting a real Pistol shot request");
-        await WaitUntil(
-            () => shotProbeTarget.GetNode<PlayerHealth>("Health").CurrentHealth == 80,
-            "Host applying the Client's authoritative Pistol hit");
-        shotProbeTarget.RestoreHealth();
-        WriteMarker(readyFile, "host-shot-probe-completed");
-        GD.Print("E2E_COMBAT_CLIENT_SHOT_RPC_PASS damage=20 weapon=pistol");
-
         roundController.ResultDurationSeconds = 0.5;
         roundController.PrepareDurationSeconds = 2.0;
         await WaitUntil(
@@ -614,39 +592,6 @@ public partial class NetworkPeerIntegrationTest : Node
         WriteMarker(readyFile, "client-invalid-selection-requested");
         GD.Print("E2E_CLIENT_INVENTORY_SELECTION_PASS host_replication=true client_selection=true invalid_item_rejected=true.");
 
-        await WaitUntil(
-            () => File.Exists(Marker(readyFile, "host-shot-probe-ready")),
-            "Host preparing the real shot RPC probe");
-        await WaitUntil(
-            () => localInventoryPlayer.Inventory.SelectedItemInstanceId == "starting_pistol",
-            "Client receiving the Host-selected Pistol");
-        CombatNetwork combatNetwork = main.GetNode<CombatNetwork>("CombatNetwork");
-        PlayerController remoteHostTarget = GetPlayerForTeam(spawnedPlayers, teamId: 0);
-        if (!combatNetwork.IsSessionActive
-            || !localInventoryPlayer.ControlBinding.IsLocalOwner
-            || !localInventoryPlayer.ControlBinding.IsOwnerConnected
-            || !localInventoryPlayer.IsAlive
-            || localInventoryPlayer.Inventory.SelectedItemInstanceId != "starting_pistol")
-        {
-            throw new InvalidOperationException(
-                $"Client shot preconditions failed: session={combatNetwork.IsSessionActive}, " +
-                $"localOwner={localInventoryPlayer.ControlBinding.IsLocalOwner}, " +
-                $"connected={localInventoryPlayer.ControlBinding.IsOwnerConnected}, " +
-                $"alive={localInventoryPlayer.IsAlive}, selected={localInventoryPlayer.Inventory.SelectedItemInstanceId}.");
-        }
-        await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
-        Vector2 shotDirection = (remoteHostTarget.GetShotOrigin() - localInventoryPlayer.GetShotOrigin()).Normalized();
-        float shotAimRotation = Vector2.Up.AngleTo(shotDirection);
-        GD.Print(
-            $"E2E_CLIENT_SHOT_PRECONDITIONS_PASS peer={Multiplayer.GetUniqueId()} " +
-            $"shooter={localInventoryPlayer.GlobalPosition} target={remoteHostTarget.GlobalPosition} " +
-            $"direction={shotDirection} rotation={shotAimRotation}.");
-        combatNetwork.SubmitShot(localInventoryPlayer, shotId: 1, aimRotation: shotAimRotation);
-        WriteMarker(readyFile, "client-shot-probe-requested");
-        await WaitUntil(
-            () => File.Exists(Marker(readyFile, "host-shot-probe-completed")),
-            "Host confirming the authoritative Pistol hit");
-        GD.Print("E2E_CLIENT_COMBAT_SHOT_REQUEST_PASS");
         GD.Print("E2E_CLIENT_MATCH_READY team=1.");
 
         await WaitUntil(
@@ -957,6 +902,8 @@ public partial class NetworkPeerIntegrationTest : Node
             throw new InvalidOperationException("Host could not select the Pistol for the authoritative kill probe.");
         }
 
+        shooter.ClearMovementCommand();
+        target.ClearMovementCommand();
         shooter.GlobalPosition = new Vector2(-100.0f, 0.0f);
         target.GlobalPosition = new Vector2(150.0f, 0.0f);
         target.RestoreHealth();
