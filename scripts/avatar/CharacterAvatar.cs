@@ -1,10 +1,10 @@
 using Godot;
 
 /// <summary>
-/// Projects Player state into health labels and visual feedback.
+/// Projects Character state into health labels and visual feedback.
 /// It does not own health rules or decide gameplay outcomes.
 /// </summary>
-public partial class PlayerPresentation : Node2D
+public partial class CharacterAvatar : Node2D
 {
     private Polygon2D? _body;
     private Label? _healthLabel;

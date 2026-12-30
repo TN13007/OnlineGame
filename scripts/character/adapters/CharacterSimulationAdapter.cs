@@ -4,14 +4,14 @@ using Godot;
 /// Invokes Player application simulation on the authoritative Host only.
 /// Networking authority remains at this Godot adapter boundary.
 /// </summary>
-public partial class PlayerSimulationAdapter : Node
+public partial class CharacterSimulationAdapter : Node
 {
-    private PlayerController? _player;
+    private CharacterController? _player;
     private bool _stopping;
 
     public override void _Ready()
     {
-        _player = GetParent<PlayerController>();
+        _player = GetParent<CharacterController>();
     }
 
     public override void _PhysicsProcess(double delta)

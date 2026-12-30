@@ -3,10 +3,10 @@ using Godot;
 
 /// <summary>
 /// Godot composition root and actor facade for the Player subsystem.
-/// PlayerHealthService and PlayerDamageService own Player health/damage use cases;
+/// CharacterHealthService and CharacterDamageService own Player health/damage use cases;
 /// movement, device, presentation and physics adapters remain separate.
 /// </summary>
-public partial class PlayerController : CharacterBody2D, IDamageable
+public partial class CharacterController : CharacterBody2D, IDamageable
 {
     private int _teamId;
     private Color _bodyColor = new(0.2f, 0.72f, 0.92f, 1.0f);
@@ -14,20 +14,20 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private bool _localInputSuspended;
     private DamageInfo? _pendingEliminationDamage;
 
-    private PlayerHealthService? _healthService;
-    private PlayerDamageService? _damageService;
-    private PlayerRuntime? _runtime;
-    private PlayerMovement? _movement;
-    private PlayerInventory? _inventory;
-    private PlayerWeaponActions? _weaponActions;
-    private PlayerMeleeActions? _meleeActions;
-    private PlayerAim? _aim;
-    private PlayerHealth? _health;
-    private PlayerPresentation? _presentation;
+    private CharacterHealthService? _healthService;
+    private CharacterDamageService? _damageService;
+    private CharacterRuntime? _runtime;
+    private CharacterMovement? _movement;
+    private CharacterInventory? _inventory;
+    private CharacterWeaponActions? _weaponActions;
+    private CharacterMeleeActions? _meleeActions;
+    private CharacterAim? _aim;
+    private CharacterHealth? _health;
+    private CharacterAvatar? _avatar;
     private PlayerInputAdapter? _inputAdapter;
     private PlayerLocalViewAdapter? _localView;
-    private PlayerSimulationAdapter? _simulation;
-    private PlayerPhysicsAdapter? _physics;
+    private CharacterSimulationAdapter? _simulation;
+    private CharacterPhysicsAdapter? _physics;
     private PlayerControlBinding? _controlBinding;
     private CollisionShape2D? _collisionShape;
     private MultiplayerSynchronizer? _visibilitySynchronizer;
@@ -39,7 +39,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         set
         {
             _teamId = value;
-            BodyColor = PlayerPresentation.ResolveTeamColor(_teamId);
+            BodyColor = CharacterAvatar.ResolveTeamColor(_teamId);
         }
     }
 
@@ -50,7 +50,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         set
         {
             _bodyColor = value;
-            _presentation?.SetBaseColor(_bodyColor);
+            _avatar?.SetBaseColor(_bodyColor);
         }
     }
 
@@ -69,9 +69,9 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public bool IsAlive => _healthService?.IsAlive == true;
     public int MaximumHealth => _healthService?.MaximumHealth
-        ?? PlayerConfiguration.DefaultMaximumHealth;
-    public PlayerInventory Inventory => _inventory ?? GetNode<PlayerInventory>("Inventory");
-    public PlayerAim Aim => _aim ?? GetNode<PlayerAim>("Inventory/AimOrigin");
+        ?? CharacterConfiguration.DefaultMaximumHealth;
+    public CharacterInventory Inventory => _inventory ?? GetNode<CharacterInventory>("Inventory");
+    public CharacterAim Aim => _aim ?? GetNode<CharacterAim>("Inventory/AimOrigin");
     public bool IsCameraActive => _localView?.IsCameraActive == true;
 
     public bool IsLocalInputSuspended => _localInputSuspended;
@@ -87,7 +87,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public void SetHealthLabelVisible(bool visible)
     {
         _healthLabelVisible = visible;
-        _presentation?.SetHealthLabelVisible(visible);
+        _avatar?.SetHealthLabelVisible(visible);
     }
 
     /// <summary>
@@ -114,49 +114,49 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         }
     }
 
-    public event Action<PlayerController, Vector2, float>? InputUpdated;
-    public event Action<PlayerController, long, float>? ShotRequested;
-    public event Action<PlayerController, long, float>? MeleeAttackRequested;
-    public event Action<PlayerController, bool>? InteractUpdated;
-    public event Action<PlayerController, string>? InventoryItemSelectionRequested;
-    public event Action<PlayerController>? InventoryChanged;
-    public event Action<PlayerController>? DropItemRequested;
-    public event Action<PlayerController>? Eliminated;
-    public event Action<PlayerController, DamageInfo>? EliminatedBy;
-    public event Action<PlayerController, bool>? CameraActiveChanged;
+    public event Action<CharacterController, Vector2, float>? InputUpdated;
+    public event Action<CharacterController, long, float>? ShotRequested;
+    public event Action<CharacterController, long, float>? MeleeAttackRequested;
+    public event Action<CharacterController, bool>? InteractUpdated;
+    public event Action<CharacterController, string>? InventoryItemSelectionRequested;
+    public event Action<CharacterController>? InventoryChanged;
+    public event Action<CharacterController>? DropItemRequested;
+    public event Action<CharacterController>? Eliminated;
+    public event Action<CharacterController, DamageInfo>? EliminatedBy;
+    public event Action<CharacterController, bool>? CameraActiveChanged;
 
     public override void _Ready()
     {
         _controlBinding = GetNode<PlayerControlBinding>("ControlBinding");
         _collisionShape = ResolveCollisionShape();
         _visibilitySynchronizer = ResolveVisibilitySynchronizer();
-        _movement = GetNode<PlayerMovement>("Movement");
-        _inventory = GetNode<PlayerInventory>("Inventory");
-        _aim = GetNode<PlayerAim>("Inventory/AimOrigin");
-        _health = GetNode<PlayerHealth>("Health");
-        _presentation = GetNode<PlayerPresentation>("Presentation");
-        _presentation.SetHealthLabelVisible(_healthLabelVisible);
+        _movement = GetNode<CharacterMovement>("Movement");
+        _inventory = GetNode<CharacterInventory>("Inventory");
+        _aim = GetNode<CharacterAim>("Inventory/AimOrigin");
+        _health = GetNode<CharacterHealth>("Health");
+        _avatar = GetNode<CharacterAvatar>("Avatar");
+        _avatar.SetHealthLabelVisible(_healthLabelVisible);
         _inputAdapter = GetNode<PlayerInputAdapter>("PlayerInput");
         _localView = GetNode<PlayerLocalViewAdapter>("LocalView");
         _inputAdapter.SetInputSuspended(_localInputSuspended);
-        _simulation = GetNode<PlayerSimulationAdapter>("Simulation");
-        _physics = GetNode<PlayerPhysicsAdapter>("Physics");
+        _simulation = GetNode<CharacterSimulationAdapter>("Simulation");
+        _physics = GetNode<CharacterPhysicsAdapter>("Physics");
 
         _movement.Initialize(this);
-        PlayerHealthService healthService = new(
-            new PlayerState(new PlayerConfiguration(_health.MaximumHealth)));
+        CharacterHealthService healthService = new(
+            new CharacterState(new CharacterConfiguration(_health.MaximumHealth)));
         ArmorService armorService = new();
         _healthService = healthService;
-        _damageService = new PlayerDamageService(armorService, healthService);
-        _runtime = new PlayerRuntime(healthService, _movement);
+        _damageService = new CharacterDamageService(armorService, healthService);
+        _runtime = new CharacterRuntime(healthService, _movement);
         healthService.HealthChanged += OnHealthServiceChanged;
         healthService.Depleted += OnPlayerDepleted;
 
         _health.HealthValueChanged += OnHealthChanged;
         _health.Initialize(this);
         _inventory.Initialize(this);
-        _weaponActions = new PlayerWeaponActions(_inventory);
-        _meleeActions = new PlayerMeleeActions(_inventory);
+        _weaponActions = new CharacterWeaponActions(_inventory);
+        _meleeActions = new CharacterMeleeActions(_inventory);
         _inventory.InventoryChanged += OnInventoryChanged;
 
         _inputAdapter.MovementUpdated += OnLocalMovementUpdated;
@@ -168,7 +168,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _localView.CameraActiveChanged += OnCameraActiveChanged;
         OnCameraActiveChanged(_localView.IsCameraActive);
 
-        _presentation.SetBaseColor(BodyColor);
+        _avatar.SetBaseColor(BodyColor);
         OnHealthChanged(_health.CurrentHealth, _health.MaximumHealth);
     }
 
@@ -179,7 +179,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             return;
         }
 
-        _runtime?.ReceiveMovement(new PlayerMovementCommand(
+        _runtime?.ReceiveMovement(new CharacterMovementCommand(
             localDirection.X,
             localDirection.Y,
             targetRotation));
@@ -326,7 +326,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         return _meleeActions?.PredictAttack(attackId, origin, direction) == true;
     }
 
-    public PlayerMeleeAttackResolution ResolveAuthoritativeMeleeAttack(
+    public CharacterMeleeAttackResolution ResolveAuthoritativeMeleeAttack(
         float aimRotation,
         int sourceMatchPlayerId)
     {
@@ -339,7 +339,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
                 GetMeleeAttackDirection(aimRotation),
                 sourceMatchPlayerId);
 
-        return new PlayerMeleeAttackResolution(weaponInstanceId, origin, result);
+        return new CharacterMeleeAttackResolution(weaponInstanceId, origin, result);
     }
 
     public void ConfirmMeleeAttack(long attackId, MeleeAttackResult result)
@@ -384,7 +384,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         try
         {
             Vector2 localIncomingDirection = ResolveLocalIncomingDirection(damageInfo.HitDirection);
-            return _damageService.ApplyDamage(new PlayerDamageCommand(
+            return _damageService.ApplyDamage(new CharacterDamageCommand(
                 damageInfo.Amount,
                 localIncomingDirection.X,
                 localIncomingDirection.Y));
@@ -499,10 +499,10 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     private void OnHealthChanged(int currentHealth, int maximumHealth)
     {
-        _presentation?.UpdateHealth(currentHealth, maximumHealth);
+        _avatar?.UpdateHealth(currentHealth, maximumHealth);
 
         bool alive = currentHealth > 0;
-        _presentation?.SetAlive(alive);
+        _avatar?.SetAlive(alive);
         _inputAdapter?.RefreshOwnership();
         _localView?.RefreshOwnership();
 

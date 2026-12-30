@@ -1,31 +1,31 @@
 using System;
 
-public sealed class PlayerState
+public sealed class CharacterState
 {
-    private readonly PlayerConfiguration _configuration;
+    private readonly CharacterConfiguration _configuration;
 
-    public PlayerConfiguration Configuration => _configuration;
+    public CharacterConfiguration Configuration => _configuration;
     public int CurrentHealth { get; private set; }
     public int MaximumHealth => _configuration.MaximumHealth;
     public bool IsAlive => CurrentHealth > 0;
 
-    public PlayerState(PlayerConfiguration configuration)
+    public CharacterState(CharacterConfiguration configuration)
     {
         _configuration = configuration
             ?? throw new ArgumentNullException(nameof(configuration));
         CurrentHealth = _configuration.MaximumHealth;
     }
 
-    public PlayerDamageResult ApplyDamage(int amount)
+    public CharacterDamageResult ApplyDamage(int amount)
     {
         int previousHealth = CurrentHealth;
         if (amount <= 0 || !IsAlive)
         {
-            return new PlayerDamageResult(previousHealth, previousHealth);
+            return new CharacterDamageResult(previousHealth, previousHealth);
         }
 
         CurrentHealth = Math.Max(0, CurrentHealth - amount);
-        return new PlayerDamageResult(previousHealth, CurrentHealth);
+        return new CharacterDamageResult(previousHealth, CurrentHealth);
     }
 
     public void Restore()

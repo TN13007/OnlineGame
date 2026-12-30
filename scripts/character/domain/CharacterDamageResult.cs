@@ -1,4 +1,4 @@
-public readonly struct PlayerDamageResult
+public readonly struct CharacterDamageResult
 {
     public int PreviousHealth { get; }
     public int CurrentHealth { get; }
@@ -6,7 +6,7 @@ public readonly struct PlayerDamageResult
     public bool WasDepleted { get; }
     public bool Changed => PreviousHealth != CurrentHealth;
 
-    public PlayerDamageResult(int previousHealth, int currentHealth)
+    public CharacterDamageResult(int previousHealth, int currentHealth)
     {
         PreviousHealth = previousHealth;
         CurrentHealth = currentHealth;

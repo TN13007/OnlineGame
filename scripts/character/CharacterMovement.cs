@@ -1,9 +1,9 @@
 using Godot;
 
 /// <summary>
-/// Applies movement to the Player body. Gameplay speed is supplied by PlayerRuntime.
+/// Applies movement to the Player body. Gameplay speed is supplied by CharacterRuntime.
 /// </summary>
-public partial class PlayerMovement : Node, IPlayerMotor
+public partial class CharacterMovement : Node, ICharacterMotor
 {
     private CharacterBody2D? _body;
 

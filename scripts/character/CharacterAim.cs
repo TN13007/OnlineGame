@@ -3,7 +3,7 @@ using Godot;
 /// <summary>
 /// Provides the current aim origin and a direction derived from authoritative or requested facing.
 /// </summary>
-public partial class PlayerAim : Marker2D
+public partial class CharacterAim : Marker2D
 {
     public Vector2 GetOrigin()
     {

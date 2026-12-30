@@ -7,7 +7,7 @@ using Godot;
 /// Owns the Player's four shared carried-item slots, stack quantities and selected entry.
 /// Weapon and objective behavior remain with their respective runtime owners.
 /// </summary>
-public partial class PlayerInventory : Node2D
+public partial class CharacterInventory : Node2D
 {
     public const int SlotCapacity = 4;
     // The objective Bomb is a single match-wide instance, not a firearm type.
@@ -75,7 +75,7 @@ public partial class PlayerInventory : Node2D
         Node2D? itemRuntimes = GetNodeOrNull<Node2D>("ItemRuntimes");
         if (itemRuntimes is null)
         {
-            GD.PushError($"PlayerInventory at {GetPath()} requires an ItemRuntimes child.");
+            GD.PushError($"CharacterInventory at {GetPath()} requires an ItemRuntimes child.");
             return;
         }
 
@@ -102,14 +102,14 @@ public partial class PlayerInventory : Node2D
                 continue;
             }
 
-            if (child is IPlayerOwnedItemRuntime playerOwnedRuntime)
+            if (child is ICharacterOwnedItemRuntime playerOwnedRuntime)
             {
                 playerOwnedRuntime.Initialize(owner);
             }
 
             if (!TryAddInstance(definition, runtime.InstanceId, runtime))
             {
-                GD.PushError($"PlayerInventory at {GetPath()} could not add runtime instance '{runtime.InstanceId}'.");
+                GD.PushError($"CharacterInventory at {GetPath()} could not add runtime instance '{runtime.InstanceId}'.");
             }
         }
 
@@ -283,19 +283,19 @@ public partial class PlayerInventory : Node2D
     {
         if (BombDefinition is not InventoryItemDefinition definition)
         {
-            GD.PushError("PlayerInventory requires an assigned BombDefinition.");
+            GD.PushError("CharacterInventory requires an assigned BombDefinition.");
             return false;
         }
 
         if (!definition.TryValidate(out string error))
         {
-            GD.PushError($"PlayerInventory has an invalid BombDefinition: {error}");
+            GD.PushError($"CharacterInventory has an invalid BombDefinition: {error}");
             return false;
         }
 
         if (definition.MaxStack != 1)
         {
-            GD.PushError("PlayerInventory requires BombDefinition.MaxStack to be 1.");
+            GD.PushError("CharacterInventory requires BombDefinition.MaxStack to be 1.");
             return false;
         }
 

@@ -2,13 +2,13 @@ using System;
 using Godot;
 
 /// <summary>
-/// Godot replication adapter for PlayerHealthService state.
+/// Godot replication adapter for CharacterHealthService state.
 /// It mirrors authoritative values and forwards replicated snapshots into the Player health service.
 /// </summary>
-public partial class PlayerHealth : Node
+public partial class CharacterHealth : Node
 {
-    private PlayerController? _owner;
-    private int _currentHealth = PlayerConfiguration.DefaultMaximumHealth;
+    private CharacterController? _owner;
+    private int _currentHealth = CharacterConfiguration.DefaultMaximumHealth;
 
     [Signal]
     public delegate void HealthChangedEventHandler(int currentHealth, int maximumHealth);
@@ -27,14 +27,14 @@ public partial class PlayerHealth : Node
     }
 
     public int MaximumHealth =>
-        _owner?.MaximumHealth ?? PlayerConfiguration.DefaultMaximumHealth;
+        _owner?.MaximumHealth ?? CharacterConfiguration.DefaultMaximumHealth;
 
     public override void _Ready()
     {
-        _owner = GetParent<PlayerController>();
+        _owner = GetParent<CharacterController>();
     }
 
-    public void Initialize(PlayerController owner)
+    public void Initialize(CharacterController owner)
     {
         _owner = owner ?? throw new ArgumentNullException(nameof(owner));
         _owner.ApplyReplicatedHealth(_currentHealth);

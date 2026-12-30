@@ -1,6 +1,6 @@
 using System;
 
-public sealed class PlayerConfiguration
+public sealed class CharacterConfiguration
 {
     public const int DefaultMaximumHealth = 100;
     public const float DefaultMoveSpeed = 240.0f;
@@ -8,7 +8,7 @@ public sealed class PlayerConfiguration
     public int MaximumHealth { get; }
     public float MoveSpeed { get; }
 
-    public PlayerConfiguration(
+    public CharacterConfiguration(
         int maximumHealth = DefaultMaximumHealth,
         float moveSpeed = DefaultMoveSpeed)
     {
