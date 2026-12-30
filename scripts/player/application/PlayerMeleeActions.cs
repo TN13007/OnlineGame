@@ -22,7 +22,7 @@ public sealed class PlayerMeleeActions
         if (attackId <= 0
             || _pendingAttacks.ContainsKey(attackId)
             || !TryGetSelectedAction(out IMeleeAction? action)
-            || !action.PredictAttack(attackId, origin, direction))
+            || !action!.PredictAttack(attackId, origin, direction))
         {
             return false;
         }
