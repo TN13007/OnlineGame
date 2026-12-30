@@ -1,8 +1,8 @@
 # Architecture Map — OnlineGame
 
-**Baseline for this implementation:** `main` at `9e79865dd76cc92b0fa99aae5186c7c751da256e` (2026-12-29). This branch records the #86 Match economy implementation candidate; it is not integrated into `main` until merged.
-**Detailed contracts:** [Player Architecture](PLAYER-ARCHITECTURE.md) and [System Lifecycle](SYSTEM-LIFECYCLE.md) remain the deeper references; this map is the cross-subsystem overview.  
-**Purpose:** record the implementation that exists today so future changes can preserve ownership and dependency direction. This is an as-built map, not a proposal to migrate the game to another architecture.
+**Baseline for this implementation:** `main` at `68bf32af5a4998b954cd3875a5af091eb7735d6c` (2026-12-29, PR #100 integrated).
+**Detailed contracts:** [Dependency and Foundation Matrix](DEPENDENCY-MATRIX.md) maps prerequisites and consumers; [Player Architecture](PLAYER-ARCHITECTURE.md), [Item Architecture](ITEM-ARCHITECTURE.md), [Inventory Architecture](INVENTORY-ARCHITECTURE.md), [Match Architecture](MATCH-ARCHITECTURE.md), [Room Architecture](ROOM-ARCHITECTURE.md), [Mode Architecture](MODE-ARCHITECTURE.md), [Network Architecture](NETWORK-ARCHITECTURE.md) and [System Lifecycle](SYSTEM-LIFECYCLE.md) hold the deeper subsystem/lifecycle references; this map is the cross-subsystem overview.  
+**Purpose:** record the implementation that exists today so future changes can preserve ownership and dependency direction. This is an as-built map, not a proposal to migrate the game to another architecture. The dependency classifications and feature prerequisite matrix live in [DEPENDENCY-MATRIX.md](DEPENDENCY-MATRIX.md).
 
 ## 1. Architectural shape
 
