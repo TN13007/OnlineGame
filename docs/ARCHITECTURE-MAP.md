@@ -182,19 +182,20 @@ MatchAvatarManager (Avatar lifetime and indexes)
 These are complexity indicators, not automatic extraction requests:
 
 | Area | Current concentration | Safe next question |
-|---|---:|---|---|
-| RoomLobby | UI projection + Room requests/RPC validation + membership/reservation coordination | Can the lobby presentation be separated while keeping RoomLobby's public facade and Host validation intact? |
-| Main | Composition, cross-system lifecycle, Player routing, HUD/menu and Vision orchestration | Which UI projection can move without adding another gameplay coordinator? |
+|---|---|---|
+| RoomLobby | Host request/validation workflows, pending reconnect handoff and snapshot coordination remain in the facade; UI and outgoing Network work are separated | Is any remaining workflow a distinct lifecycle/change reason, or is the facade now an acceptable Room coordinator? |
+| Main | Composition, unrelated Player routing, session lifecycle, HUD/menu and Vision wiring remain | Which remaining workflow has an independently verifiable owner, rather than just a long handler? |
+| Room integration | Three explicit controllers bridge Player reconnect/Forfeit, Match lifecycle and Spectator camera/visibility | Keep their contracts narrow; do not merge them into a generic GameSession/EventBus or split them further without new evidence |
 | BombModeController | Host adapter, map/actor fact collection, interaction heartbeat, objective/runtime tick and snapshot projection | Does any responsibility have independent state/lifecycle, or is this still one cohesive mode adapter? |
 | HostPlayerVisibilityCoordinator | Per-recipient visibility calculation and replication presentation | Profile only after realistic 2v2/four-player evidence; do not optimize from line count. |
 
-**Recommended Phase 2 seam:** RoomLobby presentation/view projection, after contextual UI Issue #60 and the old spectator PR stack (#37/#38) no longer compete for the same files. First extraction should preserve:
-- RoomLobby's existing public methods/events and scene-facing contract.
+The current Room refactor preserves:
+- RoomLobby's public methods/events and scene-facing contract.
 - Host sender/role/phase validation and RPC names/semantics.
 - RoomMembership, RoomConfiguration, RoomLifecycle, ResumeToken and reconnect behavior.
-- The current UI behavior; do not bundle the #60 redesign with structural extraction.
+- Existing UI behavior; it does not bundle the #60 redesign.
 
-Main remains the composition root. Do not begin by splitting every Main event handler into a new orchestrator. Review BombModeController separately and only after Bomb acceptance gaps have focused regression evidence.
+Main remains the composition root. Do not split every Main event handler into a new orchestrator. Review BombModeController separately and only after Bomb acceptance gaps have focused regression evidence.
 
 ## 7. Known verification boundaries
 
