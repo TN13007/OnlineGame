@@ -42,22 +42,22 @@ public partial class CharacterInventoryNetwork : Node
         }
     }
 
-    public void SubmitSelection(CharacterController player, string instanceId)
+    public void SubmitSelection(CharacterController character, string instanceId)
     {
         if (!_matchActive
             || _characterManager is null
             || !Multiplayer.HasMultiplayerPeer()
-            || player is null
-            || !GodotObject.IsInstanceValid(player)
-            || !player.ControlBinding.IsLocalOwner
-            || !player.ControlBinding.IsOwnerConnected
-            || !player.IsAlive
+            || character is null
+            || !GodotObject.IsInstanceValid(character)
+            || !character.ControlBinding.IsLocalOwner
+            || !character.ControlBinding.IsOwnerConnected
+            || !character.IsAlive
             || string.IsNullOrWhiteSpace(instanceId))
         {
             return;
         }
 
-        int peerId = player.ControlBinding.OwnerPeerId;
+        int peerId = character.ControlBinding.OwnerPeerId;
         if (Multiplayer.IsServer())
         {
             ProcessSelection(peerId, _matchEpoch, instanceId);
@@ -97,17 +97,17 @@ public partial class CharacterInventoryNetwork : Node
             || senderPeerId <= 0
             || matchEpoch <= 0
             || matchEpoch != _matchEpoch
-            || _characterManager?.ResolveCharacter(senderPeerId) is not CharacterController player
-            || player.ControlBinding.OwnerPeerId != senderPeerId
-            || !player.ControlBinding.IsOwnerConnected
-            || !player.IsAlive)
+            || _characterManager?.ResolveCharacter(senderPeerId) is not CharacterController character
+            || character.ControlBinding.OwnerPeerId != senderPeerId
+            || !character.ControlBinding.IsOwnerConnected
+            || !character.IsAlive)
         {
             return;
         }
 
         // Inventory validates membership. A forged or stale InstanceId cannot select
         // an item that the authoritative Player does not currently carry.
-        player.Inventory.TrySelectItem(instanceId);
+        character.Inventory.TrySelectItem(instanceId);
     }
 
     [Rpc(

@@ -62,20 +62,20 @@ public partial class BombNetwork : Node
         }
     }
 
-    public void SubmitInteractState(CharacterController player, bool isHoldingInteract)
+    public void SubmitInteractState(CharacterController character, bool isHoldingInteract)
     {
         if (!_sessionActive
             || !_matchActive
             || !Multiplayer.HasMultiplayerPeer()
-            || !GodotObject.IsInstanceValid(player)
-            || !player.ControlBinding.IsLocalOwner
-            || !player.ControlBinding.IsOwnerConnected
-            || (isHoldingInteract && !player.IsAlive))
+            || !GodotObject.IsInstanceValid(character)
+            || !character.ControlBinding.IsLocalOwner
+            || !character.ControlBinding.IsOwnerConnected
+            || (isHoldingInteract && !character.IsAlive))
         {
             return;
         }
 
-        int peerId = player.ControlBinding.OwnerPeerId;
+        int peerId = character.ControlBinding.OwnerPeerId;
         if (Multiplayer.IsServer())
         {
             ProcessInteractState(
@@ -94,10 +94,10 @@ public partial class BombNetwork : Node
             isHoldingInteract);
     }
 
-    public void SubmitDropBomb(CharacterController player)
+    public void SubmitDropBomb(CharacterController character)
     {
-        if (!CanSubmitPlayerIntent(player)) return;
-        int peerId = player.ControlBinding.OwnerPeerId;
+        if (!CanSubmitPlayerIntent(character)) return;
+        int peerId = character.ControlBinding.OwnerPeerId;
         if (Multiplayer.IsServer())
         {
             ProcessDropBomb(peerId, _matchEpoch, _bombModeController?.CurrentRoundIndex ?? 0);
@@ -201,10 +201,10 @@ public partial class BombNetwork : Node
             return;
         }
 
-        if (_characterManager.ResolveCharacter(senderPeerId) is not CharacterController player
-            || player.ControlBinding.OwnerPeerId != senderPeerId
-            || !player.ControlBinding.IsOwnerConnected
-            || !player.IsAlive)
+        if (_characterManager.ResolveCharacter(senderPeerId) is not CharacterController character
+            || character.ControlBinding.OwnerPeerId != senderPeerId
+            || !character.ControlBinding.IsOwnerConnected
+            || !character.IsAlive)
         {
             return;
         }
@@ -232,9 +232,9 @@ public partial class BombNetwork : Node
     private void ProcessDropBomb(int senderPeerId, int matchEpoch, int roundIndex)
     {
         if (!IsCurrentPlayerRequest(senderPeerId, matchEpoch, roundIndex, out int matchPlayerId)) return;
-        if (_characterManager!.ResolveCharacter(senderPeerId) is not CharacterController player
-            || player.ControlBinding.OwnerPeerId != senderPeerId
-            || !player.ControlBinding.IsOwnerConnected || !player.IsAlive) return;
+        if (_characterManager!.ResolveCharacter(senderPeerId) is not CharacterController character
+            || character.ControlBinding.OwnerPeerId != senderPeerId
+            || !character.ControlBinding.IsOwnerConnected || !character.IsAlive) return;
         _bombModeController!.TryDropBomb(matchPlayerId);
     }
 
@@ -248,11 +248,11 @@ public partial class BombNetwork : Node
             && _matchController.TryGetMatchPlayerId(senderPeerId, out matchPlayerId);
     }
 
-    private bool CanSubmitPlayerIntent(CharacterController player)
+    private bool CanSubmitPlayerIntent(CharacterController character)
     {
         return _sessionActive && _matchActive && Multiplayer.HasMultiplayerPeer()
-            && GodotObject.IsInstanceValid(player) && player.ControlBinding.IsLocalOwner
-            && player.ControlBinding.IsOwnerConnected && player.IsAlive;
+            && GodotObject.IsInstanceValid(character) && character.ControlBinding.IsLocalOwner
+            && character.ControlBinding.IsOwnerConnected && character.IsAlive;
     }
 
     [Rpc(

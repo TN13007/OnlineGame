@@ -14,22 +14,22 @@ public partial class CharacterMovementNetwork : Node
     }
 
     public void SubmitInput(
-        CharacterController player,
+        CharacterController character,
         Vector2 localDirection,
         float targetRotation)
     {
         if (_resolveCharacter is null
             || !Multiplayer.HasMultiplayerPeer()
-            || !player.ControlBinding.IsLocalOwner
-            || !player.ControlBinding.IsOwnerConnected
-            || !player.IsAlive)
+            || !character.ControlBinding.IsLocalOwner
+            || !character.ControlBinding.IsOwnerConnected
+            || !character.IsAlive)
         {
             return;
         }
 
         if (Multiplayer.IsServer())
         {
-            player.ReceiveMovementCommand(localDirection, targetRotation);
+            character.ReceiveMovementCommand(localDirection, targetRotation);
             return;
         }
 
@@ -50,14 +50,14 @@ public partial class CharacterMovementNetwork : Node
         }
 
         int senderPeerId = Multiplayer.GetRemoteSenderId();
-        if (_resolveCharacter(senderPeerId) is not CharacterController player
-            || player.ControlBinding.OwnerPeerId != senderPeerId
-            || !player.ControlBinding.IsOwnerConnected
-            || !player.IsAlive)
+        if (_resolveCharacter(senderPeerId) is not CharacterController character
+            || character.ControlBinding.OwnerPeerId != senderPeerId
+            || !character.ControlBinding.IsOwnerConnected
+            || !character.IsAlive)
         {
             return;
         }
 
-        player.ReceiveMovementCommand(localDirection, targetRotation);
+        character.ReceiveMovementCommand(localDirection, targetRotation);
     }
 }

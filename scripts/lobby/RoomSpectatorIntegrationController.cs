@@ -81,11 +81,11 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
             _spectatorTargetPeerId = availableTargets[0];
         }
 
-        foreach (CharacterController player in _characterManager.Characters)
+        foreach (CharacterController character in _characterManager.Characters)
         {
-            if (GodotObject.IsInstanceValid(player))
+            if (GodotObject.IsInstanceValid(character))
             {
-                player.SetSpectatorCameraActive(player.ControlBinding.OwnerPeerId == _spectatorTargetPeerId);
+                character.SetSpectatorCameraActive(character.ControlBinding.OwnerPeerId == _spectatorTargetPeerId);
             }
         }
 
@@ -158,11 +158,11 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
 
     private void DisableSpectatorCameras()
     {
-        foreach (CharacterController player in _characterManager.Characters)
+        foreach (CharacterController character in _characterManager.Characters)
         {
-            if (GodotObject.IsInstanceValid(player))
+            if (GodotObject.IsInstanceValid(character))
             {
-                player.SetSpectatorCameraActive(false);
+                character.SetSpectatorCameraActive(false);
             }
         }
     }

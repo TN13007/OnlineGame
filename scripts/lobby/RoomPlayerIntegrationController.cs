@@ -157,10 +157,10 @@ public sealed class RoomPlayerIntegrationController : IDisposable
             return;
         }
 
-        if (_characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? player)
-            && player is not null)
+        if (_characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? character)
+            && character is not null)
         {
-            _bombModeController.NotifyParticipantUnavailable(matchPlayerId, player.GlobalPosition);
+            _bombModeController.NotifyParticipantUnavailable(matchPlayerId, character.GlobalPosition);
         }
 
         _bombNetwork.ForgetPeer(peerId);
