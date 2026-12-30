@@ -1,7 +1,7 @@
 using Godot;
 
 /// <summary>
-/// Atomic Player-facing result for one authoritative melee attempt. It keeps the
+/// Atomic Character-facing result for one authoritative melee attempt. It keeps the
 /// selected runtime identity and the origin used for the Host query together.
 /// </summary>
 public readonly struct CharacterMeleeAttackResolution

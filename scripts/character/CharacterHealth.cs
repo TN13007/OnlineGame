@@ -3,7 +3,7 @@ using Godot;
 
 /// <summary>
 /// Godot replication adapter for CharacterHealthService state.
-/// It mirrors authoritative values and forwards replicated snapshots into the Player health service.
+/// It mirrors authoritative values and forwards replicated snapshots into the Character health service.
 /// </summary>
 public partial class CharacterHealth : Node
 {

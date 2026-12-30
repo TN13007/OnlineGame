@@ -54,8 +54,8 @@ public partial class Main : Node2D
     private Button _nextSpectatorMenuButton = null!;
     private Button _endMatchButton = null!;
     private Button _leaveRoomButton = null!;
-    private CharacterController? _localHudPlayer;
-    private CharacterHealth? _localHudHealth;
+    private CharacterController? _localHudCharacter;
+    private CharacterHealth? _localCharacterHealth;
     private bool _isJoinFormOpen;
     private bool _escapeMenuOpen;
 
@@ -260,9 +260,9 @@ public partial class Main : Node2D
             _leaveRoomButton.Pressed -= OnLeaveRoomPressed;
         }
 
-        if (_localHudHealth is not null && GodotObject.IsInstanceValid(_localHudHealth))
+        if (_localCharacterHealth is not null && GodotObject.IsInstanceValid(_localCharacterHealth))
         {
-            _localHudHealth.HealthValueChanged -= OnLocalHudHealthChanged;
+            _localCharacterHealth.HealthValueChanged -= OnLocalHudHealthChanged;
         }
 
         if (_roundController is not null)
@@ -508,7 +508,7 @@ public partial class Main : Node2D
 
     private void OnCharacterInventoryChanged(CharacterController player)
     {
-        if (player == _localHudPlayer)
+        if (player == _localHudCharacter)
         {
             UpdateMatchHud();
         }
@@ -794,24 +794,24 @@ public partial class Main : Node2D
             }
         }
 
-        if (_localHudPlayer != localPlayer)
+        if (_localHudCharacter != localPlayer)
         {
-            if (_localHudPlayer is not null && GodotObject.IsInstanceValid(_localHudPlayer))
+            if (_localHudCharacter is not null && GodotObject.IsInstanceValid(_localHudCharacter))
             {
-                _localHudPlayer.SetHealthLabelVisible(true);
+                _localHudCharacter.SetAvatarHealthLabelVisible(true);
             }
 
-            if (_localHudHealth is not null && GodotObject.IsInstanceValid(_localHudHealth))
+            if (_localCharacterHealth is not null && GodotObject.IsInstanceValid(_localCharacterHealth))
             {
-                _localHudHealth.HealthValueChanged -= OnLocalHudHealthChanged;
+                _localCharacterHealth.HealthValueChanged -= OnLocalHudHealthChanged;
             }
 
-            _localHudPlayer = localPlayer;
-            _localHudPlayer?.SetHealthLabelVisible(false);
-            _localHudHealth = localPlayer?.GetNodeOrNull<CharacterHealth>("Health");
-            if (_localHudHealth is not null)
+            _localHudCharacter = localPlayer;
+            _localHudCharacter?.SetAvatarHealthLabelVisible(false);
+            _localCharacterHealth = localPlayer?.GetNodeOrNull<CharacterHealth>("Health");
+            if (_localCharacterHealth is not null)
             {
-                _localHudHealth.HealthValueChanged += OnLocalHudHealthChanged;
+                _localCharacterHealth.HealthValueChanged += OnLocalHudHealthChanged;
             }
         }
 
@@ -857,12 +857,12 @@ public partial class Main : Node2D
     private void UpdateMatchHud()
     {
         bool showPlayerHud = _roomLobby.IsMatchActive
-            && _localHudPlayer is not null
-            && GodotObject.IsInstanceValid(_localHudPlayer);
+            && _localHudCharacter is not null
+            && GodotObject.IsInstanceValid(_localHudCharacter);
         bool showHealth = showPlayerHud
-            && _localHudPlayer!.IsAlive
-            && _localHudHealth is not null
-            && GodotObject.IsInstanceValid(_localHudHealth);
+            && _localHudCharacter!.IsAlive
+            && _localCharacterHealth is not null
+            && GodotObject.IsInstanceValid(_localCharacterHealth);
 
         _matchHudPanel.Visible = showPlayerHud;
         _matchHealthLabel.Visible = showHealth;
@@ -873,8 +873,8 @@ public partial class Main : Node2D
             if (showHealth)
             {
                 _matchHealthLabel.Text =
-                    $"HP {_localHudHealth!.CurrentHealth}/{_localHudHealth.MaximumHealth}";
-                _inventoryLabel.Text = _localHudPlayer!.Inventory.GetHudText();
+                    $"HP {_localCharacterHealth!.CurrentHealth}/{_localCharacterHealth.MaximumHealth}";
+                _inventoryLabel.Text = _localHudCharacter!.Inventory.GetHudText();
             }
 
             _matchMoneyLabel.Text = _matchEconomyNetwork.TryGetLocalBalance(out long balance)

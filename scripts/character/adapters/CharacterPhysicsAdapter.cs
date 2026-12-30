@@ -1,7 +1,7 @@
 using Godot;
 
 /// <summary>
-/// Applies the Player Domain life state to Godot collision configuration.
+/// Applies the Character Domain life state to Godot collision configuration.
 /// The gameplay rule is not owned by the physics adapter.
 /// </summary>
 public partial class CharacterPhysicsAdapter : Node

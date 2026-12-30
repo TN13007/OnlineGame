@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Godot;
 
 /// <summary>
-/// Owns Player-local firearm action routing and shot-prediction correlation.
+/// Owns Character-local firearm action routing and shot-prediction correlation.
 /// Inventory remains responsible only for carried membership and selection.
 /// </summary>
 public sealed class CharacterWeaponActions

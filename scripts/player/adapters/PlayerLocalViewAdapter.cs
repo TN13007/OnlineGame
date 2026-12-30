@@ -2,12 +2,12 @@ using System;
 using Godot;
 
 /// <summary>
-/// Owns the local camera projection for a Player replica.
+/// Owns the local camera projection for the controlled Character replica.
 /// Peer ownership is read from the network adapter, never from Player Domain.
 /// </summary>
 public partial class PlayerLocalViewAdapter : Node
 {
-    private CharacterController? _player;
+    private CharacterController? _character;
     private PlayerControlBinding? _binding;
     private Camera2D? _camera;
     private bool _spectatorCameraActive;
@@ -22,7 +22,7 @@ public partial class PlayerLocalViewAdapter : Node
 
     public override void _Ready()
     {
-        _player = GetParent<CharacterController>();
+        _character = GetParent<CharacterController>();
         _binding = GetParent().GetNode<PlayerControlBinding>("ControlBinding");
         _camera = GetNode<Camera2D>("PlayerCamera");
         _binding.BindingChanged += OnBindingChanged;
@@ -77,7 +77,7 @@ public partial class PlayerLocalViewAdapter : Node
             return;
         }
 
-        bool isLocalAliveOwner = _player?.IsAlive == true && _binding?.IsLocalOwner == true;
+        bool isLocalAliveOwner = _character?.IsAlive == true && _binding?.IsLocalOwner == true;
         SetCameraEnabled(isLocalAliveOwner || _spectatorCameraActive);
         if (_camera.Enabled)
         {

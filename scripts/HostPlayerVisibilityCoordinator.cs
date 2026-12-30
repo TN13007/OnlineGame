@@ -328,7 +328,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
                 occluderVertices);
             if (isHostLocalView)
             {
-                character.SetLocalPresentationVisible(visible);
+                character.SetLocalCharacterVisible(visible);
             }
             else
             {
@@ -568,7 +568,7 @@ public partial class HostPlayerVisibilityCoordinator : Node
     {
         foreach (CharacterController character in characters)
         {
-            character.SetLocalPresentationVisible(visible);
+            character.SetLocalCharacterVisible(visible);
         }
     }
 }

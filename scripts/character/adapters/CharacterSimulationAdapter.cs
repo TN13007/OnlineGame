@@ -1,7 +1,7 @@
 using Godot;
 
 /// <summary>
-/// Invokes Player application simulation on the authoritative Host only.
+/// Invokes Character application simulation on the authoritative Host only.
 /// Networking authority remains at this Godot adapter boundary.
 /// </summary>
 public partial class CharacterSimulationAdapter : Node

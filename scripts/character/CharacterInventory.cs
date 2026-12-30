@@ -4,7 +4,7 @@ using System.Text;
 using Godot;
 
 /// <summary>
-/// Owns the Player's four shared carried-item slots, stack quantities and selected entry.
+/// Owns the Character's four shared carried-item slots, stack quantities and selected entry.
 /// Weapon and objective behavior remain with their respective runtime owners.
 /// </summary>
 public partial class CharacterInventory : Node2D

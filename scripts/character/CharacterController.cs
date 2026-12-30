@@ -2,8 +2,8 @@ using System;
 using Godot;
 
 /// <summary>
-/// Godot composition root and actor facade for the Player subsystem.
-/// CharacterHealthService and CharacterDamageService own Player health/damage use cases;
+/// Godot composition root and actor facade for the Character subsystem.
+/// CharacterHealthService and CharacterDamageService own Character health/damage use cases;
 /// movement, device, presentation and physics adapters remain separate.
 /// </summary>
 public partial class CharacterController : CharacterBody2D, IDamageable
@@ -82,16 +82,16 @@ public partial class CharacterController : CharacterBody2D, IDamageable
         _inputAdapter?.SetInputSuspended(suspended);
     }
 
-    private bool _healthLabelVisible = true;
+    private bool _avatarHealthLabelVisible = true;
 
-    public void SetHealthLabelVisible(bool visible)
+    public void SetAvatarHealthLabelVisible(bool visible)
     {
-        _healthLabelVisible = visible;
-        _avatar?.SetHealthLabelVisible(visible);
+        _avatarHealthLabelVisible = visible;
+        _avatar?.SetAvatarHealthLabelVisible(visible);
     }
 
     /// <summary>
-    /// Conservative world-space radius derived from the Player collision shape.
+    /// Conservative world-space radius derived from the Character collision shape.
     /// </summary>
     public float VisibilityBoundsRadius
     {
@@ -135,7 +135,7 @@ public partial class CharacterController : CharacterBody2D, IDamageable
         _aim = GetNode<CharacterAim>("Inventory/AimOrigin");
         _health = GetNode<CharacterHealth>("Health");
         _avatar = GetNode<CharacterAvatar>("Avatar");
-        _avatar.SetHealthLabelVisible(_healthLabelVisible);
+        _avatar.SetAvatarHealthLabelVisible(_avatarHealthLabelVisible);
         _inputAdapter = GetNode<PlayerInputAdapter>("PlayerInput");
         _localView = GetNode<PlayerLocalViewAdapter>("LocalView");
         _inputAdapter.SetInputSuspended(_localInputSuspended);
@@ -150,7 +150,7 @@ public partial class CharacterController : CharacterBody2D, IDamageable
         _damageService = new CharacterDamageService(armorService, healthService);
         _runtime = new CharacterRuntime(healthService, _movement);
         healthService.HealthChanged += OnHealthServiceChanged;
-        healthService.Depleted += OnPlayerDepleted;
+        healthService.Depleted += OnCharacterDepleted;
 
         _health.HealthValueChanged += OnHealthChanged;
         _health.Initialize(this);
@@ -219,9 +219,9 @@ public partial class CharacterController : CharacterBody2D, IDamageable
     }
 
     /// <summary>
-    /// Changes only this process's rendered Player visibility; physics and replication are untouched.
+    /// Changes only this process's rendered Character subtree visibility; physics and replication are untouched.
     /// </summary>
-    public void SetLocalPresentationVisible(bool visible)
+    public void SetLocalCharacterVisible(bool visible)
     {
         if (Visible != visible)
         {
@@ -428,7 +428,7 @@ public partial class CharacterController : CharacterBody2D, IDamageable
         if (_healthService is not null)
         {
             _healthService.HealthChanged -= OnHealthServiceChanged;
-            _healthService.Depleted -= OnPlayerDepleted;
+            _healthService.Depleted -= OnCharacterDepleted;
         }
 
         if (_inputAdapter is not null)
@@ -546,7 +546,7 @@ public partial class CharacterController : CharacterBody2D, IDamageable
         DropItemRequested?.Invoke(this);
     }
 
-    private void OnPlayerDepleted()
+    private void OnCharacterDepleted()
     {
         if (_sessionStopping)
         {

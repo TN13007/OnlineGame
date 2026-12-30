@@ -2,7 +2,7 @@ using Godot;
 
 /// <summary>
 /// Standalone test-scene composition root. It reads observer input from the same
-/// CharacterAim child used by the production Player scene.
+/// CharacterAim child used by the production Character scene.
 /// </summary>
 public partial class VisionPrototypeComposition : Node2D
 {

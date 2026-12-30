@@ -2,7 +2,7 @@ using System;
 using Godot;
 
 /// <summary>
-/// Translates local keyboard/mouse input into source-agnostic Player commands.
+/// Translates local keyboard/mouse input into source-agnostic commands for the controlled Character.
 /// This adapter is the only Player-scene component that reads the local Input API.
 /// </summary>
 public partial class PlayerInputAdapter : Node
@@ -10,7 +10,7 @@ public partial class PlayerInputAdapter : Node
     [Export(PropertyHint.Range, "0.001, 1.0, 0.001")]
     public float RotationSpeedDegreesPerPixel { get; set; } = 0.05f;
 
-    private CharacterController? _player;
+    private CharacterController? _character;
     private PlayerControlBinding? _binding;
     private CharacterAim? _aim;
     private CharacterInventory? _inventory;
@@ -37,12 +37,12 @@ public partial class PlayerInputAdapter : Node
 
     public override void _Ready()
     {
-        _player = GetParent<CharacterController>();
+        _character = GetParent<CharacterController>();
         _binding = GetParent().GetNode<PlayerControlBinding>("ControlBinding");
         _aim = GetParent().GetNode<CharacterAim>("Inventory/AimOrigin");
         _inventory = GetParent().GetNode<CharacterInventory>("Inventory");
-        _inputSuspended = _player.IsLocalInputSuspended;
-        _requestedRotation = _player.Rotation;
+        _inputSuspended = _character.IsLocalInputSuspended;
+        _requestedRotation = _character.Rotation;
         _binding.BindingChanged += OnBindingChanged;
         RefreshLocalInputOwnership();
     }
@@ -119,12 +119,12 @@ public partial class PlayerInputAdapter : Node
 
         if (@event.IsActionPressed("fire"))
         {
-            if (_player?.IsSelectedWeaponMelee == true)
+            if (_character?.IsSelectedWeaponMelee == true)
             {
                 RequestMeleeAttack();
             }
-            else if (_player?.IsSelectedWeaponFirearm == true
-                && _player.IsSelectedWeaponAutomatic != true)
+            else if (_character?.IsSelectedWeaponFirearm == true
+                && _character.IsSelectedWeaponAutomatic != true)
             {
                 RequestShot();
             }
@@ -160,7 +160,7 @@ public partial class PlayerInputAdapter : Node
 
         if (_captureRequested
             && Input.MouseMode == Input.MouseModeEnum.Captured
-            && _player?.IsSelectedWeaponAutomatic == true
+            && _character?.IsSelectedWeaponAutomatic == true
             && Input.IsActionPressed("fire"))
         {
             RequestShot();
@@ -267,11 +267,11 @@ public partial class PlayerInputAdapter : Node
 
     private void RequestShot()
     {
-        if (_aim is null || _player is null) return;
+        if (_aim is null || _character is null) return;
         long shotId = ++_nextShotId;
         Vector2 origin = _aim.GetOrigin();
         Vector2 direction = _aim.GetDirection(_requestedRotation);
-        if (_player.PredictShot(shotId, origin, direction))
+        if (_character.PredictShot(shotId, origin, direction))
         {
             ShotRequested?.Invoke(shotId, _requestedRotation);
         }
@@ -279,7 +279,7 @@ public partial class PlayerInputAdapter : Node
 
     private void RequestMeleeAttack()
     {
-        if (_aim is null || _player is null)
+        if (_aim is null || _character is null)
         {
             return;
         }
@@ -287,7 +287,7 @@ public partial class PlayerInputAdapter : Node
         long attackId = ++_nextMeleeAttackId;
         Vector2 origin = _aim.GetOrigin();
         Vector2 direction = _aim.GetDirection(_requestedRotation);
-        if (_player.PredictMeleeAttack(attackId, origin, direction))
+        if (_character.PredictMeleeAttack(attackId, origin, direction))
         {
             MeleeAttackRequested?.Invoke(attackId, _requestedRotation);
         }
@@ -297,9 +297,9 @@ public partial class PlayerInputAdapter : Node
     {
         return !_stopping
             && !_inputSuspended
-            && _player is not null
-            && GodotObject.IsInstanceValid(_player)
-            && _player.IsAlive
+            && _character is not null
+            && GodotObject.IsInstanceValid(_character)
+            && _character.IsAlive
             && _binding?.IsLocalOwner == true;
     }
 
@@ -312,8 +312,8 @@ public partial class PlayerInputAdapter : Node
     {
         bool shouldOwnInput = !_stopping
             && !_inputSuspended
-            && _player is not null
-            && _player.IsAlive
+            && _character is not null
+            && _character.IsAlive
             && _binding?.IsLocalOwner == true;
 
         if (shouldOwnInput == _ownsLocalInput)
@@ -324,7 +324,7 @@ public partial class PlayerInputAdapter : Node
         _ownsLocalInput = shouldOwnInput;
         if (_ownsLocalInput)
         {
-            _requestedRotation = _player!.Rotation;
+            _requestedRotation = _character!.Rotation;
             _captureRequested = true;
         }
         else
