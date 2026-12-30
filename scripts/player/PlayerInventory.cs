@@ -351,6 +351,21 @@ public partial class PlayerInventory : Node2D
     }
 
     /// <summary>
+    /// Resolves the authored definition for a carried entry without exposing its private Entry object.
+    /// </summary>
+    public bool TryGetItemDefinition(string instanceId, out InventoryItemDefinition? definition)
+    {
+        if (_itemsByInstanceId.TryGetValue(instanceId, out Entry? entry))
+        {
+            definition = entry.Definition;
+            return true;
+        }
+
+        definition = null;
+        return false;
+    }
+
+    /// <summary>
     /// Resolves a carried runtime by its stable entry identity without exposing Inventory internals.
     /// </summary>
     internal bool TryGetRuntime(string instanceId, out IInventoryItemRuntime? runtime)
