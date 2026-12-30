@@ -185,14 +185,15 @@ public partial class HitscanWeapon : Node2D, IUsableItem
 
             if (_weaponRay.GetCollider() is IDamageable damageable)
             {
-                damageable.TakeDamage(new DamageInfo(
+                DamageApplicationResult damageResult = damageable.TakeDamage(new DamageInfo(
                     Definition!.Damage,
                     _owner,
                     hitPosition,
                     hitNormal,
                     sourceMatchPlayerId,
-                    Definition!.ItemId));
-                damagedTarget = true;
+                    Definition!.ItemId,
+                    direction));
+                damagedTarget = damageResult.WasApplied;
             }
         }
 
