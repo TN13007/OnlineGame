@@ -46,7 +46,7 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 
 - **Main** is the application composition root. It resolves scene references, creates and disposes the Room integration controllers, routes unrelated Player intents and owns session/HUD workflows that still belong at the application level. It no longer implements Room-to-Match start/end, Player reconnect/Forfeit or spectator-target selection details.
 - **RoomLobby** is the Room scene facade and Host workflow coordinator. RoomMembership, RoomConfiguration and RoomLifecycle own canonical Room state/rules. RoomLobbyView owns the UI projection and user-intent subscriptions; RoomLobbyNetwork owns outgoing Room RPC dispatch and serialization. Inbound [Rpc] endpoint methods remain on RoomLobby to preserve the existing scene path and method names.
-- **RoomPlayerIntegrationController** bridges Room Player resume/reservation-expiry events to Match identity, Avatar, Bomb, visibility and Round owners.
+- **RoomPlayerIntegrationController** owns Player peer-disconnect, resume and reservation-expiry workflows across Room membership, Match identity, Avatar, Combat/Bomb network state, Host visibility and Round owners.
 - **RoomMatchIntegrationController** bridges Room Match start/end/active lifecycle and Room resynchronization to Match, Avatar, Round, Bomb, Vision and feature-network owners.
 - **RoomSpectatorIntegrationController** owns Room-driven spectator target selection, eligibility checks, camera activation and Host visibility target updates. Main retains the stable RPC endpoint wrapper and composes this controller.
 - **PlayerController** is the Player scene composition root and actor facade. It wires Player domain/application objects to input, simulation, physics, health, presentation, camera and Inventory child nodes. It does not own Match identity or Avatar lifetime.
@@ -129,7 +129,7 @@ MatchAvatarManager (Avatar lifetime and indexes)
 
 ### Room join, reconnect and reservation expiry
 
-1. NetworkConnection owns the ENet transport and reports the peer event.
+1. NetworkConnection owns the ENet transport and reports the peer event. Main forwards peer-disconnected events to RoomPlayerIntegrationController, which clears peer-scoped Combat/Bomb/visibility state and asks RoomLobby to remove/reserve the participant; it then suspends or releases the existing Avatar.
 2. RoomLobby validates join/role requests. A valid Player reconnect must claim the Room-owned ResumeToken and unexpired reservation; Room emits `PlayerResumed(oldPeerId, newPeerId)`.
 3. RoomPlayerIntegrationController resolves the existing MatchPlayerId, rebinds MatchController's PeerId index, then asks MatchAvatarManager to rebind the same Avatar. A new Avatar/MatchPlayer identity is not created.
 4. On reservation expiry, Room removes its reservation and emits the expired PeerId. RoomPlayerIntegrationController marks the MatchPlayer permanently Forfeited, clears dependent Bomb/visibility peer state, releases the Avatar through MatchAvatarManager, then marks Round elimination. Round only resolves immediately in Combat when its own outcome owner is active.
