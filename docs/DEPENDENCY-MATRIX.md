@@ -148,7 +148,7 @@ No one of these should mutate another owner's canonical state directly.
 
 ## 6. Current composition boundary and architectural gap
 
-At this candidate baseline, Main remains the scene-level application composition root. It resolves and initializes scene siblings and constructs/disposes the three Room integration controllers. RoomPlayerIntegrationController owns reconnect/Forfeit integration; RoomMatchIntegrationController owns Match start/end/active integration; RoomSpectatorIntegrationController owns spectator targeting/camera/visibility integration. Main still routes unrelated Player events and owns session/HUD workflows.
+At this candidate baseline, Main remains the scene-level application composition root. It resolves and initializes scene siblings and constructs/disposes the three Room integration controllers. RoomPlayerIntegrationController owns peer-disconnect, reconnect and reservation-expiry/Forfeit integration; RoomMatchIntegrationController owns Match start/end/active integration; RoomSpectatorIntegrationController owns spectator targeting/camera/visibility integration. Main still routes unrelated Player events and owns session/HUD workflows.
 
 This is an **as-built candidate-branch fact**, not a claim that a general GameSession façade exists. The Room controllers do not own Room, Match, Avatar, Round or Vision canonical state; they call the relevant owners. The candidate does not change scene composition or add a generic event bus.
 
