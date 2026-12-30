@@ -10,6 +10,9 @@ public sealed class RoomLobbyNetwork
     private readonly RoomReplication _replication = new();
 
     public RoomLobbyNetwork(Node rpcNode) => _rpcNode = rpcNode;
+    public bool HasMultiplayerPeer => _rpcNode.Multiplayer.HasMultiplayerPeer();
+    public bool IsServer => _rpcNode.Multiplayer.IsServer();
+    public int LocalPeerId => _rpcNode.Multiplayer.GetUniqueId();
     public int GetRemoteSenderPeerId() => _rpcNode.Multiplayer.GetRemoteSenderId();
     public string SerializeConfiguration(RoomConfigurationData configuration) => _replication.SerializeConfiguration(configuration);
     public bool TryDeserializeConfiguration(string payload, out RoomConfigurationData? configuration) =>
