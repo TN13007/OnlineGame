@@ -8,22 +8,22 @@ using Godot;
 /// </summary>
 public sealed class RoomMatchIntegrationController : IDisposable
 {
-    private readonly RoomLobby _roomLobby;
-    private readonly NetworkConnection _networkConnection;
-    private readonly MatchController _matchController;
-    private readonly RoundController _roundController;
-    private readonly MatchAvatarManager _avatarManager;
-    private readonly BombModeController _bombModeController;
-    private readonly BombNetwork _bombNetwork;
-    private readonly PlayerInventoryNetwork _inventoryNetwork;
-    private readonly MatchEconomyNetwork _matchEconomyNetwork;
-    private readonly CombatNetwork _combatNetwork;
-    private readonly LocalVisionAdapter _localVisionAdapter;
-    private readonly HostPlayerVisibilityCoordinator _hostPlayerVisibility;
-    private readonly Node2D _arenaRoot;
-    private readonly VisionMapSettings? _visionMapSettings;
-    private readonly Func<int, int, Vector2> _resolveSpawnPosition;
-    private readonly Func<int, bool> _isPlayerEliminated;
+    private RoomLobby _roomLobby;
+    private NetworkConnection _networkConnection;
+    private MatchController _matchController;
+    private RoundController _roundController;
+    private MatchAvatarManager _avatarManager;
+    private BombModeController _bombModeController;
+    private BombNetwork _bombNetwork;
+    private PlayerInventoryNetwork _inventoryNetwork;
+    private MatchEconomyNetwork _matchEconomyNetwork;
+    private CombatNetwork _combatNetwork;
+    private LocalVisionAdapter _localVisionAdapter;
+    private HostPlayerVisibilityCoordinator _hostPlayerVisibility;
+    private Node2D _arenaRoot;
+    private VisionMapSettings? _visionMapSettings;
+    private Func<int, int, Vector2> _resolveSpawnPosition;
+    private Func<int, bool> _isPlayerEliminated;
 
     private bool _lastMatchActiveState;
     private bool _attached;
@@ -88,6 +88,23 @@ public sealed class RoomMatchIntegrationController : IDisposable
         _roomLobby.MatchStartRequested -= HandleMatchStartRequested;
         _roomLobby.MatchEndRequested -= OnMatchEndRequested;
         _attached = false;
+
+        _roomLobby = null!;
+        _networkConnection = null!;
+        _matchController = null!;
+        _roundController = null!;
+        _avatarManager = null!;
+        _bombModeController = null!;
+        _bombNetwork = null!;
+        _inventoryNetwork = null!;
+        _matchEconomyNetwork = null!;
+        _combatNetwork = null!;
+        _localVisionAdapter = null!;
+        _hostPlayerVisibility = null!;
+        _arenaRoot = null!;
+        _visionMapSettings = null;
+        _resolveSpawnPosition = null!;
+        _isPlayerEliminated = null!;
     }
 
     public void HandleRoomChanged()
