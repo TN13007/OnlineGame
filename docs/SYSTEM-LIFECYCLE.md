@@ -318,7 +318,7 @@ Main
 
 | System | Owns / coordinates | Must not know |
 |---|---|---|
-| Main | Scene composition, event routing and spectator camera intent | Avatar instance creation/destruction or private subsystem state |
+| Main | Scene composition, integration-controller construction/disposal, unrelated event routing and remaining Player/HUD workflows | Avatar instance creation/destruction or private subsystem state |
 | MatchController / MatchRoster | Match score, side rotation, first-to-7 result, frozen MatchPlayer identity/Team/Slot, current PeerId bindings and Forfeit | PlayerController, Room token or Round timer |
 | RoundController | Phase/timer, MatchPlayerId-keyed elimination, Prepare state reset, alive counts and outcome | PeerId, RoomMembership internals, PlayerController or Avatar registry |
 | MatchAvatarManager | Avatar instantiate/register, stable Host lookup, PeerId derived index, suspend, reset and release | ResumeToken validation, Forfeit policy or Round scoring/outcomes |
@@ -331,13 +331,13 @@ RoundParticipantState contains domain state only. It does not retain an Avatar r
 
 ### Match transitions
 
-**Start:** Main builds an uncommitted MatchRoster candidate from the validated Room lineup. It resets score/side rotation, then asks MatchAvatarManager to create one Avatar for every candidate MatchPlayerId. The manager rolls back partial creation on failure. Main commits the roster only after the full Avatar set exists; only then does RoomLobby complete Lobby → Match and activate RoundController.
+**Start:** RoomMatchIntegrationController builds an uncommitted MatchRoster candidate from the validated Room lineup, validates map settings and asks MatchAvatarManager to create one Avatar for every candidate MatchPlayerId. The manager rolls back partial creation on failure. The controller commits the roster only after the full Avatar set exists; only then does RoomLobby complete Lobby → Match and activate RoundController.
 
-**Reconnect:** RoomLobby validates the bearer token and reservation, then emits PlayerResumed with the old/new PeerIds. Main resolves the old peer to the existing MatchPlayerId, verifies that the manager still owns that identity's Avatar, rebinds MatchRoster, then rebinds the manager's Avatar. No new identity or Avatar is allocated. Control is restored only when Round state permits it.
+**Reconnect:** RoomLobby validates the bearer token and reservation, then emits PlayerResumed with the old/new PeerIds. RoomPlayerIntegrationController resolves the old peer to the existing MatchPlayerId, verifies that the manager still owns that identity's Avatar, rebinds MatchController, then rebinds the manager's Avatar. No new identity or Avatar is allocated. Control is restored only when Round state permits it.
 
-**Forfeit:** Room removes the expired membership/reservation first. Main resolves the retained MatchPlayer mapping and marks Forfeit, MatchRoster releases the old PeerId mapping, MatchAvatarManager releases the Avatar, then Round marks current elimination and reevaluates Combat. Forfeited state never clears at Prepare and is excluded from alive counts and resets.
+**Forfeit:** Room removes the expired membership/reservation first. RoomPlayerIntegrationController resolves the retained MatchPlayer mapping and marks Forfeit, MatchController releases the old PeerId mapping, MatchAvatarManager releases the Avatar, then Round marks current elimination and reevaluates Combat. Forfeited state never clears at Prepare and is excluded from alive counts and resets.
 
-**End:** Main asks MatchAvatarManager to ReleaseAll before clearing MatchController and allowing RoomLobby to complete the transition. Session reset uses the same idempotent manager cleanup.
+**End:** RoomMatchIntegrationController asks MatchAvatarManager to ReleaseAll before clearing MatchController and allowing RoomLobby to complete the transition. Session reset uses the same idempotent manager cleanup.
 
 ### Round and actor behavior
 
@@ -466,7 +466,7 @@ The concrete Match/Round/Avatar references in `BombModeController` and `BombNetw
 ## Local Vision runtime — Issue #62 / PR #64
 
 - `VisionMapSettings` is authored under the map root and selects the map's `VisionProfile`. The map owns its collider geometry; Vision borrows the map root and never changes its collision objects.
-- `Main` reads and validates the map profile before Match start, then initializes one `LocalVisionAdapter` for this process's game viewport. The adapter may apply a new profile for the same map on a later Match.
+- `RoomMatchIntegrationController` reads and validates the map profile before Match start, then initializes one `LocalVisionAdapter` for this process's game viewport. The adapter may apply a new profile for the same map on a later Match.
 - `PlayerLocalViewAdapter` remains the camera owner. It emits `CameraActiveChanged` only when its Camera2D toggles. PlayerController forwards the event; MatchAvatarManager subscribes/unsubscribes with Avatar registration and forwards the active Player camera to Main.
 - `LocalVisionAdapter` borrows the active PlayerAim, actor body and map root. It owns one VisionController/VisibilityRenderer pair for the viewport and updates the neutral `VisionObserverState` from PlayerAim. It does not own Player, camera, map, Avatar lookup or Avatar lifetime.
 - Because each process has one active game camera, there is one map-geometry cache and one visibility renderer per process, not one copy per replicated Avatar. Switching to a Spectator/eliminated-player target replaces the observer; camera deactivation clears the polygons, and MatchAvatarManager always revokes an Avatar as a possible observer before unregistering it. Late camera-off events from an old target cannot clear the new target.
@@ -494,7 +494,7 @@ The concrete Match/Round/Avatar references in `BombModeController` and `BombNetw
 
 ### Disconnect, Forfeit and cleanup
 
-- A valid disconnected reservation remains in the active Round participant set and keeps its wallet. On successful resume, Main rebinds the existing MatchPlayerId to the new PeerId and republishes that wallet.
+- A valid disconnected reservation remains in the active Round participant set and keeps its wallet. On successful resume, RoomPlayerIntegrationController rebinds the existing MatchPlayerId to the new PeerId and MatchEconomyNetwork republishes that wallet.
 - Terminal Forfeit removes the Player from subsequent Round payout eligibility. No later Team payout is awarded. Personal rewards already earned before Forfeit remain earned; no new action reward can be recorded for a Forfeited actor.
 - Death, Prepare reset and Avatar replacement do not touch MatchEconomyRuntime.
 - Match end clears Economy with MatchController.EndMatch. Session reset calls MatchEconomyNetwork.ResetSession and MatchController.ResetSession before transport teardown. Cleanup is idempotent; the network cache is not an alternate source of wallet truth.
