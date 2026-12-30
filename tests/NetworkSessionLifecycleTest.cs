@@ -21,6 +21,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertPlayerRuntime();
             AssertInventorySupportsNonFirearmRuntimes();
             AssertPlayerWeaponActionsPrunesRemovedRuntime();
+            AssertPlayerMeleeActionsPrunesRemovedRuntime();
             AssertWeaponCatalogAndDefinitionValidation();
             AssertRoomSubsystems();
             AssertEliminatedSpectatingEligibility();
@@ -2276,6 +2277,88 @@ public partial class NetworkSessionLifecycleTest : Node
         }
 
         inventory.InventoryChanged -= actions.HandleInventoryChanged;
+    }
+
+    private static void AssertPlayerMeleeActionsPrunesRemovedRuntime()
+    {
+        MeleeWeaponDefinition definition = new()
+        {
+            ItemId = "test_melee_action",
+            DisplayName = "Test Melee Action",
+            MaxStack = 1,
+            Damage = 1,
+            Reach = 40.0f,
+            HitRadius = 8.0f,
+            Cooldown = 0.25f
+        };
+        PlayerInventory inventory = new();
+        TestMeleeActionRuntime melee = new(definition, "test_melee_instance");
+        if (!inventory.TryAddInstance(definition, melee.InstanceId, melee))
+        {
+            throw new InvalidOperationException("Could not add test melee runtime to Inventory.");
+        }
+
+        PlayerMeleeActions actions = new(inventory);
+        inventory.InventoryChanged += actions.HandleInventoryChanged;
+        if (!actions.PredictAttack(1, Vector2.Zero, Vector2.Right)
+            || melee.PredictedAttackCount != 1)
+        {
+            throw new InvalidOperationException("PlayerMeleeActions did not route prediction to the selected melee runtime.");
+        }
+
+        if (!inventory.RemoveItem(melee.InstanceId))
+        {
+            throw new InvalidOperationException("Could not remove the test melee runtime from Inventory.");
+        }
+
+        actions.ConfirmAttack(1, MeleeAttackResult.NotPerformed);
+        if (melee.RejectedAttackCount != 1 || melee.ConfirmedAttackCount != 0)
+        {
+            throw new InvalidOperationException(
+                "Removing a melee runtime did not reject and clear its pending predicted-attack correlation.");
+        }
+
+        inventory.InventoryChanged -= actions.HandleInventoryChanged;
+    }
+
+    private sealed class TestMeleeActionRuntime : IInventoryItemRuntime, IMeleeAction
+    {
+        public InventoryItemDefinition ItemDefinition { get; }
+        public string InstanceId { get; }
+        public int PredictedAttackCount { get; private set; }
+        public int ConfirmedAttackCount { get; private set; }
+        public int RejectedAttackCount { get; private set; }
+
+        public TestMeleeActionRuntime(InventoryItemDefinition itemDefinition, string instanceId)
+        {
+            ItemDefinition = itemDefinition;
+            InstanceId = instanceId;
+        }
+
+        public bool PredictAttack(long attackId, Vector2 origin, Vector2 direction)
+        {
+            PredictedAttackCount++;
+            return true;
+        }
+
+        public MeleeAttackResult ResolveAuthoritativeAttack(Vector2 origin, Vector2 direction, int sourceMatchPlayerId)
+        {
+            return MeleeAttackResult.NotPerformed;
+        }
+
+        public void ConfirmAttack(long attackId, MeleeAttackResult result)
+        {
+            ConfirmedAttackCount++;
+        }
+
+        public void ShowRemoteAttack(Vector2 origin, MeleeAttackResult result)
+        {
+        }
+
+        public void RejectAttack(long attackId)
+        {
+            RejectedAttackCount++;
+        }
     }
 
     private sealed class TestFirearmActionRuntime : IInventoryItemRuntime, IFirearmAction

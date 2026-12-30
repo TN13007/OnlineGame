@@ -139,6 +139,7 @@ public partial class Main : Node2D
         _avatarManager.PlayerCameraActiveChanged += OnPlayerCameraActiveChanged;
         _avatarManager.PlayerInputUpdated += OnPlayerInputUpdated;
         _avatarManager.PlayerShotRequested += OnPlayerShotRequested;
+        _avatarManager.PlayerMeleeAttackRequested += OnPlayerMeleeAttackRequested;
         _avatarManager.PlayerInteractUpdated += OnPlayerInteractUpdated;
         _avatarManager.PlayerInventoryItemSelectionRequested += OnPlayerInventoryItemSelectionRequested;
         _avatarManager.PlayerInventoryChanged += OnPlayerInventoryChanged;
@@ -276,6 +277,7 @@ public partial class Main : Node2D
             _avatarManager.PlayerCameraActiveChanged -= OnPlayerCameraActiveChanged;
             _avatarManager.PlayerInputUpdated -= OnPlayerInputUpdated;
             _avatarManager.PlayerShotRequested -= OnPlayerShotRequested;
+            _avatarManager.PlayerMeleeAttackRequested -= OnPlayerMeleeAttackRequested;
             _avatarManager.PlayerInteractUpdated -= OnPlayerInteractUpdated;
             _avatarManager.PlayerInventoryItemSelectionRequested -= OnPlayerInventoryItemSelectionRequested;
             _avatarManager.PlayerInventoryChanged -= OnPlayerInventoryChanged;
@@ -765,6 +767,19 @@ public partial class Main : Node2D
         }
 
         _combatNetwork.SubmitShot(player, shotId, aimRotation);
+    }
+
+    private void OnPlayerMeleeAttackRequested(PlayerController player, long attackId, float aimRotation)
+    {
+        if (!_networkConnection.IsConnectionEstablished
+            || !_networkConnection.HasPeer
+            || !_roomLobby.IsMatchActive)
+        {
+            player.RejectMeleeAttack(attackId);
+            return;
+        }
+
+        _combatNetwork.SubmitMeleeAttack(player, attackId, aimRotation);
     }
 
     private void RefreshMatchHud()

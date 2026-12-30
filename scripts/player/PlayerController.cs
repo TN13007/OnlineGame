@@ -20,6 +20,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private PlayerMovement? _movement;
     private PlayerInventory? _inventory;
     private PlayerWeaponActions? _weaponActions;
+    private PlayerMeleeActions? _meleeActions;
     private PlayerAim? _aim;
     private PlayerHealth? _health;
     private PlayerPresentation? _presentation;
@@ -105,6 +106,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public event Action<PlayerController, Vector2, float>? InputUpdated;
     public event Action<PlayerController, long, float>? ShotRequested;
+    public event Action<PlayerController, long, float>? MeleeAttackRequested;
     public event Action<PlayerController, bool>? InteractUpdated;
     public event Action<PlayerController, string>? InventoryItemSelectionRequested;
     public event Action<PlayerController>? InventoryChanged;
@@ -144,10 +146,12 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _health.Initialize(this);
         _inventory.Initialize(this);
         _weaponActions = new PlayerWeaponActions(_inventory);
+        _meleeActions = new PlayerMeleeActions(_inventory);
         _inventory.InventoryChanged += OnInventoryChanged;
 
         _inputAdapter.MovementUpdated += OnLocalMovementUpdated;
         _inputAdapter.ShotRequested += OnLocalShotRequested;
+        _inputAdapter.MeleeAttackRequested += OnLocalMeleeAttackRequested;
         _inputAdapter.InteractUpdated += OnLocalInteractUpdated;
         _inputAdapter.InventoryItemSelectionRequested += OnLocalInventoryItemSelectionRequested;
         _inputAdapter.DropItemRequested += OnLocalDropItemRequested;
@@ -248,11 +252,21 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _inputAdapter?.ResetAim(0.0f);
         _inventory?.ResetForRound();
         _weaponActions?.ResetForRound();
+        _meleeActions?.ResetForRound();
         _runtime?.ResetMovement(0.0f);
         _healthService?.Restore();
     }
 
     public bool IsSelectedWeaponAutomatic => _weaponActions?.IsSelectedAutomatic == true;
+
+    public bool IsSelectedWeaponFirearm
+    {
+        get => _inventory is not null
+            && _inventory.TryGetRuntime(_inventory.SelectedItemInstanceId, out IInventoryItemRuntime? runtime)
+            && runtime is IFirearmAction;
+    }
+
+    public bool IsSelectedWeaponMelee => _meleeActions?.HasSelectedMeleeAction == true;
 
     public bool PredictShot(long shotId, Vector2 origin, Vector2 direction)
     {
@@ -297,6 +311,46 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _weaponActions?.RejectShot(shotId);
     }
 
+    public bool PredictMeleeAttack(long attackId, Vector2 origin, Vector2 direction)
+    {
+        return _meleeActions?.PredictAttack(attackId, origin, direction) == true;
+    }
+
+    public MeleeAttackResult ResolveAuthoritativeMeleeAttack(float aimRotation, int sourceMatchPlayerId)
+    {
+        return _meleeActions is null
+            ? MeleeAttackResult.NotPerformed
+            : _meleeActions.ResolveAuthoritativeAttack(
+                GetMeleeAttackOrigin(),
+                GetMeleeAttackDirection(aimRotation),
+                sourceMatchPlayerId);
+    }
+
+    public void ConfirmMeleeAttack(long attackId, MeleeAttackResult result)
+    {
+        _meleeActions?.ConfirmAttack(attackId, result);
+    }
+
+    public Vector2 GetMeleeAttackOrigin()
+    {
+        return _aim?.GetOrigin() ?? GlobalPosition;
+    }
+
+    public Vector2 GetMeleeAttackDirection(float aimRotation)
+    {
+        return _aim?.GetDirection(aimRotation) ?? Vector2.Up.Rotated(aimRotation);
+    }
+
+    public void ShowRemoteMeleeAttack(string weaponInstanceId, Vector2 origin, MeleeAttackResult result)
+    {
+        _meleeActions?.ShowRemoteAttack(weaponInstanceId, origin, result);
+    }
+
+    public void RejectMeleeAttack(long attackId)
+    {
+        _meleeActions?.RejectAttack(attackId);
+    }
+
     public DamageApplicationResult TakeDamage(DamageInfo damageInfo)
     {
         if (_sessionStopping
@@ -339,6 +393,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public override void _ExitTree()
     {
         _weaponActions?.ResetForRound();
+        _meleeActions?.ResetForRound();
         if (_health is not null)
         {
             _health.HealthValueChanged -= OnHealthChanged;
@@ -364,6 +419,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         {
             _inputAdapter.MovementUpdated -= OnLocalMovementUpdated;
             _inputAdapter.ShotRequested -= OnLocalShotRequested;
+            _inputAdapter.MeleeAttackRequested -= OnLocalMeleeAttackRequested;
             _inputAdapter.InteractUpdated -= OnLocalInteractUpdated;
             _inputAdapter.InventoryItemSelectionRequested -= OnLocalInventoryItemSelectionRequested;
             _inputAdapter.DropItemRequested -= OnLocalDropItemRequested;
@@ -447,6 +503,11 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         ShotRequested?.Invoke(this, shotId, aimRotation);
     }
 
+    private void OnLocalMeleeAttackRequested(long attackId, float aimRotation)
+    {
+        MeleeAttackRequested?.Invoke(this, attackId, aimRotation);
+    }
+
     private void OnLocalInteractUpdated(bool isHoldingInteract)
     {
         InteractUpdated?.Invoke(this, isHoldingInteract);
@@ -460,6 +521,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private void OnInventoryChanged()
     {
         _weaponActions?.HandleInventoryChanged();
+        _meleeActions?.HandleInventoryChanged();
         InventoryChanged?.Invoke(this);
     }
 
