@@ -1,8 +1,8 @@
 # Room Architecture
 
-**Integrated baseline reviewed:** main at `300565d903802128d03b00cd36c9e53adbfd8797` (2026-12-30).
-**Candidate implementation:** `refactor/68-room-lobby-layers-and-integration` (not yet merged).
-**Status:** describes the integrated Room rules and the candidate four-group UI/Network/Logic/Integration implementation. Candidate changes are not integrated until the PR is merged.
+**Integrated baseline reviewed:** main at `3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a` (2026-12-30, PR #110 merged).
+**Implementation:** PR #110 (`refactor/68-room-lobby-layers-and-integration`) is integrated.
+**Status:** records the integrated Room state owners, UI/Network adapters and three explicit Integration controllers; remaining facade responsibilities and non-goals are described below.
 **Related:** [SUBSYSTEM-ARCHITECTURE-REVIEW.md](SUBSYSTEM-ARCHITECTURE-REVIEW.md), [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md), [NETWORKING.md](NETWORKING.md), [SYSTEM-LIFECYCLE.md](SYSTEM-LIFECYCLE.md), [DEPENDENCY-MATRIX.md](DEPENDENCY-MATRIX.md).
 
 ## 1. Room is a logical session boundary, not a World object
@@ -20,8 +20,13 @@ The current visible Room interface is `RoomLobby : CanvasLayer`, authored in `sc
 | Room map/mode/time/round-count/slot capacities and config lock | `RoomConfiguration` | Plain C# configuration state |
 | Session active, Lobby/Match phase and pending start/end transitions | `RoomLifecycle` | Plain C# lifecycle state |
 | RoomSnapshot/config JSON serialization | `RoomReplication` | Plain C# serialization adapter |
-| RPC endpoints, sender validation, orchestration, UI state and messages | `RoomLobby` | Godot scene facade/coordinator with mixed responsibilities |
-| Lobby controls, slot widgets, spectator list and status text | `RoomLobby` + `LobbySlot` Controls | Presentation |
+| Inbound RPC endpoints, sender validation and Host-validated Room workflows | `RoomLobby` | Godot scene facade / workflow coordinator |
+| Outgoing RPC dispatch and multiplayer peer/sender queries | `RoomLobbyNetwork` | Plain C# Network adapter |
+| RoomSnapshot/config JSON serialization | `RoomReplication` (through `RoomLobbyNetwork`) | Plain C# serialization adapter |
+| Lobby controls, slot widgets, spectator list and status text | `RoomLobbyView` + `LobbySlot` Controls | Presentation adapter / existing scene Controls |
+| Peer disconnect, reconnect, reservation expiry and Forfeit integration | `RoomPlayerIntegrationController` | Explicit cross-system integration coordinator |
+| Room-driven Match lifecycle and resync integration | `RoomMatchIntegrationController` | Explicit cross-system integration coordinator |
+| Spectator targeting, camera and visibility integration | `RoomSpectatorIntegrationController` | Explicit cross-system integration coordinator |
 | MatchPlayerId, frozen Match identity, score and wallet | `MatchController` / `MatchRoster` / Match runtimes | Separate Match subsystem; Room does not own these |
 | Player Avatar creation and lifecycle | `MatchAvatarManager` | Separate world-spawn/registry owner |
 | Round elimination and phase | `RoundController` | Separate Round subsystem; Room receives only a presentation projection where needed |
@@ -72,7 +77,7 @@ It does not own the Match rules, Round phase/timer, Player nodes or network peer
 
 ## 3. RoomLobby composition and the four responsibility groups
 
-The candidate keeps `RoomLobby : CanvasLayer` as the scene-facing facade. The four agreed responsibility groups are implemented only where Room needs them; they are not a requirement for four Godot Nodes or a traditional framework stack.
+The implementation keeps `RoomLobby : CanvasLayer` as the scene-facing facade. The four agreed responsibility groups are implemented only where Room needs them; they are not a requirement for four Godot Nodes or a traditional framework stack.
 
 ```text
 RoomLobby : CanvasLayer (scene facade / workflow coordinator)
@@ -203,8 +208,8 @@ The Room UI is not a World object. The `LobbySlot` Control is a visual/editing r
 
 | Finding | Evidence | Consequence | Direction to consider |
 |---|---|---|---|
-| RoomLobby still coordinates more than one responsibility group | The candidate extracts UI rendering/input into RoomLobbyView and outbound transport/serialization into RoomLobbyNetwork; state helpers and Host workflow validation remain behind RoomLobby | UI and outbound RPC changes no longer need to edit the large RoomLobby facade, but inbound RPC wrappers and Room workflows still converge there | Keep this bounded split; only extract another Logic controller if a separate lifecycle/change reason is demonstrated. Preserve RPC path and Host validation |
-| Main previously owned Room-to-Match/Avatar/Round and spectator workflows | Candidate controllers now own Match start/end/active, Player reconnect/reservation-expiry and spectator target integration; Main constructs/disposes them | Main remains the composition root but has fewer cross-system event handlers and less workflow detail | Keep Main for composition and unrelated Player/HUD flow; do not split every event handler |
+| RoomLobby still coordinates more than one responsibility group | The integrated implementation extracts UI rendering/input into RoomLobbyView and outbound transport/serialization into RoomLobbyNetwork; state helpers and Host workflow validation remain behind RoomLobby | UI and outbound RPC changes no longer need to edit the large RoomLobby facade, but inbound RPC wrappers and Room workflows still converge there | Keep this bounded split; only extract another Logic controller if a separate lifecycle/change reason is demonstrated. Preserve RPC path and Host validation |
+| Main previously owned Room-to-Match/Avatar/Round and spectator workflows | The three integration controllers own Match start/end/active, Player reconnect/reservation-expiry and spectator target integration; Main constructs/disposes them | Main remains the composition root but has fewer cross-system event handlers and less workflow detail | Keep Main for composition and unrelated Player/HUD flow; do not split every event handler |
 | RoundCount is a displayed but unused runtime setting | It is serialized, validated and shown in Lobby; no consumer was found in MatchRuleset/MatchRuntime/RoundController construction. MatchRuntime currently ends first-to-seven | Host may believe changing the value alters Match length even though it does not affect Match completion | Decide whether this control should be removed, renamed/documented as non-binding, or wired into an approved Match scoring rule. Do not implement an interpretation without owner decision |
 | MapId/GameModeId are not yet a dynamic selection contract | RoomConfiguration accepts only `test_arena` and `bomb`; RoomMatchIntegrationController currently constructs the Bomb preset with those literal values | The fields look extensible but currently represent one supported setup rather than a selectable content pipeline | Keep single-option validation until map/mode selection is an approved feature; then route through explicit catalog/definition data |
 | RoomSnapshot includes non-Room elimination data | Snapshot composes `IsEliminated` through a resolver supplied by RoomPlayerIntegrationController | Room replication mixes canonical Room facts with a read-only Round presentation projection | Keep provenance explicit; if more cross-feature presentation fields accumulate, consider a dedicated view projection rather than expanding RoomParticipant |
