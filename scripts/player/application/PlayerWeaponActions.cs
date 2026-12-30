@@ -71,6 +71,37 @@ public sealed class PlayerWeaponActions
         }
     }
 
+    public void HandleInventoryChanged()
+    {
+        List<long>? staleShotIds = null;
+
+        foreach (KeyValuePair<long, IFirearmAction> pendingShot in _pendingShots)
+        {
+            if (IsRuntimeAvailable(pendingShot.Value))
+            {
+                continue;
+            }
+
+            if (IsRuntimeValid(pendingShot.Value))
+            {
+                pendingShot.Value.RejectShot(pendingShot.Key);
+            }
+
+            staleShotIds ??= new List<long>();
+            staleShotIds.Add(pendingShot.Key);
+        }
+
+        if (staleShotIds is null)
+        {
+            return;
+        }
+
+        foreach (long shotId in staleShotIds)
+        {
+            _pendingShots.Remove(shotId);
+        }
+    }
+
     public void ResetForRound()
     {
         _pendingShots.Clear();

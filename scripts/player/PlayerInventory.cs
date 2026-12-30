@@ -31,7 +31,7 @@ public partial class PlayerInventory : Node2D
 
     private readonly List<Entry> _items = new();
     private readonly Dictionary<string, Entry> _itemsByInstanceId = new(StringComparer.Ordinal);
-        private string _selectedItemInstanceId = string.Empty;
+    private string _selectedItemInstanceId = string.Empty;
     private bool _initialized;
 
     [Export]
@@ -353,7 +353,7 @@ public partial class PlayerInventory : Node2D
     /// <summary>
     /// Resolves a carried runtime by its stable entry identity without exposing Inventory internals.
     /// </summary>
-    public bool TryGetRuntime(string instanceId, out IInventoryItemRuntime? runtime)
+    internal bool TryGetRuntime(string instanceId, out IInventoryItemRuntime? runtime)
     {
         if (_itemsByInstanceId.TryGetValue(instanceId, out Entry? entry)
             && entry.Runtime is not null)

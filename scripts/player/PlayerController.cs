@@ -459,6 +459,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     private void OnInventoryChanged()
     {
+        _weaponActions?.HandleInventoryChanged();
         InventoryChanged?.Invoke(this);
     }
 

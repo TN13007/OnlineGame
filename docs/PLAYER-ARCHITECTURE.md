@@ -71,6 +71,7 @@ The Domain and Application objects are ordinary C# objects, not Godot Nodes:
 - `PlayerMovementCommand`: source-neutral X/Y direction and target rotation.
 - `IPlayerMotor`: Application output port for movement/stop; receives speed as configuration rather than reading a Godot export.
 - `PlayerRuntime`: application coordinator for movement intent, stale-input timeout and simulation tick; it observes health changes to stop movement.
+- `PlayerWeaponActions`: ordinary C# Player-local coordinator for selected firearm actions and predicted-shot correlation.
 
 ## 3. Ownership and responsibilities
 
@@ -93,8 +94,9 @@ The Domain and Application objects are ordinary C# objects, not Godot Nodes:
 | `PlayerLocalViewAdapter` | Enable local Player/spectator Camera2D | Decide PeerId binding or Player life state |
 | `InventoryItemDefinition` | Authored item identity and MaxStack shared by every instance of one type | Own per-Player quantity, slot membership or runtime state |
 | `WeaponDefinition` | Immutable firearm identity and firing configuration; inherits InventoryItemDefinition | Own cooldown, RNG, owner, raycast or presentation state |
-| `HitscanWeapon` | One runtime firearm instance with a stable InstanceId; owns cooldown timestamps, spread RNG, RayCast2D hit resolution and WeaponPresentation calls | Own authored balance/configuration or Inventory membership |
-| `PlayerInventory` / `PlayerAim` | Own four shared slots, ordered item instances, stack quantities and selected InstanceId; Aim supplies shot origin/direction | Own Bomb objective state, Player identity or network permission |
+| `HitscanWeapon` | One runtime firearm instance implementing `IInventoryItemRuntime` and `IFirearmAction`; owns cooldown timestamps, spread RNG, RayCast2D hit resolution and WeaponPresentation calls | Own authored balance/configuration or Inventory membership |
+| `PlayerInventory` / `PlayerAim` | Inventory owns shared slots, carried entry identity, stack quantities and selected InstanceId; Aim supplies shot origin/direction | Own item-use mechanics, Bomb objective state, Player identity or network permission |
+| `PlayerWeaponActions` | Resolves the selected `IFirearmAction` and correlates predicted/confirmed/rejected shots | Own Inventory membership, item definitions or network sender validation |
 | `MatchAvatarManager` | Create/register/reset/rebind/release Avatar nodes; MatchPlayerId and derived PeerId indexes | Implement Player health/movement rules |
 | `Main` | Compose systems and route lifecycle/gameplay events | Own Player child state or manipulate Avatar lifetime directly |
 
@@ -122,7 +124,7 @@ PlayerRuntime does not know whether a command came from local input or from an R
 ## 5. Damage and elimination flow
 
 1. CombatNetwork validates shot ownership, request sequence/cooldown and sender.
-2. The Host resolves the firearm selected in that Player's Inventory. Its `WeaponDefinition` supplies immutable identity and firing values; the runtime `HitscanWeapon` owns cooldown, random spread state and raycast hit resolution, then calls `IDamageable.TakeDamage` on the hit actor.
+2. PlayerWeaponActions resolves the selected runtime identity from Inventory and invokes its `IFirearmAction`. `WeaponDefinition` supplies immutable firing values; `HitscanWeapon` owns cooldown, random spread state and raycast hit resolution, then calls `IDamageable.TakeDamage` on the hit actor.
 3. PlayerController enforces Host-only mutation, converts the actual post-spread hit direction into the Player-local facing frame, and calls PlayerDamageService.
 4. PlayerDamageService applies the matched Armor pool first, then sends the unabsorbed remainder to PlayerHealthService; PlayerState remains the HP/alive invariant owner.
 5. PlayerHealthService projects health changes through PlayerHealth and emits one depletion notification; PlayerRuntime clears movement when it observes the depleted state.
@@ -168,7 +170,7 @@ MatchPlayerId and ResumeToken are not added to the Player replication contract. 
 ## 8. Lifecycle
 
 - **Construct:** Godot instantiates the Player scene and child adapters.
-- **Ready:** child adapters resolve their required sibling/parent nodes; PlayerController creates PlayerState, PlayerHealthService, ArmorService, PlayerDamageService and the movement-only PlayerRuntime; it initializes motor/Inventory and wires events. Inventory scans the three scene-owned firearm children, validates each WeaponDefinition and stable InstanceId, and starts with Pistol selected.
+- **Ready:** child adapters resolve their required sibling/parent nodes; PlayerController creates PlayerState, PlayerHealthService, ArmorService, PlayerDamageService and the movement-only PlayerRuntime; it initializes motor/Inventory and wires events. Inventory scans scene-owned children exposing `IInventoryItemRuntime`; PlayerWeaponActions is composed after Inventory initialization and routes firearm-specific behavior.
 - **Active:** local InputAdapter only reads when this replica is the connected local owner and the Player is alive. SimulationAdapter only ticks on Host.
 - **Disconnect:** MatchAvatarManager sets `IsOwnerConnected=false` and clears pending movement; health, collision and life state remain unchanged.
 - **Elimination:** PlayerHealthService observes PlayerState reaching zero HP and emits depletion once; PlayerHealth/Presentation/Physics adapters update; PlayerRuntime clears movement; MatchAvatarManager retains the Avatar.
@@ -289,7 +291,7 @@ The following are observations against the current source, not approved implemen
 | Finding | Current evidence | Why it matters | Proposed direction (approval required before code) |
 |---|---|---|---|
 | Actor facade exposes child internals | `PlayerController.ControlBinding`, `Inventory` and `Aim` are public | External consumers can couple to scene structure and adapter implementation | Introduce only narrow actor/capability methods for proven consumers; keep child nodes private where practical |
-| Inventory mixes membership and shot-result bookkeeping | `PlayerInventory` owns `_pendingShots` and forwards Predict/Resolve/Confirm/Reject to `IUsableItem` | Inventory is both carried-item state and a temporary combat presentation correlation store | Decide whether shot prediction/result correlation belongs to a combat/weapon-use boundary; preserve Inventory as membership/quantity/selection owner |
+| Firearm action correlation is separated from Inventory | PlayerWeaponActions owns pending shot IDs and invokes `IFirearmAction`; Inventory provides only internal runtime lookup | Inventory no longer owns firearm behavior or predicted-shot correlation | Add distinct action capabilities for new mechanisms without putting their behavior into Inventory |
 | Player damage pipeline now owns mitigation before HP mutation | `PlayerController.TakeDamage(DamageInfo)` adapts `HitDirection`; `PlayerDamageService` calls `ArmorService` and then `PlayerHealthService` | The synchronous result now distinguishes absorbed Armor damage from HP damage and preserves lethal attribution | Keep the current service boundary; treat sector tie-breaking and odd-damage rounding as temporary test conventions until the owner approves final Armor balance |
 | Generic-looking drop event has one objective-specific consumer | `DropItemRequested` is forwarded to `BombNetwork.SubmitDropBomb` | Name suggests any carried item can be dropped although current behavior is Bomb-specific | Rename or narrow the intent when the relevant approved drop feature is implemented; do not imply voluntary firearm drop exists |
 | Manager relays most Player events | `MatchAvatarManager` exposes Player input, shot, interaction, Inventory and elimination events | Registry/lifecycle and event routing are combined, increasing its knowledge of actor event details | Keep identity mapping and Avatar lifecycle there; consider a small explicit application boundary for cross-feature routing rather than adding more feature logic to the manager |
