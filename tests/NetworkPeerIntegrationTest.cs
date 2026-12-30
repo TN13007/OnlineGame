@@ -603,7 +603,6 @@ public partial class NetworkPeerIntegrationTest : Node
             throw new InvalidOperationException("Client changed its selection to an item it does not own.");
         }
 
-        AddSyntheticMeleeRuntime(GetPlayerForTeam(spawnedPlayers, teamId: 0));
         AddSyntheticMeleeRuntime(localInventoryPlayer);
         WriteMarker(readyFile, "client-invalid-selection-requested");
         GD.Print("E2E_CLIENT_INVENTORY_SELECTION_PASS host_replication=true client_selection=true invalid_item_rejected=true.");
