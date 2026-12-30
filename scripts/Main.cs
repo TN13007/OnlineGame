@@ -185,6 +185,7 @@ public partial class Main : Node2D
             _bombModeController,
             _bombNetwork,
             _matchEconomyNetwork,
+            _combatNetwork,
             _hostPlayerVisibility);
         _roomMatchIntegration = new RoomMatchIntegrationController(
             _roomLobby, _networkConnection, _matchController, _roundController, _avatarManager,
@@ -384,39 +385,7 @@ public partial class Main : Node2D
 
     private void OnPeerDisconnected(long peerId)
     {
-        if (!_networkConnection.IsServer)
-        {
-            return;
-        }
-
-        int disconnectedPeerId = (int)peerId;
-        _hostPlayerVisibility.RemovePeer(disconnectedPeerId);
-        _combatNetwork.ForgetPlayer(disconnectedPeerId);
-        if (_matchController.TryGetMatchPlayerId(disconnectedPeerId, out int matchPlayerId))
-        {
-            Vector2 lastPosition = Vector2.Zero;
-            if (_avatarManager.TryGetByPeerId(disconnectedPeerId, out PlayerController? avatar)
-                && avatar is not null)
-            {
-                lastPosition = avatar.GlobalPosition;
-            }
-
-            _bombModeController.NotifyParticipantUnavailable(matchPlayerId, lastPosition);
-        }
-
-        _bombNetwork.ForgetPeer(disconnectedPeerId);
-
-        // This is one remote participant leaving the host; it must not tear down the host session.
-        bool playerReserved = _roomLobby.RemovePeer(disconnectedPeerId);
-        if (playerReserved)
-        {
-            _avatarManager.SuspendByPeerId(disconnectedPeerId);
-        }
-        else
-        {
-            _avatarManager.ReleaseByPeerId(disconnectedPeerId);
-        }
-
+        _roomPlayerIntegration.HandlePeerDisconnected((int)peerId);
         UpdateSessionStatus();
     }
 
