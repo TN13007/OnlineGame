@@ -57,7 +57,6 @@ Do not turn a maintainability concern or coverage gap into a bug without reprodu
 | AA-06 | P2 | Coverage gap | Some network feature RPCs lack full multi-process acceptance evidence | Networking docs distinguish existing loopback tests from Bomb RPC and physical-network/manual coverage. | Add targeted QA coverage only when the feature is ready; do not claim untested paths pass. |
 | AA-07 | P2 | Documentation drift (resolved by this PR) | Several subsystem references retained the pre-PR #106/#107 baseline SHA after the integrated source changed | The audit and Project Status point to `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc`; this PR synchronizes the remaining subsystem metadata and updates the Player damage flow. | Keep baseline metadata synchronized whenever source changes alter the documented subsystem contract. |
 | AA-08 | P3 | Future capability gap | Generic dynamic Item world-transfer and replication contracts are incomplete | Approved firearm drop/loot and utility work is tracked in the existing #74 child Issues. | Do not build a generic item framework now; implement each approved lifecycle through the smallest shared contract justified by actual items. |
-
 | AA-09 | P1 | Resolved | BombNetwork snapshot watermark was cleared on duplicate Match-active notifications | Room resync can emit duplicate `MatchActiveChanged`; `SetMatchActive` previously reset the received epoch/Round watermark even when the state was unchanged. | `SetMatchActive` is now idempotent; lifecycle regression checks duplicate activation and real deactivation. |
 
 ## 4. Quality-attribute summary
@@ -79,11 +78,10 @@ Do not turn a maintainability concern or coverage gap into a bug without reprodu
 
 ## 5. Recommended order
 
-1. **AA-01:** fix and test CombatNetwork peer-cache cleanup. It is a narrow lifecycle omission with a concrete API already present.
-2. **AA-02:** decide and test Inventory epoch lifetime across disconnect, reconnect and Host restart. Do not change epoch semantics without confirming the session contract.
-3. **AA-03:** retain the documented fail-closed Match/Economy settlement behavior and verify its terminal state. Do not add rollback or a transaction abstraction unless the owner requires a different payout guarantee.
-4. Continue Main/RoomLobby maintainability work under existing Epic #68; do not duplicate its backlog.
-5. Add Bomb/Item/physical-network acceptance as focused QA work when the corresponding gameplay increment is ready.
+1. **AA-01, AA-02 and AA-09:** resolved by the network lifecycle cleanup; retain their regression assertions in the existing Godot lifecycle harness.
+2. **AA-03:** preserve the documented fail-closed Match/Economy settlement behavior unless the owner requires a stronger payout guarantee. Do not add rollback or a transaction abstraction by default.
+3. Continue Main/RoomLobby maintainability work under existing Epic #68, one cohesive boundary at a time; do not duplicate its backlog.
+4. Add Bomb RPC, Item transfer and physical-network acceptance as focused QA work when the corresponding gameplay increment is ready.
 
 ## 6. Boundaries and non-goals
 
