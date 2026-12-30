@@ -1,10 +1,10 @@
-public readonly struct PlayerMovementCommand
+public readonly struct CharacterMovementCommand
 {
     public float DirectionX { get; }
     public float DirectionY { get; }
     public float TargetRotation { get; }
 
-    public PlayerMovementCommand(float directionX, float directionY, float targetRotation)
+    public CharacterMovementCommand(float directionX, float directionY, float targetRotation)
     {
         DirectionX = directionX;
         DirectionY = directionY;
@@ -16,8 +16,8 @@ public readonly struct PlayerMovementCommand
         && float.IsFinite(DirectionY)
         && float.IsFinite(TargetRotation);
 
-    public static PlayerMovementCommand Neutral(float rotation = 0.0f)
+    public static CharacterMovementCommand Neutral(float rotation = 0.0f)
     {
-        return new PlayerMovementCommand(0.0f, 0.0f, rotation);
+        return new CharacterMovementCommand(0.0f, 0.0f, rotation);
     }
 }

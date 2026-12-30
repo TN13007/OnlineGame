@@ -1,25 +1,25 @@
 using System;
 
-public sealed class PlayerHealthService
+public sealed class CharacterHealthService
 {
-    private readonly PlayerState _state;
+    private readonly CharacterState _state;
 
     public int CurrentHealth => _state.CurrentHealth;
     public int MaximumHealth => _state.MaximumHealth;
     public bool IsAlive => _state.IsAlive;
-    public PlayerConfiguration Configuration => _state.Configuration;
+    public CharacterConfiguration Configuration => _state.Configuration;
 
     public event Action<int, int>? HealthChanged;
     public event Action? Depleted;
 
-    public PlayerHealthService(PlayerState state)
+    public CharacterHealthService(CharacterState state)
     {
         _state = state ?? throw new ArgumentNullException(nameof(state));
     }
 
-    public PlayerDamageResult ApplyDamage(int amount)
+    public CharacterDamageResult ApplyDamage(int amount)
     {
-        PlayerDamageResult result = _state.ApplyDamage(amount);
+        CharacterDamageResult result = _state.ApplyDamage(amount);
         if (!result.Changed)
         {
             return result;

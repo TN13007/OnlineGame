@@ -1,24 +1,24 @@
 using System;
 
-public sealed class PlayerRuntime
+public sealed class CharacterRuntime
 {
     private const float InputTimeoutSeconds = 0.3f;
 
-    private readonly PlayerHealthService _health;
-    private readonly IPlayerMotor _motor;
+    private readonly CharacterHealthService _health;
+    private readonly ICharacterMotor _motor;
     private float _directionX;
     private float _directionY;
     private float _targetRotation;
     private float _secondsSinceInput = InputTimeoutSeconds;
 
-    public PlayerRuntime(PlayerHealthService health, IPlayerMotor motor)
+    public CharacterRuntime(CharacterHealthService health, ICharacterMotor motor)
     {
         _health = health ?? throw new ArgumentNullException(nameof(health));
         _motor = motor ?? throw new ArgumentNullException(nameof(motor));
         _health.HealthChanged += OnHealthChanged;
     }
 
-    public bool ReceiveMovement(PlayerMovementCommand command)
+    public bool ReceiveMovement(CharacterMovementCommand command)
     {
         if (!_health.IsAlive || !command.IsFinite)
         {

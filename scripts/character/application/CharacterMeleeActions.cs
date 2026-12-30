@@ -5,12 +5,12 @@ using Godot;
 /// Coordinates the selected melee capability and correlates local predicted attacks.
 /// It does not own Inventory membership or network sender validation.
 /// </summary>
-public sealed class PlayerMeleeActions
+public sealed class CharacterMeleeActions
 {
-    private readonly PlayerInventory _inventory;
+    private readonly CharacterInventory _inventory;
     private readonly Dictionary<long, IMeleeAction> _pendingAttacks = new();
 
-    public PlayerMeleeActions(PlayerInventory inventory)
+    public CharacterMeleeActions(CharacterInventory inventory)
     {
         _inventory = inventory;
     }

@@ -6,12 +6,12 @@ using Godot;
 /// Owns Player-local firearm action routing and shot-prediction correlation.
 /// Inventory remains responsible only for carried membership and selection.
 /// </summary>
-public sealed class PlayerWeaponActions
+public sealed class CharacterWeaponActions
 {
-    private readonly PlayerInventory _inventory;
+    private readonly CharacterInventory _inventory;
     private readonly Dictionary<long, IFirearmAction> _pendingShots = new();
 
-    public PlayerWeaponActions(PlayerInventory inventory)
+    public CharacterWeaponActions(CharacterInventory inventory)
     {
         _inventory = inventory ?? throw new ArgumentNullException(nameof(inventory));
     }

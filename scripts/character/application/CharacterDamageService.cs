@@ -1,17 +1,17 @@
 using System;
 
-public sealed class PlayerDamageService
+public sealed class CharacterDamageService
 {
     private readonly ArmorService _armor;
-    private readonly PlayerHealthService _health;
+    private readonly CharacterHealthService _health;
 
-    public PlayerDamageService(ArmorService armor, PlayerHealthService health)
+    public CharacterDamageService(ArmorService armor, CharacterHealthService health)
     {
         _armor = armor ?? throw new ArgumentNullException(nameof(armor));
         _health = health ?? throw new ArgumentNullException(nameof(health));
     }
 
-    public DamageApplicationResult ApplyDamage(PlayerDamageCommand command)
+    public DamageApplicationResult ApplyDamage(CharacterDamageCommand command)
     {
         int requestedDamage = Math.Max(command.Amount, 0);
         int previousHealth = _health.CurrentHealth;
@@ -25,7 +25,7 @@ public sealed class PlayerDamageService
             command.LocalIncomingY);
         ArmorDamageResult armorResult = _armor.ApplyDamage(requestedDamage, direction);
         int remainingDamage = requestedDamage - armorResult.AbsorbedDamage;
-        PlayerDamageResult healthResult = _health.ApplyDamage(remainingDamage);
+        CharacterDamageResult healthResult = _health.ApplyDamage(remainingDamage);
 
         return new DamageApplicationResult(
             requestedDamage,
