@@ -9,7 +9,7 @@ using Godot;
 public partial class MatchCharacterManager : Node
 {
     private PackedScene? _characterScene;
-    private MulticharacterSpawner? _characterSpawner;
+    private MultiplayerSpawner? _characterSpawner;
     private Node2D? _spawnedCharacters;
     private int _maximumPlayersPerTeam;
     private bool _initialized;
@@ -37,7 +37,7 @@ public partial class MatchCharacterManager : Node
 
     public void Initialize(
         PackedScene characterScene,
-        MulticharacterSpawner characterSpawner,
+        MultiplayerSpawner characterSpawner,
         Node2D spawnedCharacters,
         int maximumPlayersPerTeam)
     {

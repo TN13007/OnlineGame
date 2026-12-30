@@ -6,11 +6,11 @@ using Godot;
 /// </summary>
 public partial class CharacterMovementNetwork : Node
 {
-    private Func<int, CharacterController?>? _resolvePlayer;
+    private Func<int, CharacterController?>? _resolveCharacter;
 
-    public void Initialize(Func<int, CharacterController?> resolvePlayer)
+    public void Initialize(Func<int, CharacterController?> resolveCharacter)
     {
-        _resolvePlayer = resolvePlayer ?? throw new ArgumentNullException(nameof(resolvePlayer));
+        _resolveCharacter = resolveCharacter ?? throw new ArgumentNullException(nameof(resolveCharacter));
     }
 
     public void SubmitInput(
@@ -18,7 +18,7 @@ public partial class CharacterMovementNetwork : Node
         Vector2 localDirection,
         float targetRotation)
     {
-        if (_resolvePlayer is null
+        if (_resolveCharacter is null
             || !Multiplayer.HasMultiplayerPeer()
             || !player.ControlBinding.IsLocalOwner
             || !player.ControlBinding.IsOwnerConnected
@@ -42,7 +42,7 @@ public partial class CharacterMovementNetwork : Node
         TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered)]
     private void SubmitPlayerInput(Vector2 localDirection, float targetRotation)
     {
-        if (_resolvePlayer is null
+        if (_resolveCharacter is null
             || !Multiplayer.HasMultiplayerPeer()
             || !Multiplayer.IsServer())
         {
@@ -50,7 +50,7 @@ public partial class CharacterMovementNetwork : Node
         }
 
         int senderPeerId = Multiplayer.GetRemoteSenderId();
-        if (_resolvePlayer(senderPeerId) is not CharacterController player
+        if (_resolveCharacter(senderPeerId) is not CharacterController player
             || player.ControlBinding.OwnerPeerId != senderPeerId
             || !player.ControlBinding.IsOwnerConnected
             || !player.IsAlive)

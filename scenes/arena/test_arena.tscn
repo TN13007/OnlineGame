@@ -633,4 +633,4 @@ position = Vector2(0, 0)
 
 [node name="BombWorldObject" parent="." instance=ExtResource("3_bomb_object")]
 
-[node name="SpawnedPlayers" type="Node2D" parent="."]
+[node name="SpawnedCharacters" type="Node2D" parent="."]

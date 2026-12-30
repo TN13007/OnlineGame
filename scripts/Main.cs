@@ -99,12 +99,12 @@ public partial class Main : Node2D
             return;
         }
 
-        MultiplayerSpawner playerSpawner = GetNode<MultiplayerSpawner>("PlayerSpawner");
+        MultiplayerSpawner playerSpawner = GetNode<MultiplayerSpawner>("CharacterSpawner");
         _arenaRoot = GetNode<Node2D>("TestArena");
         _visionMapSettings = _arenaRoot.GetNodeOrNull<VisionMapSettings>("VisionSettings");
         _localVisionAdapter = GetNode<LocalVisionAdapter>("LocalVision");
         _hostPlayerVisibility = GetNode<HostPlayerVisibilityCoordinator>("HostPlayerVisibility");
-        Node2D spawnedPlayers = GetNode<Node2D>("TestArena/SpawnedPlayers");
+        Node2D spawnedPlayers = GetNode<Node2D>("TestArena/SpawnedCharacters");
         _characterManager = GetNode<MatchCharacterManager>("MatchCharacterManager");
         _combatNetwork = GetNode<CombatNetwork>("CombatNetwork");
         _matchEconomyNetwork = GetNode<MatchEconomyNetwork>("MatchEconomyNetwork");

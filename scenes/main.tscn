@@ -4,16 +4,16 @@
 [ext_resource type="Script" path="res://scripts/Main.cs" id="2_main"]
 [ext_resource type="Script" path="res://scripts/combat/CombatNetwork.cs" id="3_combat_network"]
 [ext_resource type="Script" path="res://scripts/network/NetworkConnection.cs" id="7_network_connection"]
-[ext_resource type="Script" path="res://scripts/network/PlayerMovementNetwork.cs" id="8_player_movement_network"]
+[ext_resource type="Script" path="res://scripts/network/CharacterMovementNetwork.cs" id="8_character_movement_network"]
 [ext_resource type="PackedScene" path="res://scenes/ui/room_lobby.tscn" id="4_room_lobby"]
 [ext_resource type="Script" path="res://scripts/round/RoundController.cs" id="5_round_controller"]
 [ext_resource type="Script" path="res://scripts/round/GameState.cs" id="6_game_state"]
 [ext_resource type="Script" path="res://scripts/match/MatchController.cs" id="9_match_controller"]
 [ext_resource type="Script" path="res://scripts/round/ArenaState.cs" id="10_arena_state"]
-[ext_resource type="Script" path="res://scripts/match/MatchAvatarManager.cs" id="11_match_avatar_manager"]
+[ext_resource type="Script" path="res://scripts/match/MatchCharacterManager.cs" id="11_match_character_manager"]
 [ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombNetwork.cs" id="12_bomb_network"]
 [ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombModeController.cs" id="13_bomb_mode"]
-[ext_resource type="Script" path="res://scripts/network/PlayerInventoryNetwork.cs" id="14_inventory_network"]
+[ext_resource type="Script" path="res://scripts/network/CharacterInventoryNetwork.cs" id="14_character_inventory_network"]
 [ext_resource type="Script" path="res://scripts/network/MatchEconomyNetwork.cs" id="20_economy_network"]
 [ext_resource type="Script" path="res://scripts/vision/LocalVisionAdapter.cs" id="15_local_vision"]
 [ext_resource type="Script" path="res://scripts/vision/VisionController.cs" id="16_vision_controller"]
@@ -27,11 +27,11 @@ script = ExtResource("2_main")
 
 [node name="TestArena" parent="." instance=ExtResource("1_arena")]
 
-[node name="PlayerSpawner" type="MultiplayerSpawner" parent="."]
-spawn_path = NodePath("../TestArena/SpawnedPlayers")
+[node name="CharacterSpawner" type="MultiplayerSpawner" parent="."]
+spawn_path = NodePath("../TestArena/SpawnedCharacters")
 spawn_limit = 12
 
-[node name="MatchAvatarManager" type="Node" parent="."]
+[node name="MatchCharacterManager" type="Node" parent="."]
 script = ExtResource("11_match_avatar_manager")
 
 [node name="LocalVision" type="Node" parent="."]
@@ -64,7 +64,7 @@ script = ExtResource("3_combat_network")
 [node name="NetworkConnection" type="Node" parent="."]
 script = ExtResource("7_network_connection")
 
-[node name="PlayerMovementNetwork" type="Node" parent="."]
+[node name="CharacterMovementNetwork" type="Node" parent="."]
 script = ExtResource("8_player_movement_network")
 
 [node name="GameState" type="Node" parent="."]
@@ -86,7 +86,7 @@ script = ExtResource("12_bomb_network")
 [node name="BombModeController" type="Node" parent="."]
 script = ExtResource("13_bomb_mode")
 
-[node name="PlayerInventoryNetwork" type="Node" parent="."]
+[node name="CharacterInventoryNetwork" type="Node" parent="."]
 script = ExtResource("14_inventory_network")
 
 [node name="MatchEconomyNetwork" type="Node" parent="."]

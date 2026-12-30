@@ -8,13 +8,13 @@ public partial class CharacterInventoryNetwork : Node
 {
     private const int ServerPeerId = 1;
 
-    private MatchCharacterManager? _avatarManager;
+    private MatchCharacterManager? _characterManager;
     private bool _matchActive;
     private int _matchEpoch;
 
-    public void Initialize(MatchCharacterManager avatarManager)
+    public void Initialize(MatchCharacterManager characterManager)
     {
-        _avatarManager = avatarManager;
+        _characterManager = characterManager;
     }
 
     public void SetMatchActive(bool active)
@@ -45,7 +45,7 @@ public partial class CharacterInventoryNetwork : Node
     public void SubmitSelection(CharacterController player, string instanceId)
     {
         if (!_matchActive
-            || _avatarManager is null
+            || _characterManager is null
             || !Multiplayer.HasMultiplayerPeer()
             || player is null
             || !GodotObject.IsInstanceValid(player)
@@ -97,7 +97,7 @@ public partial class CharacterInventoryNetwork : Node
             || senderPeerId <= 0
             || matchEpoch <= 0
             || matchEpoch != _matchEpoch
-            || _avatarManager?.ResolvePlayer(senderPeerId) is not CharacterController player
+            || _characterManager?.ResolveCharacter(senderPeerId) is not CharacterController player
             || player.ControlBinding.OwnerPeerId != senderPeerId
             || !player.ControlBinding.IsOwnerConnected
             || !player.IsAlive)
