@@ -24,6 +24,7 @@ public partial class MatchAvatarManager : Node
     public event Action<PlayerController, bool>? PlayerCameraActiveChanged;
     public event Action<PlayerController, Vector2, float>? PlayerInputUpdated;
     public event Action<PlayerController, long, float>? PlayerShotRequested;
+    public event Action<PlayerController, long, float>? PlayerMeleeAttackRequested;
     public event Action<PlayerController, bool>? PlayerInteractUpdated;
     public event Action<PlayerController, string>? PlayerInventoryItemSelectionRequested;
     public event Action<PlayerController>? PlayerInventoryChanged;
@@ -331,6 +332,7 @@ public partial class MatchAvatarManager : Node
             player.CameraActiveChanged += OnPlayerCameraActiveChanged;
             player.InputUpdated += OnPlayerInputUpdated;
             player.ShotRequested += OnPlayerShotRequested;
+            player.MeleeAttackRequested += OnPlayerMeleeAttackRequested;
             player.InteractUpdated += OnPlayerInteractUpdated;
             player.InventoryItemSelectionRequested += OnPlayerInventoryItemSelectionRequested;
             player.InventoryChanged += OnPlayerInventoryChanged;
@@ -395,6 +397,7 @@ public partial class MatchAvatarManager : Node
             player.CameraActiveChanged -= OnPlayerCameraActiveChanged;
             player.InputUpdated -= OnPlayerInputUpdated;
             player.ShotRequested -= OnPlayerShotRequested;
+            player.MeleeAttackRequested -= OnPlayerMeleeAttackRequested;
             player.InteractUpdated -= OnPlayerInteractUpdated;
             player.InventoryItemSelectionRequested -= OnPlayerInventoryItemSelectionRequested;
             player.InventoryChanged -= OnPlayerInventoryChanged;
@@ -502,6 +505,11 @@ public partial class MatchAvatarManager : Node
     private void OnPlayerShotRequested(PlayerController player, long shotId, float aimRotation)
     {
         PlayerShotRequested?.Invoke(player, shotId, aimRotation);
+    }
+
+    private void OnPlayerMeleeAttackRequested(PlayerController player, long attackId, float aimRotation)
+    {
+        PlayerMeleeAttackRequested?.Invoke(player, attackId, aimRotation);
     }
 
     private void OnPlayerInteractUpdated(PlayerController player, bool isHoldingInteract)

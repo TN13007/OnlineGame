@@ -20,6 +20,7 @@ public partial class PlayerInputAdapter : Node
     private bool _stopping;
     private float _requestedRotation;
     private long _nextShotId;
+    private long _nextMeleeAttackId;
     private bool _interactHeld;
     private double _interactHeartbeatElapsed;
 
@@ -27,6 +28,7 @@ public partial class PlayerInputAdapter : Node
 
     public event Action<Vector2, float>? MovementUpdated;
     public event Action<long, float>? ShotRequested;
+    public event Action<long, float>? MeleeAttackRequested;
     public event Action<bool>? InteractUpdated;
     public event Action<string>? InventoryItemSelectionRequested;
     public event Action? DropItemRequested;
@@ -117,7 +119,12 @@ public partial class PlayerInputAdapter : Node
 
         if (@event.IsActionPressed("fire"))
         {
-            if (_inventory?.IsSelectedAutomatic != true)
+            if (_player?.IsSelectedWeaponMelee == true)
+            {
+                RequestMeleeAttack();
+            }
+            else if (_player?.IsSelectedWeaponFirearm == true
+                && _player.IsSelectedWeaponAutomatic != true)
             {
                 RequestShot();
             }
@@ -153,7 +160,7 @@ public partial class PlayerInputAdapter : Node
 
         if (_captureRequested
             && Input.MouseMode == Input.MouseModeEnum.Captured
-            && _inventory?.IsSelectedAutomatic == true
+            && _player?.IsSelectedWeaponAutomatic == true
             && Input.IsActionPressed("fire"))
         {
             RequestShot();
@@ -260,13 +267,29 @@ public partial class PlayerInputAdapter : Node
 
     private void RequestShot()
     {
-        if (_aim is null || _inventory is null) return;
+        if (_aim is null || _player is null) return;
         long shotId = ++_nextShotId;
         Vector2 origin = _aim.GetOrigin();
         Vector2 direction = _aim.GetDirection(_requestedRotation);
-        if (_inventory.PredictShot(shotId, origin, direction))
+        if (_player.PredictShot(shotId, origin, direction))
         {
             ShotRequested?.Invoke(shotId, _requestedRotation);
+        }
+    }
+
+    private void RequestMeleeAttack()
+    {
+        if (_aim is null || _player is null)
+        {
+            return;
+        }
+
+        long attackId = ++_nextMeleeAttackId;
+        Vector2 origin = _aim.GetOrigin();
+        Vector2 direction = _aim.GetDirection(_requestedRotation);
+        if (_player.PredictMeleeAttack(attackId, origin, direction))
+        {
+            MeleeAttackRequested?.Invoke(attackId, _requestedRotation);
         }
     }
 

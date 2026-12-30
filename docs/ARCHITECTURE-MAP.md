@@ -33,8 +33,13 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 | Player movement command buffering and stale-input timeout | `PlayerRuntime` | `PlayerSimulationAdapter` ticks it; `PlayerMovement` implements `IPlayerMotor` |
 | Player's four shared carried-item slots, item instances, stack quantities and selected `InstanceId` | `PlayerInventory` | Accepts item intents and projects carried entries; it does not own Bomb objective state or network permission |
 | Authored item identity, display name and stack limit | `InventoryItemDefinition` Resource | Shared item-type definition; it does not own per-Player quantity or slot membership |
-| Authored firearm identity and firing configuration | `WeaponDefinition` Resource | Extends `InventoryItemDefinition`; it does not own runtime cooldown, random state or hit resolution |
-| Firearm runtime cooldown, spread RNG, raycast and hit resolution | Selected `HitscanWeapon` instance | Reads its `WeaponDefinition`; it does not own Inventory membership or selection |
+| Authored weapon identity and non-stackable rule | `WeaponDefinition` Resource | Extends `InventoryItemDefinition`; behavior configuration lives in specialized definitions |
+| Authored hitscan firearm configuration | `FirearmDefinition` Resource | Defines firing mode/damage/range/cadence/spread; no per-instance state |
+| Authored melee configuration | `MeleeWeaponDefinition` Resource | Defines damage/reach/hit radius/cooldown; no per-instance state |
+| Weapon definition lookup and duplicate-ID validation | `WeaponCatalog` Resource | Resolves authored definitions by ItemId; does not create or own runtime Nodes |
+| Firearm runtime cooldown, spread RNG, raycast and hit resolution | Selected `HitscanWeapon` instance | Reads its `FirearmDefinition`; it does not own Inventory membership or selection |
+| Melee cooldown, ShapeCast2D sweep and hit resolution | Selected `MeleeWeaponRuntime` instance | Reads its `MeleeWeaponDefinition`; nearest collision blocks anything behind it; Host submits damage through `IDamageable` |
+| Player-local pending melee correlation | `PlayerMeleeActions` | Resolves the selected `IMeleeAction`; does not own Inventory membership or network sender validation |
 | Bomb carrier/objective state and transitions | `BombObjectiveRuntime` / `BombObjectiveState` | BombModeController supplies trusted actor/map facts; Inventory mirrors carrier membership only |
 | Bomb-specific ordered Round result and objective/clock priority | `BombRoundRuntime` / `BombRoundOutcomeEvaluator` | BombModeController passes team-continuation facts and commits the returned RoundResult to RoundController |
 
@@ -121,7 +126,7 @@ MatchAvatarManager (Avatar lifetime and indexes)
     ├── PlayerLocalViewAdapter
     └── PlayerInventory
         ├── AimOrigin / PlayerAim
-        ├── Weapons (Pistol, Light Rifle, Sniper runtime instances backed by WeaponDefinition Resources)
+        ├── ItemRuntimes (Pistol + permanent Dagger defaults; other firearm definitions are catalog content, with shared hitscan runtime)
         └── Four shared slots (firearms, stackable entries and optional virtual Bomb)
 ```
 
@@ -148,7 +153,8 @@ MatchAvatarManager (Avatar lifetime and indexes)
 
 - Movement: PlayerInputAdapter → PlayerController event → MatchAvatarManager event forwarding → Main → PlayerMovementNetwork. Host validates sender/Avatar and sends a normalized command to PlayerRuntime; SimulationAdapter ticks the runtime and PlayerMovement applies the motor output. MultiplayerSynchronizer replicates authoritative transforms.
 - Inventory selection: local input produces a selected `InstanceId` intent. Main routes it to PlayerInventoryNetwork. Host validates match epoch, authenticated sender, alive/connected Player and current Inventory membership. `SelectedItemInstanceId` is replicated through the existing Player MultiplayerSynchronizer.
-- Combat: client sends shot ID and aim rotation, not a claimed weapon identity. CombatNetwork validates sender/request sequence/rate and asks the Host Player to resolve its currently selected Inventory firearm. `WeaponDefinition` supplies authored firing values; the selected `HitscanWeapon` instance owns runtime cooldown, spread RNG, raycast and hit resolution. Results/effects are replicated or presented.
+- Combat: client sends shot ID and aim rotation, not a claimed weapon identity. CombatNetwork validates sender/request sequence/rate and asks the Host Player to resolve its currently selected Inventory firearm. `FirearmDefinition` supplies authored firing values; the selected `HitscanWeapon` instance owns runtime cooldown, spread RNG, raycast and hit resolution. Results/effects are replicated or presented.
+- Melee (stacked weapon-content candidate): Client sends attack ID and aim rotation only. CombatNetwork authenticates the peer; PlayerController returns selected melee InstanceId, Host origin and result together; `PlayerMeleeActions` resolves the selected `IMeleeAction`; `MeleeWeaponRuntime` sweeps `ShapeCast2D`, stops at the nearest collider and submits damage through `IDamageable`. Test-only E2E verifies hit attribution, wall blocking and out-of-range rejection; production Dagger uses a separately authored provisional profile.
 - PlayerState does not know PeerId, Room, Match, InputMap or Godot. Do not push those concerns inward to make an interaction shortcut.
 
 ### Bomb pickup, drop, plant and defuse
@@ -216,7 +222,7 @@ Keep these acceptance gaps open in their relevant Issues. CI/build is not manual
 - `MatchController` creates `MatchEconomyRuntime` only when a candidate MatchRoster is successfully committed. Each MatchPlayerId receives an independent $800 wallet. The runtime is not attached to PlayerController or Avatar and is cleared by EndMatch/ResetSession.
 - `MatchEconomyRuntime` owns balances, pending personal rewards, Team loss streaks and settled Round identities. It does not own Match score, Round phase, Combat, Bomb, Inventory or UI.
 - `RoundController.GetPayoutEligibleMatchPlayerIds()` supplies the active Round's non-Forfeited participant identities. Economy does not blindly pay the full MatchRoster. A valid disconnected reservation remains a participant; terminal Forfeit removes payout eligibility.
-- `CombatNetwork` resolves the authenticated shooter to MatchPlayerId on the Host and passes that identity into the selected authoritative item. `HitscanWeapon` supplies its actual `WeaponDefinition.ItemId` in `DamageInfo`. `PlayerController` forwards lethal damage context before elimination; `MatchAvatarManager` maps the victim back to MatchPlayerId and Main records the reward against the active Round.
+- `CombatNetwork` resolves the authenticated shooter to MatchPlayerId on the Host and passes that identity into the selected authoritative item. `HitscanWeapon` supplies its actual `FirearmDefinition.ItemId` in `DamageInfo`. `PlayerController` forwards lethal damage context before elimination; `MatchAvatarManager` maps the victim back to MatchPlayerId and Main records the reward against the active Round.
 - `BombObjectiveRuntime` captures the successful Plant/Defuse actor before clearing carrier/interactor state. `BombModeController` forwards that action identity; Main records the approved reward against the active Round.
 - Main calls `MatchController.RecordRoundResult(result)` first. Only an accepted result is passed with the RoundController participant list to Economy settlement. Duplicate result/action events and events after the active Round are rejected.
 - `MatchEconomyNetwork` is a separate scene-level network adapter. It uses reliable Authority RPCs and `RpcId` to send each balance only to the owning current PeerId. Wallets are never placed in RoomSnapshot, Player MultiplayerSynchronizer state or a broadcast economy snapshot. A Match epoch rejects stale balance updates; reconnect republishes the same MatchPlayer wallet after PeerId rebinding.

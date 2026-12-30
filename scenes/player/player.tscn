@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/PlayerController.cs" id="1_controller"]
 [ext_resource type="Script" path="res://scripts/player/PlayerMovement.cs" id="2_movement"]
@@ -6,8 +6,7 @@
 [ext_resource type="Script" path="res://scripts/player/PlayerAim.cs" id="4_aim"]
 [ext_resource type="Script" path="res://scripts/player/PlayerHealth.cs" id="5_health"]
 [ext_resource type="PackedScene" path="res://scenes/items/pistol.tscn" id="7_pistol"]
-[ext_resource type="PackedScene" path="res://scenes/items/light_rifle.tscn" id="14_light_rifle"]
-[ext_resource type="PackedScene" path="res://scenes/items/sniper.tscn" id="15_sniper"]
+[ext_resource type="PackedScene" path="res://scenes/items/dagger.tscn" id="17_dagger"]
 [ext_resource type="Resource" path="res://resources/items/bomb.tres" id="16_bomb_definition"]
 [ext_resource type="Script" path="res://scripts/player/adapters/PlayerControlBinding.cs" id="8_binding"]
 [ext_resource type="Script" path="res://scripts/player/adapters/PlayerInputAdapter.cs" id="9_input"]
@@ -80,13 +79,11 @@ BombDefinition = ExtResource("16_bomb_definition")
 [node name="AimOrigin" type="Marker2D" parent="Inventory"]
 script = ExtResource("4_aim")
 
-[node name="Weapons" type="Node2D" parent="Inventory"]
+[node name="ItemRuntimes" type="Node2D" parent="Inventory"]
 
-[node name="Pistol" parent="Inventory/Weapons" instance=ExtResource("7_pistol")]
+[node name="Pistol" parent="Inventory/ItemRuntimes" instance=ExtResource("7_pistol")]
 
-[node name="LightRifle" parent="Inventory/Weapons" instance=ExtResource("14_light_rifle")]
-
-[node name="Sniper" parent="Inventory/Weapons" instance=ExtResource("15_sniper")]
+[node name="Dagger" parent="Inventory/ItemRuntimes" instance=ExtResource("17_dagger")]
 
 [node name="Health" type="Node" parent="."]
 script = ExtResource("5_health")
@@ -101,7 +98,7 @@ offset_right = 28.0
 offset_bottom = -22.0
 z_index = 2
 horizontal_alignment = 1
-text = "HP 3"
+text = "HP 100"
 
 [node name="Body" type="Polygon2D" parent="Presentation"]
 polygon = PackedVector2Array(0, -16, 6.1, -14.8, 11.3, -11.3, 14.8, -6.1, 16, 0, 14.8, 6.1, 11.3, 11.3, 6.1, 14.8, 0, 16, -6.1, 14.8, -11.3, 11.3, -14.8, 6.1, -16, 0, -14.8, -6.1, -11.3, -11.3, -6.1, -14.8)

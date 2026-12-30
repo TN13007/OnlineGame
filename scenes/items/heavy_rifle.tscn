@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/items/hitscan_weapon.tscn" id="1_runtime"]
+[ext_resource type="Resource" path="res://resources/weapons/heavy_rifle.tres" id="2_definition"]
+
+[node name="HeavyRifle" instance=ExtResource("1_runtime")]
+Definition = ExtResource("2_definition")
+InstanceId = "heavy_rifle_template"

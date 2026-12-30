@@ -1,13 +1,15 @@
 using Godot;
 
 /// <summary>
-/// Host-authoritative hitscan runtime. Authored identity and firing values come from
-/// WeaponDefinition; presentation remains a separate child component.
+/// Host-authoritative hitscan runtime. Authored firing values come from
+/// FirearmDefinition; presentation remains a separate child component.
 /// </summary>
-public partial class HitscanWeapon : Node2D, IUsableItem
+public partial class HitscanWeapon : Node2D, IInventoryItemRuntime, IPlayerOwnedItemRuntime, IFirearmAction
 {
+    // Keep aligned with PlayerConfiguration.DefaultMoveSpeed; full-speed movement applies the authored maximum penalty.
+    private const float MovementReferenceSpeed = 240.0f;
     [Export]
-    public WeaponDefinition? Definition { get; set; }
+    public FirearmDefinition? Definition { get; set; }
 
     [Export]
     public string InstanceId { get; set; } = string.Empty;
@@ -27,6 +29,8 @@ public partial class HitscanWeapon : Node2D, IUsableItem
     private double _lastAuthoritativeShotTime = -1000.0;
     private double _lastPredictedShotTime = -1000.0;
     private readonly RandomNumberGenerator _rng = new();
+    private float _currentRecoilDegrees;
+    private double _lastRecoilUpdateTime;
     private bool _hasValidDefinition;
 
     public override void _Ready()
@@ -44,17 +48,21 @@ public partial class HitscanWeapon : Node2D, IUsableItem
 
         if (Definition is null)
         {
-            GD.PushError($"HitscanWeapon at {GetPath()} requires a WeaponDefinition resource.");
+            GD.PushError($"HitscanWeapon at {GetPath()} requires a FirearmDefinition resource.");
             return;
         }
 
         if (!Definition.TryValidate(out string error))
         {
-            GD.PushError($"HitscanWeapon at {GetPath()} has an invalid WeaponDefinition: {error}");
+            GD.PushError($"HitscanWeapon at {GetPath()} has an invalid FirearmDefinition: {error}");
             return;
         }
 
         _hasValidDefinition = true;
+        _presentation.Configure(
+            Definition.PresentationTint,
+            Definition.ShotSound,
+            Definition.ShotPitchScale);
         _weaponRay.TargetPosition = new Vector2(0.0f, -Definition.Range);
         ApplyOwnerException();
     }
@@ -116,7 +124,7 @@ public partial class HitscanWeapon : Node2D, IUsableItem
             return ShotResult.NotFired;
         }
 
-        Vector2 shotDirection = ApplySpread(direction.Normalized());
+        Vector2 shotDirection = ApplySpread(direction.Normalized(), now);
         ShotResult result = ResolveHit(origin, shotDirection, sourceMatchPlayerId);
         _lastAuthoritativeShotTime = now;
         return result;
@@ -147,9 +155,32 @@ public partial class HitscanWeapon : Node2D, IUsableItem
         _weaponRay.AddException(_owner);
     }
 
-    private Vector2 ApplySpread(Vector2 direction)
+    private Vector2 ApplySpread(Vector2 direction, double now)
     {
-        float spread = Mathf.Clamp(Definition!.SpreadAngleDegrees, 0.0f, 180.0f);
+        FirearmDefinition definition = Definition!;
+        if (_lastRecoilUpdateTime > 0.0)
+        {
+            float elapsed = Mathf.Max((float)(now - _lastRecoilUpdateTime), 0.0f);
+            _currentRecoilDegrees = Mathf.Max(
+                0.0f,
+                _currentRecoilDegrees - definition.RecoilRecoveryDegreesPerSecond * elapsed);
+        }
+
+        float movementRatio = _owner is null
+            ? 0.0f
+            : Mathf.Clamp(_owner.Velocity.Length() / MovementReferenceSpeed, 0.0f, 1.0f);
+        float spread = Mathf.Clamp(
+            definition.SpreadAngleDegrees
+                + _currentRecoilDegrees
+                + definition.MovementSpreadDegrees * movementRatio,
+            0.0f,
+            180.0f);
+
+        _currentRecoilDegrees = Mathf.Min(
+            definition.MaximumRecoilDegrees,
+            _currentRecoilDegrees + definition.RecoilPerShotDegrees);
+        _lastRecoilUpdateTime = now;
+
         if (spread <= 0.0f)
         {
             return direction;

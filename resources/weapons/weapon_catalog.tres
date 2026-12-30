@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="WeaponCatalog" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/WeaponCatalog.cs" id="1_catalog"]
+[ext_resource type="Script" path="res://scripts/combat/WeaponDefinition.cs" id="2_weapon_definition"]
+[ext_resource type="Resource" path="res://resources/weapons/pistol.tres" id="3_pistol"]
+[ext_resource type="Resource" path="res://resources/weapons/light_rifle.tres" id="4_light_rifle"]
+[ext_resource type="Resource" path="res://resources/weapons/heavy_rifle.tres" id="5_heavy_rifle"]
+[ext_resource type="Resource" path="res://resources/weapons/sniper.tres" id="6_sniper"]
+[ext_resource type="Resource" path="res://resources/weapons/dagger.tres" id="7_dagger"]
+
+[resource]
+script = ExtResource("1_catalog")
+Definitions = Array[ExtResource("2_weapon_definition")]([ExtResource("3_pistol"), ExtResource("4_light_rifle"), ExtResource("5_heavy_rifle"), ExtResource("6_sniper"), ExtResource("7_dagger")])

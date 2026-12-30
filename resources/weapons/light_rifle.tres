@@ -1,13 +1,22 @@
-[gd_resource type="Resource" script_class="WeaponDefinition" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="FirearmDefinition" load_steps=3 format=3]
 
-[ext_resource type="Script" path="res://scripts/combat/WeaponDefinition.cs" id="1_definition"]
+[ext_resource type="Script" path="res://scripts/combat/FirearmDefinition.cs" id="1_definition"]
+[ext_resource type="AudioStream" path="res://assets/audio/pistol_shot.wav" id="2_shot"]
 
 [resource]
 script = ExtResource("1_definition")
 ItemId = "light_rifle"
 DisplayName = "Light Rifle"
+MaxStack = 1
 IsAutomatic = true
-Damage = 1
+Damage = 20
 Range = 850.0
-FireCooldown = 0.085
-SpreadAngleDegrees = 4.5
+FireCooldown = 0.16
+SpreadAngleDegrees = 2.2
+RecoilPerShotDegrees = 0.9
+MaximumRecoilDegrees = 7.2
+RecoilRecoveryDegreesPerSecond = 2.5
+MovementSpreadDegrees = 2.0
+PresentationTint = Color(0.45, 0.85, 1, 1)
+ShotPitchScale = 1.18
+ShotSound = ExtResource("2_shot")

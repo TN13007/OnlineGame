@@ -124,6 +124,11 @@ public partial class NetworkPeerIntegrationTest : Node
 
         PlayerController hostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
         PlayerController remoteInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        foreach (PlayerController player in new[] { hostInventoryPlayer, remoteInventoryPlayer })
+        {
+            AddSyntheticFirearmRuntime(player, "res://scenes/items/light_rifle.tscn", "starting_light_rifle");
+            AddSyntheticFirearmRuntime(player, "res://scenes/items/sniper.tscn", "starting_sniper");
+        }
         if (!hostInventoryPlayer.Inventory.TrySelectItem("starting_light_rifle"))
         {
             throw new InvalidOperationException("Host could not select its Light Rifle inventory item.");
@@ -145,9 +150,18 @@ public partial class NetworkPeerIntegrationTest : Node
         }
         if (remoteInventoryPlayer.Inventory.SelectedItemInstanceId != "starting_sniper")
         {
-            throw new InvalidOperationException("Host accepted a selection for an item the Player does not own.");
+            string slots = string.Join(", ", Enumerable.Range(0, remoteInventoryPlayer.Inventory.UsedSlots)
+                .Select(index => remoteInventoryPlayer.Inventory.GetInstanceIdAt(index)));
+            throw new InvalidOperationException(
+                $"Host selection changed after a forged request: current='{remoteInventoryPlayer.Inventory.SelectedItemInstanceId}', slots=[{slots}].");
         }
 
+        if (!hostInventoryPlayer.Inventory.TryGetRuntime("starting_dagger", out _)
+            || !remoteInventoryPlayer.Inventory.TryGetRuntime("starting_dagger", out _))
+        {
+            throw new InvalidOperationException("Both Players must carry the production Dagger before melee acceptance.");
+        }
+        WriteMarker(readyFile, "host-melee-runtime-ready");
         GD.Print("E2E_INVENTORY_SELECTION_PASS host_to_client=true client_to_host=true invalid_item_rejected=true.");
 
         MatchController matchController = main.GetNode<MatchController>("MatchController");
@@ -166,6 +180,7 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => roundController.CurrentPhase == GameState.RoundPhase.Combat,
             "offline-reservation warm-up Combat");
+        await RunHostMeleeAcceptance(main, spawnedPlayers, readyFile);
 
         roundController.ResultDurationSeconds = 0.5;
         roundController.PrepareDurationSeconds = 2.0;
@@ -579,6 +594,11 @@ public partial class NetworkPeerIntegrationTest : Node
         PlayerInventoryNetwork inventoryNetwork = main.GetNode<PlayerInventoryNetwork>("PlayerInventoryNetwork");
         PlayerController localInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
         PlayerController remoteHostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        foreach (PlayerController player in new[] { localInventoryPlayer, remoteHostInventoryPlayer })
+        {
+            AddSyntheticFirearmRuntime(player, "res://scenes/items/light_rifle.tscn", "starting_light_rifle");
+            AddSyntheticFirearmRuntime(player, "res://scenes/items/sniper.tscn", "starting_sniper");
+        }
         await WaitUntil(
             () => remoteHostInventoryPlayer.Inventory.SelectedItemInstanceId == "starting_light_rifle",
             "client receiving the Host's selected Light Rifle");
@@ -596,6 +616,11 @@ public partial class NetworkPeerIntegrationTest : Node
         {
             throw new InvalidOperationException("Client changed its selection to an item it does not own.");
         }
+
+        if (!localInventoryPlayer.Inventory.TryGetRuntime("starting_dagger", out _))
+        {
+            throw new InvalidOperationException("Client Player is missing the production Dagger runtime.");
+        }
         WriteMarker(readyFile, "client-invalid-selection-requested");
         GD.Print("E2E_CLIENT_INVENTORY_SELECTION_PASS host_replication=true client_selection=true invalid_item_rejected=true.");
 
@@ -605,6 +630,7 @@ public partial class NetworkPeerIntegrationTest : Node
             () => roundController.CurrentPhase == GameState.RoundPhase.Combat,
             "client observing offline-reservation warm-up Combat");
         AssertBarrierState(main, combatOpen: true, "client offline-reservation warm-up Combat");
+        await RunClientMeleeAcceptance(main, spawnedPlayers, readyFile);
         LeaveMatchThroughMenu(main);
         await WaitUntil(
             () => connection.State == NetworkConnection.ConnectionState.Disconnected,
@@ -896,6 +922,163 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => Time.GetTicksMsec() >= deadline,
             "Host visibility coordinator cadence");
+    }
+
+    private static void AddSyntheticFirearmRuntime(
+        PlayerController player,
+        string scenePath,
+        string instanceId)
+    {
+        if (player.Inventory.TryGetRuntime(instanceId, out _))
+        {
+            return;
+        }
+
+        PackedScene scene = GD.Load<PackedScene>(scenePath)
+            ?? throw new InvalidOperationException($"Could not load test firearm scene '{scenePath}'.");
+        HitscanWeapon runtime = scene.Instantiate<HitscanWeapon>();
+        runtime.InstanceId = instanceId;
+        player.GetNode<Node2D>("Inventory/ItemRuntimes").AddChild(runtime);
+        runtime.Initialize(player);
+
+        if (runtime.Definition is not FirearmDefinition definition
+            || !player.Inventory.TryAddInstance(definition, instanceId, runtime))
+        {
+            runtime.QueueFree();
+            throw new InvalidOperationException($"Could not add synthetic firearm instance '{instanceId}' to the test Inventory.");
+        }
+    }
+
+    private async Task RunHostMeleeAcceptance(Node main, Node spawnedPlayers, string readyFile)
+    {
+        PlayerController attacker = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        PlayerController target = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        MatchAvatarManager avatarManager = main.GetNode<MatchAvatarManager>("MatchAvatarManager");
+        if (!avatarManager.TryGetMatchPlayerId(attacker, out int attackerMatchPlayerId)
+            || attackerMatchPlayerId <= 0
+            || !attacker.Inventory.TryGetRuntime("starting_dagger", out _))
+        {
+            throw new InvalidOperationException("Host could not resolve the remote melee attacker or local target runtime.");
+        }
+
+        PlayerHealth targetHealth = target.GetNode<PlayerHealth>("Health");
+        target.RestoreHealth();
+        int startingHealth = targetHealth.CurrentHealth;
+        DamageInfo? appliedDamage = null;
+        targetHealth.DamageReceived += damageInfo => appliedDamage = damageInfo;
+
+        attacker.ClearMovementCommand();
+        target.ClearMovementCommand();
+        attacker.GlobalPosition = new Vector2(-100.0f, 220.0f);
+        target.GlobalPosition = new Vector2(-30.0f, 220.0f);
+        await ToSignal(main.GetTree(), SceneTree.SignalName.PhysicsFrame);
+        await ToSignal(main.GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
+        WriteMarker(readyFile, "host-melee-ready");
+
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-melee-hit-requested")),
+            "Client submitting the in-range melee request");
+        await WaitUntil(
+            () => targetHealth.CurrentHealth == startingHealth - 40,
+            "Host applying the selected melee definition damage");
+        if (appliedDamage is not DamageInfo firstDamage
+            || firstDamage.SourceMatchPlayerId != attackerMatchPlayerId
+            || firstDamage.SourceItemId != "dagger"
+            || firstDamage.HitDirection.DistanceTo(Vector2.Right) > 0.001f)
+        {
+            throw new InvalidOperationException(
+                "Host melee damage did not preserve authenticated MatchPlayerId, item identity and actual hit direction.");
+        }
+
+        GD.Print("E2E_CLIENT_MELEE_HIT_PASS host_authority=true damage_source=true.");
+
+        attacker.GlobalPosition = new Vector2(-350.0f, 200.0f);
+        target.GlobalPosition = new Vector2(-250.0f, 200.0f);
+        await ToSignal(main.GetTree(), SceneTree.SignalName.PhysicsFrame);
+        await ToSignal(main.GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
+        WriteMarker(readyFile, "host-melee-wall-ready");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-melee-wall-requested")),
+            "Client submitting a melee attack blocked by the map wall");
+        await ToSignal(main.GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
+        if (targetHealth.CurrentHealth != startingHealth - 40)
+        {
+            throw new InvalidOperationException("Melee attack damaged a target through a blocking wall.");
+        }
+
+        attacker.GlobalPosition = new Vector2(-100.0f, 220.0f);
+        target.GlobalPosition = new Vector2(150.0f, 220.0f);
+        await ToSignal(main.GetTree(), SceneTree.SignalName.PhysicsFrame);
+        await ToSignal(main.GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
+        WriteMarker(readyFile, "host-melee-range-ready");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-melee-range-requested")),
+            "Client submitting a melee attack beyond reach");
+        await ToSignal(main.GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
+        if (targetHealth.CurrentHealth != startingHealth - 40)
+        {
+            throw new InvalidOperationException("Melee attack damaged a target beyond configured reach.");
+        }
+
+        WriteMarker(readyFile, "host-melee-complete");
+        GD.Print("E2E_MELEE_AUTHORITY_PASS range=true wall_occlusion=true.");
+    }
+
+    private async Task RunClientMeleeAcceptance(Node main, Node spawnedPlayers, string readyFile)
+    {
+        PlayerController localPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "host-melee-runtime-ready")),
+            "Host registering its authoritative melee runtime");
+        PlayerInventoryNetwork inventoryNetwork = main.GetNode<PlayerInventoryNetwork>("PlayerInventoryNetwork");
+        inventoryNetwork.SubmitSelection(localPlayer, "starting_dagger");
+        await WaitUntil(
+            () => localPlayer.Inventory.SelectedItemInstanceId == "starting_dagger",
+            "Client receiving Host-approved Dagger selection");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "host-melee-ready")),
+            "Host placing the melee target in range");
+
+        SubmitClientMeleeProbe(main, localPlayer, 1, Mathf.Pi / 2.0f);
+        WriteMarker(readyFile, "client-melee-hit-requested");
+
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "host-melee-wall-ready")),
+            "Host placing a wall between melee attacker and target");
+        await ToSignal(main.GetTree().CreateTimer(0.8), SceneTreeTimer.SignalName.Timeout);
+        SubmitClientMeleeProbe(main, localPlayer, 2, Mathf.Pi / 2.0f);
+        WriteMarker(readyFile, "client-melee-wall-requested");
+
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "host-melee-range-ready")),
+            "Host moving the target outside melee reach");
+        await ToSignal(main.GetTree().CreateTimer(0.8), SceneTreeTimer.SignalName.Timeout);
+        SubmitClientMeleeProbe(main, localPlayer, 3, Mathf.Pi / 2.0f);
+        WriteMarker(readyFile, "client-melee-range-requested");
+
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "host-melee-complete")),
+            "Host verifying melee hit, wall and range cases");
+    }
+
+    private static void SubmitClientMeleeProbe(
+        Node main,
+        PlayerController player,
+        long attackId,
+        float aimRotation)
+    {
+        Vector2 origin = player.GetMeleeAttackOrigin();
+        Vector2 direction = player.GetMeleeAttackDirection(aimRotation);
+        if (!player.PredictMeleeAttack(attackId, origin, direction))
+        {
+            throw new InvalidOperationException("Client could not predict its selected Dagger attack.");
+        }
+
+        CombatNetwork combatNetwork = main.GetNode<CombatNetwork>("CombatNetwork");
+        if (combatNetwork.SubmitMeleeAttack(player, attackId, aimRotation) is not null)
+        {
+            throw new InvalidOperationException("Client unexpectedly received a synchronous Host melee result.");
+        }
     }
 
     private static async Task FireHostPistolKill(

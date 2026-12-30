@@ -149,7 +149,7 @@ BombObjectiveRuntime owns `CarrierMatchPlayerId`. BombModeController applies the
 - pickup checks `PlayerInventory.HasFreeSlot` before committing the runtime pickup;
 - drop/plant/defuse/round reset removes the entry when the next objective snapshot no longer reports the carrier.
 
-The Bomb entry has no independent `IUsableItem` runtime and does not control plant/defuse rules. A Client cannot create Bomb ownership by adding this entry locally. The Host objective runtime and Host snapshot remain canonical.
+The Bomb entry has no independent item-use runtime and does not control plant/defuse rules. A Client cannot create Bomb ownership by adding this entry locally. The Host objective runtime and Host snapshot remain canonical.
 
 This is a specialized objective projection, not a general item pickup/drop implementation. It does not provide the generic world-to-Inventory instance transfer needed by firearm pickup or throwable lifecycle.
 

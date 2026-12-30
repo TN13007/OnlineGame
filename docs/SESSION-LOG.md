@@ -12,13 +12,13 @@ This file contains only active unresolved findings and decisions. Resolved evide
 
 ## Current unresolved findings
 
-### ITEM-FOUNDATION-PR-01 — Latest CI failure for Item runtime PR #111
+### TEST-E2E-02 — Intermittent six-process spectating process exit
 
-- **First observed:** 2026-12-30.
-- **Evidence:** Draft PR #111 is open at head `bd83d6804ca0f2ac8cbfd47f0ec76396a65496f6`; pull_request CI [#52755235185](https://github.com/TN13007/OnlineGame/actions/runs/52755235185) completed with conclusion `failure`. Earlier run [#52754371476](https://github.com/TN13007/OnlineGame/actions/runs/52754371476) passed on the older head `5fbc259baf3c984745f7d199cb27b2c512329eef` and does not validate the newer commit.
-- **Root cause:** not investigated in this documentation synchronization. Do not infer a cause or treat the older green run as evidence for the current head.
-- **Next check:** re-evaluate the exact latest head and its CI after the Item/Inventory work is updated or the failure is triaged. No code changes for PR #111 are included here.
-
+- **First observed in this update:** 2026-12-30, after the PR #113 documentation-only merge.
+- **Evidence:** main `da6a9b287e42810361041b6d0c51e5e637debcdd`, CI [#52755774452](https://github.com/TN13007/OnlineGame/actions/runs/52755774452) attempt 1: Host exited with code `-6` after all spectating PASS markers; logs reported leaked `PackedScene` and `SceneTreeTimer` references. Attempt 2 passed the full suite on the same SHA.
+- **PR comparison:** PR #111 head `36e1b30225f9dfb5f232043b8c950acf9452407f`, CI [#52756394692](https://github.com/TN13007/OnlineGame/actions/runs/52756394692) attempt 1: `client-0` exited with code `-11` after the Host and clients printed their spectating PASS markers. Attempt 2 passed all 16 checks on the same SHA, including the six-process scenario.
+- **Status:** intermittent process-exit symptom; root cause is not established. Both retries passed without source changes. Do not treat the retry as proof that teardown warnings or the underlying process-exit issue are fixed.
+- **Next:** keep the six-process gate enabled. If it recurs, preserve the failing process logs and crash diagnostics and isolate the exact teardown path before changing gameplay/Room code.
 
 ### NET-LIFE-02 — Cancel behavior during reconnect is not manually confirmed
 

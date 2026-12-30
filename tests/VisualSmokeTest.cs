@@ -188,12 +188,13 @@ public partial class VisualSmokeTest : Node
                 ?? throw new InvalidOperationException("Visual Match did not spawn its local Player.");
             Label overheadHealth = localPlayer.GetNode<Label>("Presentation/HealthLabel");
             if (!roomLobby.IsMatchActive || sessionPanel.Visible || lobbyPanel.Visible
-                || !matchHud.Visible || !matchHealth.Text.StartsWith("HP ", StringComparison.Ordinal)
+                || !matchHud.Visible
+                || matchHealth.Text != $"HP {localPlayer.MaximumHealth}/{localPlayer.MaximumHealth}"
+                || localPlayer.MaximumHealth != 100
                 || !inventoryBar.Visible
-                || localPlayer.Inventory.UsedSlots != 3
-                || !inventoryLabel.Text.Contains("Pistol", StringComparison.Ordinal)
-                || !inventoryLabel.Text.Contains("Light Rifle", StringComparison.Ordinal)
-                || !inventoryLabel.Text.Contains("Sniper", StringComparison.Ordinal)
+                || localPlayer.Inventory.UsedSlots != 2
+                || !inventoryLabel.Text.Contains("[1] Pistol", StringComparison.Ordinal)
+                || !inventoryLabel.Text.Contains("[2] Dagger", StringComparison.Ordinal)
                 || overheadHealth.Visible || escapeBackdrop.Visible || escapeMenu.Visible)
             {
                 throw new InvalidOperationException(
@@ -204,13 +205,13 @@ public partial class VisualSmokeTest : Node
             CaptureScreenshot("06-match-minimal-hud");
 
             main.GetNode<PlayerInventoryNetwork>("PlayerInventoryNetwork")
-                .SubmitSelection(localPlayer, "starting_light_rifle");
+                .SubmitSelection(localPlayer, "starting_dagger");
             await WaitForFrames(2);
-            if (localPlayer.Inventory.SelectedItemInstanceId != "starting_light_rifle"
-                || !inventoryLabel.Text.Contains("▶ [2] Light Rifle", StringComparison.Ordinal)
-                || !localPlayer.Inventory.IsSelectedAutomatic)
+            if (localPlayer.Inventory.SelectedItemInstanceId != "starting_dagger"
+                || !inventoryLabel.Text.Contains("▶ [2] Dagger", StringComparison.Ordinal)
+                || !localPlayer.IsSelectedWeaponMelee)
             {
-                throw new InvalidOperationException("Selecting Light Rifle did not update the active inventory entry and HUD.");
+                throw new InvalidOperationException("Selecting Dagger did not activate the melee action and update the HUD.");
             }
 
             main._UnhandledInput(new InputEventKey

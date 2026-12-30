@@ -19,6 +19,10 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertPlayerDomain();
             AssertPlayerDamageServices();
             AssertPlayerRuntime();
+            AssertInventorySupportsNonFirearmRuntimes();
+            AssertPlayerWeaponActionsPrunesRemovedRuntime();
+            AssertPlayerMeleeActionsPrunesRemovedRuntime();
+            AssertWeaponCatalogAndDefinitionValidation();
             AssertRoomSubsystems();
             AssertEliminatedSpectatingEligibility();
             AssertEliminatedSpectatorCamera();
@@ -242,72 +246,46 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 PlayerController localPlayer = GetOnlyPlayer(spawnedPlayers);
-                HitscanWeapon pistol = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/Pistol");
-                HitscanWeapon lightRifle = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/LightRifle");
-                HitscanWeapon sniper = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/Sniper");
-                WeaponDefinition pistolDefinition = pistol.Definition
-                    ?? throw new InvalidOperationException("Pistol has no WeaponDefinition.");
-                WeaponDefinition lightRifleDefinition = lightRifle.Definition
-                    ?? throw new InvalidOperationException("Light Rifle has no WeaponDefinition.");
-                WeaponDefinition sniperDefinition = sniper.Definition
-                    ?? throw new InvalidOperationException("Sniper has no WeaponDefinition.");
+                HitscanWeapon pistol = localPlayer.GetNode<HitscanWeapon>("Inventory/ItemRuntimes/Pistol");
+                MeleeWeaponRuntime dagger = localPlayer.GetNode<MeleeWeaponRuntime>("Inventory/ItemRuntimes/Dagger");
+                FirearmDefinition pistolDefinition = pistol.Definition
+                    ?? throw new InvalidOperationException("Pistol has no FirearmDefinition.");
+                MeleeWeaponDefinition daggerDefinition = dagger.Definition
+                    ?? throw new InvalidOperationException("Dagger has no MeleeWeaponDefinition.");
 
                 if (pistolDefinition.ResourcePath != "res://resources/weapons/pistol.tres"
-                    || lightRifleDefinition.ResourcePath != "res://resources/weapons/light_rifle.tres"
-                    || sniperDefinition.ResourcePath != "res://resources/weapons/sniper.tres"
-                    || ReferenceEquals(pistolDefinition, lightRifleDefinition)
-                    || ReferenceEquals(pistolDefinition, sniperDefinition)
-                    || ReferenceEquals(lightRifleDefinition, sniperDefinition)
-                    || pistolDefinition.ItemId != "pistol"
-                    || pistolDefinition.DisplayName != "Pistol"
-                    || pistolDefinition.MaxStack != 1
+                    || daggerDefinition.ResourcePath != "res://resources/weapons/dagger.tres"
                     || pistol.InstanceId != "starting_pistol"
-                    || pistolDefinition.IsAutomatic
-                    || pistolDefinition.Damage != 1
-                    || Mathf.Abs(pistolDefinition.Range - 700.0f) > 0.001f
-                    || Mathf.Abs(pistolDefinition.FireCooldown - 0.16f) > 0.001f
-                    || Mathf.Abs(pistolDefinition.SpreadAngleDegrees - 1.5f) > 0.001f
-                    || lightRifleDefinition.ItemId != "light_rifle"
-                    || lightRifleDefinition.DisplayName != "Light Rifle"
-                    || lightRifleDefinition.MaxStack != 1
-                    || lightRifle.InstanceId != "starting_light_rifle"
-                    || !lightRifleDefinition.IsAutomatic
-                    || lightRifleDefinition.Damage != 1
-                    || Mathf.Abs(lightRifleDefinition.Range - 850.0f) > 0.001f
-                    || Mathf.Abs(lightRifleDefinition.FireCooldown - 0.085f) > 0.001f
-                    || Mathf.Abs(lightRifleDefinition.SpreadAngleDegrees - 4.5f) > 0.001f
-                    || sniperDefinition.ItemId != "sniper"
-                    || sniperDefinition.DisplayName != "Sniper"
-                    || sniperDefinition.MaxStack != 1
-                    || sniper.InstanceId != "starting_sniper"
-                    || sniperDefinition.IsAutomatic
-                    || sniperDefinition.Damage != 3
-                    || Mathf.Abs(sniperDefinition.Range - 1400.0f) > 0.001f
-                    || Mathf.Abs(sniperDefinition.FireCooldown - 1.0f) > 0.001f
-                    || Mathf.Abs(sniperDefinition.SpreadAngleDegrees - 0.2f) > 0.001f)
-                {
-                    throw new InvalidOperationException("Weapon scenes must reference three distinct definitions with the current authored firing values.");
-                }
-
-                if (localPlayer.Inventory.UsedSlots != 3
-                    || localPlayer.Inventory.SelectedItemInstanceId != pistol.InstanceId
+                    || dagger.InstanceId != "starting_dagger"
+                    || pistolDefinition.ItemId != "pistol"
+                    || pistolDefinition.Damage != 20
+                    || Mathf.Abs(pistolDefinition.FireCooldown - 0.24f) > 0.001f
+                    || pistolDefinition.IsPermanent
+                    || daggerDefinition.ItemId != "dagger"
+                    || daggerDefinition.DisplayName != "Dagger"
+                    || daggerDefinition.MaxStack != 1
+                    || daggerDefinition.Damage != 40
+                    || Mathf.Abs(daggerDefinition.Reach - 56.0f) > 0.001f
+                    || Mathf.Abs(daggerDefinition.HitRadius - 10.0f) > 0.001f
+                    || Mathf.Abs(daggerDefinition.Cooldown - 0.65f) > 0.001f
+                    || !daggerDefinition.IsPermanent
+                    || localPlayer.MaximumHealth != 100
+                    || localPlayer.Inventory.UsedSlots != 2
+                    || localPlayer.Inventory.SelectedItemInstanceId != "starting_pistol"
                     || localPlayer.Inventory.GetInstanceIdAt(0) != "starting_pistol"
-                    || localPlayer.Inventory.GetInstanceIdAt(1) != "starting_light_rifle"
-                    || localPlayer.Inventory.GetInstanceIdAt(2) != "starting_sniper"
-                    || pistol.IsAutomatic
-                    || !lightRifle.IsAutomatic
-                    || sniper.IsAutomatic
-                    || sniper.Damage <= pistol.Damage
-                    || sniper.Range <= lightRifle.Range
-                    || sniper.FireCooldown <= pistol.FireCooldown
-                    || !localPlayer.Inventory.TrySelectItem("starting_light_rifle")
-                    || !localPlayer.Inventory.IsSelectedAutomatic
+                    || localPlayer.Inventory.GetInstanceIdAt(1) != "starting_dagger"
+                    || !localPlayer.IsSelectedWeaponFirearm
+                    || localPlayer.IsSelectedWeaponMelee
+                    || !localPlayer.Inventory.TrySelectItem("starting_dagger")
+                    || !localPlayer.IsSelectedWeaponMelee
+                    || localPlayer.IsSelectedWeaponFirearm
+                    || !localPlayer.Inventory.TrySelectItem("starting_pistol")
+                    || !localPlayer.IsSelectedWeaponFirearm
                     || localPlayer.Inventory.TrySelectItem(PlayerInventory.BombInstanceId))
                 {
-                    throw new InvalidOperationException("The initial Inventory did not contain the three ordered firearms with distinct Pistol, automatic Light Rifle and long-range Sniper behavior.");
+                    throw new InvalidOperationException(
+                        "The initial Inventory must contain Pistol + permanent Dagger, with the approved 100 HP baseline and separate firearm/melee selection.");
                 }
-
-                localPlayer.Inventory.TrySelectItem(pistol.InstanceId);
 
                 int localPeerId = main.Multiplayer.GetUniqueId();
                 bombModeController.ApplyReplicatedSnapshot(new BombModeSnapshot(
@@ -321,7 +299,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     40.0f,
                     100.0f));
                 if (!localPlayer.Inventory.HasBombItem
-                    || localPlayer.Inventory.UsedSlots != 4
+                    || localPlayer.Inventory.UsedSlots != 3
                     || !localPlayer.Inventory.TrySelectItem(PlayerInventory.BombInstanceId))
                 {
                     throw new InvalidOperationException("The Host Bomb snapshot did not add a selectable Bomb entry to the carrier Inventory.");
@@ -339,7 +317,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     100.0f));
                 if (localPlayer.Inventory.HasBombItem
                     || localPlayer.Inventory.SelectedItemInstanceId != pistol.InstanceId
-                    || localPlayer.Inventory.UsedSlots != 3)
+                    || localPlayer.Inventory.UsedSlots != 2)
                 {
                     throw new InvalidOperationException("Dropping the Bomb did not remove its Inventory entry and restore a valid firearm selection.");
                 }
@@ -364,7 +342,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     0.0f,
                     40.0f,
                     100.0f));
-                if (localPlayer.Inventory.HasBombItem || localPlayer.Inventory.UsedSlots != 3)
+                if (localPlayer.Inventory.HasBombItem || localPlayer.Inventory.UsedSlots != 2)
                 {
                     throw new InvalidOperationException("Planting did not remove Bomb from the carried Inventory.");
                 }
@@ -469,7 +447,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 PlayerController resetPlayer = GetOnlyPlayer(spawnedPlayers);
-                if (resetPlayer.GetNode<PlayerHealth>("Health").CurrentHealth != 3
+                if (resetPlayer.GetNode<PlayerHealth>("Health").CurrentHealth != 100
                     || resetPlayer.Position != main.GetNode<Marker2D>("TestArena/SpawnPoints/TeamA/Spawn1").Position)
                 {
                     throw new InvalidOperationException(
@@ -582,6 +560,9 @@ public partial class NetworkSessionLifecycleTest : Node
 
                     PlayerHealth health = hostedPlayer.GetNode<PlayerHealth>("Health");
                     ulong avatarInstanceId = hostedPlayer.GetInstanceId();
+                    // Keep this focused decrement/depletion check on a three-HP fixture;
+                    // the production Player baseline is 100 HP.
+                    health.CurrentHealth = 3;
                     health.TakeDamage(new DamageInfo(1, null, Vector2.Zero, Vector2.Up));
                     if (health.CurrentHealth != 2)
                     {
@@ -1382,7 +1363,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
         PlayerController player = playerScene.Instantiate<PlayerController>();
         AddChild(player);
-        player.TakeDamage(new DamageInfo(3, player, player.GlobalPosition, Vector2.Zero));
+        player.TakeDamage(new DamageInfo(player.MaximumHealth, player, player.GlobalPosition, Vector2.Zero));
 
         Camera2D camera = player.GetNode<Camera2D>("LocalView/PlayerCamera");
         if (camera.Enabled)
@@ -1656,11 +1637,11 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("PlayerConfiguration accepted invalid health or movement configuration.");
         }
 
-        WeaponDefinition pistolDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/pistol.tres")
+        FirearmDefinition pistolDefinition = GD.Load<FirearmDefinition>("res://resources/weapons/pistol.tres")
             ?? throw new InvalidOperationException("Could not load the Pistol definition for Inventory tests.");
-        WeaponDefinition lightRifleDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/light_rifle.tres")
+        FirearmDefinition lightRifleDefinition = GD.Load<FirearmDefinition>("res://resources/weapons/light_rifle.tres")
             ?? throw new InvalidOperationException("Could not load the Light Rifle definition for Inventory tests.");
-        WeaponDefinition sniperDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/sniper.tres")
+        FirearmDefinition sniperDefinition = GD.Load<FirearmDefinition>("res://resources/weapons/sniper.tres")
             ?? throw new InvalidOperationException("Could not load the Sniper definition for Inventory tests.");
         InventoryItemDefinition bombDefinition = GD.Load<InventoryItemDefinition>("res://resources/items/bomb.tres")
             ?? throw new InvalidOperationException("Could not load the Bomb definition for Inventory tests.");
@@ -2120,6 +2101,314 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             throw new InvalidOperationException(
                 "Main did not clear CombatNetwork's per-peer anti-replay/rate-limit state on disconnect.");
+        }
+    }
+
+    private static void AssertWeaponCatalogAndDefinitionValidation()
+    {
+        WeaponCatalog catalog = GD.Load<WeaponCatalog>("res://resources/weapons/weapon_catalog.tres")
+            ?? throw new InvalidOperationException("Could not load the authored WeaponCatalog resource.");
+        if (!catalog.TryValidate(out string catalogError)
+            || catalog.Definitions.Count != 5
+            || !catalog.TryGetByItemId("pistol", out WeaponDefinition? pistol)
+            || pistol is not FirearmDefinition pistolDefinition
+            || !catalog.TryGetByItemId("light_rifle", out WeaponDefinition? light)
+            || light is not FirearmDefinition lightDefinition
+            || !catalog.TryGetByItemId("heavy_rifle", out WeaponDefinition? heavy)
+            || heavy is not FirearmDefinition heavyDefinition
+            || !catalog.TryGetByItemId("sniper", out WeaponDefinition? sniper)
+            || sniper is not FirearmDefinition sniperDefinition
+            || !catalog.TryGetByItemId("dagger", out WeaponDefinition? dagger)
+            || dagger is not MeleeWeaponDefinition daggerDefinition
+            || !daggerDefinition.IsPermanent
+            || pistolDefinition.Damage != 20
+            || Mathf.Abs(pistolDefinition.FireCooldown - 0.24f) > 0.001f
+            || !lightDefinition.IsAutomatic
+            || lightDefinition.Damage != 20
+            || Mathf.Abs(lightDefinition.FireCooldown - 0.16f) > 0.001f
+            || heavyDefinition.IsAutomatic
+            || heavyDefinition.Damage != 30
+            || Mathf.Abs(heavyDefinition.FireCooldown - 0.20f) > 0.001f
+            || sniperDefinition.Damage != 50
+            || Mathf.Abs(sniperDefinition.FireCooldown - 1.0f) > 0.001f
+            || daggerDefinition.Damage != 40
+            || Mathf.Abs(daggerDefinition.Cooldown - 0.65f) > 0.001f)
+        {
+            throw new InvalidOperationException(
+                $"WeaponCatalog must validate the five authored archetypes and their approved damage/cadence plus sample Dagger profile: {catalogError}");
+        }
+
+        WeaponCatalog duplicateCatalog = new();
+        duplicateCatalog.Definitions.Add(pistol!);
+        duplicateCatalog.Definitions.Add(pistol!);
+        if (duplicateCatalog.TryValidate(out _))
+        {
+            throw new InvalidOperationException("WeaponCatalog accepted duplicate ItemIds.");
+        }
+
+        FirearmDefinition invalidHandling = new()
+        {
+            ItemId = "invalid_handling",
+            DisplayName = "Invalid Handling",
+            MaxStack = 1,
+            Damage = 20,
+            Range = 700.0f,
+            FireCooldown = 0.2f,
+            SpreadAngleDegrees = 1.0f,
+            MovementSpreadDegrees = -1.0f
+        };
+        if (invalidHandling.TryValidate(out _))
+        {
+            throw new InvalidOperationException("FirearmDefinition accepted a negative movement-spread penalty.");
+        }
+
+        MeleeWeaponDefinition meleeFixture = new()
+        {
+            ItemId = "test_melee_validation",
+            DisplayName = "Test Melee",
+            MaxStack = 1,
+            Damage = 10,
+            Reach = 40.0f,
+            HitRadius = 12.0f,
+            Cooldown = 0.5f
+        };
+        if (!meleeFixture.TryValidate(out _))
+        {
+            throw new InvalidOperationException("A valid synthetic MeleeWeaponDefinition failed validation.");
+        }
+
+        meleeFixture.Reach = float.NaN;
+        if (meleeFixture.TryValidate(out _))
+        {
+            throw new InvalidOperationException("MeleeWeaponDefinition accepted a non-finite reach.");
+        }
+    }
+
+    private static void AssertInventorySupportsNonFirearmRuntimes()
+    {
+        PlayerInventory inventory = new();
+        InventoryItemDefinition deployableDefinition = new()
+        {
+            ItemId = "test_deployable",
+            DisplayName = "Test Deployable",
+            MaxStack = 1
+        };
+        TestInventoryItemRuntime deployableRuntime = new(
+            deployableDefinition,
+            "test_deployable_instance");
+
+        if (!inventory.TryAddInstance(
+                deployableDefinition,
+                deployableRuntime.InstanceId,
+                deployableRuntime)
+            || !inventory.TryGetRuntime(deployableRuntime.InstanceId, out IInventoryItemRuntime? storedRuntime)
+            || !ReferenceEquals(storedRuntime, deployableRuntime)
+            || storedRuntime is IFirearmAction
+            || !inventory.TryGetItemDefinition(deployableRuntime.InstanceId, out InventoryItemDefinition? storedDefinition)
+            || !ReferenceEquals(storedDefinition, deployableDefinition)
+            || inventory.GetQuantity(deployableRuntime.InstanceId) != 1)
+        {
+            throw new InvalidOperationException(
+                "Inventory required a firearm action to carry a runtime-backed non-firearm item.");
+        }
+
+        InventoryItemDefinition utilityDefinition = new()
+        {
+            ItemId = "test_stackable_utility",
+            DisplayName = "Test Stackable Utility",
+            MaxStack = 4
+        };
+
+        if (!inventory.TryAddQuantity(utilityDefinition, 2, out int acceptedQuantity)
+            || acceptedQuantity != 2)
+        {
+            throw new InvalidOperationException(
+                "Inventory could not add a stackable item without creating a per-instance runtime.");
+        }
+
+        string stackInstanceId = inventory.GetInstanceIdAt(1);
+        if (string.IsNullOrWhiteSpace(stackInstanceId)
+            || !inventory.TryGetItemDefinition(stackInstanceId, out InventoryItemDefinition? stackDefinition)
+            || !ReferenceEquals(stackDefinition, utilityDefinition)
+            || inventory.GetQuantity(stackInstanceId) != 2
+            || inventory.TryGetRuntime(stackInstanceId, out _))
+        {
+            throw new InvalidOperationException(
+                "Inventory did not preserve Definition + Quantity for a stack without a runtime.");
+        }
+    }
+
+    private sealed class TestInventoryItemRuntime : IInventoryItemRuntime
+    {
+        public InventoryItemDefinition ItemDefinition { get; }
+        public string InstanceId { get; }
+
+        public TestInventoryItemRuntime(InventoryItemDefinition itemDefinition, string instanceId)
+        {
+            ItemDefinition = itemDefinition;
+            InstanceId = instanceId;
+        }
+    }
+
+    private static void AssertPlayerWeaponActionsPrunesRemovedRuntime()
+    {
+        PlayerInventory inventory = new();
+        InventoryItemDefinition definition = new()
+        {
+            ItemId = "test_firearm_action",
+            DisplayName = "Test Firearm Action",
+            MaxStack = 1
+        };
+        TestFirearmActionRuntime firearm = new(definition, "test_firearm_instance");
+        if (!inventory.TryAddInstance(definition, firearm.InstanceId, firearm))
+        {
+            throw new InvalidOperationException("Could not add test firearm runtime to Inventory.");
+        }
+
+        PlayerWeaponActions actions = new(inventory);
+        inventory.InventoryChanged += actions.HandleInventoryChanged;
+
+        if (!actions.PredictShot(1, Vector2.Zero, Vector2.Up)
+            || firearm.PredictedShotCount != 1)
+        {
+            throw new InvalidOperationException("PlayerWeaponActions did not route prediction to the selected firearm.");
+        }
+
+        if (!inventory.RemoveItem(firearm.InstanceId))
+        {
+            throw new InvalidOperationException("Could not remove the test firearm runtime from Inventory.");
+        }
+
+        actions.ConfirmShot(1, ShotResult.NotFired);
+        if (firearm.RejectedShotCount != 1 || firearm.ConfirmedShotCount != 0)
+        {
+            throw new InvalidOperationException(
+                "Removing a firearm runtime did not reject and clear its pending predicted-shot correlation.");
+        }
+
+        inventory.InventoryChanged -= actions.HandleInventoryChanged;
+    }
+
+    private static void AssertPlayerMeleeActionsPrunesRemovedRuntime()
+    {
+        MeleeWeaponDefinition definition = new()
+        {
+            ItemId = "test_melee_action",
+            DisplayName = "Test Melee Action",
+            MaxStack = 1,
+            Damage = 1,
+            Reach = 40.0f,
+            HitRadius = 8.0f,
+            Cooldown = 0.25f
+        };
+        PlayerInventory inventory = new();
+        TestMeleeActionRuntime melee = new(definition, "test_melee_instance");
+        if (!inventory.TryAddInstance(definition, melee.InstanceId, melee))
+        {
+            throw new InvalidOperationException("Could not add test melee runtime to Inventory.");
+        }
+
+        PlayerMeleeActions actions = new(inventory);
+        inventory.InventoryChanged += actions.HandleInventoryChanged;
+        if (!actions.PredictAttack(1, Vector2.Zero, Vector2.Right)
+            || melee.PredictedAttackCount != 1)
+        {
+            throw new InvalidOperationException("PlayerMeleeActions did not route prediction to the selected melee runtime.");
+        }
+
+        if (!inventory.RemoveItem(melee.InstanceId))
+        {
+            throw new InvalidOperationException("Could not remove the test melee runtime from Inventory.");
+        }
+
+        actions.ConfirmAttack(1, MeleeAttackResult.NotPerformed);
+        if (melee.RejectedAttackCount != 1 || melee.ConfirmedAttackCount != 0)
+        {
+            throw new InvalidOperationException(
+                "Removing a melee runtime did not reject and clear its pending predicted-attack correlation.");
+        }
+
+        inventory.InventoryChanged -= actions.HandleInventoryChanged;
+    }
+
+    private sealed class TestMeleeActionRuntime : IInventoryItemRuntime, IMeleeAction
+    {
+        public InventoryItemDefinition ItemDefinition { get; }
+        public string InstanceId { get; }
+        public int PredictedAttackCount { get; private set; }
+        public int ConfirmedAttackCount { get; private set; }
+        public int RejectedAttackCount { get; private set; }
+
+        public TestMeleeActionRuntime(InventoryItemDefinition itemDefinition, string instanceId)
+        {
+            ItemDefinition = itemDefinition;
+            InstanceId = instanceId;
+        }
+
+        public bool PredictAttack(long attackId, Vector2 origin, Vector2 direction)
+        {
+            PredictedAttackCount++;
+            return true;
+        }
+
+        public MeleeAttackResult ResolveAuthoritativeAttack(Vector2 origin, Vector2 direction, int sourceMatchPlayerId)
+        {
+            return MeleeAttackResult.NotPerformed;
+        }
+
+        public void ConfirmAttack(long attackId, MeleeAttackResult result)
+        {
+            ConfirmedAttackCount++;
+        }
+
+        public void ShowRemoteAttack(Vector2 origin, MeleeAttackResult result)
+        {
+        }
+
+        public void RejectAttack(long attackId)
+        {
+            RejectedAttackCount++;
+        }
+    }
+
+    private sealed class TestFirearmActionRuntime : IInventoryItemRuntime, IFirearmAction
+    {
+        public InventoryItemDefinition ItemDefinition { get; }
+        public string InstanceId { get; }
+        public bool IsAutomatic => false;
+        public int PredictedShotCount { get; private set; }
+        public int ConfirmedShotCount { get; private set; }
+        public int RejectedShotCount { get; private set; }
+
+        public TestFirearmActionRuntime(InventoryItemDefinition itemDefinition, string instanceId)
+        {
+            ItemDefinition = itemDefinition;
+            InstanceId = instanceId;
+        }
+
+        public bool PredictShot(long shotId, Vector2 origin, Vector2 direction)
+        {
+            PredictedShotCount++;
+            return true;
+        }
+
+        public ShotResult ResolveAuthoritativeShot(Vector2 origin, Vector2 direction, int sourceMatchPlayerId)
+        {
+            return ShotResult.NotFired;
+        }
+
+        public void ConfirmShot(long shotId, ShotResult result)
+        {
+            ConfirmedShotCount++;
+        }
+
+        public void ShowRemoteShot(Vector2 origin, ShotResult result)
+        {
+        }
+
+        public void RejectShot(long shotId)
+        {
+            RejectedShotCount++;
         }
     }
 

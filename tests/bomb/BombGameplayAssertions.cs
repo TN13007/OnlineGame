@@ -161,7 +161,7 @@ private static void AssertBombObjectiveRuntime()
             throw new InvalidOperationException("A current Attacker carrier holding Interact did not accumulate plant progress.");
         }
 
-        WeaponDefinition pistolDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/pistol.tres")
+        FirearmDefinition pistolDefinition = GD.Load<FirearmDefinition>("res://resources/weapons/pistol.tres")
             ?? throw new InvalidOperationException("Could not load the Pistol definition for Bomb Inventory assertions.");
         InventoryItemDefinition bombDefinition = GD.Load<InventoryItemDefinition>("res://resources/items/bomb.tres")
             ?? throw new InvalidOperationException("Could not load the Bomb definition for Bomb Inventory assertions.");
