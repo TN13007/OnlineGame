@@ -202,7 +202,7 @@ RoomMembership, RoomConfiguration, RoomLifecycle, RoomLobbyView and RoomLobbyNet
 | RoomLobby | Lobby requests, Host validation, Room state/workflow coordination and snapshot composition | PlayerController, Avatar lookup/spawn/despawn, RoundController or CombatNetwork |
 | RoomLobbyView | UI control binding, local interaction state, rendering and typed user intents | RoomMembership mutation, Host authority decisions or RPC transport |
 | RoomLobbyNetwork | Outgoing Room RPC dispatch, sender/session identity queries and snapshot/configuration serialization | Room membership rules, Host authorization or external gameplay state |
-| RoomPlayerIntegrationController | Player resume/reservation-expiry workflow across Match identity, Avatar, Bomb, visibility and Round owners | Room membership/token mutation or canonical Match/Avatar/Round state |
+| RoomPlayerIntegrationController | Peer disconnect, Player resume and reservation-expiry workflow across Room, Match identity, Avatar, Combat/Bomb, visibility and Round owners | Canonical Room membership/token state or canonical Match/Avatar/Round state |
 | RoomMatchIntegrationController | Room-driven Match start/end/active workflow and Match projection resync | Canonical Match/Round/Avatar state |
 | RoomSpectatorIntegrationController | Spectator eligibility, target selection, Player camera toggles and Host visibility target requests | Room role mutation or Avatar node lifetime |
 | RoomMembership | Participant collection, roles, Team/Slot allocation, lineup lock and validation | RoomConfiguration, RoomLifecycle, Player nodes or networking |
@@ -279,9 +279,9 @@ Disconnect alone is not elimination. A disconnected Avatar remains where its own
 
 - RoomLobby processes reservation expiry before a new Join claim. At the exact 30-second boundary, expiry wins; the old identity cannot be reclaimed.
 - If a new connection requests resume before the old peer's disconnect callback, RoomLobby may queue one pending claim; it remains the sole authority for token validation and reservation timing.
-- A successful resume moves the Room participant to the new PeerId before PlayerResumed is emitted. Main first rebinds the existing MatchRoster entry, then asks MatchAvatarManager to rebind that MatchPlayer's existing Avatar.
+- A successful resume moves the Room participant to the new PeerId before PlayerResumed is emitted. RoomPlayerIntegrationController rebinds the existing MatchController/MatchPlayer entry, then asks MatchAvatarManager to rebind that MatchPlayer's existing Avatar.
 - The Host manager indexes each active Avatar by MatchPlayerId and current PeerId. Each client maintains only its derived PeerId index because MatchPlayerId is not part of the replication contract.
-- Forfeit removes the old PeerId from MatchRoster before the Avatar is released. Main records Round elimination after Forfeit; if Combat is active, Round reevaluates immediately. A synchronous RoundResolved/Match-end callback therefore cannot reset or count the forfeited identity.
+- Forfeit removes the old PeerId from MatchController before the Avatar is released. RoomPlayerIntegrationController records Round elimination after Forfeit; if Combat is active, Round reevaluates immediately. A synchronous RoundResolved/Match-end callback therefore cannot reset or count the forfeited identity.
 - Repeated disconnect/resume/expiry callbacks must be idempotent. Match end and session reset can call ReleaseAll more than once without double-freeing.
 - No missing-Avatar respawn fallback is permitted in OnPlayerResumed. A valid MatchPlayer must already own one Avatar; a missing reference is an invariant failure to diagnose.
 
