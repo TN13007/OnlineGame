@@ -73,6 +73,7 @@ public partial class PlayerInventoryNetwork : Node
     public void ResetSession()
     {
         _matchActive = false;
+        _matchEpoch = 0;
     }
 
     [Rpc(
