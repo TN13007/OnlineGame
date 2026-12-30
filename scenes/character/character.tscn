@@ -64,20 +64,20 @@ position_smoothing_enabled = false
 script = ExtResource("9_input")
 
 [node name="Simulation" type="Node" parent="."]
-script = ExtResource("12_simulation")
+script = ExtResource("12_character_simulation")
 
 [node name="Physics" type="Node" parent="."]
-script = ExtResource("13_physics")
+script = ExtResource("13_character_physics")
 
 [node name="Movement" type="Node" parent="."]
-script = ExtResource("2_movement")
+script = ExtResource("2_character_movement")
 
 [node name="Inventory" type="Node2D" parent="."]
-script = ExtResource("3_inventory")
+script = ExtResource("3_character_inventory")
 BombDefinition = ExtResource("16_bomb_definition")
 
 [node name="AimOrigin" type="Marker2D" parent="Inventory"]
-script = ExtResource("4_aim")
+script = ExtResource("4_character_aim")
 
 [node name="ItemRuntimes" type="Node2D" parent="Inventory"]
 
@@ -86,10 +86,10 @@ script = ExtResource("4_aim")
 [node name="Dagger" parent="Inventory/ItemRuntimes" instance=ExtResource("17_dagger")]
 
 [node name="Health" type="Node" parent="."]
-script = ExtResource("5_health")
+script = ExtResource("5_character_health")
 
 [node name="Avatar" type="Node2D" parent="."]
-script = ExtResource("11_presentation")
+script = ExtResource("11_avatar")
 
 [node name="HealthLabel" type="Label" parent="Avatar"]
 offset_left = -28.0
