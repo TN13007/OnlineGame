@@ -3,7 +3,7 @@ using Godot;
 
 /// <summary>
 /// Owns the local camera projection for the controlled Character replica.
-/// Peer ownership is read from the network adapter, never from Player Domain.
+/// Peer ownership is read from the network adapter, never from Character Domain.
 /// </summary>
 public partial class PlayerLocalViewAdapter : Node
 {

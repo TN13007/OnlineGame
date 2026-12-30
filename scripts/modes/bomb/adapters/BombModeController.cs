@@ -5,7 +5,7 @@ using Godot;
 using NumericsVector2 = System.Numerics.Vector2;
 
 /// <summary>
-/// Host-side Godot adapter that feeds trusted Player and Arena facts into the engine-independent
+/// Host-side Godot adapter that feeds trusted Player identity, Character state and Arena facts into the engine-independent
 /// Bomb/Round runtimes. It owns no Character or network identity; stable MatchPlayerIds stay internal.
 /// </summary>
 public partial class BombModeController : Node
@@ -408,7 +408,7 @@ public partial class BombModeController : Node
             return actors;
         }
 
-        foreach (MatchPlayer matchPlayer in roster.Players.OrderBy(character => character.MatchPlayerId))
+        foreach (MatchPlayer matchPlayer in roster.Players.OrderBy(matchPlayer => matchPlayer.MatchPlayerId))
         {
             int matchPlayerId = matchPlayer.MatchPlayerId;
             if (roster.IsForfeited(matchPlayerId)
@@ -559,7 +559,7 @@ public partial class BombModeController : Node
                 {
                     if (!character.Inventory.AddBombItem())
                     {
-                        GD.PushError($"[Bomb] Snapshot assigns the Bomb to Player {character.GetPath()}, but its Inventory has no free slot.");
+                        GD.PushError($"[Bomb] Snapshot assigns the Bomb to Character {character.GetPath()}, but its Inventory has no free slot.");
                     }
                 }
                 else

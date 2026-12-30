@@ -106,7 +106,7 @@ public partial class CharacterInventoryNetwork : Node
         }
 
         // Inventory validates membership. A forged or stale InstanceId cannot select
-        // an item that the authoritative Player does not currently carry.
+        // an item that the authoritative Character does not currently carry.
         character.Inventory.TrySelectItem(instanceId);
     }
 

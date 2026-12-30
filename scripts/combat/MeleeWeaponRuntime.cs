@@ -58,7 +58,7 @@ public partial class MeleeWeaponRuntime : Node2D, IInventoryItemRuntime, ICharac
     {
         if (owner is null || !GodotObject.IsInstanceValid(owner))
         {
-            GD.PushError("MeleeWeaponRuntime.Initialize requires a valid Player owner.");
+            GD.PushError("MeleeWeaponRuntime.Initialize requires a valid Character owner.");
             return;
         }
 

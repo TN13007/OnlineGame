@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Godot;
 
 /// <summary>
-/// Owns the combat RPC boundary; gameplay state remains on the authoritative Player and weapon.
+/// Owns the combat RPC boundary; gameplay state remains on the authoritative Character and weapon.
 /// </summary>
 public partial class CombatNetwork : Node
 {

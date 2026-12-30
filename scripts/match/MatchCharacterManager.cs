@@ -482,7 +482,7 @@ public partial class MatchCharacterManager : Node
             && existing != character)
         {
             GD.PushError(
-                $"[Character] Cannot index Player {character.Name}: PeerId {binding.OwnerPeerId} already belongs to another Character.");
+                $"[Character] Cannot index Character {character.Name}: PeerId {binding.OwnerPeerId} already belongs to another Character.");
             return;
         }
 
