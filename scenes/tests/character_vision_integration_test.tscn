@@ -1,11 +1,11 @@
 [gd_scene load_steps=5 format=3]
 
-[ext_resource type="Script" path="res://tests/PlayerVisionIntegrationTest.cs" id="1_test"]
+[ext_resource type="Script" path="res://tests/CharacterVisionIntegrationTest.cs" id="1_test"]
 [ext_resource type="Script" path="res://scripts/vision/LocalVisionAdapter.cs" id="2_local_vision"]
 [ext_resource type="Script" path="res://scripts/vision/VisionController.cs" id="3_vision_controller"]
 [ext_resource type="Script" path="res://scripts/vision/VisibilityRenderer.cs" id="4_vision_renderer"]
 
-[node name="PlayerVisionIntegrationTest" type="Node2D"]
+[node name="CharacterVisionIntegrationTest" type="Node2D"]
 script = ExtResource("1_test")
 
 [node name="LocalVision" type="Node" parent="."]

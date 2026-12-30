@@ -41,7 +41,7 @@ def _logic(godot: str) -> list[Step]:
     return [
         _scene("Test visibility polygon occlusion", "res://scenes/tests/vision_polygon_test.tscn", godot),
         _scene("Test Vision module contracts and renderer composition", "res://scenes/tests/vision_module_integration_test.tscn", godot),
-        _scene("Test production Player Vision integration", "res://scenes/tests/player_vision_integration_test.tscn", godot),
+        _scene("Test production Character Vision integration", "res://scenes/tests/character_vision_integration_test.tscn", godot),
     ]
 
 
@@ -115,7 +115,7 @@ def build_steps(
         steps.extend([
             _visual("Capture rendered UI smoke screenshots", "res://scenes/tests/visual_smoke_test.tscn", godot, system, environment),
             _visual("Capture rendered vision prototype", "res://scenes/tests/vision_visual_smoke_test.tscn", godot, system, environment),
-            _visual("Capture rendered production Player Vision integration", "res://scenes/tests/player_vision_integration_test.tscn", godot, system, environment),
+            _visual("Capture rendered production Character Vision integration", "res://scenes/tests/character_vision_integration_test.tscn", godot, system, environment),
         ])
     return steps
 

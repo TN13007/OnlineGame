@@ -4,13 +4,13 @@ using System.Threading.Tasks;
 using Godot;
 
 /// <summary>
-/// Exercises one viewport Vision adapter against production Players and the map-owned profile.
+/// Exercises one viewport Vision adapter against production Characters and the map-owned profile.
 /// </summary>
-public partial class PlayerVisionIntegrationTest : Node2D
+public partial class CharacterVisionIntegrationTest : Node2D
 {
     private LocalVisionAdapter? _localVision;
-    private PlayerController? _player;
-    private PlayerController? _secondPlayer;
+    private CharacterController? _character;
+    private CharacterController? _secondCharacter;
 
     public override void _Ready()
     {
@@ -24,21 +24,21 @@ public partial class PlayerVisionIntegrationTest : Node2D
         {
             PackedScene mapScene = GD.Load<PackedScene>("res://scenes/arena/test_arena.tscn")
                 ?? throw new InvalidOperationException("Could not load TestArena.");
-            PackedScene playerScene = GD.Load<PackedScene>("res://scenes/player/player.tscn")
-                ?? throw new InvalidOperationException("Could not load the production Player scene.");
+            PackedScene characterScene = GD.Load<PackedScene>("res://scenes/character/character.tscn")
+                ?? throw new InvalidOperationException("Could not load the production Character scene.");
 
             Node2D mapRoot = mapScene.Instantiate<Node2D>();
             mapRoot.Name = "TestArena";
             AddChild(mapRoot);
 
-            _player = playerScene.Instantiate<PlayerController>();
-            _player.Name = "PlayerUnderTest";
-            AddChild(_player);
+            _character = characterScene.Instantiate<CharacterController>();
+            _character.Name = "CharacterUnderTest";
+            AddChild(_character);
 
-            _secondPlayer = playerScene.Instantiate<PlayerController>();
-            _secondPlayer.Name = "SecondPlayerUnderTest";
-            _secondPlayer.Position = new Vector2(900.0f, 0.0f);
-            AddChild(_secondPlayer);
+            _secondCharacter = characterScene.Instantiate<CharacterController>();
+            _secondCharacter.Name = "SecondCharacterUnderTest";
+            _secondCharacter.Position = new Vector2(900.0f, 0.0f);
+            AddChild(_secondCharacter);
 
             VisionMapSettings mapSettings = mapRoot.GetNode<VisionMapSettings>("VisionSettings");
             if (!mapSettings.TryGetProfile(
@@ -54,30 +54,30 @@ public partial class PlayerVisionIntegrationTest : Node2D
                 throw new InvalidOperationException($"Local Vision rejected the map profile: {initializeError}");
             }
 
-            _player.CameraActiveChanged += OnPlayerCameraActiveChanged;
-            _secondPlayer.CameraActiveChanged += OnPlayerCameraActiveChanged;
+            _character.CameraActiveChanged += OnCharacterCameraActiveChanged;
+            _secondCharacter.CameraActiveChanged += OnCharacterCameraActiveChanged;
 
             VisionController controller = _localVision.GetNode<VisionController>("VisionController");
             VisibilityRenderer renderer = _localVision.GetNode<VisibilityRenderer>("VisibilityRenderer");
             Polygon2D visibleArea = renderer.GetNode<Polygon2D>("VisibleArea");
             Polygon2D darkness = renderer.GetNode<Polygon2D>("Darkness");
-            Camera2D firstCamera = _player.GetNode<Camera2D>("LocalView/PlayerCamera");
-            Camera2D secondCamera = _secondPlayer.GetNode<Camera2D>("LocalView/PlayerCamera");
+            Camera2D firstCamera = _character.GetNode<Camera2D>("LocalView/CharacterCamera");
+            Camera2D secondCamera = _secondCharacter.GetNode<Camera2D>("LocalView/CharacterCamera");
 
             // Switch observer A -> B, then deliver A's camera-off event after B is active.
-            _player.SetSpectatorCameraActive(true);
+            _character.SetSpectatorCameraActive(true);
             await WaitForFrames(6);
-            AssertCurrentObserver(controller, _player, "Player A");
+            AssertCurrentObserver(controller, _character, "Character A");
 
-            _secondPlayer.SetSpectatorCameraActive(true);
+            _secondCharacter.SetSpectatorCameraActive(true);
             await WaitForFrames(6);
-            AssertCurrentObserver(controller, _secondPlayer, "Player B");
+            AssertCurrentObserver(controller, _secondCharacter, "Character B");
 
-            _player.SetSpectatorCameraActive(false);
+            _character.SetSpectatorCameraActive(false);
             await WaitForFrames(3);
-            AssertCurrentObserver(controller, _secondPlayer, "Player B after stale Player A deactivation");
+            AssertCurrentObserver(controller, _secondCharacter, "Character B after stale Character A deactivation");
 
-            _secondPlayer.SetSpectatorCameraActive(false);
+            _secondCharacter.SetSpectatorCameraActive(false);
             await WaitForFrames(2);
             if (controller.CurrentFrame is not null
                 || visibleArea.Visible
@@ -88,7 +88,7 @@ public partial class PlayerVisionIntegrationTest : Node2D
             }
 
             // Re-activate A and verify the actual map occluder and configured field of view.
-            _player.SetSpectatorCameraActive(true);
+            _character.SetSpectatorCameraActive(true);
             await WaitForFrames(8);
 
             if (!firstCamera.Enabled
@@ -97,16 +97,16 @@ public partial class PlayerVisionIntegrationTest : Node2D
                 || !darkness.Visible
                 || !darkness.InvertEnabled)
             {
-                throw new InvalidOperationException("The active Player camera did not receive a Vision overlay.");
+                throw new InvalidOperationException("The active Character camera did not receive a Vision overlay.");
             }
 
             VisionFrame frame = controller.CurrentFrame
                 ?? throw new InvalidOperationException("Local Vision did not publish a frame.");
 
-            if (frame.Origin.DistanceTo(_player.Aim.GetOrigin()) > 0.1f
-                || frame.FacingDirection.DistanceTo(_player.Aim.GetDirection()) > 0.001f)
+            if (frame.Origin.DistanceTo(_character.Aim.GetOrigin()) > 0.1f
+                || frame.FacingDirection.DistanceTo(_character.Aim.GetDirection()) > 0.001f)
             {
-                throw new InvalidOperationException("Local Vision did not use the active Player's PlayerAim contract.");
+                throw new InvalidOperationException("Local Vision did not use the active Character's CharacterAim contract.");
             }
 
             Vector2 clearPoint = frame.Origin + frame.FacingDirection * 150.0f;
@@ -115,7 +115,7 @@ public partial class PlayerVisionIntegrationTest : Node2D
 
             if (!controller.IsPointVisible(clearPoint))
             {
-                throw new InvalidOperationException("A point in front of the Player before the wall should be visible.");
+                throw new InvalidOperationException("A point in front of the Character before the wall should be visible.");
             }
 
             if (controller.IsPointVisible(blockedPoint))
@@ -125,12 +125,12 @@ public partial class PlayerVisionIntegrationTest : Node2D
 
             if (controller.IsPointVisible(behindPoint))
             {
-                throw new InvalidOperationException("A point behind the Player should be outside the configured field of view.");
+                throw new InvalidOperationException("A point behind the Character should be outside the configured field of view.");
             }
 
             CaptureScreenshot();
 
-            _player.SetSpectatorCameraActive(false);
+            _character.SetSpectatorCameraActive(false);
             await WaitForFrames(2);
 
             if (firstCamera.Enabled
@@ -142,30 +142,30 @@ public partial class PlayerVisionIntegrationTest : Node2D
             }
 
             GD.Print(
-                $"PLAYER_VISION_INTEGRATION_PASS: map profile, PlayerAim, wall occlusion, FOV, camera switching and stale deactivation. Polygon points={frame.WorldPolygon.Length}.");
+                $"CHARACTER_VISION_INTEGRATION_PASS: map profile, CharacterAim, wall occlusion, FOV, camera switching and stale deactivation. Polygon points={frame.WorldPolygon.Length}.");
             GetTree().Quit();
         }
         catch (Exception exception)
         {
-            GD.PushError($"PLAYER_VISION_INTEGRATION_FAIL: {exception}");
+            GD.PushError($"CHARACTER_VISION_INTEGRATION_FAIL: {exception}");
             GetTree().Quit(1);
         }
     }
 
-    private void OnPlayerCameraActiveChanged(PlayerController player, bool active)
+    private void OnCharacterCameraActiveChanged(CharacterController character, bool active)
     {
-        _localVision?.SetObserver(player.Aim, player, active);
+        _localVision?.SetObserver(character.Aim, character, active);
     }
 
     private static void AssertCurrentObserver(
         VisionController controller,
-        PlayerController expectedPlayer,
+        CharacterController expectedCharacter,
         string context)
     {
         VisionFrame frame = controller.CurrentFrame
             ?? throw new InvalidOperationException($"{context}: no current Vision frame.");
 
-        if (frame.Origin.DistanceTo(expectedPlayer.Aim.GetOrigin()) > 0.1f)
+        if (frame.Origin.DistanceTo(expectedCharacter.Aim.GetOrigin()) > 0.1f)
         {
             throw new InvalidOperationException($"{context}: Vision observer did not follow the active camera.");
         }
@@ -185,20 +185,20 @@ public partial class PlayerVisionIntegrationTest : Node2D
         if (image.IsEmpty() || image.GetWidth() < 640 || image.GetHeight() < 360)
         {
             throw new InvalidOperationException(
-                "Production Player Vision viewport screenshot is empty or smaller than 640x360.");
+                "Production Character Vision viewport screenshot is empty or smaller than 640x360.");
         }
 
         string screenshotPath = Path.Combine(
             outputDirectory,
-            "player-vision-integration.png");
+            "character-vision-integration.png");
         Error saveResult = image.SavePng(screenshotPath);
         if (saveResult != Error.Ok)
         {
             throw new InvalidOperationException(
-                $"Could not save production Player Vision screenshot: {saveResult}.");
+                $"Could not save production Character Vision screenshot: {saveResult}.");
         }
 
-        GD.Print($"PLAYER_VISION_SCREENSHOT: {screenshotPath}");
+        GD.Print($"CHARACTER_VISION_SCREENSHOT: {screenshotPath}");
     }
 
     private async Task WaitForFrames(int frameCount)
@@ -211,14 +211,14 @@ public partial class PlayerVisionIntegrationTest : Node2D
 
     public override void _ExitTree()
     {
-        if (_player is not null)
+        if (_character is not null)
         {
-            _player.CameraActiveChanged -= OnPlayerCameraActiveChanged;
+            _character.CameraActiveChanged -= OnCharacterCameraActiveChanged;
         }
 
-        if (_secondPlayer is not null)
+        if (_secondCharacter is not null)
         {
-            _secondPlayer.CameraActiveChanged -= OnPlayerCameraActiveChanged;
+            _secondCharacter.CameraActiveChanged -= OnCharacterCameraActiveChanged;
         }
 
         _localVision?.ClearObserver();

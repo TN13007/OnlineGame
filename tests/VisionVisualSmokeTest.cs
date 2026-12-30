@@ -48,7 +48,7 @@ public partial class VisionVisualSmokeTest : Node
                     $"TestArena Vision profile is invalid: {mapProfileError}");
             }
 
-            PlayerAim aim = GetNode<PlayerAim>(
+            CharacterAim aim = GetNode<CharacterAim>(
                 "VisionPrototype/Observer/Equipment/AimOrigin");
             VisionController controller = GetNode<VisionController>(
                 "VisionPrototype/VisionController");
@@ -58,13 +58,13 @@ public partial class VisionVisualSmokeTest : Node
             if (frame.Origin.DistanceTo(aim.GetOrigin()) > 0.1f)
             {
                 throw new InvalidOperationException(
-                    "Vision observer origin does not match PlayerAim.GetOrigin().");
+                    "Vision observer origin does not match CharacterAim.GetOrigin().");
             }
 
             if (frame.FacingDirection.DistanceTo(aim.GetDirection()) > 0.001f)
             {
                 throw new InvalidOperationException(
-                    "Vision observer facing does not match PlayerAim.GetDirection().");
+                    "Vision observer facing does not match CharacterAim.GetDirection().");
             }
 
             CaptureScreenshot();
