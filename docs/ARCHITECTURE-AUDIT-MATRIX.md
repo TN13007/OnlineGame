@@ -1,6 +1,7 @@
 # Architecture Audit Matrix
 
-**Audited baseline:** `main` at `68bf32af5a4998b954cd3875a5af091eb7735d6c` (2026-12-30).
+**Audited baseline:** `main` at `76b8a85918399e7bd9d6329d628c61889d8feb19` (2026-12-30).
+**Baseline update:** the original subsystem audit was performed against the pre-fix integrated code. PR #106 then corrected the six-process spectating teardown and added ordered peer shutdown; the fix is included in this baseline. The AA-01/AA-02 findings are unaffected.
 **Scope:** cross-system architecture, contracts, state ownership, lifecycle, correctness, reliability, security, performance, maintainability and verification.
 **Status:** evidence-based audit. This document does not authorize a refactor or change gameplay rules.
 **Detailed references:** [Architecture Map](ARCHITECTURE-MAP.md), [Dependency Matrix](DEPENDENCY-MATRIX.md), [Network Architecture](NETWORK-ARCHITECTURE.md), [Subsystem Review](SUBSYSTEM-ARCHITECTURE-REVIEW.md), [System Lifecycle](SYSTEM-LIFECYCLE.md), [Quality Gates](QUALITY-GATES.md).
