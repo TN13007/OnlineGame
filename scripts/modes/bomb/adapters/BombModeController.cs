@@ -21,7 +21,7 @@ public partial class BombModeController : Node
 
     private MatchController? _matchController;
     private RoundController? _roundController;
-    private MatchAvatarManager? _avatarManager;
+    private MatchCharacterManager? _characterManager;
     private BombSiteArea[] _bombSites = Array.Empty<BombSiteArea>();
     private Marker2D? _bombSpawnPoint;
     private BombWorldObject? _worldObject;
@@ -42,7 +42,7 @@ public partial class BombModeController : Node
     public bool Initialize(
         MatchController matchController,
         RoundController roundController,
-        MatchAvatarManager avatarManager,
+        MatchCharacterManager characterManager,
         IEnumerable<BombSiteArea> bombSites,
         Marker2D? bombSpawnPoint,
         BombWorldObject worldObject)
@@ -54,7 +54,7 @@ public partial class BombModeController : Node
 
         _matchController = matchController ?? throw new ArgumentNullException(nameof(matchController));
         _roundController = roundController ?? throw new ArgumentNullException(nameof(roundController));
-        _avatarManager = avatarManager ?? throw new ArgumentNullException(nameof(avatarManager));
+        _characterManager = characterManager ?? throw new ArgumentNullException(nameof(characterManager));
         _bombSpawnPoint = bombSpawnPoint;
         _worldObject = worldObject ?? throw new ArgumentNullException(nameof(worldObject));
         _worldObject.PickupCandidateDetected += OnPickupCandidateDetected;
@@ -195,8 +195,8 @@ public partial class BombModeController : Node
         }
 
         if (_objective.State.CarrierMatchPlayerId == matchPlayerId
-            && _avatarManager is not null
-            && _avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? carrier)
+            && _characterManager is not null
+            && _characterManager.TryGetByMatchPlayerId(matchPlayerId, out CharacterController? carrier)
             && carrier is not null)
         {
             _worldObject?.SuppressPickupUntilExit(carrier);
@@ -397,11 +397,11 @@ public partial class BombModeController : Node
     {
         List<BombActorSnapshot> actors = new();
         MatchController? matchController = _matchController;
-        MatchAvatarManager? avatarManager = _avatarManager;
+        MatchCharacterManager? characterManager = _characterManager;
         MatchRoster? roster = matchController?.Roster;
         MatchRuntime? matchRuntime = matchController?.Runtime;
         if (matchController is null
-            || avatarManager is null
+            || characterManager is null
             || roster is null
             || matchRuntime is null)
         {
@@ -412,7 +412,7 @@ public partial class BombModeController : Node
         {
             int matchPlayerId = matchPlayer.MatchPlayerId;
             if (roster.IsForfeited(matchPlayerId)
-                || !avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
+                || !characterManager.TryGetByMatchPlayerId(matchPlayerId, out CharacterController? player)
                 || player is null)
             {
                 continue;
@@ -486,14 +486,14 @@ public partial class BombModeController : Node
 
     private void OnPickupCandidateDetected(Node2D body)
     {
-        if (body is not PlayerController player
+        if (body is not CharacterController player
             || !_matchActive
             || !IsServer()
             || _roundController?.CurrentPhase != GameState.RoundPhase.Combat
             || _objective?.State.Phase != BombObjectivePhase.Dropped
-            || _avatarManager is null
-            || !_avatarManager.TryGetMatchPlayerId(player, out int matchPlayerId)
-            || !_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? registered)
+            || _characterManager is null
+            || !_characterManager.TryGetMatchPlayerId(player, out int matchPlayerId)
+            || !_characterManager.TryGetByMatchPlayerId(matchPlayerId, out CharacterController? registered)
             || registered != player)
         {
             return;
@@ -516,9 +516,9 @@ public partial class BombModeController : Node
             || !IsServer()
             || _roundController?.CurrentPhase != GameState.RoundPhase.Combat
             || _objective is null
-            || _avatarManager is null
+            || _characterManager is null
             || _objective.State.CarrierMatchPlayerId != matchPlayerId
-            || !_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
+            || !_characterManager.TryGetByMatchPlayerId(matchPlayerId, out CharacterController? player)
             || player is null
             || !player.IsAlive
             || !player.ControlBinding.IsOwnerConnected
@@ -543,12 +543,12 @@ public partial class BombModeController : Node
     private void ApplySnapshot(BombModeSnapshot snapshot)
     {
         _worldObject?.ApplySnapshot(snapshot);
-        if (_avatarManager is null)
+        if (_characterManager is null)
         {
             return;
         }
 
-        foreach (PlayerController player in _avatarManager.Avatars)
+        foreach (CharacterController player in _characterManager.Avatars)
         {
             if (GodotObject.IsInstanceValid(player))
             {
@@ -572,12 +572,12 @@ public partial class BombModeController : Node
 
     private void ClearAllBombItems()
     {
-        if (_avatarManager is null)
+        if (_characterManager is null)
         {
             return;
         }
 
-        foreach (PlayerController player in _avatarManager.Avatars)
+        foreach (CharacterController player in _characterManager.Avatars)
         {
             if (GodotObject.IsInstanceValid(player))
             {

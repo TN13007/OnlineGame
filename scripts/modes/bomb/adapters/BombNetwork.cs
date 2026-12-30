@@ -11,7 +11,7 @@ public partial class BombNetwork : Node
     private const int ServerPeerId = 1;
     private const ulong MinimumInteractPacketIntervalMilliseconds = 15;
 
-    private MatchAvatarManager? _avatarManager;
+    private MatchCharacterManager? _characterManager;
     private MatchController? _matchController;
     private BombModeController? _bombModeController;
     private bool _sessionActive;
@@ -22,11 +22,11 @@ public partial class BombNetwork : Node
     private readonly Dictionary<int, ulong> _lastInteractPacketTicks = new();
 
     public void Initialize(
-        MatchAvatarManager avatarManager,
+        MatchCharacterManager characterManager,
         MatchController matchController,
         BombModeController bombModeController)
     {
-        _avatarManager = avatarManager ?? throw new ArgumentNullException(nameof(avatarManager));
+        _characterManager = characterManager ?? throw new ArgumentNullException(nameof(characterManager));
         _matchController = matchController ?? throw new ArgumentNullException(nameof(matchController));
         _bombModeController = bombModeController ?? throw new ArgumentNullException(nameof(bombModeController));
     }
@@ -62,7 +62,7 @@ public partial class BombNetwork : Node
         }
     }
 
-    public void SubmitInteractState(PlayerController player, bool isHoldingInteract)
+    public void SubmitInteractState(CharacterController player, bool isHoldingInteract)
     {
         if (!_sessionActive
             || !_matchActive
@@ -94,7 +94,7 @@ public partial class BombNetwork : Node
             isHoldingInteract);
     }
 
-    public void SubmitDropBomb(PlayerController player)
+    public void SubmitDropBomb(CharacterController player)
     {
         if (!CanSubmitPlayerIntent(player)) return;
         int peerId = player.ControlBinding.OwnerPeerId;
@@ -181,7 +181,7 @@ public partial class BombNetwork : Node
             || !_matchActive
             || !IsServer()
             || senderPeerId <= 0
-            || _avatarManager is null
+            || _characterManager is null
             || _matchController is null
             || _bombModeController is null
             || matchEpoch != _matchEpoch
@@ -201,7 +201,7 @@ public partial class BombNetwork : Node
             return;
         }
 
-        if (_avatarManager.ResolvePlayer(senderPeerId) is not PlayerController player
+        if (_characterManager.ResolveCharacter(senderPeerId) is not CharacterController player
             || player.ControlBinding.OwnerPeerId != senderPeerId
             || !player.ControlBinding.IsOwnerConnected
             || !player.IsAlive)
@@ -232,7 +232,7 @@ public partial class BombNetwork : Node
     private void ProcessDropBomb(int senderPeerId, int matchEpoch, int roundIndex)
     {
         if (!IsCurrentPlayerRequest(senderPeerId, matchEpoch, roundIndex, out int matchPlayerId)) return;
-        if (_avatarManager!.ResolvePlayer(senderPeerId) is not PlayerController player
+        if (_characterManager!.ResolveCharacter(senderPeerId) is not CharacterController player
             || player.ControlBinding.OwnerPeerId != senderPeerId
             || !player.ControlBinding.IsOwnerConnected || !player.IsAlive) return;
         _bombModeController!.TryDropBomb(matchPlayerId);
@@ -242,13 +242,13 @@ public partial class BombNetwork : Node
     {
         matchPlayerId = 0;
         return _sessionActive && _matchActive && IsServer() && senderPeerId > 0
-            && _avatarManager is not null && _matchController is not null && _bombModeController is not null
+            && _characterManager is not null && _matchController is not null && _bombModeController is not null
             && matchEpoch == _matchEpoch && roundIndex > 0
             && roundIndex == _bombModeController.CurrentRoundIndex
             && _matchController.TryGetMatchPlayerId(senderPeerId, out matchPlayerId);
     }
 
-    private bool CanSubmitPlayerIntent(PlayerController player)
+    private bool CanSubmitPlayerIntent(CharacterController player)
     {
         return _sessionActive && _matchActive && Multiplayer.HasMultiplayerPeer()
             && GodotObject.IsInstanceValid(player) && player.ControlBinding.IsLocalOwner

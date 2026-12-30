@@ -11,7 +11,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
     private NetworkConnection _networkConnection;
     private MatchController _matchController;
     private RoundController _roundController;
-    private MatchAvatarManager _avatarManager;
+    private MatchCharacterManager _characterManager;
     private BombModeController _bombModeController;
     private BombNetwork _bombNetwork;
     private MatchEconomyNetwork _matchEconomyNetwork;
@@ -24,7 +24,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         NetworkConnection networkConnection,
         MatchController matchController,
         RoundController roundController,
-        MatchAvatarManager avatarManager,
+        MatchCharacterManager characterManager,
         BombModeController bombModeController,
         BombNetwork bombNetwork,
         MatchEconomyNetwork matchEconomyNetwork,
@@ -35,7 +35,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         _networkConnection = networkConnection;
         _matchController = matchController;
         _roundController = roundController;
-        _avatarManager = avatarManager;
+        _characterManager = characterManager;
         _bombModeController = bombModeController;
         _bombNetwork = bombNetwork;
         _matchEconomyNetwork = matchEconomyNetwork;
@@ -62,7 +62,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         _networkConnection = null!;
         _matchController = null!;
         _roundController = null!;
-        _avatarManager = null!;
+        _characterManager = null!;
         _bombModeController = null!;
         _bombNetwork = null!;
         _matchEconomyNetwork = null!;
@@ -82,7 +82,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         if (_matchController.TryGetMatchPlayerId(peerId, out int matchPlayerId))
         {
             Vector2 lastPosition = Vector2.Zero;
-            if (_avatarManager.TryGetByPeerId(peerId, out PlayerController? avatar)
+            if (_characterManager.TryGetByPeerId(peerId, out CharacterController? avatar)
                 && avatar is not null)
             {
                 lastPosition = avatar.GlobalPosition;
@@ -97,15 +97,15 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         bool playerReserved = _roomLobby.RemovePeer(peerId);
         if (playerReserved)
         {
-            _avatarManager.SuspendByPeerId(peerId);
+            _characterManager.SuspendByPeerId(peerId);
         }
         else
         {
-            _avatarManager.ReleaseByPeerId(peerId);
+            _characterManager.ReleaseByPeerId(peerId);
         }
     }
 
-    public bool IsPlayerEliminatedForPresentation(int peerId)
+    public bool IsCharacterEliminatedForPresentation(int peerId)
     {
         return _matchController.TryGetMatchPlayerId(peerId, out int matchPlayerId)
             && _roundController.IsEliminated(matchPlayerId);
@@ -121,7 +121,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         _hostPlayerVisibility.RemovePeer(previousPeerId);
         _hostPlayerVisibility.RemovePeer(newPeerId);
         if (!_matchController.TryGetMatchPlayerId(previousPeerId, out int matchPlayerId)
-            || !_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out _)
+            || !_characterManager.TryGetByMatchPlayerId(matchPlayerId, out _)
             || !_matchController.TryRebindPeerId(previousPeerId, newPeerId))
         {
             GD.PushError(
@@ -130,7 +130,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         }
 
         // The same Avatar is rebound even when the Player was eliminated; Player Domain state blocks gameplay.
-        if (!_avatarManager.TryRebind(matchPlayerId, newPeerId, ownerConnected: true))
+        if (!_characterManager.TryRebind(matchPlayerId, newPeerId, ownerConnected: true))
         {
             GD.PushError(
                 $"[Match][Host] MatchPlayerId {matchPlayerId} could not rebind its existing Avatar to PeerId {newPeerId}.");
@@ -148,7 +148,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
             || !_roomLobby.IsMatchActive
             || !_matchController.TryGetMatchPlayerId(peerId, out int matchPlayerId))
         {
-            _avatarManager.ReleaseByPeerId(peerId);
+            _characterManager.ReleaseByPeerId(peerId);
             return;
         }
 
@@ -157,7 +157,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
             return;
         }
 
-        if (_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
+        if (_characterManager.TryGetByMatchPlayerId(matchPlayerId, out CharacterController? player)
             && player is not null)
         {
             _bombModeController.NotifyParticipantUnavailable(matchPlayerId, player.GlobalPosition);
@@ -165,7 +165,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
 
         _bombNetwork.ForgetPeer(peerId);
         // Release before Round can synchronously resolve Combat and end the Match.
-        _avatarManager.ReleaseMatchPlayer(matchPlayerId);
+        _characterManager.ReleaseMatchPlayer(matchPlayerId);
         _roundController.TryMarkEliminated(matchPlayerId);
         _roomLobby.RefreshEliminationPresentation();
     }

@@ -8,8 +8,8 @@ using Godot;
 public partial class CombatNetwork : Node
 {
     private const double MinimumRequestIntervalSeconds = 0.05;
-    private Func<int, PlayerController?>? _resolvePlayer;
-    private Func<PlayerController, int?>? _resolveMatchPlayerId;
+    private Func<int, CharacterController?>? _resolveCharacter;
+    private Func<CharacterController, int?>? _resolveMatchPlayerId;
     private bool _sessionActive;
     private readonly Dictionary<int, long> _lastShotIds = new();
     private readonly Dictionary<int, long> _lastMeleeAttackIds = new();
@@ -17,10 +17,10 @@ public partial class CombatNetwork : Node
 
 
     public void Initialize(
-        Func<int, PlayerController?> resolvePlayer,
-        Func<PlayerController, int?> resolveMatchPlayerId)
+        Func<int, CharacterController?> resolvePlayer,
+        Func<CharacterController, int?> resolveMatchPlayerId)
     {
-        _resolvePlayer = resolvePlayer ?? throw new ArgumentNullException(nameof(resolvePlayer));
+        _resolveCharacter = resolvePlayer ?? throw new ArgumentNullException(nameof(resolvePlayer));
         _resolveMatchPlayerId = resolveMatchPlayerId ?? throw new ArgumentNullException(nameof(resolveMatchPlayerId));
     }
 
@@ -30,10 +30,10 @@ public partial class CombatNetwork : Node
     /// Returns the synchronous authoritative result on Host. Client calls return null
     /// after submitting the request; their result arrives through ReceiveShotResult.
     /// </summary>
-    public ShotResult? SubmitShot(PlayerController player, long shotId, float aimRotation)
+    public ShotResult? SubmitShot(CharacterController player, long shotId, float aimRotation)
     {
         if (!_sessionActive
-            || _resolvePlayer is null
+            || _resolveCharacter is null
             || !Multiplayer.HasMultiplayerPeer()
             || !player.ControlBinding.IsLocalOwner
             || !player.ControlBinding.IsOwnerConnected
@@ -57,10 +57,10 @@ public partial class CombatNetwork : Node
     /// Submits a selected melee attack. A Client sends only its sequence and aim;
     /// the Host resolves the selected runtime, target, reach, blockers and damage.
     /// </summary>
-    public MeleeAttackResult? SubmitMeleeAttack(PlayerController player, long attackId, float aimRotation)
+    public MeleeAttackResult? SubmitMeleeAttack(CharacterController player, long attackId, float aimRotation)
     {
         if (!_sessionActive
-            || _resolvePlayer is null
+            || _resolveCharacter is null
             || !Multiplayer.HasMultiplayerPeer()
             || !player.IsLocalOwner
             || !player.IsAlive
@@ -129,12 +129,12 @@ public partial class CombatNetwork : Node
 
     private MeleeAttackResult? ProcessMeleeAttack(int senderPeerId, long attackId, float aimRotation)
     {
-        if (!_sessionActive || _resolvePlayer is null || senderPeerId <= 0 || attackId <= 0)
+        if (!_sessionActive || _resolveCharacter is null || senderPeerId <= 0 || attackId <= 0)
         {
             return null;
         }
 
-        if (_resolvePlayer(senderPeerId) is not PlayerController player)
+        if (_resolveCharacter(senderPeerId) is not CharacterController player)
         {
             return null;
         }
@@ -174,7 +174,7 @@ public partial class CombatNetwork : Node
             return null;
         }
 
-        PlayerMeleeAttackResolution resolution = player.ResolveAuthoritativeMeleeAttack(
+        CharacterMeleeAttackResolution resolution = player.ResolveAuthoritativeMeleeAttack(
             aimRotation,
             attackerMatchPlayerId);
         MeleeAttackResult result = resolution.Result;
@@ -197,7 +197,7 @@ public partial class CombatNetwork : Node
         return result;
     }
 
-    private void RejectMeleeAttack(int senderPeerId, PlayerController player, long attackId)
+    private void RejectMeleeAttack(int senderPeerId, CharacterController player, long attackId)
     {
         if (senderPeerId == Multiplayer.GetUniqueId())
         {
@@ -222,8 +222,8 @@ public partial class CombatNetwork : Node
         Vector2 hitNormal,
         Vector2 direction)
     {
-        if (!_sessionActive || _resolvePlayer is null
-            || _resolvePlayer(attackerPeerId) is not PlayerController player)
+        if (!_sessionActive || _resolveCharacter is null
+            || _resolveCharacter(attackerPeerId) is not CharacterController player)
         {
             return;
         }
@@ -257,18 +257,18 @@ public partial class CombatNetwork : Node
             return;
         }
 
-        PlayerController? player = _resolvePlayer?.Invoke(Multiplayer.GetUniqueId());
+        CharacterController? player = _resolveCharacter?.Invoke(Multiplayer.GetUniqueId());
         player?.RejectMeleeAttack(attackId);
     }
 
     private ShotResult? ProcessShot(int senderPeerId, long shotId, float aimRotation)
     {
-        if (!_sessionActive || _resolvePlayer is null || senderPeerId <= 0 || shotId <= 0)
+        if (!_sessionActive || _resolveCharacter is null || senderPeerId <= 0 || shotId <= 0)
         {
             return null;
         }
 
-        if (_resolvePlayer(senderPeerId) is not PlayerController player)
+        if (_resolveCharacter(senderPeerId) is not CharacterController player)
         {
             return null;
         }
@@ -332,7 +332,7 @@ public partial class CombatNetwork : Node
         return result;
     }
 
-    private void RejectShot(int senderPeerId, PlayerController player, long shotId)
+    private void RejectShot(int senderPeerId, CharacterController player, long shotId)
     {
         if (senderPeerId == Multiplayer.GetUniqueId())
         {
@@ -357,8 +357,8 @@ public partial class CombatNetwork : Node
         Vector2 hitNormal,
         Vector2 direction)
     {
-        if (!_sessionActive || _resolvePlayer is null
-            || _resolvePlayer(shooterPeerId) is not PlayerController player)
+        if (!_sessionActive || _resolveCharacter is null
+            || _resolveCharacter(shooterPeerId) is not CharacterController player)
         {
             return;
         }
@@ -392,7 +392,7 @@ public partial class CombatNetwork : Node
             return;
         }
 
-        PlayerController? player = _resolvePlayer?.Invoke(Multiplayer.GetUniqueId());
+        CharacterController? player = _resolveCharacter?.Invoke(Multiplayer.GetUniqueId());
         player?.RejectShot(shotId);
     }
 }

@@ -12,10 +12,10 @@ public sealed class RoomMatchIntegrationController : IDisposable
     private NetworkConnection _networkConnection;
     private MatchController _matchController;
     private RoundController _roundController;
-    private MatchAvatarManager _avatarManager;
+    private MatchCharacterManager _characterManager;
     private BombModeController _bombModeController;
     private BombNetwork _bombNetwork;
-    private PlayerInventoryNetwork _inventoryNetwork;
+    private CharacterInventoryNetwork _inventoryNetwork;
     private MatchEconomyNetwork _matchEconomyNetwork;
     private CombatNetwork _combatNetwork;
     private LocalVisionAdapter _localVisionAdapter;
@@ -23,7 +23,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
     private Node2D _arenaRoot;
     private VisionMapSettings? _visionMapSettings;
     private Func<int, int, Vector2> _resolveSpawnPosition;
-    private Func<int, bool> _isPlayerEliminated;
+    private Func<int, bool> _isCharacterEliminated;
 
     private bool _lastMatchActiveState;
     private bool _attached;
@@ -33,10 +33,10 @@ public sealed class RoomMatchIntegrationController : IDisposable
         NetworkConnection networkConnection,
         MatchController matchController,
         RoundController roundController,
-        MatchAvatarManager avatarManager,
+        MatchCharacterManager characterManager,
         BombModeController bombModeController,
         BombNetwork bombNetwork,
-        PlayerInventoryNetwork inventoryNetwork,
+        CharacterInventoryNetwork inventoryNetwork,
         MatchEconomyNetwork matchEconomyNetwork,
         CombatNetwork combatNetwork,
         LocalVisionAdapter localVisionAdapter,
@@ -44,13 +44,13 @@ public sealed class RoomMatchIntegrationController : IDisposable
         Node2D arenaRoot,
         VisionMapSettings? visionMapSettings,
         Func<int, int, Vector2> resolveSpawnPosition,
-        Func<int, bool> isPlayerEliminated)
+        Func<int, bool> isCharacterEliminated)
     {
         _roomLobby = roomLobby;
         _networkConnection = networkConnection;
         _matchController = matchController;
         _roundController = roundController;
-        _avatarManager = avatarManager;
+        _characterManager = characterManager;
         _bombModeController = bombModeController;
         _bombNetwork = bombNetwork;
         _inventoryNetwork = inventoryNetwork;
@@ -61,7 +61,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
         _arenaRoot = arenaRoot;
         _visionMapSettings = visionMapSettings;
         _resolveSpawnPosition = resolveSpawnPosition;
-        _isPlayerEliminated = isPlayerEliminated;
+        _isCharacterEliminated = isCharacterEliminated;
     }
 
     public void Attach()
@@ -93,7 +93,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
         _networkConnection = null!;
         _matchController = null!;
         _roundController = null!;
-        _avatarManager = null!;
+        _characterManager = null!;
         _bombModeController = null!;
         _bombNetwork = null!;
         _inventoryNetwork = null!;
@@ -104,7 +104,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
         _arenaRoot = null!;
         _visionMapSettings = null;
         _resolveSpawnPosition = null!;
-        _isPlayerEliminated = null!;
+        _isCharacterEliminated = null!;
     }
 
     public void HandleRoomChanged()
@@ -181,11 +181,11 @@ public sealed class RoomMatchIntegrationController : IDisposable
         }
 
         if (!_hostPlayerVisibility.Initialize(
-            _avatarManager,
+            _characterManager,
             _roomLobby,
             _arenaRoot,
             visionProfile,
-            _isPlayerEliminated,
+            _isCharacterEliminated,
             out string visibilityInitError))
         {
             GD.PushError($"[Match][Host] Cannot initialize authoritative Player visibility: {visibilityInitError}");
@@ -195,10 +195,10 @@ public sealed class RoomMatchIntegrationController : IDisposable
             return;
         }
 
-        if (!_avatarManager.CreateForMatch(candidateRoster, participants, _resolveSpawnPosition))
+        if (!_characterManager.CreateForMatch(candidateRoster, participants, _resolveSpawnPosition))
         {
             _hostPlayerVisibility.Clear();
-            _avatarManager.ReleaseAll();
+            _characterManager.ReleaseAll();
             _matchController.ResetSession();
             _roomLobby.CompleteMatchStart(false);
             return;
@@ -207,7 +207,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
         if (!_matchController.CommitMatchStart(candidateRoster))
         {
             _hostPlayerVisibility.Clear();
-            _avatarManager.ReleaseAll();
+            _characterManager.ReleaseAll();
             _matchController.ResetSession();
             _roomLobby.CompleteMatchStart(false);
             return;
@@ -232,7 +232,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
     private void OnMatchEndRequested()
     {
         _hostPlayerVisibility.Clear();
-        _avatarManager.ReleaseAll();
+        _characterManager.ReleaseAll();
         _localVisionAdapter.ClearObserver();
         _matchController.EndMatch();
         _roomLobby.CompleteMatchEnd(true);
