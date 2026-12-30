@@ -188,7 +188,9 @@ public partial class VisualSmokeTest : Node
                 ?? throw new InvalidOperationException("Visual Match did not spawn its local Player.");
             Label overheadHealth = localPlayer.GetNode<Label>("Presentation/HealthLabel");
             if (!roomLobby.IsMatchActive || sessionPanel.Visible || lobbyPanel.Visible
-                || !matchHud.Visible || !matchHealth.Text.StartsWith("HP ", StringComparison.Ordinal)
+                || !matchHud.Visible
+                || matchHealth.Text != $"HP {localPlayer.MaximumHealth}/{localPlayer.MaximumHealth}"
+                || localPlayer.MaximumHealth != 100
                 || !inventoryBar.Visible
                 || localPlayer.Inventory.UsedSlots != 2
                 || !inventoryLabel.Text.Contains("[1] Pistol", StringComparison.Ordinal)
