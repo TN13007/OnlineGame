@@ -69,10 +69,10 @@ public sealed class RoomMatchIntegrationController : IDisposable
         }
 
         _roomLobby.MatchActiveChanged += OnMatchActiveChanged;
-        _roomLobby.MatchStartRequested += OnMatchStartRequested;
+        _roomLobby.MatchStartRequested += HandleMatchStartRequested;
         _roomLobby.MatchEndRequested += OnMatchEndRequested;
         _roomLobby.PlayerResumed += OnPlayerResumed;
-        _roomLobby.PlayerReservationExpired += OnPlayerReservationExpired;
+        _roomLobby.PlayerReservationExpired += HandlePlayerReservationExpired;
         _attached = true;
     }
 
@@ -84,10 +84,10 @@ public sealed class RoomMatchIntegrationController : IDisposable
         }
 
         _roomLobby.MatchActiveChanged -= OnMatchActiveChanged;
-        _roomLobby.MatchStartRequested -= OnMatchStartRequested;
+        _roomLobby.MatchStartRequested -= HandleMatchStartRequested;
         _roomLobby.MatchEndRequested -= OnMatchEndRequested;
         _roomLobby.PlayerResumed -= OnPlayerResumed;
-        _roomLobby.PlayerReservationExpired -= OnPlayerReservationExpired;
+        _roomLobby.PlayerReservationExpired -= HandlePlayerReservationExpired;
         _attached = false;
     }
 
@@ -137,7 +137,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
         }
     }
 
-    private void OnPlayerReservationExpired(int peerId)
+    public void HandlePlayerReservationExpired(int peerId)
     {
         _hostPlayerVisibility.RemovePeer(peerId);
         if (!_networkConnection.IsServer
@@ -166,7 +166,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
         _roomLobby.RefreshEliminationPresentation();
     }
 
-    private void OnMatchStartRequested(IReadOnlyList<RoomParticipant> participants)
+    public void HandleMatchStartRequested(IReadOnlyList<RoomParticipant> participants)
     {
         if (_visionMapSettings is null)
         {
