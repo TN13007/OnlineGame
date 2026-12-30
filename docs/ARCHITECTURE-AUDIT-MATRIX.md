@@ -55,7 +55,7 @@ Do not turn a maintainability concern or coverage gap into a bug without reprodu
 | AA-04 | P2 | Maintainability concern | Main combines application composition with broad UI/HUD and cross-system workflow routing | Main wires most systems and handles several Room/Match/Round/Player flows. | Continue under existing Epic #68; identify one cohesive workflow at a time, preserve Main as composition root. |
 | AA-05 | P2 | Maintainability concern | RoomLobby combines UI, RPC, validation, membership and snapshot coordination | Room helper objects isolate state, but the facade still spans multiple change reasons. | Continue under existing Epic #68; do not create duplicate Epic/Issue. |
 | AA-06 | P2 | Coverage gap | Some network feature RPCs lack full multi-process acceptance evidence | Networking docs distinguish existing loopback tests from Bomb RPC and physical-network/manual coverage. | Add targeted QA coverage only when the feature is ready; do not claim untested paths pass. |
-| AA-07 | P2 | Documentation drift | Architecture/Project Status baseline metadata does not match the audited main SHA | `ARCHITECTURE-MAP.md` and `PROJECT-STATUS.md` cite different historical baselines; current main is `68bf32a...`. | Synchronize canonical baseline metadata and identify which PRs/changes are actually integrated. |
+| AA-07 | P2 | Documentation drift (resolved by this PR) | Several subsystem references retained the pre-PR #106/#107 baseline SHA after the integrated source changed | The audit and Project Status point to `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc`; this PR synchronizes the remaining subsystem metadata and updates the Player damage flow. | Keep baseline metadata synchronized whenever source changes alter the documented subsystem contract. |
 | AA-08 | P3 | Future capability gap | Generic dynamic Item world-transfer and replication contracts are incomplete | Approved firearm drop/loot and utility work is tracked in the existing #74 child Issues. | Do not build a generic item framework now; implement each approved lifecycle through the smallest shared contract justified by actual items. |
 
 ## 4. Quality-attribute summary
@@ -80,9 +80,8 @@ Do not turn a maintainability concern or coverage gap into a bug without reprodu
 1. **AA-01:** fix and test CombatNetwork peer-cache cleanup. It is a narrow lifecycle omission with a concrete API already present.
 2. **AA-02:** decide and test Inventory epoch lifetime across disconnect, reconnect and Host restart. Do not change epoch semantics without confirming the session contract.
 3. **AA-03:** retain the documented fail-closed Match/Economy settlement behavior and verify its terminal state. Do not add rollback or a transaction abstraction unless the owner requires a different payout guarantee.
-4. **AA-07:** synchronize architecture baseline metadata so future audits use a trustworthy source of truth.
-5. Continue Main/RoomLobby maintainability work under existing Epic #68; do not duplicate its backlog.
-6. Add Bomb/Item/physical-network acceptance as focused QA work when the corresponding gameplay increment is ready.
+4. Continue Main/RoomLobby maintainability work under existing Epic #68; do not duplicate its backlog.
+5. Add Bomb/Item/physical-network acceptance as focused QA work when the corresponding gameplay increment is ready.
 
 ## 6. Boundaries and non-goals
 
