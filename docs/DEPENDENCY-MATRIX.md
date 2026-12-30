@@ -1,7 +1,7 @@
 # Dependency and Foundation Matrix
 
 **Reviewed:** 2026-12-30  
-**As-built baseline:** main at 3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc.  
+**As-built baseline:** main at 3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a.  
 **Purpose:** identify the foundations that make other capabilities possible, the contracts they provide, and the systems that own their state and lifecycle. This is an evidence-based map of the integrated implementation, not a proposal to migrate the architecture.
 
 Related references: [Architecture Map](ARCHITECTURE-MAP.md), [System Lifecycle](SYSTEM-LIFECYCLE.md), [Player Architecture](PLAYER-ARCHITECTURE.md), [Networking](NETWORKING.md), [Godot Testing](GODOT-TESTING.md).
@@ -148,9 +148,9 @@ No one of these should mutate another owner's canonical state directly.
 
 ## 6. Current composition boundary and architectural gap
 
-At this candidate baseline, Main remains the scene-level application composition root. It resolves and initializes scene siblings and constructs/disposes the three Room integration controllers. RoomPlayerIntegrationController owns peer-disconnect, reconnect and reservation-expiry/Forfeit integration; RoomMatchIntegrationController owns Match start/end/active integration; RoomSpectatorIntegrationController owns spectator targeting/camera/visibility integration. Main still routes unrelated Player events and owns session/HUD workflows.
+At this integrated baseline, Main remains the scene-level application composition root. It resolves and initializes scene siblings and constructs/disposes the three Room integration controllers. RoomPlayerIntegrationController owns peer-disconnect, reconnect and reservation-expiry/Forfeit integration; RoomMatchIntegrationController owns Room-driven Match start/end/active integration; RoomSpectatorIntegrationController owns spectator targeting/camera/visibility integration. Main still routes unrelated Player events and owns session/HUD and Match/Round/Economy workflows.
 
-This is an **as-built candidate-branch fact**, not a claim that a general GameSession façade exists. The Room controllers do not own Room, Match, Avatar, Round or Vision canonical state; they call the relevant owners. The candidate does not change scene composition or add a generic event bus.
+This is an **as-built implementation fact**, not a claim that a general GameSession façade exists. The Room controllers do not own Room, Match, Avatar, Round or Vision canonical state; they call the relevant owners. The implementation does not change scene composition or add a generic event bus.
 
 ## 7. Verification evidence and limits
 
