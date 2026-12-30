@@ -28,9 +28,9 @@ public partial class Main : Node2D
     private VisionMapSettings? _visionMapSettings;
     private LocalVisionAdapter _localVisionAdapter = null!;
     private HostPlayerVisibilityCoordinator _hostPlayerVisibility = null!;
-    private int _spectatorTargetPeerId;
-    private int _lastSubmittedSpectatorTargetPeerId;
-    private bool _lastMatchActiveState;
+    private RoomPlayerIntegrationController _roomPlayerIntegration = null!;
+    private RoomMatchIntegrationController _roomMatchIntegration = null!;
+    private RoomSpectatorIntegrationController _roomSpectatorIntegration = null!;
     private Marker2D[] _teamASpawnPoints = new Marker2D[MaximumPlayersPerTeam];
     private Marker2D[] _teamBSpawnPoints = new Marker2D[MaximumPlayersPerTeam];
 
@@ -125,7 +125,6 @@ public partial class Main : Node2D
         _roundController.PhaseChanged += OnRoundPhaseChanged;
         _roundController.RoundResultCommitted += OnRoundResolved;
         _roomLobby.Initialize(_teamASpawnPoints.Length, _teamBSpawnPoints.Length);
-        _roomLobby.SetEliminationPresentationResolver(IsPlayerEliminatedForPresentation);
 
         for (int slot = 0; slot < MaximumPlayersPerTeam; slot++)
         {
@@ -176,6 +175,32 @@ public partial class Main : Node2D
         }
 
         _bombNetwork.Initialize(_avatarManager, _matchController, _bombModeController);
+
+        _roomPlayerIntegration = new RoomPlayerIntegrationController(
+            _roomLobby,
+            _networkConnection,
+            _matchController,
+            _roundController,
+            _avatarManager,
+            _bombModeController,
+            _bombNetwork,
+            _matchEconomyNetwork,
+            _combatNetwork,
+            _hostPlayerVisibility);
+        _roomMatchIntegration = new RoomMatchIntegrationController(
+            _roomLobby, _networkConnection, _matchController, _roundController, _avatarManager,
+            _bombModeController, _bombNetwork, _inventoryNetwork, _matchEconomyNetwork, _combatNetwork,
+            _localVisionAdapter, _hostPlayerVisibility, _arenaRoot, _visionMapSettings,
+            (team, slot) => GetSpawnPoint(team, slot).Position,
+            _roomPlayerIntegration.IsPlayerEliminatedForPresentation);
+        _roomSpectatorIntegration = new RoomSpectatorIntegrationController(
+            this, _roomLobby, _networkConnection, _avatarManager, _hostPlayerVisibility,
+            _roomPlayerIntegration.IsPlayerEliminatedForPresentation);
+        _roomLobby.SetEliminationPresentationResolver(_roomPlayerIntegration.IsPlayerEliminatedForPresentation);
+        _roomPlayerIntegration.Attach();
+        _roomMatchIntegration.Attach();
+        _roomSpectatorIntegration.Attach();
+
         _bombModeController.SnapshotReady += _bombNetwork.BroadcastSnapshot;
         _bombModeController.SuccessfulActionCompleted += OnBombActionCompleted;
         _matchEconomyNetwork.LocalBalanceChanged += OnLocalBalanceChanged;
@@ -189,11 +214,6 @@ public partial class Main : Node2D
         _endMatchButton.Pressed += OnEndMatchPressed;
         _leaveRoomButton.Pressed += OnLeaveRoomPressed;
         _roomLobby.MatchActiveChanged += OnMatchActiveChanged;
-        _roomLobby.MatchStartRequested += OnMatchStartRequested;
-        _roomLobby.MatchEndRequested += OnMatchEndRequested;
-        _roomLobby.SpectatorTargetChangeRequested += OnSpectatorTargetChangeRequested;
-        _roomLobby.PlayerResumed += OnPlayerResumed;
-        _roomLobby.PlayerReservationExpired += OnPlayerReservationExpired;
         _networkConnection.StateChanged += OnConnectionStateChanged;
         _networkConnection.StatusChanged += OnConnectionStatusChanged;
         _networkConnection.PeerConnected += OnPeerConnected;
@@ -224,6 +244,9 @@ public partial class Main : Node2D
 
     public override void _ExitTree()
     {
+        _roomSpectatorIntegration?.Dispose();
+        _roomMatchIntegration?.Dispose();
+        _roomPlayerIntegration?.Dispose();
         if (_hostButton is not null)
         {
             _hostButton.Pressed -= OnHostPressed;
@@ -264,11 +287,6 @@ public partial class Main : Node2D
         if (_roomLobby is not null)
         {
             _roomLobby.MatchActiveChanged -= OnMatchActiveChanged;
-            _roomLobby.MatchStartRequested -= OnMatchStartRequested;
-            _roomLobby.MatchEndRequested -= OnMatchEndRequested;
-            _roomLobby.SpectatorTargetChangeRequested -= OnSpectatorTargetChangeRequested;
-            _roomLobby.PlayerResumed -= OnPlayerResumed;
-            _roomLobby.PlayerReservationExpired -= OnPlayerReservationExpired;
             _roomLobby.RoomChanged -= OnRoomChanged;
         }
 
@@ -367,39 +385,7 @@ public partial class Main : Node2D
 
     private void OnPeerDisconnected(long peerId)
     {
-        if (!_networkConnection.IsServer)
-        {
-            return;
-        }
-
-        int disconnectedPeerId = (int)peerId;
-        _hostPlayerVisibility.RemovePeer(disconnectedPeerId);
-        _combatNetwork.ForgetPlayer(disconnectedPeerId);
-        if (_matchController.TryGetMatchPlayerId(disconnectedPeerId, out int matchPlayerId))
-        {
-            Vector2 lastPosition = Vector2.Zero;
-            if (_avatarManager.TryGetByPeerId(disconnectedPeerId, out PlayerController? avatar)
-                && avatar is not null)
-            {
-                lastPosition = avatar.GlobalPosition;
-            }
-
-            _bombModeController.NotifyParticipantUnavailable(matchPlayerId, lastPosition);
-        }
-
-        _bombNetwork.ForgetPeer(disconnectedPeerId);
-
-        // This is one remote participant leaving the host; it must not tear down the host session.
-        bool playerReserved = _roomLobby.RemovePeer(disconnectedPeerId);
-        if (playerReserved)
-        {
-            _avatarManager.SuspendByPeerId(disconnectedPeerId);
-        }
-        else
-        {
-            _avatarManager.ReleaseByPeerId(disconnectedPeerId);
-        }
-
+        _roomPlayerIntegration.HandlePeerDisconnected((int)peerId);
         UpdateSessionStatus();
     }
 
@@ -419,7 +405,7 @@ public partial class Main : Node2D
 
     private void OnConnectionLost(string reason)
     {
-        _lastSubmittedSpectatorTargetPeerId = 0;
+
         ResetLocalSession(preserveResumeToken: true);
         SetStatus(reason);
     }
@@ -481,71 +467,6 @@ public partial class Main : Node2D
         }
     }
 
-    private bool IsPlayerEliminatedForPresentation(int peerId)
-    {
-        return _matchController.TryGetMatchPlayerId(peerId, out int matchPlayerId)
-            && _roundController.IsEliminated(matchPlayerId);
-    }
-
-    private void OnPlayerResumed(int previousPeerId, int newPeerId)
-    {
-        if (!_roomLobby.IsMatchActive)
-        {
-            return;
-        }
-
-        _hostPlayerVisibility.RemovePeer(previousPeerId);
-        _hostPlayerVisibility.RemovePeer(newPeerId);
-        if (!_matchController.TryGetMatchPlayerId(previousPeerId, out int matchPlayerId)
-            || !_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out _)
-            || !_matchController.TryRebindPeerId(previousPeerId, newPeerId))
-        {
-            GD.PushError(
-                $"[Match][Host] Could not rebind the reserved MatchPlayer {previousPeerId} -> {newPeerId}; its Avatar or identity binding is missing.");
-            return;
-        }
-
-        // A resumed peer is connected even when its Player is eliminated; Domain life state blocks gameplay actions.
-        if (!_avatarManager.TryRebind(matchPlayerId, newPeerId, ownerConnected: true))
-        {
-            GD.PushError(
-                $"[Match][Host] MatchPlayerId {matchPlayerId} could not rebind its existing Avatar to PeerId {newPeerId}.");
-        }
-        else
-        {
-            _matchEconomyNetwork.PublishBalanceForMatchPlayer(matchPlayerId);
-        }
-    }
-
-    private void OnPlayerReservationExpired(int peerId)
-    {
-        _hostPlayerVisibility.RemovePeer(peerId);
-        if (!_networkConnection.IsServer
-            || !_roomLobby.IsMatchActive
-            || !_matchController.TryGetMatchPlayerId(peerId, out int matchPlayerId))
-        {
-            _avatarManager.ReleaseByPeerId(peerId);
-            return;
-        }
-
-        if (!_matchController.TryMarkForfeited(matchPlayerId))
-        {
-            return;
-        }
-
-        if (_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
-            && player is not null)
-        {
-            _bombModeController.NotifyParticipantUnavailable(matchPlayerId, player.GlobalPosition);
-        }
-
-        _bombNetwork.ForgetPeer(peerId);
-        // Release before Round can synchronously resolve Combat and end the Match.
-        _avatarManager.ReleaseMatchPlayer(matchPlayerId);
-        _roundController.TryMarkEliminated(matchPlayerId);
-        _roomLobby.RefreshEliminationPresentation();
-    }
-
     private void OnPlayerInputUpdated(
         PlayerController player,
         Vector2 localDirection,
@@ -599,161 +520,9 @@ public partial class Main : Node2D
         _bombNetwork.SubmitDropBomb(player);
     }
 
-    private void OnMatchStartRequested(IReadOnlyList<RoomParticipant> participants)
-    {
-        if (_visionMapSettings is null)
-        {
-            GD.PushError("[Match][Host] Cannot start Match: TestArena/VisionSettings is missing.");
-            _matchController.ResetSession();
-            _roomLobby.CompleteMatchStart(false);
-            return;
-        }
-
-        if (!_visionMapSettings.TryGetProfile(
-            out VisionProfile? visionProfile,
-            out string visionProfileError)
-            || visionProfile is null)
-        {
-            GD.PushError($"[Match][Host] Cannot start Match: invalid map Vision profile. {visionProfileError}");
-            _matchController.ResetSession();
-            _roomLobby.CompleteMatchStart(false);
-            return;
-        }
-
-        if (!_localVisionAdapter.Initialize(visionProfile, _arenaRoot, out string visionInitError))
-        {
-            GD.PushError($"[Match][Host] Cannot initialize map Vision: {visionInitError}");
-            _matchController.ResetSession();
-            _roomLobby.CompleteMatchStart(false);
-            return;
-        }
-
-        if (!_bombModeController.ValidateMapSites(out string mapValidationError))
-        {
-            GD.PushError($"[Match][Host] Cannot start Bomb Mode: {mapValidationError}");
-            _matchController.ResetSession();
-            _roomLobby.CompleteMatchStart(false);
-            return;
-        }
-
-        List<MatchPlayerSeed> seeds = new();
-        foreach (RoomParticipant participant in participants)
-        {
-            if (participant.Role == RoomRoles.Player)
-            {
-                seeds.Add(new MatchPlayerSeed(participant.PeerId, participant.Team, participant.Slot));
-            }
-        }
-
-        MatchRoster candidateRoster;
-        try
-        {
-            candidateRoster = MatchRoster.CreateCandidate(seeds);
-        }
-        catch (ArgumentException exception)
-        {
-            GD.PushError($"[Match][Host] Could not build the candidate MatchRoster: {exception.Message}");
-            _matchController.ResetSession();
-            _roomLobby.CompleteMatchStart(false);
-            return;
-        }
-
-        BombModeRuleset bombModeRuleset = BombModeRuleset.CreatePreset(
-            mapId: "test_arena",
-            startingAttackerTeamId: _matchController.StartingAttackerTeamId,
-            roomRoundTimeSeconds: Math.Max(1, _roomLobby.RoundTimeSeconds),
-            prepareDurationSeconds: _roundController.PrepareDurationSeconds,
-            resultDurationSeconds: _roundController.ResultDurationSeconds);
-
-        if (!_matchController.PrepareMatchStart(bombModeRuleset.MatchRules))
-        {
-            GD.PushError("[Match][Host] A MatchRuntime or MatchRoster is already active during Match start.");
-            _roomLobby.CompleteMatchStart(false);
-            return;
-        }
-
-        if (!_hostPlayerVisibility.Initialize(
-            _avatarManager,
-            _roomLobby,
-            _arenaRoot,
-            visionProfile,
-            IsPlayerEliminatedForPresentation,
-            out string visibilityInitError))
-        {
-            GD.PushError($"[Match][Host] Cannot initialize authoritative Player visibility: {visibilityInitError}");
-            _localVisionAdapter.ClearObserver();
-            _matchController.ResetSession();
-            _roomLobby.CompleteMatchStart(false);
-            return;
-        }
-
-        bool avatarsCreated = _avatarManager.CreateForMatch(
-            candidateRoster,
-            participants,
-            (team, slot) => GetSpawnPoint(team, slot).Position);
-        if (!avatarsCreated)
-        {
-            _hostPlayerVisibility.Clear();
-            _avatarManager.ReleaseAll();
-            _matchController.ResetSession();
-            _roomLobby.CompleteMatchStart(false);
-            return;
-        }
-
-        if (!_matchController.CommitMatchStart(candidateRoster))
-        {
-            _hostPlayerVisibility.Clear();
-            _avatarManager.ReleaseAll();
-            _matchController.ResetSession();
-            _roomLobby.CompleteMatchStart(false);
-            return;
-        }
-
-        MatchTimingRules timing = bombModeRuleset.MatchRules.Timing;
-        _roundController.ConfigureMatchTiming(
-            timing.PrepareDurationSeconds,
-            timing.RoundDurationSeconds,
-            timing.ResultDurationSeconds);
-        _bombModeController.ConfigureMatchRules(bombModeRuleset);
-
-        _roomLobby.CompleteMatchStart(true);
-    }
-
-    private void ConfigureLocalVisionFromMap()
-    {
-        if (_visionMapSettings is null)
-        {
-            GD.PushError("[Match] Cannot initialize local Vision: TestArena/VisionSettings is missing.");
-            return;
-        }
-
-        if (!_visionMapSettings.TryGetProfile(
-            out VisionProfile? profile,
-            out string profileError)
-            || profile is null)
-        {
-            GD.PushError($"[Match] Cannot initialize local Vision: {profileError}");
-            return;
-        }
-
-        if (!_localVisionAdapter.Initialize(profile, _arenaRoot, out string setupError))
-        {
-            GD.PushError($"[Match] Could not initialize local Vision: {setupError}");
-        }
-    }
-
     private void OnPlayerCameraActiveChanged(PlayerController player, bool active)
     {
         _localVisionAdapter.SetObserver(player.Aim, player, active);
-    }
-
-    private void OnMatchEndRequested()
-    {
-        _hostPlayerVisibility.Clear();
-        _avatarManager.ReleaseAll();
-        _localVisionAdapter.ClearObserver();
-        _matchController.EndMatch();
-        _roomLobby.CompleteMatchEnd(true);
     }
 
     private Marker2D GetSpawnPoint(int teamId, int slot)
@@ -902,162 +671,16 @@ public partial class Main : Node2D
     private void OnMatchActiveChanged(bool active)
     {
         SetEscapeMenuOpen(false);
-        if (_lastMatchActiveState != active)
-        {
-            _lastMatchActiveState = active;
-            _spectatorTargetPeerId = 0;
-            _lastSubmittedSpectatorTargetPeerId = 0;
-            _hostPlayerVisibility.SetMatchActive(active);
-        }
-        _bombModeController.SetMatchActive(active);
-        _bombNetwork.SetSessionActive(active);
-        _bombNetwork.SetMatchActive(active);
-        _inventoryNetwork.SetMatchActive(active);
-        _matchEconomyNetwork.SetMatchActive(active);
-        _roundController.SetCombatResolutionOwnedExternally(active);
-        _roundController.SetMatchActive(
-            active,
-            active && _networkConnection.IsServer ? _matchController.Roster : null);
-
-        if (active)
-        {
-            _combatNetwork.SetSessionActive(true);
-        }
-        else
-        {
-            _combatNetwork.ResetSession();
-        }
-
-        if (active)
-        {
-            ConfigureLocalVisionFromMap();
-        }
-        else
-        {
-            _localVisionAdapter.ClearObserver();
-        }
-
-        if (active && _networkConnection.IsServer)
-        {
-            _matchEconomyNetwork.PublishAllBalances();
-        }
-
-        RefreshSpectatorCamera();
+        _roomSpectatorIntegration?.SetMatchActive(active);
         RefreshMatchHud();
         SetSessionControls(
             _networkConnection.State is not NetworkConnection.ConnectionState.Disconnected
                 and not NetworkConnection.ConnectionState.Stopping);
     }
 
-    private void OnSpectatorTargetChangeRequested(int direction)
-    {
-        if (!_roomLobby.IsLocalSpectator() && !_roomLobby.IsLocalEliminatedPlayer())
-        {
-            return;
-        }
-
-        List<int> availableTargets = GetAvailableSpectatorTargets();
-        if (availableTargets.Count == 0)
-        {
-            return;
-        }
-
-        int currentIndex = availableTargets.IndexOf(_spectatorTargetPeerId);
-        if (currentIndex < 0)
-        {
-            currentIndex = 0;
-        }
-
-        int nextIndex = (currentIndex + direction + availableTargets.Count) % availableTargets.Count;
-        _spectatorTargetPeerId = availableTargets[nextIndex];
-        RefreshSpectatorCamera();
-        _roomLobby.ShowSpectatorTarget(_spectatorTargetPeerId);
-    }
-
     private void RefreshSpectatorCamera()
     {
-        if (_roomLobby is null)
-        {
-            return;
-        }
-
-        if (!_roomLobby.IsLocalSpectator() && !_roomLobby.IsLocalEliminatedPlayer())
-        {
-            DisableSpectatorCameras();
-            _spectatorTargetPeerId = 0;
-            return;
-        }
-
-        List<int> availableTargets = GetAvailableSpectatorTargets();
-        if (availableTargets.Count == 0)
-        {
-            DisableSpectatorCameras();
-            _spectatorTargetPeerId = 0;
-            SubmitSpectatorTarget(0);
-            return;
-        }
-
-        if (!availableTargets.Contains(_spectatorTargetPeerId))
-        {
-            _spectatorTargetPeerId = availableTargets[0];
-        }
-
-        foreach (PlayerController player in _avatarManager.Avatars)
-        {
-            if (GodotObject.IsInstanceValid(player))
-            {
-                player.SetSpectatorCameraActive(player.ControlBinding.OwnerPeerId == _spectatorTargetPeerId);
-            }
-        }
-
-        SubmitSpectatorTarget(_spectatorTargetPeerId);
-    }
-
-    private List<int> GetAvailableSpectatorTargets()
-    {
-        return _roomLobby.IsLocalEliminatedPlayer()
-            ? _roomLobby.GetLivingTeammatePeerIds(Multiplayer.GetUniqueId())
-            : _roomLobby.GetLivingPlayerPeerIds();
-    }
-
-    private void DisableSpectatorCameras()
-    {
-        foreach (PlayerController player in _avatarManager.Avatars)
-        {
-            if (GodotObject.IsInstanceValid(player))
-            {
-                player.SetSpectatorCameraActive(false);
-            }
-        }
-    }
-
-    private void SubmitSpectatorTarget(int targetPeerId)
-    {
-        if (!_roomLobby.IsMatchActive
-            || !Multiplayer.HasMultiplayerPeer()
-            || (!_roomLobby.IsLocalSpectator() && !_roomLobby.IsLocalEliminatedPlayer()))
-        {
-            return;
-        }
-
-        int observerPeerId = Multiplayer.GetUniqueId();
-        if (Multiplayer.IsServer())
-        {
-            if (IsSpectatorTargetAllowed(observerPeerId, targetPeerId))
-            {
-                _hostPlayerVisibility.SetSpectatorTarget(observerPeerId, targetPeerId);
-            }
-
-            return;
-        }
-
-        if (_lastSubmittedSpectatorTargetPeerId == targetPeerId)
-        {
-            return;
-        }
-
-        _lastSubmittedSpectatorTargetPeerId = targetPeerId;
-        RpcId(1, MethodName.RequestSpectatorTarget, targetPeerId);
+        _roomSpectatorIntegration?.Refresh();
     }
 
     [Rpc(
@@ -1066,68 +689,16 @@ public partial class Main : Node2D
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestSpectatorTarget(int targetPeerId)
     {
-        if (!_networkConnection.IsServer || !_roomLobby.IsMatchActive)
-        {
-            return;
-        }
-
-        int senderPeerId = Multiplayer.GetRemoteSenderId();
-        if (!IsSpectatorTargetAllowed(senderPeerId, targetPeerId))
-        {
-            return;
-        }
-
-        _hostPlayerVisibility.SetSpectatorTarget(senderPeerId, targetPeerId);
-    }
-
-    private bool IsSpectatorTargetAllowed(int observerPeerId, int targetPeerId)
-    {
-        RoomParticipant? observer = null;
-        foreach (RoomParticipant participant in _roomLobby.GetParticipantSnapshot())
-        {
-            if (participant.PeerId == observerPeerId && participant.IsConnected)
-            {
-                observer = participant;
-                break;
-            }
-        }
-
-        if (observer is null)
-        {
-            return false;
-        }
-
-        bool canSpectate = observer.Role == RoomRoles.Spectator
-            || (observer.Role == RoomRoles.Player && IsPlayerEliminatedForPresentation(observerPeerId));
-        if (!canSpectate)
-        {
-            return false;
-        }
-
-        if (targetPeerId == 0)
-        {
-            return true;
-        }
-
-        bool targetAllowed = observer.Role == RoomRoles.Spectator
-            ? _roomLobby.GetPlayerPeerIds().Contains(targetPeerId)
-            : _roomLobby.GetLivingTeammatePeerIds(observerPeerId).Contains(targetPeerId);
-
-        return targetAllowed && _avatarManager.ResolvePlayer(targetPeerId) is not null;
+        _roomSpectatorIntegration?.HandleTargetRequest(
+            (int)Multiplayer.GetRemoteSenderId(),
+            targetPeerId);
     }
 
     private void OnRoomChanged()
     {
+        _roomMatchIntegration.HandleRoomChanged();
         RefreshSpectatorCamera();
         RefreshMatchHud();
-
-        if (_networkConnection.IsServer && _roomLobby.IsMatchActive)
-        {
-            _roundController.BroadcastCurrentPhase();
-            _bombNetwork.BroadcastCurrentSnapshot();
-            _inventoryNetwork.BroadcastCurrentMatchEpoch();
-        }
-
         UpdateSessionStatus();
     }
 
@@ -1153,9 +724,7 @@ public partial class Main : Node2D
 
     private void ResetLocalSession(bool preserveResumeToken = false)
     {
-        _lastMatchActiveState = false;
-        _spectatorTargetPeerId = 0;
-        _lastSubmittedSpectatorTargetPeerId = 0;
+
         RunCleanupStep("BombModeController.ResetSession", () => _bombModeController?.ResetSession());
         RunCleanupStep("BombNetwork.ResetSession", () => _bombNetwork?.ResetSession());
         RunCleanupStep("PlayerInventoryNetwork.ResetSession", () => _inventoryNetwork?.ResetSession());
@@ -1312,7 +881,7 @@ public partial class Main : Node2D
         bool canChangeSpectatorTarget = _roomLobby.IsLocalSpectator()
             || _roomLobby.IsLocalEliminatedPlayer();
         bool showSpectatorControls =
-            isOpen && canChangeSpectatorTarget && GetAvailableSpectatorTargets().Count > 0;
+            isOpen && canChangeSpectatorTarget && _roomSpectatorIntegration.HasAvailableTargets;
         _spectatorMenuControls.Visible = showSpectatorControls;
         float menuHalfHeight = showSpectatorControls ? 110.0f : 88.0f;
         _escapeMenuPanel.OffsetTop = -menuHalfHeight;
@@ -1342,12 +911,12 @@ public partial class Main : Node2D
 
     private void OnPreviousSpectatorMenuPressed()
     {
-        OnSpectatorTargetChangeRequested(-1);
+        _roomSpectatorIntegration.ChangeTarget(-1);
     }
 
     private void OnNextSpectatorMenuPressed()
     {
-        OnSpectatorTargetChangeRequested(1);
+        _roomSpectatorIntegration.ChangeTarget(1);
     }
 
     private void OnEndMatchPressed()

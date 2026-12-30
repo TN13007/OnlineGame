@@ -22,13 +22,13 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 | State / resource | Canonical owner | Other systems may do |
 |---|---|---|
 | ENet peer, local connection state, retry/timeout timers | `NetworkConnection` | Notify Room/Main of connect, disconnect and recovery events |
-| Room participants, role, Team/Slot while in Room, ResumeToken and 30s reservation | `RoomLobby` via `RoomMembership`; configuration and lifecycle via their dedicated objects | Main reacts to Room events; snapshots project Room-owned state |
-| Match-local identity, frozen Team/Slot, current PeerId binding and permanent Forfeit | `MatchController` / `MatchRoster` | Room validates a resume claim; Main requests a rebind after that claim succeeds |
+| Room participants, role, Team/Slot while in Room, ResumeToken and 30s reservation | `RoomLobby` via `RoomMembership`; configuration and lifecycle via their dedicated objects | Integration controllers translate Room events into Match/Avatar/Round/Spectator operations; snapshots project Room-owned state |
+| Match-local identity, frozen Team/Slot, current PeerId binding and permanent Forfeit | `MatchController` / `MatchRoster` | Room validates a resume claim; `RoomPlayerIntegrationController` requests a rebind after that claim succeeds |
 | Score, played-round count, role assignment and physical side rotation | `MatchRuntime` | Main reads results and asks Room to end the Match when the target score is reached |
 | Match-scoped wallets, personal reward accumulation, Team loss streaks and settlement records | `MatchEconomyRuntime`, owned by `MatchController` | Main supplies Host-confirmed action facts and settles only after MatchController accepts a RoundResult |
 | Owner-only wallet projection and local balance cache | `MatchEconomyNetwork` | Host sends the current balance only to the owning Player's current PeerId; no shared Room/Player snapshot carries wallet data |
 | Round phase/timer and MatchPlayerId-keyed elimination | `RoundController` / `RoundParticipantState` | Main asks for Avatar reset/release; Bomb mode can own ordered outcome calculation during an active Bomb Match |
-| Player Avatar creation, registration, indexes, reset and release | `MatchAvatarManager` | Main requests lifecycle operations; other systems resolve Players through its registries. On replicated OwnerPeerId rebind, it updates the PeerId index before emitting `AvatarChanged` so Main can refresh dependent spectator state against the new registry. |
+| Player Avatar creation, registration, indexes, reset and release | `MatchAvatarManager` | `RoomMatchIntegrationController` requests Match start/end operations and `RoomPlayerIntegrationController` handles reconnect/Forfeit Avatar operations; other systems resolve Players through its registries. On replicated OwnerPeerId rebind, it updates the PeerId index before emitting `AvatarChanged` so consumers can refresh against the new registry. |
 | Player HP/alive invariant | `PlayerState` | `PlayerHealthService` coordinates health use cases and projects through `PlayerHealth`; `PlayerRuntime` observes depletion to stop movement |
 | Player movement command buffering and stale-input timeout | `PlayerRuntime` | `PlayerSimulationAdapter` ticks it; `PlayerMovement` implements `IPlayerMotor` |
 | Player's four shared carried-item slots, item instances, stack quantities and selected `InstanceId` | `PlayerInventory` | Accepts item intents and projects carried entries; it does not own Bomb objective state or network permission |
@@ -44,10 +44,15 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 
 ### Composition and integration owners
 
-- **Main** is the application composition root. It resolves scene references, subscribes to public events, routes Player intents to network adapters, coordinates Room/Match/Round start/end, and connects the local and Host Vision pipelines. It currently also contains some UI/HUD and cross-system lifecycle logic; it is not a pure dependency-injection container.
-- **RoomLobby** is the Room scene facade and coordinator. It owns the Room helper objects and still combines UI rendering, RPC endpoints, sender/Host validation, request handling, membership/reservation workflow and snapshot replication. The helpers reduce state complexity but do not yet isolate the UI boundary.
+- **Main** is the application composition root. It resolves scene references, creates and disposes the Room integration controllers, routes unrelated Player intents and owns session/HUD workflows that still belong at the application level. It no longer implements Room-to-Match start/end, Player reconnect/Forfeit or spectator-target selection details.
+- **RoomLobby** is the Room scene facade and Host workflow coordinator. RoomMembership, RoomConfiguration and RoomLifecycle own canonical Room state/rules. RoomLobbyView owns the UI projection and user-intent subscriptions; RoomLobbyNetwork owns outgoing Room RPC dispatch and serialization. Inbound [Rpc] endpoint methods remain on RoomLobby to preserve the existing scene path and method names.
+- **RoomPlayerIntegrationController** owns Player peer-disconnect, resume and reservation-expiry workflows across Room membership, Match identity, Avatar, Combat/Bomb network state, Host visibility and Round owners.
+- **RoomMatchIntegrationController** bridges Room Match start/end/active lifecycle and Room resynchronization to Match, Avatar, Round, Bomb, Vision and feature-network owners.
+- **RoomSpectatorIntegrationController** owns Room-driven spectator target selection, eligibility checks, camera activation and Host visibility target updates. Main retains the stable RPC endpoint wrapper and composes this controller.
 - **PlayerController** is the Player scene composition root and actor facade. It wires Player domain/application objects to input, simulation, physics, health, presentation, camera and Inventory child nodes. It does not own Match identity or Avatar lifetime.
 - **BombModeController** is a Host-side adapter/coordinator. It reads Player/Match/Round/map facts, owns the held-Interact heartbeat and snapshot cadence, drives BombObjectiveRuntime/BombRoundRuntime, and projects snapshots into the world object and Player Inventory. Its size alone is not evidence that another coordinator is needed.
+
+RoomLobbyView, RoomLobbyNetwork and the integration controllers are plain C# helpers; they do not need independent Godot scene nodes or a generic event bus. The four Room groups (UI, Network, Logic, Integration) are responsibility boundaries, not a mandatory four-class template.
 
 ## 3. Dependency direction
 
@@ -75,13 +80,17 @@ The sketch is conceptual, not a universal runtime call graph. The specific subsy
 ### Cross-subsystem composition
 
 ```text
-Main
+Main (composition root)
 ├── NetworkConnection
-├── RoomLobby
+├── RoomLobby : CanvasLayer
+│   ├── RoomLobbyView
+│   ├── RoomLobbyNetwork
 │   ├── RoomMembership
 │   ├── RoomConfiguration
-│   ├── RoomLifecycle
-│   └── RoomReplication
+│   └── RoomLifecycle
+├── RoomPlayerIntegrationController
+├── RoomMatchIntegrationController
+├── RoomSpectatorIntegrationController
 ├── MatchController
 │   ├── MatchRuntime + MatchRoster
 │   └── MatchEconomyRuntime
@@ -120,20 +129,20 @@ MatchAvatarManager (Avatar lifetime and indexes)
 
 ### Room join, reconnect and reservation expiry
 
-1. NetworkConnection owns the ENet transport and reports the peer event.
+1. NetworkConnection owns the ENet transport and reports the peer event. Main forwards peer-disconnected events to RoomPlayerIntegrationController, which clears peer-scoped Combat/Bomb/visibility state and asks RoomLobby to remove/reserve the participant; it then suspends or releases the existing Avatar.
 2. RoomLobby validates join/role requests. A valid Player reconnect must claim the Room-owned ResumeToken and unexpired reservation; Room emits `PlayerResumed(oldPeerId, newPeerId)`.
-3. Main resolves the existing MatchPlayerId, rebinds MatchRoster's PeerId index, then asks MatchAvatarManager to rebind the same Avatar. A new Avatar/MatchPlayer identity is not created.
-4. On reservation expiry, Room removes its reservation and emits the expired PeerId. Main marks the MatchPlayer permanently Forfeited, clears dependent Bomb/visibility peer state, releases the Avatar through MatchAvatarManager, then marks Round elimination. Round only resolves immediately in Combat when its own outcome owner is active.
+3. RoomPlayerIntegrationController resolves the existing MatchPlayerId, rebinds MatchController's PeerId index, then asks MatchAvatarManager to rebind the same Avatar. A new Avatar/MatchPlayer identity is not created.
+4. On reservation expiry, Room removes its reservation and emits the expired PeerId. RoomPlayerIntegrationController marks the MatchPlayer permanently Forfeited, clears dependent Bomb/visibility peer state, releases the Avatar through MatchAvatarManager, then marks Round elimination. Round only resolves immediately in Combat when its own outcome owner is active.
 5. A Forfeit is not a Room disconnect flag and is not reset at Prepare.
 
 ### Match start, Round and Match end
 
 1. RoomLobby validates the lineup and emits `MatchStartRequested`.
-2. Main creates an uncommitted MatchRoster and MatchRuntime, validates map-owned Bomb/Vision settings, and asks MatchAvatarManager to create all Avatars.
-3. Main commits the candidate roster only after Avatar creation succeeds; failure releases the partial Avatar set and resets Match state.
+2. RoomMatchIntegrationController creates an uncommitted MatchRoster candidate, validates map-owned Bomb/Vision settings, and asks MatchAvatarManager to create all Avatars.
+3. The controller commits the candidate roster only after Avatar creation succeeds; failure releases the partial Avatar set and resets Match state.
 4. RoundController activates with the committed roster. Prepare/Combat/Result phase and Round-scoped elimination remain Round-owned.
-5. In Bomb mode, Main enables externally owned Combat resolution. BombModeController advances BombRoundRuntime and commits its ordered RoundResult into RoundController. MatchRuntime then scores the result.
-6. Match completion is requested through RoomLobby. Main asks MatchAvatarManager to release all Avatars, ends Match state, and completes Room lifecycle. Session teardown resets each owner and closes NetworkConnection separately.
+5. In Bomb mode, RoomMatchIntegrationController activates externally owned Combat resolution. BombModeController advances BombRoundRuntime and commits its ordered RoundResult into RoundController. MatchRuntime then scores the result.
+6. Match completion is requested through RoomLobby. RoomMatchIntegrationController asks MatchAvatarManager to release all Avatars, ends Match state and completes Room lifecycle. Session teardown resets each owner and closes NetworkConnection separately.
 
 ### Player input, movement, Inventory and combat
 
@@ -173,19 +182,20 @@ MatchAvatarManager (Avatar lifetime and indexes)
 These are complexity indicators, not automatic extraction requests:
 
 | Area | Current concentration | Safe next question |
-|---|---:|---|---|
-| RoomLobby | UI projection + Room requests/RPC validation + membership/reservation coordination | Can the lobby presentation be separated while keeping RoomLobby's public facade and Host validation intact? |
-| Main | Composition, cross-system lifecycle, Player routing, HUD/menu and Vision orchestration | Which UI projection can move without adding another gameplay coordinator? |
+|---|---|---|
+| RoomLobby | Host request/validation workflows, pending reconnect handoff and snapshot coordination remain in the facade; UI and outgoing Network work are separated | Is any remaining workflow a distinct lifecycle/change reason, or is the facade now an acceptable Room coordinator? |
+| Main | Composition, unrelated Player routing, session lifecycle, HUD/menu and Vision wiring remain | Which remaining workflow has an independently verifiable owner, rather than just a long handler? |
+| Room integration | Three explicit controllers bridge Player reconnect/Forfeit, Match lifecycle and Spectator camera/visibility | Keep their contracts narrow; do not merge them into a generic GameSession/EventBus or split them further without new evidence |
 | BombModeController | Host adapter, map/actor fact collection, interaction heartbeat, objective/runtime tick and snapshot projection | Does any responsibility have independent state/lifecycle, or is this still one cohesive mode adapter? |
 | HostPlayerVisibilityCoordinator | Per-recipient visibility calculation and replication presentation | Profile only after realistic 2v2/four-player evidence; do not optimize from line count. |
 
-**Recommended Phase 2 seam:** RoomLobby presentation/view projection, after contextual UI Issue #60 and the old spectator PR stack (#37/#38) no longer compete for the same files. First extraction should preserve:
-- RoomLobby's existing public methods/events and scene-facing contract.
+The current Room refactor preserves:
+- RoomLobby's public methods/events and scene-facing contract.
 - Host sender/role/phase validation and RPC names/semantics.
 - RoomMembership, RoomConfiguration, RoomLifecycle, ResumeToken and reconnect behavior.
-- The current UI behavior; do not bundle the #60 redesign with structural extraction.
+- Existing UI behavior; it does not bundle the #60 redesign.
 
-Main remains the composition root. Do not begin by splitting every Main event handler into a new orchestrator. Review BombModeController separately and only after Bomb acceptance gaps have focused regression evidence.
+Main remains the composition root. Do not split every Main event handler into a new orchestrator. Review BombModeController separately and only after Bomb acceptance gaps have focused regression evidence.
 
 ## 7. Known verification boundaries
 
