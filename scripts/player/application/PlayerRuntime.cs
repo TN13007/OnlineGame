@@ -4,70 +4,23 @@ public sealed class PlayerRuntime
 {
     private const float InputTimeoutSeconds = 0.3f;
 
+    private readonly PlayerHealthService _health;
     private readonly IPlayerMotor _motor;
     private float _directionX;
     private float _directionY;
     private float _targetRotation;
     private float _secondsSinceInput = InputTimeoutSeconds;
 
-    public PlayerState State { get; }
-
-    public event Action<PlayerState>? StateChanged;
-    public event Action? Eliminated;
-
-    public PlayerRuntime(PlayerState state, IPlayerMotor motor)
+    public PlayerRuntime(PlayerHealthService health, IPlayerMotor motor)
     {
-        State = state ?? throw new ArgumentNullException(nameof(state));
+        _health = health ?? throw new ArgumentNullException(nameof(health));
         _motor = motor ?? throw new ArgumentNullException(nameof(motor));
-    }
-
-    public PlayerDamageResult ApplyDamage(int amount)
-    {
-        PlayerDamageResult result = State.ApplyDamage(amount);
-        if (!result.Changed)
-        {
-            return result;
-        }
-
-        if (!State.IsAlive)
-        {
-            ClearMovement();
-        }
-
-        StateChanged?.Invoke(State);
-        if (result.WasDepleted)
-        {
-            Eliminated?.Invoke();
-        }
-
-        return result;
-    }
-
-    public void Restore()
-    {
-        State.Restore();
-        ClearMovement();
-        StateChanged?.Invoke(State);
-    }
-
-    public void SetCurrentHealth(int currentHealth)
-    {
-        if (!State.SetCurrentHealth(currentHealth))
-        {
-            return;
-        }
-
-        if (!State.IsAlive)
-        {
-            ClearMovement();
-        }
-
-        StateChanged?.Invoke(State);
+        _health.HealthChanged += OnHealthChanged;
     }
 
     public bool ReceiveMovement(PlayerMovementCommand command)
     {
-        if (!State.IsAlive || !command.IsFinite)
+        if (!_health.IsAlive || !command.IsFinite)
         {
             return false;
         }
@@ -109,12 +62,9 @@ public sealed class PlayerRuntime
 
     public void Tick(float deltaSeconds)
     {
-        if (!State.IsAlive)
-        {
-            return;
-        }
-
-        if (!float.IsFinite(deltaSeconds) || deltaSeconds < 0.0f)
+        if (!_health.IsAlive
+            || !float.IsFinite(deltaSeconds)
+            || deltaSeconds < 0.0f)
         {
             return;
         }
@@ -126,7 +76,19 @@ public sealed class PlayerRuntime
             _directionY = 0.0f;
         }
 
-        _motor.Move(_directionX, _directionY, _targetRotation, State.Configuration.MoveSpeed);
+        _motor.Move(
+            _directionX,
+            _directionY,
+            _targetRotation,
+            _health.Configuration.MoveSpeed);
+    }
+
+    private void OnHealthChanged(int currentHealth, int maximumHealth)
+    {
+        if (!_health.IsAlive)
+        {
+            ClearMovement();
+        }
     }
 
     private static float WrapAngle(float angle)

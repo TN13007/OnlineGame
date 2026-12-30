@@ -2,8 +2,8 @@ using System;
 using Godot;
 
 /// <summary>
-/// Godot replication adapter for the engine-independent Player health state.
-/// It mirrors authoritative values and forwards replicated snapshots into PlayerRuntime.
+/// Godot replication adapter for PlayerHealthService state.
+/// It mirrors authoritative values and forwards replicated snapshots into the Player health service.
 /// </summary>
 public partial class PlayerHealth : Node
 {
@@ -58,9 +58,10 @@ public partial class PlayerHealth : Node
         _owner?.RestoreHealth();
     }
 
-    public void TakeDamage(DamageInfo damageInfo)
+    public DamageApplicationResult TakeDamage(DamageInfo damageInfo)
     {
-        _owner?.TakeDamage(damageInfo);
+        return _owner?.TakeDamage(damageInfo)
+            ?? DamageApplicationResult.NotApplied(damageInfo.Amount, _currentHealth);
     }
 
     public void ReportDamageReceived(DamageInfo damageInfo)

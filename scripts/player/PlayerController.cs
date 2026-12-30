@@ -3,8 +3,8 @@ using Godot;
 
 /// <summary>
 /// Godot composition root and actor facade for the Player subsystem.
-/// Gameplay rules live in PlayerRuntime/PlayerState; devices, peer identity,
-/// presentation and physics are handled by child adapters.
+/// PlayerHealthService and PlayerDamageService own Player health/damage use cases;
+/// movement, device, presentation and physics adapters remain separate.
 /// </summary>
 public partial class PlayerController : CharacterBody2D, IDamageable
 {
@@ -14,6 +14,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private bool _localInputSuspended;
     private DamageInfo? _pendingEliminationDamage;
 
+    private PlayerHealthService? _healthService;
+    private PlayerDamageService? _damageService;
     private PlayerRuntime? _runtime;
     private PlayerMovement? _movement;
     private PlayerInventory? _inventory;
@@ -53,8 +55,8 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public PlayerControlBinding ControlBinding =>
         _controlBinding ?? GetNode<PlayerControlBinding>("ControlBinding");
 
-    public bool IsAlive => _runtime?.State.IsAlive == true;
-    public int MaximumHealth => _runtime?.State.MaximumHealth
+    public bool IsAlive => _healthService?.IsAlive == true;
+    public int MaximumHealth => _healthService?.MaximumHealth
         ?? PlayerConfiguration.DefaultMaximumHealth;
     public PlayerInventory Inventory => _inventory ?? GetNode<PlayerInventory>("Inventory");
     public PlayerAim Aim => _aim ?? GetNode<PlayerAim>("Inventory/AimOrigin");
@@ -128,11 +130,14 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _physics = GetNode<PlayerPhysicsAdapter>("Physics");
 
         _movement.Initialize(this);
-        _runtime = new PlayerRuntime(
-            new PlayerState(new PlayerConfiguration(_health.MaximumHealth)),
-            _movement);
-        _runtime.StateChanged += OnRuntimeStateChanged;
-        _runtime.Eliminated += OnPlayerDepleted;
+        PlayerHealthService healthService = new(
+            new PlayerState(new PlayerConfiguration(_health.MaximumHealth)));
+        ArmorService armorService = new();
+        _healthService = healthService;
+        _damageService = new PlayerDamageService(armorService, healthService);
+        _runtime = new PlayerRuntime(healthService, _movement);
+        healthService.HealthChanged += OnHealthServiceChanged;
+        healthService.Depleted += OnPlayerDepleted;
 
         _health.HealthValueChanged += OnHealthChanged;
         _health.Initialize(this);
@@ -241,7 +246,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _inputAdapter?.ResetAim(0.0f);
         _inventory?.ResetForRound();
         _runtime?.ResetMovement(0.0f);
-        _runtime?.Restore();
+        _healthService?.Restore();
     }
 
     public ShotResult ResolveAuthoritativeShot(float aimRotation)
@@ -282,31 +287,43 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _inventory?.RejectShot(shotId);
     }
 
-    public void TakeDamage(DamageInfo damageInfo)
+    public DamageApplicationResult TakeDamage(DamageInfo damageInfo)
     {
-        if (!_sessionStopping)
+        if (_sessionStopping
+            || (Multiplayer.HasMultiplayerPeer() && !Multiplayer.IsServer())
+            || _damageService is null
+            || _healthService is null)
         {
-            _health?.ReportDamageReceived(damageInfo);
-            _pendingEliminationDamage = damageInfo;
-            try
-            {
-                _runtime?.ApplyDamage(damageInfo.Amount);
-            }
-            finally
-            {
-                _pendingEliminationDamage = null;
-            }
+            return DamageApplicationResult.NotApplied(
+                damageInfo.Amount,
+                _healthService?.CurrentHealth ?? 0);
+        }
+
+        _health?.ReportDamageReceived(damageInfo);
+        _pendingEliminationDamage = damageInfo;
+        try
+        {
+            Vector2 localIncomingDirection = ResolveLocalIncomingDirection(damageInfo.HitDirection);
+            return _damageService.ApplyDamage(new PlayerDamageCommand(
+                damageInfo.Amount,
+                localIncomingDirection.X,
+                localIncomingDirection.Y));
+        }
+        finally
+        {
+            _pendingEliminationDamage = null;
         }
     }
 
     public void ApplyReplicatedHealth(int currentHealth)
     {
-        _runtime?.SetCurrentHealth(currentHealth);
+        _healthService?.SetCurrentHealth(currentHealth);
     }
 
     public void RestoreHealth()
     {
-        _runtime?.Restore();
+        _runtime?.ClearMovement();
+        _healthService?.Restore();
     }
 
     public override void _ExitTree()
@@ -326,10 +343,10 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             _localView.CameraActiveChanged -= OnCameraActiveChanged;
         }
 
-        if (_runtime is not null)
+        if (_healthService is not null)
         {
-            _runtime.StateChanged -= OnRuntimeStateChanged;
-            _runtime.Eliminated -= OnPlayerDepleted;
+            _healthService.HealthChanged -= OnHealthServiceChanged;
+            _healthService.Depleted -= OnPlayerDepleted;
         }
 
         if (_inputAdapter is not null)
@@ -340,6 +357,20 @@ public partial class PlayerController : CharacterBody2D, IDamageable
             _inputAdapter.InventoryItemSelectionRequested -= OnLocalInventoryItemSelectionRequested;
             _inputAdapter.DropItemRequested -= OnLocalDropItemRequested;
         }
+    }
+
+    private Vector2 ResolveLocalIncomingDirection(Vector2 hitDirection)
+    {
+        if (!float.IsFinite(hitDirection.X)
+            || !float.IsFinite(hitDirection.Y)
+            || hitDirection.IsZeroApprox())
+        {
+            return Vector2.Zero;
+        }
+
+        Vector2 localOrigin = ToLocal(GlobalPosition);
+        Vector2 localSourcePoint = ToLocal(GlobalPosition - hitDirection);
+        return localSourcePoint - localOrigin;
     }
 
     private CollisionShape2D? ResolveCollisionShape()
@@ -378,9 +409,9 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         CameraActiveChanged?.Invoke(this, active);
     }
 
-    private void OnRuntimeStateChanged(PlayerState state)
+    private void OnHealthServiceChanged(int currentHealth, int maximumHealth)
     {
-        _health?.PublishFromRuntime(state.CurrentHealth, state.MaximumHealth);
+        _health?.PublishFromRuntime(currentHealth, maximumHealth);
     }
 
     private void OnHealthChanged(int currentHealth, int maximumHealth)
