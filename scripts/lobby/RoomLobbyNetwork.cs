@@ -6,10 +6,15 @@ using Godot;
 /// </summary>
 public sealed class RoomLobbyNetwork
 {
-    private readonly Node _rpcNode;
+    private Node _rpcNode;
     private readonly RoomReplication _replication = new();
 
     public RoomLobbyNetwork(Node rpcNode) => _rpcNode = rpcNode;
+    
+    public void Dispose()
+    {
+        _rpcNode = null!;
+    }
     public bool HasMultiplayerPeer => _rpcNode.Multiplayer.HasMultiplayerPeer();
     public bool IsServer => _rpcNode.Multiplayer.IsServer();
     public int LocalPeerId => _rpcNode.Multiplayer.GetUniqueId();
