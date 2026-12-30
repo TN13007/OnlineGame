@@ -38,6 +38,8 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 | Authored melee configuration | `MeleeWeaponDefinition` Resource | Defines damage/reach/hit radius/cooldown; no per-instance state |
 | Weapon definition lookup and duplicate-ID validation | `WeaponCatalog` Resource | Resolves authored definitions by ItemId; does not create or own runtime Nodes |
 | Firearm runtime cooldown, spread RNG, raycast and hit resolution | Selected `HitscanWeapon` instance | Reads its `FirearmDefinition`; it does not own Inventory membership or selection |
+| Melee cooldown, ShapeCast2D sweep and hit resolution | Selected `MeleeWeaponRuntime` instance | Reads its `MeleeWeaponDefinition`; nearest collision blocks anything behind it; Host submits damage through `IDamageable` |
+| Player-local pending melee correlation | `PlayerMeleeActions` | Resolves the selected `IMeleeAction`; does not own Inventory membership or network sender validation |
 | Bomb carrier/objective state and transitions | `BombObjectiveRuntime` / `BombObjectiveState` | BombModeController supplies trusted actor/map facts; Inventory mirrors carrier membership only |
 | Bomb-specific ordered Round result and objective/clock priority | `BombRoundRuntime` / `BombRoundOutcomeEvaluator` | BombModeController passes team-continuation facts and commits the returned RoundResult to RoundController |
 
@@ -124,7 +126,7 @@ MatchAvatarManager (Avatar lifetime and indexes)
     ├── PlayerLocalViewAdapter
     └── PlayerInventory
         ├── AimOrigin / PlayerAim
-        ├── ItemRuntimes (Pistol, Light Rifle, Sniper shared HitscanWeapon instances backed by FirearmDefinition Resources)
+        ├── ItemRuntimes (Pistol, Light Rifle, Sniper shared HitscanWeapon instances backed by FirearmDefinition Resources; melee scene remains a PR #111 candidate, not a production loadout item)
         └── Four shared slots (firearms, stackable entries and optional virtual Bomb)
 ```
 
@@ -152,6 +154,7 @@ MatchAvatarManager (Avatar lifetime and indexes)
 - Movement: PlayerInputAdapter → PlayerController event → MatchAvatarManager event forwarding → Main → PlayerMovementNetwork. Host validates sender/Avatar and sends a normalized command to PlayerRuntime; SimulationAdapter ticks the runtime and PlayerMovement applies the motor output. MultiplayerSynchronizer replicates authoritative transforms.
 - Inventory selection: local input produces a selected `InstanceId` intent. Main routes it to PlayerInventoryNetwork. Host validates match epoch, authenticated sender, alive/connected Player and current Inventory membership. `SelectedItemInstanceId` is replicated through the existing Player MultiplayerSynchronizer.
 - Combat: client sends shot ID and aim rotation, not a claimed weapon identity. CombatNetwork validates sender/request sequence/rate and asks the Host Player to resolve its currently selected Inventory firearm. `FirearmDefinition` supplies authored firing values; the selected `HitscanWeapon` instance owns runtime cooldown, spread RNG, raycast and hit resolution. Results/effects are replicated or presented.
+- Melee (PR #111 candidate): Client sends attack ID and aim rotation only. CombatNetwork authenticates the peer; PlayerController returns selected melee InstanceId, Host origin and result together; `PlayerMeleeActions` resolves the selected `IMeleeAction`; `MeleeWeaponRuntime` sweeps `ShapeCast2D`, stops at the nearest collider and submits damage through `IDamageable`. Test-only E2E verifies hit attribution, wall blocking and out-of-range rejection. Production Dagger data/loadout is not yet authored.
 - PlayerState does not know PeerId, Room, Match, InputMap or Godot. Do not push those concerns inward to make an interaction shortcut.
 
 ### Bomb pickup, drop, plant and defuse
