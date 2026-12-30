@@ -1,4 +1,3 @@
-# Damage and firing interval are owner-approved. Range, spread and firing mode below are provisional defaults pending Issue #88 playtest/review.
 [gd_resource type="Resource" script_class="FirearmDefinition" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/combat/FirearmDefinition.cs" id="1_definition"]
