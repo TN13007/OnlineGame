@@ -3,7 +3,7 @@
 **Integrated baseline reviewed:** `main` at `da6a9b287e42810361041b6d0c51e5e637debcdd` (2026-12-30).  
 **Branch status:** stacked candidate on PR #111. The generic runtime/action split and the sample five-archetype content described here are not yet integrated into main.
 
-This document separates authored item data, per-instance runtime behavior, carried Inventory entries and world-space representations. See [PLAYER-ARCHITECTURE](PLAYER-ARCHITECTURE.md), [INVENTORY-ARCHITECTURE](INVENTORY-ARCHITECTURE.md) and [DEPENDENCY-MATRIX](DEPENDENCY-MATRIX.md) for adjacent ownership.
+This document separates authored item data, per-instance runtime behavior, carried Inventory entries and world-space representations. See [CHARACTER-ARCHITECTURE](CHARACTER-ARCHITECTURE.md), [INVENTORY-ARCHITECTURE](INVENTORY-ARCHITECTURE.md) and [DEPENDENCY-MATRIX](DEPENDENCY-MATRIX.md) for adjacent ownership.
 
 ## 1. Weapon definition model
 
@@ -61,7 +61,7 @@ This PR branch adds a reusable melee execution path without authoring a producti
 - `IMeleeAction` is a separate capability for prediction, Host resolution and result reconciliation. It is not a generic `Use()` interface.
 - `MeleeWeaponRuntime` consumes `MeleeWeaponDefinition`, owns per-instance cooldown and uses a `ShapeCast2D` sweep over configured Reach/HitRadius. The nearest collision stops the attack; a blocking wall prevents damage to anything behind it.
 - The first `IDamageable` collision receives `DamageInfo` from the Host runtime. The melee runtime does not read or mutate the target's HP/Armor implementation.
-- `PlayerMeleeActions` coordinates only the selected `IMeleeAction` and predicted-attack correlation. `PlayerMeleeAttackResolution` returns the selected InstanceId, authoritative origin and result together.
+- `CharacterMeleeActions` coordinates only the selected `IMeleeAction` and predicted-attack correlation. `CharacterMeleeAttackResolution` returns the selected InstanceId, authoritative origin and result together.
 - Client requests contain only an attack sequence ID and aim rotation. Host resolves the sender to the current Player/MatchPlayerId, then resolves the Host-owned selected runtime and derives the attack origin, hit and damage. The Client does not submit a target, origin, item identity or damage claim.
 - `MeleeWeaponPresentation` renders local prediction and Host-confirmed/remote swing feedback; it does not decide hits or apply damage.
 
@@ -70,21 +70,21 @@ The E2E regression still uses synthetic melee test values to isolate Host-author
 ### Runtime identity and action capabilities
 
 - `IInventoryItemRuntime` exposes `ItemDefinition` and `InstanceId`; it has no universal use method.
-- `IPlayerOwnedItemRuntime` is an optional owner-initialization capability.
+- `ICharacterOwnedItemRuntime` is an optional owner-initialization capability.
 - `IFirearmAction` contains only firearm-specific prediction, Host resolution and shot-presentation reconciliation.
-- `PlayerWeaponActions` resolves the selected firearm action and owns pending-shot correlation.
+- `CharacterWeaponActions` resolves the selected firearm action and owns pending-shot correlation.
 - `IMeleeAction` is a separate close-range action capability; `MeleeWeaponRuntime` supplies its Host-authoritative collision/damage implementation.
-- `PlayerMeleeActions` resolves the selected melee action and owns pending-attack correlation. It does not own Inventory membership or network sender validation.
-- `PlayerMeleeAttackResolution` keeps Host-selected InstanceId, origin and result together so CombatNetwork does not read Inventory/Aim children to build a melee result.
+- `CharacterMeleeActions` resolves the selected melee action and owns pending-attack correlation. It does not own Inventory membership or network sender validation.
+- `CharacterMeleeAttackResolution` keeps Host-selected InstanceId, origin and result together so CombatNetwork does not read Inventory/Aim children to build a melee result.
 
 Do not create a universal `Use()`, global ItemManager, runtime factory or event bus.
 
 ## 4. Inventory, world objects and Bomb
 
-PlayerInventory owns four shared carried slots, membership, quantity and selected InstanceId. It stores generic runtime identity; it does not execute weapon behavior, own runtime cooldown or decide world-object lifetimes.
+CharacterInventory owns four shared carried slots, membership, quantity and selected InstanceId. It stores generic runtime identity; it does not execute weapon behavior, own runtime cooldown or decide world-object lifetimes.
 
 A carried entry and a world object are different things:
-- an entry consumes a PlayerInventory slot;
+- an entry consumes a CharacterInventory slot;
 - a world pickup owns world position, collision/interaction, availability and cleanup;
 - an effect is not an item instance and cannot become the source of truth for ownership or gameplay.
 

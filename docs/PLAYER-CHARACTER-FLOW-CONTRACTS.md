@@ -1,17 +1,23 @@
-# Player Flow Contracts
+# Player–Character Flow Contracts
 
 **Status:** proposed target contracts; not implemented or approved for runtime refactoring.  
 **As-built baseline:** `main` at `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc`.  
-**Related:** [Player Architecture](PLAYER-ARCHITECTURE.md), [Architecture Map](ARCHITECTURE-MAP.md), [Dependency Matrix](DEPENDENCY-MATRIX.md), [System Lifecycle](SYSTEM-LIFECYCLE.md).
+**Related:** [Player Architecture](CHARACTER-ARCHITECTURE.md), [Architecture Map](ARCHITECTURE-MAP.md), [Dependency Matrix](DEPENDENCY-MATRIX.md), [System Lifecycle](SYSTEM-LIFECYCLE.md).
+
+## Terminology
+
+- **Player** is the Room/Match participant identity and control source. MatchPlayerId is stable for the Match; PeerId is a rebindable transport address.
+- **Character** is the in-world gameplay actor (`CharacterController : CharacterBody2D`) and owns gameplay state and physical interaction.
+- **Avatar** is the visual child (`CharacterAvatar`) of Character. It only projects state into rendering; it is not an actor, identity or lifecycle owner.
 
 ## 1. Objective and scope
 
-Define the business contracts between the Player actor and its neighboring systems before extracting Flow Handlers or changing source dependencies.
+Define the business contracts between Player identity/control, the Character gameplay actor and neighboring systems before extracting Flow Handlers or changing source dependencies.
 
 The target is:
 - A system sees only the Player capability required by its business flow, not Player scene internals.
 - Each cross-system workflow has one explicit coordinator/owner.
-- The Player remains the canonical owner of Player health, movement intent, carried Inventory and Player-local presentation state.
+- Character remains the canonical owner of health, movement, carried Inventory, combat and world-space gameplay state. Player owns participation identity and control binding.
 - Match, Room, Round, Bomb, Combat, Network and UI do not acquire ownership of Player state by calling a public child Node.
 - Existing behavior, RPC semantics, replication paths and approved gameplay rules remain unchanged until separately approved and tested.
 
@@ -53,47 +59,47 @@ A contract should make these explicit:
 - **Authority:** who authenticates the caller and who owns the invariant.
 - **Identity:** use MatchPlayerId for Match identity, PeerId only for current transport routing, ItemId for item type and InstanceId for a carried instance.
 
-Do not expose Godot child Nodes, mutable collections, raw runtime objects or an entire PlayerController as a feature contract.
+Do not expose Godot child Nodes, mutable collections, raw runtime objects or an entire CharacterController as a feature contract.
 
-## 3. Player's canonical responsibilities
+## 3. Character's canonical responsibilities
 
 | Responsibility | Canonical owner | Contract exposed outside Player |
 |---|---|---|
-| HP, alive/dead and HP damage application | Player Domain: PlayerState through PlayerHealthService | Damage command and read-only life/health query |
-| Movement intent validation, normalization, buffering and timeout | Player Application: PlayerRuntime | Movement command and movement/spatial query |
+| HP, alive/dead and HP damage application | Player Domain: CharacterState through CharacterHealthService | Damage command and read-only life/health query |
+| Movement intent validation, normalization, buffering and timeout | Player Application: CharacterRuntime | Movement command and movement/spatial query |
 | Physical transform, collision and motor execution | Player Godot adapters | Read-only world-space facts; no external writes to motor internals |
-| Aim origin/direction and local shot intent capture | PlayerAim / PlayerInputAdapter | Aim/spatial query and upward shot-intent notification |
-| Carried-item membership, four shared slots, stack quantity and selection | PlayerInventory | Inventory commands and read-only inventory queries |
+| Aim origin/direction and local shot intent capture | CharacterAim / PlayerInputAdapter | Aim/spatial query and upward shot-intent notification |
+| Carried-item membership, four shared slots, stack quantity and selection | CharacterInventory | Inventory commands and read-only inventory queries |
 | Weapon cooldown, spread, raycast and shot presentation | Each weapon runtime instance | Combat capability; do not expose its Node or mutable internals |
 | Player local camera, body, health-label and physics projection | Player adapters | Narrow presentation commands only where another owner has a legitimate reason |
-| Match identity, Team/Slot policy, PeerId binding and Forfeit | MatchController / MatchRoster | Not Player-owned; resolve through Match/Avatar boundary |
-| Avatar creation, registration, reset, rebind and release | MatchAvatarManager | Lifecycle operations on the Player actor facade; never transfer node lifetime to Player |
+| Match identity, Team/Slot policy, PeerId binding and Forfeit | MatchController / MatchRoster | Not Player-owned; resolve through Match/Character boundary |
+| Character creation, registration, reset, rebind and release | MatchCharacterManager | Lifecycle operations on the Player actor facade; never transfer node lifetime to Player |
 | Bomb carrier/objective state and objective rules | BombObjectiveRuntime | Bomb feature contract; Inventory only mirrors the carried objective |
 | Network sender authentication and RPC transport | Feature Network adapters | Authenticated commands enter the relevant flow/Player contract |
 | HUD formatting and local UI policy | UI/application presentation | Read-only Player HUD projection plus upward invalidation notification |
 
-Player must not depend on Room, Match, Round, Economy, Bomb, CombatNetwork, PeerId, UI or global application composition.
+Character gameplay rules must not depend on Room, Match, Round, Economy, Bomb, CombatNetwork, PeerId, UI or global application composition. Player identity and control binding are supplied through the scene adapters.
 
-## 4. Proposed Player-facing capability contracts
+## 4. Proposed Character-facing capability contracts
 
 These are separate capabilities. A consumer receives only the one it needs; there is no universal `IPlayer` interface.
 
 | Contract | Minimum business surface | Caller(s) | Player remains responsible for |
 |---|---|---|---|
-| `IPlayerMovementCommands` | Submit normalized movement intent; clear pending movement | PlayerMovementNetwork after Host authentication; local Player input adapter | Finite-value validation, normalization, stale-input policy, command buffer |
-| `IPlayerLifeQuery` | IsAlive, current/max health | Combat, Bomb, Round integration, HUD | Canonical life/health state |
-| `IPlayerDamageReceiver` | `DamageApplicationResult TakeDamage(DamageInfo)`; synchronous authoritative result | Host-authoritative damage source / Weapon runtime | Directional mitigation, HP application and upward depletion fact |
-| `IPlayerCombatActions` | Resolve authoritative shot from aim input; confirm/reject local shot; show remote shot | Combat flow | Resolve through currently selected carried weapon; keep shot correlation and weapon runtime details private |
-| `IPlayerSpatialQuery` | Position, velocity, facing/aim origin/direction, visibility bounds | Bomb/interaction and Vision | Return facts from the Player actor and Aim adapter; no Match policy |
-| `IPlayerInventoryCommands` | Select a carried InstanceId; add/remove an entry or stack quantity through validated owner APIs | Inventory Network, item transfer or feature flow | Slot capacity, uniqueness, stack limits, selection invariants |
-| `IPlayerInventoryQuery` | Free/used slots, item membership, selected InstanceId, quantity and immutable carried-item snapshot | Bomb, Shop/Item flows, HUD | Return read-only snapshots; never expose mutable Entry or live item runtime objects |
-| `IPlayerAvatarLifecycle` | Reset for Prepare; stop local/simulation processing; apply owner-connection binding and approved actor presentation changes | MatchAvatarManager only | Apply the requested Player-local reset/projection; does not create/free itself |
-| `IPlayerHudReadModel` | Immutable health/inventory display snapshot | Local HUD/UI | Produce a view-safe projection without transferring Inventory ownership |
+| `ICharacterMovementCommands` | Submit normalized movement intent; clear pending movement | CharacterMovementNetwork after Host authentication; local Player input adapter | Finite-value validation, normalization, stale-input policy, command buffer |
+| `ICharacterLifeQuery` | IsAlive, current/max health | Combat, Bomb, Round integration, HUD | Canonical life/health state |
+| `ICharacterDamageReceiver` | `DamageApplicationResult TakeDamage(DamageInfo)`; synchronous authoritative result | Host-authoritative damage source / Weapon runtime | Directional mitigation, HP application and upward depletion fact |
+| `ICharacterCombatActions` | Resolve authoritative shot from aim input; confirm/reject local shot; show remote shot | Combat flow | Resolve through currently selected carried weapon; keep shot correlation and weapon runtime details private |
+| `ICharacterSpatialQuery` | Position, velocity, facing/aim origin/direction, visibility bounds | Bomb/interaction and Vision | Return facts from the Player actor and Aim adapter; no Match policy |
+| `ICharacterInventoryCommands` | Select a carried InstanceId; add/remove an entry or stack quantity through validated owner APIs | Inventory Network, item transfer or feature flow | Slot capacity, uniqueness, stack limits, selection invariants |
+| `ICharacterInventoryQuery` | Free/used slots, item membership, selected InstanceId, quantity and immutable carried-item snapshot | Bomb, Shop/Item flows, HUD | Return read-only snapshots; never expose mutable Entry or live item runtime objects |
+| `ICharacterLifecycle` | Reset for Prepare; stop local/simulation processing; apply owner-connection binding and approved actor presentation changes | MatchCharacterManager only | Apply the requested Player-local reset/projection; does not create/free itself |
+| `ICharacterHudReadModel` | Immutable health/inventory display snapshot | Local HUD/UI | Produce a view-safe projection without transferring Inventory ownership |
 
 ### Contract constraints
 
 - Split command and query interfaces when a caller needs only one side; a consumer should not receive mutation authority just to display data.
-- `IPlayerDamageReceiver` reuses `DamageInfo` and the existing `IDamageable` boundary. Change the return contract to `DamageApplicationResult`; do not create a second damage vocabulary.
+- `ICharacterDamageReceiver` reuses `DamageInfo` and the existing `IDamageable` boundary. Change the return contract to `DamageApplicationResult`; do not create a second damage vocabulary.
 - `DamageInfo` must include the actual world-space hit travel direction, in addition to hit point and surface normal. The direction is produced by the authoritative weapon after spread; a surface normal is not a substitute for incoming direction.
 - `DamageApplicationResult` is returned synchronously to the damage source. It reports requested, absorbed and HP-applied damage, previous/current HP and depletion. It does not expose Armor component internals or become a network payload.
 - Inventory commands must distinguish all-or-nothing operations from partial stack acceptance. A purchase/transfer flow must not mistake partial `TryAddQuantity` acceptance for a successful full purchase.
@@ -106,17 +112,17 @@ These are separate capabilities. A consumer receives only the one it needs; ther
 
 | Neighbor | What it needs from Player | What it must not do | Flow / contract owner |
 |---|---|---|---|
-| **PlayerMovementNetwork** | Movement command capability | Read InputMap, change PlayerRuntime state directly or inspect Player child Nodes | Network adapter authenticates sender; PlayerRuntime owns movement command semantics. A separate Flow Handler is unnecessary while this remains a single-Player command. |
-| **CombatNetwork** | Authenticated combat intents, narrow owner/life facts and immutable action results | Reach Inventory/Aim/Weapon child Nodes or decide Player HP rules | PR #111 melee path uses Player's narrow owner query and atomic `PlayerMeleeAttackResolution`; CombatNetwork owns RPC, sender validation, request sequencing and transport. The legacy firearm query remains a separate follow-up boundary. Weapon runtimes own hit mechanics and submit typed damage to `IDamageable`. |
-| **PlayerInventoryNetwork** | Inventory selection command | Mutate SelectedItemInstanceId directly or own slot/stack rules | Network adapter authenticates sender and epoch; PlayerInventory owns membership/selection invariant. A separate Handler is unnecessary for the current one-command flow. |
+| **CharacterMovementNetwork** | Movement command capability | Read InputMap, change CharacterRuntime state directly or inspect Player child Nodes | Network adapter authenticates sender; CharacterRuntime owns movement command semantics. A separate Flow Handler is unnecessary while this remains a single-Player command. |
+| **CombatNetwork** | Authenticated combat intents, narrow owner/life facts and immutable action results | Reach Inventory/Aim/Weapon child Nodes or decide Player HP rules | PR #111 melee path uses Player's narrow owner query and atomic `CharacterMeleeAttackResolution`; CombatNetwork owns RPC, sender validation, request sequencing and transport. The legacy firearm query remains a separate follow-up boundary. Weapon runtimes own hit mechanics and submit typed damage to `IDamageable`. |
+| **CharacterInventoryNetwork** | Inventory selection command | Mutate SelectedItemInstanceId directly or own slot/stack rules | Network adapter authenticates sender and epoch; CharacterInventory owns membership/selection invariant. A separate Handler is unnecessary for the current one-command flow. |
 | **BombModeController / Bomb flow** | Life and spatial facts; narrow Inventory query/command for projecting the Bomb entry | Own Player movement/HP/Inventory rules or infer Bomb carrier from Inventory | BombObjectiveRuntime owns objective truth. The Bomb integration flow owns objective transitions and projection into Inventory. BombModeController currently performs this coordination; do not add a second coordinator until responsibilities are separated by evidence. |
-| **MatchAvatarManager** | Actor lifecycle capability and actor registration facts | Own Player health/movement/Inventory rules | MatchAvatarManager remains the Avatar lifecycle/registry owner. It is already the explicit lifecycle coordinator; do not wrap it in another pass-through Handler. |
-| **MatchController / MatchRoster** | No direct Player component access | Store PlayerController as Match identity or depend on Player scene structure | Match owns MatchPlayerId, Team/Slot, PeerId binding and Forfeit. MatchAvatarManager bridges Match identity to the world Avatar. |
+| **MatchCharacterManager** | Actor lifecycle capability and actor registration facts | Own Player health/movement/Inventory rules | MatchCharacterManager remains the Character lifecycle/registry owner. It is already the explicit lifecycle coordinator; do not wrap it in another pass-through Handler. |
+| **MatchController / MatchRoster** | No direct Player component access | Store CharacterController as Match identity or depend on Player scene structure | Match owns MatchPlayerId, Team/Slot, PeerId binding and Forfeit. MatchCharacterManager bridges Match identity to the world Character. |
 | **RoomLobby** | No Player contract | Read or mutate Player actor state | Room owns Room membership, role, reservation and reconnect claim. It communicates Match participant facts, not Player scene references. |
-| **RoundController** | No direct Player component access | Own Player HP or Avatar Node lifetime | Round owns phase, elimination/result and payout eligibility by MatchPlayerId. Main/application composition asks MatchAvatarManager to apply lifecycle operations. |
+| **RoundController** | No direct Player component access | Own Player HP or Character Node lifetime | Round owns phase, elimination/result and payout eligibility by MatchPlayerId. Main/application composition asks MatchCharacterManager to apply lifecycle operations. |
 | **Vision** | Spatial/aim query and replication-visibility capability | Inspect arbitrary Player child nodes or own Player transform | Vision owns visibility policy and geometry; Player supplies facts and the narrow per-recipient presentation/replication operation. |
 | **HUD/UI** | Immutable HUD read model and upward change notification | Read `Player.Inventory`, `Player.Health` or child Nodes directly | UI owns display policy. Main/composition may bind the local Player projection to the HUD. |
-| **Item runtime / damage source** | Typed damage-receiver capability on target, returning `DamageApplicationResult` | Mutate PlayerState, Armor or Health adapter directly | Damage source owns hit/source facts; Player owns mitigation and HP application. `IDamageable` is the narrow target contract. |
+| **Item runtime / damage source** | Typed damage-receiver capability on target, returning `DamageApplicationResult` | Mutate CharacterState, Armor or Health adapter directly | Damage source owns hit/source facts; Player owns mitigation and HP application. `IDamageable` is the narrow target contract. |
 | **Shop / purchase (future)** | Inventory capacity/membership commands and read queries | Mutate Inventory directly or let Player own Wallet/prices | A future PurchaseFlowHandler would coordinate Shop rules, Match wallet and Inventory; not implemented or needed for this task. |
 
 ## 6. Flow ownership: which Handlers are justified?
@@ -127,10 +133,10 @@ A Handler is justified when a business operation coordinates multiple owners or 
 |---|---|---|
 | Authoritative shot | `CombatShotFlowHandler` | Combines authenticated shot intent, Player's selected weapon capability, shot result, target damage and result feedback. Keep weapon-specific cooldown/spread/raycast in the weapon runtime. |
 | Bomb pickup/drop/plant/defuse | Existing Bomb integration flow (currently `BombModeController`, with `BombObjectiveRuntime` as rule owner) | Coordinates map/actor facts, objective transitions, Round ordering, network snapshot and Player Inventory projection. |
-| Avatar create/reset/rebind/release | `MatchAvatarManager` | One cohesive lifecycle/registry owner already exists. |
+| Character create/reset/rebind/release | `MatchCharacterManager` | One cohesive lifecycle/registry owner already exists. |
 | Purchase | Future `PurchaseFlowHandler` | Will coordinate Shop eligibility, Match wallet and Player Inventory atomically when Shop is implemented. |
-| Movement command | `PlayerRuntime` plus feature Network adapter | One Player-owned command, not a multi-owner business workflow. |
-| Inventory selection | `PlayerInventory` plus feature Network adapter | One Player-owned invariant after sender validation. |
+| Movement command | `CharacterRuntime` plus feature Network adapter | One Player-owned command, not a multi-owner business workflow. |
+| Inventory selection | `CharacterInventory` plus feature Network adapter | One Player-owned invariant after sender validation. |
 | Vision evaluation | Vision coordinator | It is a read/policy calculation, not a Player-owned gameplay workflow. |
 | HUD refresh | UI/application presentation | A view projection, not a gameplay Flow Handler. |
 
@@ -144,10 +150,10 @@ The intended notification path is:
 Player child adapter
       | upward event within Player composition
       v
-PlayerController
+CharacterController
       | actor-level notification
       v
-MatchAvatarManager (identity/lifecycle boundary; may relay)
+MatchCharacterManager (identity/lifecycle boundary; may relay)
       | upward notification
       v
 Main / application composition
@@ -169,23 +175,23 @@ The following are verified implementation facts at the stated baseline. They are
 
 | Current access/path | Problem | Proposed contract replacement |
 |---|---|---|
-| External callers use `PlayerController.Inventory`, `Aim` or `ControlBinding` | Exposes scene composition and child implementation details | Capability-specific command/query ports on the Player actor facade |
-| Combat calls Player shot methods while other code can inspect Inventory/Aim | Combat consumer knows more than its business need | `IPlayerCombatActions` and `IPlayerLifeQuery` |
-| Movement adapter resolves a concrete `PlayerController` | Transport boundary depends on actor class | Resolver returns the movement capability for the authenticated actor |
-| Inventory Network reaches `player.Inventory.TrySelectItem` | Network feature knows the Inventory child path/API | `IPlayerInventoryCommands` |
-| Bomb Mode reads Player fields and directly adds/removes Bomb entry | Mode integration knows Player scene and Inventory API | `IPlayerSpatialQuery` plus narrow Inventory projection capability |
-| Vision reads Player/Aim and controls replication visibility | Vision knows actor internals in addition to visibility policy | `IPlayerSpatialQuery` and `IPlayerReplicationVisibility` |
-| Main reads Health/Inventory child state for HUD | UI/composition reaches through the actor into implementation | `IPlayerHudReadModel` plus upward projection-changed notification |
-| MatchAvatarManager relays Player actor events as well as owning lifecycle | Lifecycle registry also acts as a broad event relay | Keep lifecycle ownership; later assess a dedicated actor-notification bridge only if it reduces coupling without adding a second registry |
+| External callers use `CharacterController.Inventory`, `Aim` or `ControlBinding` | Exposes scene composition and child implementation details | Capability-specific command/query ports on the Player actor facade |
+| Combat calls Player shot methods while other code can inspect Inventory/Aim | Combat consumer knows more than its business need | `ICharacterCombatActions` and `ICharacterLifeQuery` |
+| Movement adapter resolves a concrete `CharacterController` | Transport boundary depends on actor class | Resolver returns the movement capability for the authenticated actor |
+| Inventory Network reaches `player.Inventory.TrySelectItem` | Network feature knows the Inventory child path/API | `ICharacterInventoryCommands` |
+| Bomb Mode reads Player fields and directly adds/removes Bomb entry | Mode integration knows Player scene and Inventory API | `ICharacterSpatialQuery` plus narrow Inventory projection capability |
+| Vision reads Player/Aim and controls replication visibility | Vision knows actor internals in addition to visibility policy | `ICharacterSpatialQuery` and `ICharacterReplicationVisibility` |
+| Main reads Health/Inventory child state for HUD | UI/composition reaches through the actor into implementation | `ICharacterHudReadModel` plus upward projection-changed notification |
+| MatchCharacterManager relays Player actor events as well as owning lifecycle | Lifecycle registry also acts as a broad event relay | Keep lifecycle ownership; later assess a dedicated actor-notification bridge only if it reduces coupling without adding a second registry |
 
-The first migration target should be removing external child-component access, not splitting PlayerController or replacing all existing classes.
+The first migration target should be removing external child-component access, not splitting CharacterController or replacing all existing classes.
 
 ## 9. Composition and dependency rules
 
-- PlayerController remains the Player scene composition root and actor facade. It implements/adapts the Player-facing capability ports and hides child Nodes.
+- CharacterController remains the Player scene composition root and actor facade. It implements/adapts the Player-facing capability ports and hides child Nodes.
 - Feature Handlers are constructed by the application/scene composition root and receive only the required ports. They do not locate nodes by path or query a global registry.
 - Network adapters authenticate sender/epoch and resolve stable Match identity before invoking a feature flow. A Player port is not an authorization mechanism.
-- MatchAvatarManager remains the only owner of gameplay Avatar Node creation, registration, reset/rebind orchestration and release.
+- MatchCharacterManager remains the only owner of gameplay Character Node creation, registration, reset/rebind orchestration and release.
 - Main wires dependencies, handles upward application notifications and connects UI projections. It should not become the owner of Combat, Inventory, Bomb or Player business rules.
 - Keep direct dependencies one-way. Player does not call upward into Main/Match/Room. Match/Room/Round do not reach into Player children.
 - Use typed immutable command/result/snapshot objects at boundaries. Avoid stringly typed commands except where the current serialized ItemId/InstanceId contract requires strings.
@@ -196,7 +202,7 @@ This is a proposed sequence, not an implementation plan approval.
 
 1. **Freeze business ownership:** confirm the responsibility table and unresolved contracts below.
 2. **Define typed contracts:** command/query/result/snapshot types and authority rules; add contract-level tests before changing callers.
-3. **Hide Player child components:** keep current PlayerController behavior while exposing only approved capability ports.
+3. **Hide Player child components:** keep current CharacterController behavior while exposing only approved capability ports.
 4. **Migrate one consumer at a time:** Inventory Network, Movement Network, Combat, Bomb, Vision, then HUD/lifecycle as appropriate. Avoid a broad simultaneous rewrite.
 5. **Extract only justified Handlers:** begin with Combat Shot if its ordered workflow can be separated from RPC transport without moving weapon mechanics or damage ownership.
 6. **Remove obsolete public child accessors** only after all consumers/tests migrate.
@@ -225,7 +231,7 @@ Keep the existing server-authoritative weapon responsibilities from [ADR 0002](d
 - Host validates and resolves the shot using the Host-selected Inventory weapon. A Client sends only shot ID and aim angle; it never selects a weapon or submits a hit/damage claim.
 - The selected weapon runtime owns authoritative cooldown, spread, raycast and hit detection.
 - The weapon runtime initiates damage by calling the target's narrow `IDamageable` contract.
-- The target Player owns defensive mitigation and HP mutation. The weapon must not know the target's Health, Armor, PlayerState or Player scene structure.
+- The target Player owns defensive mitigation and HP mutation. The weapon must not know the target's Health, Armor, CharacterState or Player scene structure.
 - Client prediction remains presentation-only. Host-confirmed shot results reconcile the shooter and render remote shots.
 
 Do **not** move raycast/hit detection into a generic Combat service or make CombatShotFlowHandler apply HP directly. That would split the accepted weapon authority boundary and make every weapon depend on a central damage implementation.
@@ -240,11 +246,11 @@ Local input
   -> application composition / CombatNetwork
   -> sender authentication, request shape, replay and rate-limit checks
   -> CombatShotFlowHandler
-  -> IPlayerCombatActions.ResolveAuthoritativeShot(...)
+  -> ICharacterCombatActions.ResolveAuthoritativeShot(...)
   -> Host-selected weapon runtime
   -> raycast / hit detection
   -> IDamageable.TakeDamage(DamageInfo)
-  -> PlayerDamageService
+  -> CharacterDamageService
   -> Armor mitigation -> Player HP application
   <- DamageApplicationResult (synchronous)
   <- ShotResolution / ShotResult
@@ -258,10 +264,10 @@ Responsibilities:
 |---|---|---|
 | `CombatNetwork` | RPC endpoints, sender identity, request validation, monotonic shot IDs, rate limiting, session gate, result transport | Player child Nodes, weapon selection rules, raycast, HP or Armor |
 | `CombatShotFlowHandler` | The authoritative shot use case after transport authentication: resolve the Player combat capability, invoke it once, classify fired/rejected result and return the resolution | RPC attributes, peer authentication, anti-replay storage, weapon cooldown/spread/raycast, damage/HP rules |
-| `PlayerController` / `IPlayerCombatActions` | Hide Aim and Inventory composition; resolve current Host-selected weapon and return a stable shot resolution | Network sender validation, Match rules, RPC |
+| `CharacterController` / `ICharacterCombatActions` | Hide Aim and Inventory composition; resolve current Host-selected weapon and return a stable shot resolution | Network sender validation, Match rules, RPC |
 | `HitscanWeapon` | Host cooldown, spread, raycast, hit facts and construction of `DamageInfo` | Target HP/Armor implementation or Match reward policy |
 | Target `IDamageable` / Player damage pipeline | Validate and apply damage to the target's own Armor/HP; return exact result | Shooter Inventory, shooter input, Match economy or Network transport |
-| `MatchAvatarManager` / Match identity boundary | Map actor to stable MatchPlayerId and relay lethal fact upward | Resolve weapon hit or mutate Player HP |
+| `MatchCharacterManager` / Match identity boundary | Map actor to stable MatchPlayerId and relay lethal fact upward | Resolve weapon hit or mutate Player HP |
 | `Main` / Match Economy | Consume upward lethal fact and record the accepted personal reward | Participate in the synchronous damage call or infer damage from UI events |
 
 `CombatShotFlowHandler` is justified only as the application use-case boundary between the authenticated Network request and Player combat capability. It must own the shot execution/result mapping, not merely wrap an arbitrary one-line call. If implementation proves that it only forwards without owning any workflow rule, keep that orchestration in the existing focused Combat feature instead of adding a pass-through class.
@@ -270,12 +276,12 @@ Responsibilities:
 
 Replace the current broad call pattern (`CombatNetwork` reading `ControlBinding`, `Inventory.SelectedItemInstanceId`, `GetShotOrigin()` and then calling shot methods) with two narrow capabilities:
 
-- `IPlayerCombatActions.ResolveAuthoritativeShot(AuthoritativeShotCommand)` returns an immutable `AuthoritativeShotResolution` containing the Host-selected `WeaponInstanceId`, authoritative shot origin and `ShotResult`.
-- `IPlayerCombatPresentation` exposes only `ConfirmShot`, `ShowRemoteShot` and `RejectShot` for presentation reconciliation.
+- `ICharacterCombatActions.ResolveAuthoritativeShot(AuthoritativeShotCommand)` returns an immutable `AuthoritativeShotResolution` containing the Host-selected `WeaponInstanceId`, authoritative shot origin and `ShotResult`.
+- `ICharacterCombatPresentation` exposes only `ConfirmShot`, `ShowRemoteShot` and `RejectShot` for presentation reconciliation.
 
 The client request does not contain `WeaponInstanceId`; the Host-selected Inventory entry supplies it. Returning the selected InstanceId and origin as part of one resolution prevents CombatNetwork from reaching into Inventory/Aim and guarantees that the broadcast presentation metadata corresponds to the weapon actually used.
 
-The Issue #88 candidate applies the same boundary to melee: `PlayerController.ResolveAuthoritativeMeleeAttack` returns `PlayerMeleeAttackResolution` containing the Host-selected runtime InstanceId, attack origin and `MeleeAttackResult`. CombatNetwork validates peer and sequence, then broadcasts this atomic result without reaching into PlayerInventory or PlayerAim. `PlayerMeleeActions` owns pending melee prediction; `MeleeWeaponRuntime` owns cooldown, ShapeCast2D hit resolution and damage submission. This is a narrow melee path, not a generic `Use()` abstraction. The existing firearm path is not migrated by this increment.
+The Issue #88 candidate applies the same boundary to melee: `CharacterController.ResolveAuthoritativeMeleeAttack` returns `CharacterMeleeAttackResolution` containing the Host-selected runtime InstanceId, attack origin and `MeleeAttackResult`. CombatNetwork validates peer and sequence, then broadcasts this atomic result without reaching into CharacterInventory or CharacterAim. `CharacterMeleeActions` owns pending melee prediction; `MeleeWeaponRuntime` owns cooldown, ShapeCast2D hit resolution and damage submission. This is a narrow melee path, not a generic `Use()` abstraction. The existing firearm path is not migrated by this increment.
 
 The transport adapter still authenticates PeerId and resolves the current Player actor before calling the Handler. The Player capability itself is not an authentication mechanism. Expose a narrow owner/connection query only if the resolver cannot already guarantee that the returned actor belongs to the authenticated sender; never expose the `PlayerControlBinding` child.
 
@@ -300,11 +306,11 @@ The result should contain only stable outcome facts:
 - `WasDepleted`
 - `WasApplied` (true when Armor durability or HP actually changed)
 
-The exact type name may follow repository naming conventions, but the semantics must remain explicit. Do not return a PlayerHealth Node, Armor object, mutable PlayerState or a generic success boolean.
+The exact type name may follow repository naming conventions, but the semantics must remain explicit. Do not return a CharacterHealth Node, Armor object, mutable CharacterState or a generic success boolean.
 
 Why synchronous result:
 - The hit source needs to know whether the target accepted any damage; the current `HitscanWeapon` sets `ShotResult.DamagedTarget=true` merely because the collider implements `IDamageable`, even if the target is already dead or rejects the call.
-- `PlayerDamageService` now returns `DamageApplicationResult` synchronously through `IDamageable`; `PlayerController` retains the original `DamageInfo` for upward lethal attribution.
+- `CharacterDamageService` now returns `DamageApplicationResult` synchronously through `IDamageable`; `CharacterController` retains the original `DamageInfo` for upward lethal attribution.
 - The result is part of the same authoritative hit call. An event would introduce ordering ambiguity and would be the wrong mechanism for a caller that needs an immediate answer.
 
 Set `ShotResult.DamagedTarget` from `DamageApplicationResult.WasApplied`, not from interface presence. A wall/non-damageable collider remains a hit but not a damaged target. A dead/stopping target may be hit but returns no applied damage.
@@ -316,24 +322,24 @@ The target Player is the only owner allowed to decide how incoming damage change
 - `DamageInfo` carries source identity/item identity, hit position, hit normal, requested damage and **actual world-space hit travel direction**.
 - The authoritative weapon supplies hit travel direction after spread. It points from source toward target. Do not infer it from the source Node position, requested aim angle or hit normal.
 - The Player adapter converts the incoming vector (`-HitDirection`, pointing from target toward source) into the Player root's local facing frame. Armor orientation follows the character root rotation as approved in Issue #85; do not use a separately computed Aim rotation.
-- `PlayerController` adapts the Godot/combat-facing `DamageInfo` into an engine-independent `PlayerDamageCommand` containing requested amount and target-local incoming direction. Do not pass `Node2D Source`, MatchPlayerId or ItemId into `PlayerState`.
-- `PlayerDamageService` coordinates `ArmorService` and `PlayerHealthService`; `PlayerState` remains the HP invariant owner. It returns `DamageApplicationResult` to the damage source while preserving the original `DamageInfo` for the upward lethal-attribution notification.
+- `CharacterController` adapts the Godot/combat-facing `DamageInfo` into an engine-independent `CharacterDamageCommand` containing requested amount and target-local incoming direction. Do not pass `Node2D Source`, MatchPlayerId or ItemId into `CharacterState`.
+- `CharacterDamageService` coordinates `ArmorService` and `CharacterHealthService`; `CharacterState` remains the HP invariant owner. It returns `DamageApplicationResult` to the damage source while preserving the original `DamageInfo` for the upward lethal-attribution notification.
 - Armor owns its four independent durability pools. It is not part of Inventory and does not expose its mutable state to Weapon or Combat.
 - The HP domain continues to own HP bounds, alive/dead transition and depletion. Armor mitigation happens before the HP mutation.
 - Under the approved rule, the matched direction absorbs 50% of incoming damage, capped by that direction's remaining durability; the absorbed amount reduces only that direction's durability and the unabsorbed remainder reaches HP. No Armor/broken direction means all incoming damage reaches HP.
 - The current implementation uses four equal 90-degree sectors; exact diagonal ties resolve to Front/Back. These are temporary test conventions, not a final balance decision. The local facing basis is fixed by the Player root.
 - Damage/Armor mutation is Host-authoritative. Clients receive existing HP state replication and the future Armor state projection; do not replicate the `DamageApplicationResult` as a per-hit state stream.
 
-Keep `PlayerDamageService` inside the Player subsystem. It is not a Combat handler: it enforces the target Player's own defensive and HP invariants. Weapon calls the target's `IDamageable` capability; it does not call Armor or HP separately.
+Keep `CharacterDamageService` inside the Player subsystem. It is not a Combat handler: it enforces the target Player's own defensive and HP invariants. Weapon calls the target's `IDamageable` capability; it does not call Armor or HP separately.
 
 ### 11.6 Lethal notification and economy attribution
 
 Keep the current upward fact path:
 
 ```text
-PlayerHealthService detects HP depletion
-  -> PlayerController emits EliminatedBy(DamageInfo)
-  -> MatchAvatarManager resolves victim MatchPlayerId and relays PlayerKilled
+CharacterHealthService detects HP depletion
+  -> CharacterController emits EliminatedBy(DamageInfo)
+  -> MatchCharacterManager resolves victim MatchPlayerId and relays PlayerKilled
   -> Main checks Host / active Match / active Combat
   -> MatchEconomyRuntime.TryRecordKillReward(
        roundIndex,
@@ -344,7 +350,7 @@ PlayerHealthService detects HP depletion
 
 This is an upward notification, not the return channel for damage. The damage source gets `DamageApplicationResult` synchronously; Match/Economy receives the lethal fact through the existing upward event path. Keep both channels because they serve different consumers.
 
-Preserve `SourceMatchPlayerId` and `SourceItemId` from the Host-selected weapon in `DamageInfo`; the Economy must not infer the killer or weapon from PeerId, currently selected client UI or the later Inventory state. The victim identity is resolved by MatchAvatarManager from the actual target Avatar.
+Preserve `SourceMatchPlayerId` and `SourceItemId` from the Host-selected weapon in `DamageInfo`; the Economy must not infer the killer or weapon from PeerId, currently selected client UI or the later Inventory state. The victim identity is resolved by MatchCharacterManager from the actual target Character.
 
 ### 11.7 Required regression coverage before source migration
 
@@ -363,7 +369,7 @@ Add focused assertions before changing the contract:
 
 1. **Inventory transfer semantics:** Which commands must be all-or-nothing (purchase, pickup, drop) versus partial (stack fill)? Existing `TryAddQuantity` can partially accept.
 2. **HUD projection shape:** Which values are actually needed by the current HUD? Keep the first snapshot minimal; do not expose the whole Inventory.
-3. **Avatar lifecycle surface:** Which operations should remain direct methods on PlayerController versus a dedicated lifecycle capability implemented by it? Preserve MatchAvatarManager as the sole node-lifetime owner either way.
+3. **Character lifecycle surface:** Which operations should remain direct methods on CharacterController versus a dedicated lifecycle capability implemented by it? Preserve MatchCharacterManager as the sole node-lifetime owner either way.
 4. **Armor rounding:** Approved Armor absorbs 50% of damage, but the conversion of odd integer damage values to absorbed/HP damage is not specified. Do not invent floor/ceil/rounding behavior; settle it before Armor implementation.
 
 No code or runtime contract has been changed by this proposal. Each open decision that changes ownership, public API, replication, or behavior requires owner approval under [WORKFLOW.md](WORKFLOW.md).
