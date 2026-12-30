@@ -17,7 +17,7 @@ Godot / ENet / InputMap / SceneTree
 Player Godot adapters
              |
              v
-Player Application (PlayerRuntime, commands, ports)
+Player Application (PlayerHealthService, PlayerDamageService, PlayerRuntime, commands, ports)
              |
              v
 Player Domain (PlayerState, configuration, results)
@@ -26,7 +26,7 @@ Player Domain (PlayerState, configuration, results)
 - **Domain** owns Player gameplay facts and rules. It has no Godot, ENet, PeerId, InputMap, Match or presentation dependency.
 - **Application** coordinates Player use cases and transient command processing. It depends on Domain and an output port, not on Godot.
 - **Adapters** translate engine input, authoritative network messages, replicated properties, physics and presentation into or out of Player contracts.
-- **PlayerController** is the Godot scene composition root/facade. It wires adapters to PlayerRuntime and exposes a narrow actor API to external systems.
+- **PlayerController** is the Godot scene composition root/facade. It composes PlayerRuntime, PlayerHealthService, PlayerDamageService and ArmorService with Godot adapters, then exposes the actor API to external systems.
 - **Main / MatchAvatarManager / Network systems** remain outside the Player scene and own cross-Player identity, admission, routing and lifetime.
 
 The arrows describe source-code dependencies. Input, damage, state changes and presentation events can flow in both runtime directions through the defined contracts.
@@ -61,17 +61,25 @@ The Domain and Application objects are ordinary C# objects, not Godot Nodes:
 
 - `PlayerConfiguration`: immutable maximum-health and movement-speed configuration (current defaults: 3 HP and 240 px/s).
 - `PlayerState`: current/max health and alive/dead rules.
-- `PlayerDamageResult`: the result of applying damage.
+- `PlayerDamageResult`: the result of applying HP damage.
+- `DamageApplicationResult`: synchronous damage outcome returned to the damage source.
+- `PlayerDamageCommand`: engine-independent damage amount and target-local incoming direction.
+- `ArmorService`: four directional durability pools and directional mitigation.
+- `PlayerHealthService`: owns PlayerState health use cases and health/depletion notifications.
+- `PlayerDamageService`: coordinates Armor mitigation before HP application.
 - `PlayerMovementCommand`: source-neutral X/Y direction and target rotation.
 - `IPlayerMotor`: Application output port for movement/stop; receives speed as configuration rather than reading a Godot export.
-- `PlayerRuntime`: application coordinator for health use cases, movement intent, timeout and simulation tick.
+- `PlayerRuntime`: application coordinator for movement intent, stale-input timeout and simulation tick; it observes health changes to stop movement.
 
 ## 3. Ownership and responsibilities
 
 | Component | Owns / does | Must not do |
 |---|---|---|
 | `PlayerState` | HP, alive/dead invariant, damage and restore rules | Read Godot, network, input, Match or view state |
-| `PlayerRuntime` | Player use cases, pending movement command, stale-input timeout, calls `IPlayerMotor` | Read devices, PeerId, RPC or SceneTree |
+| `PlayerRuntime` | Pending movement command, stale-input timeout and calls `IPlayerMotor`; clears movement when health is depleted | Read devices, PeerId, RPC or SceneTree |
+| `PlayerHealthService` | Coordinates PlayerState HP, restore, replicated-value validation and health/depletion notifications | Read Godot, network, Match or presentation state |
+| `PlayerDamageService` | Applies target-local directional Armor mitigation, then passes remaining damage to PlayerHealthService | Read weapon, Inventory, Match or Network state |
+| `ArmorService` | Owns four directional durability pools and damage absorption | Read Player scene, Shop, Economy or weapon state |
 | `PlayerController` | Compose child adapters, expose Player facade, forward events and coordinate state projection | Read raw Input, decide local peer identity, perform RPC or own Match lifetime |
 | `PlayerControlBinding` | Replicated `OwnerPeerId`, `IsOwnerConnected`, local-owner projection | Decide whether the Player is alive or owns Match identity |
 | `PlayerInputAdapter` | Keyboard/mouse InputMap, aim delta, predicted shot request, local mouse capture | Perform network authorization or mutate Player Domain directly |
@@ -79,7 +87,7 @@ The Domain and Application objects are ordinary C# objects, not Godot Nodes:
 | `PlayerSimulationAdapter` | Tick PlayerRuntime on authoritative Host | Read local input or own movement state |
 | `PlayerMovement` | Godot CharacterBody2D motor implementation of `IPlayerMotor` | Read Input, PeerId or Match state |
 | `PlayerPhysicsAdapter` | Project alive/dead to CollisionShape2D | Decide whether the Player is alive |
-| `PlayerHealth` | Replicated Godot-facing HP property; project snapshots to/from PlayerRuntime | Own damage rules or check Host/Client authority |
+| `PlayerHealth` | Replicated Godot-facing HP property; project snapshots to/from PlayerHealthService | Own damage rules or check Host/Client authority |
 | `PlayerPresentation` | Health label, team/body color and VFX projection | Decide HP or elimination |
 | `PlayerLocalViewAdapter` | Enable local Player/spectator Camera2D | Decide PeerId binding or Player life state |
 | `InventoryItemDefinition` | Authored item identity and MaxStack shared by every instance of one type | Own per-Player quantity, slot membership or runtime state |
@@ -114,9 +122,9 @@ PlayerRuntime does not know whether a command came from local input or from an R
 
 1. CombatNetwork validates shot ownership, request sequence/cooldown and sender.
 2. The Host resolves the firearm selected in that Player's Inventory. Its `WeaponDefinition` supplies immutable identity and firing values; the runtime `HitscanWeapon` owns cooldown, random spread state and raycast hit resolution, then calls `IDamageable.TakeDamage` on the hit actor.
-3. PlayerController forwards damage amount to PlayerRuntime; PlayerState applies the HP rule.
-4. Runtime state change is mirrored by PlayerHealth for MultiplayerSynchronizer and projected to presentation/collision adapters.
-5. When health reaches zero, Runtime emits one depletion event after the state projection.
+3. PlayerController enforces Host-only mutation, converts the actual post-spread hit direction into the Player-local facing frame, and calls PlayerDamageService.
+4. PlayerDamageService applies the matched Armor pool first, then sends the unabsorbed remainder to PlayerHealthService; PlayerState remains the HP/alive invariant owner.
+5. PlayerHealthService projects health changes through PlayerHealth and emits one depletion notification; PlayerRuntime clears movement when it observes the depleted state.
 6. PlayerController forwards elimination; MatchAvatarManager resolves MatchPlayerId and informs Main/Round.
 7. The Avatar remains allocated. MatchAvatarManager, not PlayerController, decides when the node is released.
 
@@ -150,7 +158,7 @@ The Player scene keeps MultiplayerSpawner/MultiplayerSynchronizer. Current repli
 | OwnerPeerId | `ControlBinding:OwnerPeerId` | Current peer routing binding |
 | IsOwnerConnected | `ControlBinding:IsOwnerConnected` | Replicated owner connection projection |
 | TeamId / BodyColor | root | Match assignment and presentation projection |
-| CurrentHealth | `Health:CurrentHealth` | Health snapshot mirrored into PlayerRuntime on replicas |
+| CurrentHealth | `Health:CurrentHealth` | Health snapshot mirrored into PlayerHealthService on replicas |
 
 | SelectedItemInstanceId | `Inventory:SelectedItemInstanceId` | Host-selected Inventory entry identity |
 
@@ -159,10 +167,10 @@ MatchPlayerId and ResumeToken are not added to the Player replication contract. 
 ## 8. Lifecycle
 
 - **Construct:** Godot instantiates the Player scene and child adapters.
-- **Ready:** child adapters resolve their required sibling/parent nodes; PlayerController creates PlayerState/Runtime, initializes motor/Inventory and wires events. Inventory scans the three scene-owned firearm children, validates each WeaponDefinition and stable InstanceId, and starts with Pistol selected.
+- **Ready:** child adapters resolve their required sibling/parent nodes; PlayerController creates PlayerState, PlayerHealthService, ArmorService, PlayerDamageService and the movement-only PlayerRuntime; it initializes motor/Inventory and wires events. Inventory scans the three scene-owned firearm children, validates each WeaponDefinition and stable InstanceId, and starts with Pistol selected.
 - **Active:** local InputAdapter only reads when this replica is the connected local owner and the Player is alive. SimulationAdapter only ticks on Host.
 - **Disconnect:** MatchAvatarManager sets `IsOwnerConnected=false` and clears pending movement; health, collision and life state remain unchanged.
-- **Elimination:** Domain transitions to zero HP; PlayerHealth/Presentation/Physics adapters update; MatchAvatarManager retains the Avatar.
+- **Elimination:** PlayerHealthService observes PlayerState reaching zero HP and emits depletion once; PlayerHealth/Presentation/Physics adapters update; PlayerRuntime clears movement; MatchAvatarManager retains the Avatar.
 - **Prepare:** MatchAvatarManager projects current Room connection state, then PlayerController resets Team/position/rotation, removes any Bomb inventory entry, selects Pistol and resets Runtime health/movement state.
 - **Inventory selection:** local input emits an InstanceId; Main routes it to PlayerInventoryNetwork. Host validates sender ownership, alive/connected state and Inventory membership. SelectedItemInstanceId replicates through the existing Player synchronizer.
 - **Inventory capacity:** the four slots are shared by firearms, Bomb and all equipment. Each entry consumes one slot; stackable definitions set MaxStack and each stack consumes one slot. ItemId identifies a type; InstanceId identifies one carried entry.
@@ -186,8 +194,8 @@ The current implementation has two related but distinct concepts. Do not treat t
 
 | Concept | Current representation | Owns |
 |---|---|---|
-| Player Domain | Engine-independent `PlayerState` | Health value, alive/dead invariant, damage amount application and restore |
-| Player Application | Engine-independent `PlayerRuntime` | Player use cases, movement command buffer, stale-input timeout and calls to `IPlayerMotor` |
+| Player Domain | Engine-independent `PlayerState` and `ArmorService` | Health value, alive/dead invariant, HP amount application/restore and four directional Armor durability pools |
+| Player Application | `PlayerHealthService`, `PlayerDamageService`, `PlayerRuntime` | Health/depletion use cases, directional mitigation coordination, movement command buffer, stale-input timeout and calls to `IPlayerMotor` |
 | Player actor facade | `PlayerController` | Composition of one Player scene, public actor operations and forwarding local/confirmed events |
 | World Avatar | Instantiated `PlayerController : CharacterBody2D` in the world | Transform, collision body, visible body/presentation, camera subtree, Inventory subtree and replication properties |
 | Match identity | `MatchRoster` / `MatchController` | Stable MatchPlayerId, frozen Team/Slot, current PeerId binding and Forfeit state |
@@ -213,7 +221,7 @@ Player is a foundational actor capability provider. It should not know which fea
 | Intent / command | Current entry point | Validation / execution owner |
 |---|---|---|
 | Movement command | `ReceiveMovementCommand` | PlayerRuntime validates finite values, normalizes direction and buffers intent; PlayerMovement applies it on Host |
-| Damage received | `TakeDamage(DamageInfo)` / `IDamageable` | PlayerController forwards to PlayerRuntime; PlayerState applies HP amount |
+| Damage received | `TakeDamage(DamageInfo)` / `IDamageable` | PlayerController validates Host authority and adapts hit direction; PlayerDamageService coordinates ArmorService and PlayerHealthService; PlayerState applies the remaining HP amount |
 | Restore / Prepare reset | `RestoreHealth`, `ResetForRound` | Player Domain owns health restore; MatchAvatarManager invokes Avatar reset as part of Round lifecycle |
 | Item selection | Input event → `InventoryItemSelectionRequested` | PlayerInventoryNetwork validates sender and Inventory membership |
 | Fire request | `ShotRequested` | CombatNetwork validates sender, sequence/rate and current actor binding; weapon runtime resolves authoritative shot |
@@ -261,7 +269,7 @@ Do not introduce a global EventBus. Direct C# events or explicit method calls at
 | Vision | observer position/facing and world collision bounds | visibility policy ownership inside Player |
 | HUD / local presentation | read-only health, Inventory and local view projections | authority over gameplay state |
 | Shop (planned) | purchase result applied to Inventory, plus eligibility supplied by Match/Round/Economy owners | wallet balance/rules or shop catalog ownership |
-| Armor (planned) | damage intake with hit direction/position and Player facing | Armor pricing/shop flow and Inventory slot membership |
+| ArmorService (implemented foundation) | directional mitigation and four durability pools; currently initialized with zero durability in the Player scene | Armor purchase/equip, durability replication and presentation remain future work; Armor is not an Inventory slot |
 | Flashbang (planned) | timed Player effect/status capability if approved | projectile flight or throwable inventory ownership |
 
 Dependency rule:
@@ -281,12 +289,12 @@ The following are observations against the current source, not approved implemen
 |---|---|---|---|
 | Actor facade exposes child internals | `PlayerController.ControlBinding`, `Inventory` and `Aim` are public | External consumers can couple to scene structure and adapter implementation | Introduce only narrow actor/capability methods for proven consumers; keep child nodes private where practical |
 | Inventory mixes membership and shot-result bookkeeping | `PlayerInventory` owns `_pendingShots` and forwards Predict/Resolve/Confirm/Reject to `IUsableItem` | Inventory is both carried-item state and a temporary combat presentation correlation store | Decide whether shot prediction/result correlation belongs to a combat/weapon-use boundary; preserve Inventory as membership/quantity/selection owner |
-| Damage metadata is not part of HP calculation | `PlayerController.TakeDamage(DamageInfo)` reports the full info, then `PlayerRuntime.ApplyDamage` / `PlayerState.ApplyDamage` receive only `Amount` | Directional Armor and hit-sector effects cannot be implemented correctly at the current HP mutation seam | Add a Player-owned damage-resolution step before HP mutation; pass resolved effective damage to PlayerState. Preserve source attribution for elimination/reward separately |
+| Player damage pipeline now owns mitigation before HP mutation | `PlayerController.TakeDamage(DamageInfo)` adapts `HitDirection`; `PlayerDamageService` calls `ArmorService` and then `PlayerHealthService` | The synchronous result now distinguishes absorbed Armor damage from HP damage and preserves lethal attribution | Keep the current service boundary; treat sector tie-breaking and odd-damage rounding as temporary test conventions until the owner approves final Armor balance |
 | Generic-looking drop event has one objective-specific consumer | `DropItemRequested` is forwarded to `BombNetwork.SubmitDropBomb` | Name suggests any carried item can be dropped although current behavior is Bomb-specific | Rename or narrow the intent when the relevant approved drop feature is implemented; do not imply voluntary firearm drop exists |
 | Manager relays most Player events | `MatchAvatarManager` exposes Player input, shot, interaction, Inventory and elimination events | Registry/lifecycle and event routing are combined, increasing its knowledge of actor event details | Keep identity mapping and Avatar lifecycle there; consider a small explicit application boundary for cross-feature routing rather than adding more feature logic to the manager |
 | Main routes cross-feature Player workflows | Main subscribes to manager events and routes movement, combat, Inventory and Bomb requests | Top-level app composition currently knows feature-level message wiring | A GameSession/Gameplay coordinator may own those workflows, while Main remains at NetworkConnection, RoomLobby, GameSession and UI level. This is a separate architectural proposal, not an existing class |
 
-### Damage intake seam required before directional Armor
+### Implemented Player-owned damage pipeline
 
 The safe ownership direction is:
 
@@ -297,14 +305,14 @@ DamageInfo
 Player damage intake
    |
    v
-Player-owned damage resolver
+PlayerDamageService + ArmorService
    |  reads Player facing + hit position/normal
    |  applies equipped defensive state
    v
 effective damage
    |
    v
-PlayerState.ApplyDamage(effectiveAmount)
+PlayerHealthService → PlayerState.ApplyDamage(remainingDamage)
    |
    v
 health projection / elimination notification
