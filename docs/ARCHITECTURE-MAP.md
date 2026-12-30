@@ -1,6 +1,6 @@
 # Architecture Map — OnlineGame
 
-**Baseline for this implementation:** `main` at `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc` (2026-12-30, PRs #100, #106 and #107 integrated).
+**Baseline for this implementation:** `main` at `3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a` (2026-12-30, PRs #100, #106, #107, #109 and #110 integrated).
 **Detailed contracts:** [Dependency and Foundation Matrix](DEPENDENCY-MATRIX.md) maps prerequisites and consumers; [Player Architecture](PLAYER-ARCHITECTURE.md), [Item Architecture](ITEM-ARCHITECTURE.md), [Inventory Architecture](INVENTORY-ARCHITECTURE.md), [Match Architecture](MATCH-ARCHITECTURE.md), [Room Architecture](ROOM-ARCHITECTURE.md), [Mode Architecture](MODE-ARCHITECTURE.md), [Network Architecture](NETWORK-ARCHITECTURE.md) and [System Lifecycle](SYSTEM-LIFECYCLE.md) hold the deeper subsystem/lifecycle references; this map is the cross-subsystem overview.  
 **Purpose:** record the implementation that exists today so future changes can preserve ownership and dependency direction. This is an as-built map, not a proposal to migrate the game to another architecture. The dependency classifications and feature prerequisite matrix live in [DEPENDENCY-MATRIX.md](DEPENDENCY-MATRIX.md).
 
