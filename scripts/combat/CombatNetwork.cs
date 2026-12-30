@@ -62,8 +62,7 @@ public partial class CombatNetwork : Node
         if (!_sessionActive
             || _resolvePlayer is null
             || !Multiplayer.HasMultiplayerPeer()
-            || !player.ControlBinding.IsLocalOwner
-            || !player.ControlBinding.IsOwnerConnected
+            || !player.IsLocalOwner
             || !player.IsAlive
             || attackId <= 0
             || !float.IsFinite(aimRotation))
@@ -73,7 +72,7 @@ public partial class CombatNetwork : Node
 
         if (Multiplayer.IsServer())
         {
-            return ProcessMeleeAttack(player.ControlBinding.OwnerPeerId, attackId, aimRotation);
+            return ProcessMeleeAttack(player.OwnerPeerId, attackId, aimRotation);
         }
 
         RpcId(1, MethodName.SubmitMeleeAttackRequest, attackId, aimRotation);
@@ -169,19 +168,16 @@ public partial class CombatNetwork : Node
 
         _lastMeleeAttackIds[senderPeerId] = attackId;
 
-        if (player.ControlBinding.OwnerPeerId != senderPeerId
-            || !player.ControlBinding.IsOwnerConnected
-            || !player.IsAlive)
+        if (!player.IsOwnedAndConnectedBy(senderPeerId) || !player.IsAlive)
         {
             RejectMeleeAttack(senderPeerId, player, attackId);
             return null;
         }
 
-        string weaponInstanceId = player.Inventory.SelectedItemInstanceId;
-        Vector2 origin = player.GetMeleeAttackOrigin();
-        MeleeAttackResult result = player.ResolveAuthoritativeMeleeAttack(
+        PlayerMeleeAttackResolution resolution = player.ResolveAuthoritativeMeleeAttack(
             aimRotation,
             attackerMatchPlayerId);
+        MeleeAttackResult result = resolution.Result;
         if (!result.WasPerformed)
         {
             RejectMeleeAttack(senderPeerId, player, attackId);
@@ -192,8 +188,8 @@ public partial class CombatNetwork : Node
             MethodName.ReceiveMeleeAttackResult,
             senderPeerId,
             attackId,
-            weaponInstanceId,
-            origin,
+            resolution.WeaponInstanceId,
+            resolution.Origin,
             result.Hit,
             result.HitPosition,
             result.HitNormal,

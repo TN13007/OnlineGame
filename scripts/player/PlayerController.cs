@@ -57,6 +57,16 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     public PlayerControlBinding ControlBinding =>
         _controlBinding ?? GetNode<PlayerControlBinding>("ControlBinding");
 
+    public int OwnerPeerId => ControlBinding.OwnerPeerId;
+    public bool IsLocalOwner => ControlBinding.IsLocalOwner;
+
+    public bool IsOwnedAndConnectedBy(int peerId)
+    {
+        return peerId > 0
+            && ControlBinding.OwnerPeerId == peerId
+            && ControlBinding.IsOwnerConnected;
+    }
+
     public bool IsAlive => _healthService?.IsAlive == true;
     public int MaximumHealth => _healthService?.MaximumHealth
         ?? PlayerConfiguration.DefaultMaximumHealth;
@@ -316,14 +326,20 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         return _meleeActions?.PredictAttack(attackId, origin, direction) == true;
     }
 
-    public MeleeAttackResult ResolveAuthoritativeMeleeAttack(float aimRotation, int sourceMatchPlayerId)
+    public PlayerMeleeAttackResolution ResolveAuthoritativeMeleeAttack(
+        float aimRotation,
+        int sourceMatchPlayerId)
     {
-        return _meleeActions is null
+        string weaponInstanceId = Inventory.SelectedItemInstanceId;
+        Vector2 origin = GetMeleeAttackOrigin();
+        MeleeAttackResult result = _meleeActions is null
             ? MeleeAttackResult.NotPerformed
             : _meleeActions.ResolveAuthoritativeAttack(
-                GetMeleeAttackOrigin(),
+                origin,
                 GetMeleeAttackDirection(aimRotation),
                 sourceMatchPlayerId);
+
+        return new PlayerMeleeAttackResolution(weaponInstanceId, origin, result);
     }
 
     public void ConfirmMeleeAttack(long attackId, MeleeAttackResult result)
