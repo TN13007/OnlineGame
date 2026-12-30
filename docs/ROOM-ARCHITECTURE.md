@@ -1,6 +1,6 @@
 # Room Architecture
 
-**Integrated baseline reviewed:** `main` at `68bf32af5a4998b954cd3875a5af091eb7735d6c` (2026-12-29).
+**Integrated baseline reviewed:** `main` at `76b8a85918399e7bd9d6329d628c61889d8feb19` (2026-12-29).
 **Status:** as-built analysis. Recommendations are proposals only; this document does not authorize a Room/Main refactor or network/protocol changes.
 **Related:** [SUBSYSTEM-ARCHITECTURE-REVIEW.md](SUBSYSTEM-ARCHITECTURE-REVIEW.md), [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md), [NETWORKING.md](NETWORKING.md), [SYSTEM-LIFECYCLE.md](SYSTEM-LIFECYCLE.md), [DEPENDENCY-MATRIX.md](DEPENDENCY-MATRIX.md).
 
