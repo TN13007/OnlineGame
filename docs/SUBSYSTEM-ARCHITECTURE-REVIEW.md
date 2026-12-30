@@ -1,7 +1,7 @@
 # Subsystem Architecture Review
 
 **Purpose:** shared method and index for the subsystem-by-subsystem architecture review. This is a review framework, not a target architecture or an authorization to refactor code. The cross-system findings and priority register are tracked in [ARCHITECTURE-AUDIT-MATRIX.md](ARCHITECTURE-AUDIT-MATRIX.md).
-**Integrated source baseline:** `main` at `68bf32af5a4998b954cd3875a5af091eb7735d6c` (2026-12-29).
+**Integrated source baseline:** `main` at `76b8a85918399e7bd9d6329d628c61889d8feb19` (2026-12-29).
 **Detailed current Player analysis:** [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md).
 
 ## 1. What this review is trying to separate
