@@ -1,6 +1,6 @@
 # Match Architecture
 
-**Integrated baseline reviewed:** `main` at `68bf32af5a4998b954cd3875a5af091eb7735d6c` (2026-12-29).
+**Integrated baseline reviewed:** `main` at `76b8a85918399e7bd9d6329d628c61889d8feb19` (2026-12-29).
 **Status:** as-built analysis. The proposals below do not authorize code, scene, network or gameplay changes.
 **Related:** [SUBSYSTEM-ARCHITECTURE-REVIEW.md](SUBSYSTEM-ARCHITECTURE-REVIEW.md), [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md), [INVENTORY-ARCHITECTURE.md](INVENTORY-ARCHITECTURE.md), [DEPENDENCY-MATRIX.md](DEPENDENCY-MATRIX.md).
 
