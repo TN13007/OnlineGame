@@ -42,6 +42,11 @@ public partial class BombNetwork : Node
 
     public void SetMatchActive(bool active)
     {
+        if (_matchActive == active)
+        {
+            return;
+        }
+
         _matchActive = active;
         _lastReceivedMatchEpoch = 0;
         _lastReceivedRoundIndex = 0;

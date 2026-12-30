@@ -29,6 +29,8 @@ public partial class NetworkSessionLifecycleTest : Node
             await BombGameplayAssertions.RunAsync(this);
             AssertRoundParticipantState();
             AssertMatchRosterIdentity();
+            AssertPlayerInventoryEpochReset();
+            AssertBombMatchStateIsIdempotent();
 
             PackedScene mainScene = GD.Load<PackedScene>("res://scenes/main.tscn")
                 ?? throw new InvalidOperationException("Could not load the main scene.");
@@ -163,6 +165,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
                 if (attempt == 1)
                 {
+                    AssertCombatPeerStateCleanup(main);
                     MatchForfeitPhaseAssertions.Run(this);
                 }
 
@@ -2071,4 +2074,119 @@ public partial class NetworkSessionLifecycleTest : Node
                 "Session reset did not clear the previously preserved final Match scoreboard.");
         }
     }
+
+    private static void AssertCombatPeerStateCleanup(Node main)
+    {
+        const int disconnectedPeerId = 900001;
+        CombatNetwork combatNetwork = main.GetNode<CombatNetwork>("CombatNetwork");
+        FieldInfo shotIdsField = typeof(CombatNetwork).GetField(
+            "_lastShotIds",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Could not access CombatNetwork shot sequence state.");
+        FieldInfo requestTimesField = typeof(CombatNetwork).GetField(
+            "_lastRequestTimes",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Could not access CombatNetwork request cadence state.");
+
+        Dictionary<int, long> shotIds = (Dictionary<int, long>)shotIdsField.GetValue(combatNetwork)!;
+        Dictionary<int, double> requestTimes = (Dictionary<int, double>)requestTimesField.GetValue(combatNetwork)!;
+        shotIds[disconnectedPeerId] = 42;
+        requestTimes[disconnectedPeerId] = 123.0;
+
+        MethodInfo disconnectHandler = typeof(Main).GetMethod(
+            "OnPeerDisconnected",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Could not locate Main's peer-disconnect handler.");
+        disconnectHandler.Invoke(main, new object[] { (long)disconnectedPeerId });
+
+        if (shotIds.ContainsKey(disconnectedPeerId) || requestTimes.ContainsKey(disconnectedPeerId))
+        {
+            throw new InvalidOperationException(
+                "Main did not clear CombatNetwork's per-peer anti-replay/rate-limit state on disconnect.");
+        }
+    }
+
+    private static void AssertPlayerInventoryEpochReset()
+    {
+        PlayerInventoryNetwork network = new();
+        try
+        {
+            FieldInfo epochField = typeof(PlayerInventoryNetwork).GetField(
+                "_matchEpoch",
+                BindingFlags.Instance | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("Could not access PlayerInventoryNetwork Match epoch.");
+            FieldInfo activeField = typeof(PlayerInventoryNetwork).GetField(
+                "_matchActive",
+                BindingFlags.Instance | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("Could not access PlayerInventoryNetwork Match state.");
+
+            epochField.SetValue(network, 12);
+            activeField.SetValue(network, true);
+            network.ResetSession();
+
+            if ((int)epochField.GetValue(network)! != 0 || (bool)activeField.GetValue(network)!)
+            {
+                throw new InvalidOperationException("PlayerInventoryNetwork did not clear its epoch at session reset.");
+            }
+
+            MethodInfo receiveEpoch = typeof(PlayerInventoryNetwork).GetMethod(
+                "ReceiveMatchEpoch",
+                BindingFlags.Instance | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("Could not locate PlayerInventoryNetwork epoch receiver.");
+            receiveEpoch.Invoke(network, new object[] { 1 });
+
+            if ((int)epochField.GetValue(network)! != 1)
+            {
+                throw new InvalidOperationException(
+                    "PlayerInventoryNetwork rejected a lower epoch from a new Host session.");
+            }
+        }
+        finally
+        {
+            network.Free();
+        }
+    }
+
+    private static void AssertBombMatchStateIsIdempotent()
+    {
+        BombNetwork network = new();
+        try
+        {
+            FieldInfo activeField = typeof(BombNetwork).GetField(
+                "_matchActive",
+                BindingFlags.Instance | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("Could not access BombNetwork Match state.");
+            FieldInfo epochField = typeof(BombNetwork).GetField(
+                "_lastReceivedMatchEpoch",
+                BindingFlags.Instance | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("Could not access BombNetwork received epoch.");
+            FieldInfo roundField = typeof(BombNetwork).GetField(
+                "_lastReceivedRoundIndex",
+                BindingFlags.Instance | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("Could not access BombNetwork received Round index.");
+
+            activeField.SetValue(network, true);
+            epochField.SetValue(network, 7);
+            roundField.SetValue(network, 3);
+            network.SetMatchActive(true);
+
+            if ((int)epochField.GetValue(network)! != 7 || (int)roundField.GetValue(network)! != 3)
+            {
+                throw new InvalidOperationException(
+                    "A repeated active Match notification cleared BombNetwork's snapshot watermark.");
+            }
+
+            network.SetMatchActive(false);
+            if ((int)epochField.GetValue(network)! != 0 || (int)roundField.GetValue(network)! != 0)
+            {
+                throw new InvalidOperationException(
+                    "BombNetwork did not clear snapshot watermarks on a real Match deactivation.");
+            }
+        }
+        finally
+        {
+            network.Free();
+        }
+    }
+
 }

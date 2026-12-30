@@ -374,6 +374,7 @@ public partial class Main : Node2D
 
         int disconnectedPeerId = (int)peerId;
         _hostPlayerVisibility.RemovePeer(disconnectedPeerId);
+        _combatNetwork.ForgetPlayer(disconnectedPeerId);
         if (_matchController.TryGetMatchPlayerId(disconnectedPeerId, out int matchPlayerId))
         {
             Vector2 lastPosition = Vector2.Zero;

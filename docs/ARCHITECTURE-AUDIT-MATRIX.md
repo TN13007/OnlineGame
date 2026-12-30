@@ -49,14 +49,15 @@ Do not turn a maintainability concern or coverage gap into a bug without reprodu
 
 | ID | Priority | Classification | Finding | Evidence / condition | Next action |
 |---|---|---|---|---|---|
-| AA-01 | P1 | Confirmed omission; conditional impact | CombatNetwork per-peer shot state has no disconnect cleanup caller | `CombatNetwork.ForgetPlayer` is defined but repository code search finds no call. `ResetSession` clears all entries only at session reset. | Add a focused Issue after confirming the disconnect owner/event path; clear only the disconnected PeerId and test PeerId reuse. |
-| AA-02 | P1 | Conditional risk | PlayerInventoryNetwork epoch survives ResetSession | `ResetSession` sets only `_matchActive=false`; Client accepts epoch only when it is greater than its retained value. A new Host/session can restart at a lower epoch. | Define epoch lifetime and reset/handshake behavior; add reconnect-to-new-Host regression before changing protocol. |
+| AA-01 | P1 | Resolved | CombatNetwork per-peer shot state had no disconnect cleanup caller | `Main.OnPeerDisconnected` now calls `CombatNetwork.ForgetPlayer`; the lifecycle test seeds both caches and exercises the Main disconnect callback. | Resolved by the disconnect cleanup and regression assertion. |
+| AA-02 | P1 | Resolved | PlayerInventoryNetwork epoch survived ResetSession | The epoch is now scoped to one transport session and cleared by `ResetSession`; a deterministic regression confirms that a lower positive epoch is accepted after reset. | Resolved by session-scoped epoch reset; no RPC payload or authority change. |
 | AA-03 | P2 | Documented fail-closed policy / open product guarantee | Match result commits before Economy settlement; a settlement failure aborts the Match rather than rolling back the committed result | Main explicitly aborts the Match to prevent continuing with score/wallet divergence; Economy settlement itself computes next balances before applying them. | Preserve current policy unless the owner requires a stronger payout guarantee. Record the terminal-state expectation and test injected settlement failure; no transaction/rollback framework by default. |
 | AA-04 | P2 | Maintainability concern | Main combines application composition with broad UI/HUD and cross-system workflow routing | Main wires most systems and handles several Room/Match/Round/Player flows. | Continue under existing Epic #68; identify one cohesive workflow at a time, preserve Main as composition root. |
 | AA-05 | P2 | Maintainability concern | RoomLobby combines UI, RPC, validation, membership and snapshot coordination | Room helper objects isolate state, but the facade still spans multiple change reasons. | Continue under existing Epic #68; do not create duplicate Epic/Issue. |
 | AA-06 | P2 | Coverage gap | Some network feature RPCs lack full multi-process acceptance evidence | Networking docs distinguish existing loopback tests from Bomb RPC and physical-network/manual coverage. | Add targeted QA coverage only when the feature is ready; do not claim untested paths pass. |
 | AA-07 | P2 | Documentation drift (resolved by this PR) | Several subsystem references retained the pre-PR #106/#107 baseline SHA after the integrated source changed | The audit and Project Status point to `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc`; this PR synchronizes the remaining subsystem metadata and updates the Player damage flow. | Keep baseline metadata synchronized whenever source changes alter the documented subsystem contract. |
 | AA-08 | P3 | Future capability gap | Generic dynamic Item world-transfer and replication contracts are incomplete | Approved firearm drop/loot and utility work is tracked in the existing #74 child Issues. | Do not build a generic item framework now; implement each approved lifecycle through the smallest shared contract justified by actual items. |
+| AA-09 | P1 | Resolved | BombNetwork snapshot watermark was cleared on duplicate Match-active notifications | Room resync can emit duplicate `MatchActiveChanged`; `SetMatchActive` previously reset the received epoch/Round watermark even when the state was unchanged. | `SetMatchActive` is now idempotent; lifecycle regression checks duplicate activation and real deactivation. |
 
 ## 4. Quality-attribute summary
 
@@ -77,11 +78,10 @@ Do not turn a maintainability concern or coverage gap into a bug without reprodu
 
 ## 5. Recommended order
 
-1. **AA-01:** fix and test CombatNetwork peer-cache cleanup. It is a narrow lifecycle omission with a concrete API already present.
-2. **AA-02:** decide and test Inventory epoch lifetime across disconnect, reconnect and Host restart. Do not change epoch semantics without confirming the session contract.
-3. **AA-03:** retain the documented fail-closed Match/Economy settlement behavior and verify its terminal state. Do not add rollback or a transaction abstraction unless the owner requires a different payout guarantee.
-4. Continue Main/RoomLobby maintainability work under existing Epic #68; do not duplicate its backlog.
-5. Add Bomb/Item/physical-network acceptance as focused QA work when the corresponding gameplay increment is ready.
+1. **AA-01, AA-02 and AA-09:** resolved by the network lifecycle cleanup; retain their regression assertions in the existing Godot lifecycle harness.
+2. **AA-03:** preserve the documented fail-closed Match/Economy settlement behavior unless the owner requires a stronger payout guarantee. Do not add rollback or a transaction abstraction by default.
+3. Continue Main/RoomLobby maintainability work under existing Epic #68, one cohesive boundary at a time; do not duplicate its backlog.
+4. Add Bomb RPC, Item transfer and physical-network acceptance as focused QA work when the corresponding gameplay increment is ready.
 
 ## 6. Boundaries and non-goals
 
