@@ -1,192 +1,111 @@
 # Item Architecture
 
-**Integrated baseline reviewed:** `3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a`  
-**Status:** main remains the integrated baseline. The runtime/action separation below is implemented on branch `refactor/88-item-runtime-capabilities` and is pending PR review/merge.
+**Integrated baseline reviewed:** `main` at `328163ce5e09cd85ef941ce56b5a6810a66a7323` (2026-12-30).  
+**Branch status:** PR #111 candidate. The runtime/action split and weapon-definition changes described here are not yet integrated into main.
 
-This document describes the current Item-related contracts and distinguishes authored item data, per-instance runtime behavior, carried Inventory entries and world-space representations. For Player actor ownership, see [PLAYER-ARCHITECTURE](PLAYER-ARCHITECTURE.md). For the detailed carried-entry, capacity and selection owner, see [INVENTORY-ARCHITECTURE](INVENTORY-ARCHITECTURE.md). For cross-system prerequisites, see [DEPENDENCY-MATRIX](DEPENDENCY-MATRIX.md).
+This document separates authored item data, per-instance runtime behavior, carried Inventory entries and world-space representations. See [PLAYER-ARCHITECTURE](PLAYER-ARCHITECTURE.md), [INVENTORY-ARCHITECTURE](INVENTORY-ARCHITECTURE.md) and [DEPENDENCY-MATRIX](DEPENDENCY-MATRIX.md) for adjacent ownership.
 
-## 1. The word Item describes several different things
+## 1. Weapon definition model
 
-Do not use one `Item` object to represent all of these responsibilities:
-
-| Concept | Current representation | Meaning / owner |
-|---|---|---|
-| Item type | `InventoryItemDefinition` Resource | Authored identity, display name and stack limit shared by a type |
-| Weapon type | `WeaponDefinition` Resource | Weapon-specific authored firing values; derives from InventoryItemDefinition |
-| Item instance | Runtime object plus `InstanceId` where a behavior object exists | One concrete owned/usable instance; current firearm runtime is `HitscanWeapon` |
-| Carried entry | Private `PlayerInventory.Entry` | One Inventory slot, definition reference, InstanceId, quantity and optional `IInventoryItemRuntime` identity reference |
-| Item behavior | Current `HitscanWeapon`; other item behaviors are not yet generalized | Runtime rules and state for one usable object |
-| Item presentation | `WeaponPresentation` child | Muzzle, tracer, impact, light and audio effects |
-| World representation | No generic world-item abstraction currently exists; Bomb has `BombWorldObject` | Physical world interaction/presentation for a specific feature |
-
-`ItemId` identifies a type. `InstanceId` identifies one concrete inventory entry/runtime instance. They are not interchangeable: multiple firearms may share an ItemId while having different InstanceIds.
-
-## 2. Current source dependency
+A weapon type has common identity and one behavior-specific definition. Shared Resource data must never hold mutable per-instance state.
 
 ```text
-InventoryItemDefinition (Resource)
-          ^
-          |
-WeaponDefinition (Resource)
-          ^
-          |
-HitscanWeapon (Node2D, one runtime instance)
-          |
-          +---- WeaponPresentation (visual/audio adapter)
+InventoryItemDefinition
+    └── WeaponDefinition
+          ├── FirearmDefinition
+          └── MeleeWeaponDefinition
 
-PlayerInventory.Entry
-  - Definition
-  - InstanceId
-  - Quantity
-  - optional IInventoryItemRuntime reference (identity only)
-
-PlayerController
-  - PlayerWeaponActions (ordinary C# application object)
-      - selected IFirearmAction resolution
-      - predicted-shot correlation / confirmation / rejection
-
-Bomb:
-InventoryItemDefinition (metadata only)
-BombObjectiveRuntime (objective rules/state)
-          |
-          v
-BombModeController (Host/world integration)
-          |
-          v
-BombWorldObject (world collision + presentation from snapshots)
+WeaponCatalog
+    └── references WeaponDefinition resources by ItemId
 ```
 
-The diagram is conceptual, not a class inheritance tree. Bomb objective state is not owned by the Inventory entry or by the world node.
+- `InventoryItemDefinition` owns ItemId, DisplayName and MaxStack.
+- `WeaponDefinition` adds the weapon-family invariant: MaxStack must equal one.
+- `FirearmDefinition` owns IsAutomatic, Damage, Range, FireCooldown and SpreadAngleDegrees.
+- `MeleeWeaponDefinition` owns Damage, Reach, HitRadius and Cooldown. Its values must be explicitly authored; the Resource intentionally has no gameplay defaults.
+- `WeaponCatalog` validates non-empty definitions, each definition's own rules and unique ItemIds. It provides lookup only. It does not spawn, cache or manage runtime Nodes.
 
-## 3. Authored data
+The definitions are immutable configuration during a Match. Cooldowns, random-generator state, recoil accumulation, owner references and hit-resolution state belong to a concrete runtime.
 
-### InventoryItemDefinition
+## 2. Current authored weapon content on this branch
 
-Current fields:
-- `ItemId`: stable type identity.
-- `DisplayName`: player-facing label.
-- `MaxStack`: maximum quantity in one carried stack.
+| Weapon | Definition | Damage | Fire interval | Other current values |
+|---|---|---:|---:|---|
+| Pistol | FirearmDefinition | 20 | 0.24 s | Range 700; spread 1.5°; semi-automatic |
+| Light Rifle | FirearmDefinition | 20 | 0.16 s | Range 850; spread 4.5°; automatic |
+| Heavy Rifle | FirearmDefinition | 30 | 0.20 s | Range 700 and spread 1.5° are provisional defaults; firing mode is also provisional |
+| Sniper | FirearmDefinition | 50 | 1.00 s | Range 1400; spread 0.2°; semi-automatic |
+| Dagger | MeleeWeaponDefinition | TBD | TBD | Reach and hit radius TBD; no gameplay resource/runtime yet |
 
-`TryValidate` checks non-empty identity/display name and a positive stack limit. The Resource is shared type data; per-player quantity and membership live in PlayerInventory entries.
+Damage and cadence above follow the approved #85 baseline. Existing Pistol/Light Rifle/Sniper Range and Spread values are retained from the previous implementation; they remain open for #88 tuning. Heavy Rifle's unapproved values are explicitly provisional and must be reviewed before the weapon is used as a balanced shop item. No recoil or movement-penalty model is claimed implemented by this increment.
 
-### WeaponDefinition
+`resources/weapons/weapon_catalog.tres` currently lists the four authored firearm definitions. Dagger is deliberately absent until its gameplay values are approved and its runtime is implemented.
 
-`WeaponDefinition` derives from InventoryItemDefinition and adds:
-- `IsAutomatic`;
-- `Damage`;
-- `Range`;
-- `FireCooldown`;
-- `SpreadAngleDegrees`.
+## 3. Runtime behavior and presentation
 
-It validates finite/ranged values and requires `MaxStack == 1`. These values configure the current hitscan implementation. They do not represent every possible weapon behavior: melee, projectile, charge, burst, reload, ammunition or special effects are not modeled by this Resource contract today.
+### Hitscan firearms
 
-Treat loaded definitions as authored configuration during a Match. Do not mutate shared Resource values as per-instance runtime state; cooldown, random generator state and ownership belong to the runtime instance.
+- `HitscanWeapon` is the shared Host-authoritative runtime for the hitscan family.
+- It consumes a `FirearmDefinition`, has one stable InstanceId, binds to one Player owner, owns its cooldown and spread RNG, and resolves the Host raycast hit.
+- It submits damage through `IDamageable.TakeDamage(DamageInfo)`.
+- `WeaponPresentation` remains a child adapter for muzzle, tracer, impact, light and audio effects. It does not own damage, Inventory membership or balance configuration.
+- `scenes/items/hitscan_weapon.tscn` owns the reusable Node structure. Pistol, Light Rifle and Sniper wrapper scenes only supply their definition and stable InstanceId.
 
-## 4. Runtime behavior and presentation
+This keeps a new hitscan variant out of Inventory code and avoids duplicating the runtime/presentation Node tree per firearm. A variant still needs its authored Resource and its instance identity/lifecycle to be supplied by the feature that creates or equips it.
 
-### HitscanWeapon
+### Melee
 
-One `HitscanWeapon : Node2D` currently:
-- references one WeaponDefinition;
-- carries one stable InstanceId;
-- binds to one CharacterBody2D owner;
-- owns predicted and authoritative cooldown timestamps;
-- owns spread RNG state and RayCast2D hit resolution;
-- calls `IDamageable.TakeDamage(DamageInfo)` on a valid hit;
-- delegates visual/audio feedback to WeaponPresentation.
-
-The Host performs authoritative hit resolution. A local Client may predict presentation, but prediction does not authorize damage or mutate shared gameplay state.
-
-### WeaponPresentation
-
-`WeaponPresentation` is a child adapter for the firearm's visual/audio feedback. It does not own damage, hit validation, Inventory membership or weapon balance values. Its current responsibilities include tracer/smoke line, muzzle flash/light, impact flash/light and shot audio.
-
-This is already a useful separation: weapon rules/runtime are not implemented inside the presentation component. It is not yet a fully engine-independent weapon runtime because HitscanWeapon itself is a Godot Node2D and uses RayCast2D/Multiplayer.
+`MeleeWeaponDefinition` establishes the authored data boundary only. There is not yet a live melee action contract, melee runtime, Dagger scene or Host-authoritative melee request path in this branch increment. The approved next step is a focused melee runtime and capability, not a short-range hitscan alias. Dagger damage, cooldown, reach and hit-shape values remain owner decisions.
 
 ### Runtime identity and action capabilities
 
-The runtime contracts separate carried identity from item behavior:
+- `IInventoryItemRuntime` exposes `ItemDefinition` and `InstanceId`; it has no universal use method.
+- `IPlayerOwnedItemRuntime` is an optional owner-initialization capability.
+- `IFirearmAction` contains only firearm-specific prediction, Host resolution and shot-presentation reconciliation.
+- `PlayerWeaponActions` resolves the selected firearm action and owns pending-shot correlation.
+- A future melee runtime should implement its own narrow action capability and use its own result/presentation flow. It must not add melee branches to PlayerInventory.
 
-- `IInventoryItemRuntime` exposes the authored `ItemDefinition` and stable `InstanceId` for one concrete runtime. It has no universal use method.
-- `IPlayerOwnedItemRuntime` is an optional initialization capability for a runtime that needs its owning Player.
-- `IFirearmAction` contains only firearm-specific prediction, authoritative resolution and shot-presentation reconciliation.
-- `PlayerWeaponActions` resolves the selected runtime's firearm capability and owns pending-shot correlation. `PlayerInventory` retains membership, quantity and selection but no longer stores shot IDs or invokes firearm methods.
+Do not create a universal `Use()`, global ItemManager, runtime factory or event bus.
 
-`HitscanWeapon` implements runtime identity, optional Player initialization and the firearm action capability. A melee or deployable runtime can implement the identity contract plus its own action capability. A stackable consumable can remain a Definition + Quantity entry and let the relevant gameplay feature create a world runtime when used.
+## 4. Inventory, world objects and Bomb
 
-This is a capability boundary, not a complete plugin framework. A new mechanic still needs an authoritative action flow and any required integration with Damage, Vision, world lifecycle, Network transport or Presentation. Those integrations are added when that mechanic is implemented; they do not belong in Inventory merely because the item is carried there.
+PlayerInventory owns four shared carried slots, membership, quantity and selected InstanceId. It stores generic runtime identity; it does not execute weapon behavior, own runtime cooldown or decide world-object lifetimes.
 
-Do not create a universal `Use()` method, ItemManager, global registry or factory for hypothetical reuse.
+A carried entry and a world object are different things:
+- an entry consumes a PlayerInventory slot;
+- a world pickup owns world position, collision/interaction, availability and cleanup;
+- an effect is not an item instance and cannot become the source of truth for ownership or gameplay.
 
-## 5. World objects are not automatically Inventory items
+The current static firearm runtime Nodes are children of `Player/Inventory/ItemRuntimes`. The generic `TryAddInstance` operation changes Inventory membership only; it does not instantiate, reparent or free a runtime Node. Shop and pickup/drop features must own those transitions.
 
-A carried item and a world object have different lifetimes and responsibilities.
+The Objective Bomb remains specialized:
+- `BombObjectiveRuntime` owns objective phase, carrier MatchPlayerId, position, plant/defuse progress and fuse state;
+- `BombModeController` integrates objective rules with Match/Round and map sites;
+- `BombWorldObject` renders/interacts with the Host snapshot;
+- the Inventory Bomb entry is only a projection of objective carrier state.
 
-- A carried entry is owned by one PlayerInventory and consumes one of its shared slots.
-- A world pickup must have a world position, collision/interaction behavior, availability/ownership transition and a cleanup owner.
-- A visual effect is not an item instance and must not become the source of truth for item ownership or gameplay state.
+BombObjectiveRuntime is not a universal throwable base class.
 
-The current firearm scenes (`scenes/items/pistol.tscn`, `light_rifle.tscn`, `sniper.tscn`) instantiate HitscanWeapon nodes under `Player/Inventory/ItemRuntimes`. The proposed branch scans children exposing `IInventoryItemRuntime`, invokes optional Player initialization and adds their identity as carried entries. These scenes are equipped/runtime weapon nodes, not standalone dropped-pickup scenes.
+## 5. Authority and lifecycle
 
-There is no generic firearm world-pickup object in the integrated baseline. Death-drop and looting belong to the planned firearm lifecycle work, not to the current InventoryItemDefinition or WeaponPresentation.
+1. Authored definition data is configuration, not proof that a Player may use an item.
+2. Host resolves the authenticated Player and their selected InstanceId against its own Inventory.
+3. The selected action capability's Host runtime validates eligibility/cadence and resolves the mechanic.
+4. Damage goes through the shared DamageInfo/IDamageable contract; presentation follows accepted results.
+5. Per-instance state is discarded with that runtime's lifecycle. Shared Resource definitions are not mutated.
 
-### Bomb is a specialized example
+A new mechanic may still require integration with Damage, Vision, world lifecycle, Network or Presentation. Inventory should remain unchanged unless the carried-item contract itself changes.
 
-- `BombObjectiveRuntime` owns objective phase, carrier MatchPlayerId, position, plant/defuse progress and fuse state.
-- `BombModeController` integrates objective rules with Match/Round, trusted Player facts and map-authored sites.
-- `BombWorldObject` detects raw Area2D candidates and renders the supplied BombModeSnapshot. It does not decide the authoritative carrier or objective result.
-- `resources/items/bomb.tres` provides Inventory display/stack metadata only.
-- PlayerInventory's Bomb entry is a projection of the objective carrier state, not a second Bomb ownership authority.
+## 6. Remaining work and known limits
 
-This separation should remain explicit. BombObjectiveRuntime is not a base class for every throwable; the objective has Match/Round outcome rules that ordinary grenades do not share.
+| Area | Current state | Remaining work |
+|---|---|---|
+| Generic carried runtime identity | Implemented on PR #111 branch | Merge after review/CI |
+| Shared hitscan runtime/content scene | Implemented on PR #111 branch | Validate scene import and exact-head CI |
+| Weapon definition hierarchy/catalog | Implemented on PR #111 branch | Content/runtime tests and owner review |
+| Heavy Rifle | Definition authored with approved damage/cadence | Range, spread and firing mode need review; weapon is not in starting loadout |
+| Dagger | Melee definition contract exists | Approve values, implement focused melee runtime/action/Host validation/presentation, then add content |
+| Recoil and movement handling | Not implemented | Design only the handling parameters needed by the #88 playtest |
+| Dynamic purchase/drop/pickup | Not integrated | Remains in #87/#89 and must own Node transfer lifecycle |
 
-## 6. Current lifecycle and authority
-
-### Firearm runtime
-
-1. Godot instantiates the Player scene and its authored firearm child scenes.
-2. PlayerInventory validates each runtime's definition and InstanceId, invokes the optional Player-owned initialization capability, and adds its identity to a carried Inventory entry.
-3. Input produces a shot intent; the network boundary validates sender, sequence/rate and current actor binding.
-4. PlayerWeaponActions resolves the selected IFirearmAction; the Host executes authoritative hit/damage while the local Client may predict presentation.
-5. Local prediction is confirmed or rejected; remote peers receive the accepted shot presentation result.
-6. The runtime node currently lives under the Player Inventory subtree. Its lifecycle therefore follows the Player Avatar; it is not independently spawned as a world pickup.
-
-### Authority rules
-
-- Authored definitions are configuration, not proof that an action is allowed.
-- Client-supplied ItemId/InstanceId is a selection/request value. Host must resolve it against the authoritative Inventory.
-- Host validates use eligibility and executes authoritative behavior.
-- World presentation and client prediction never become canonical ownership, damage or objective state.
-
-## 7. Current gaps and design direction
-
-| Finding | Evidence | Consequence | Direction to consider |
-|---|---|---|---|
-| Runtime identity and action capability are separate | `IInventoryItemRuntime` carries Definition + InstanceId; `IFirearmAction` carries firearm-specific methods | Inventory can hold a runtime without implementing firearm APIs, but each new mechanism still needs its own action flow | Add capability contracts only with their concrete behavior; keep Inventory generic |
-| Firearm scene composition is repeated per type | Pistol/LightRifle/Sniper scenes share HitscanWeapon and WeaponPresentation structure with different definitions/InstanceIds | A new firearm currently requires both definition data and a scene instance resource | Evaluate a small authored weapon-scene/template or factory only if duplication becomes a real content-authoring cost; keep per-instance identity explicit |
-| WeaponDefinition covers only hitscan tuning | Current fields are automatic, damage, range, cooldown and spread | It cannot express melee/projectile/reload/charge behaviors without adding unrelated fields or branching | Keep common item identity/stack data in the base Resource; keep behavior-specific configuration in a type-specific definition |
-| Mechanism action contracts are intentionally distinct | `IFirearmAction` describes only shot behavior | Melee, projectile, throwable and deployable mechanics have different lifecycles and validation | Add a separate capability and flow for each behavior family; do not add branches to Inventory |
-| No generic world pickup lifecycle | Current weapon scenes are children of Player Inventory; Bomb has a dedicated objective world object | Dropped firearms need a distinct world owner, pickup validation and cleanup path | Design world pickup separately from carried entry and runtime weapon; preserve InstanceId/type data during transfer as required by the approved feature |
-| Item display is not a gameplay owner | WeaponPresentation and BombWorldObject consume results/snapshots | Presentation changes must not mutate canonical item/objective state | Keep presentation as a projection of the owning runtime/state |
-
-## 8. Recommended dependency rules
-
-1. Item definitions depend on no Player, Inventory, Match, Room, Mode or Network state.
-2. Item runtime behavior may depend on narrow actor capabilities (owner position/aim, damage receiver, Inventory use request) but must not own Player identity, Match roster or wallet state.
-3. PlayerInventory owns carried membership, quantity, slot accounting and selection. It should not become the owner of every item's behavior.
-4. A world pickup/object owns its world-space lifecycle and interaction surface; the authoritative feature validates transfer into/out of Inventory.
-5. Presentation reads accepted state/results and renders them. It does not authorize actions.
-6. Match/Round/Mode lifetimes may start or end an item runtime, but the item must not independently decide Match or Round outcomes.
-7. Network adapters transport intents and accepted results. Item behavior should not contain peer admission or sender-validation logic.
-
-## 9. Non-goals and unresolved design decisions
-
-This document does not:
-- create a generic Item base class, ItemManager, ItemFactory or global item registry;
-- change Inventory capacity or slot/stack rules;
-- implement firearm death-drop, looting, voluntary drop or world pickups;
-- define Dagger/melee, grenade, Armor or passive-equipment APIs;
-- change WeaponDefinition values, damage rules, RPC payloads or authority;
-- decide whether every item needs a separate scene or whether some can be composed from data plus a shared runtime scene.
-
-Those choices should be made while analyzing the corresponding behavior and lifecycle, with the Inventory and Match dependencies visible. See [WORKFLOW](WORKFLOW.md) for approval requirements before changing public contracts or ownership.
+The Player scene still reflects the old three-firearm test loadout; it does not yet implement the approved Pistol + permanent Dagger starting loadout. Do not describe the approved death/drop/retention rules as implemented by this definition/runtime work.

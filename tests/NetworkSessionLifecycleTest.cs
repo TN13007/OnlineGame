@@ -21,6 +21,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertPlayerRuntime();
             AssertInventorySupportsNonFirearmRuntimes();
             AssertPlayerWeaponActionsPrunesRemovedRuntime();
+            AssertWeaponCatalogAndDefinitionValidation();
             AssertRoomSubsystems();
             AssertEliminatedSpectatingEligibility();
             AssertEliminatedSpectatorCamera();
@@ -247,11 +248,11 @@ public partial class NetworkSessionLifecycleTest : Node
                 HitscanWeapon pistol = localPlayer.GetNode<HitscanWeapon>("Inventory/ItemRuntimes/Pistol");
                 HitscanWeapon lightRifle = localPlayer.GetNode<HitscanWeapon>("Inventory/ItemRuntimes/LightRifle");
                 HitscanWeapon sniper = localPlayer.GetNode<HitscanWeapon>("Inventory/ItemRuntimes/Sniper");
-                WeaponDefinition pistolDefinition = pistol.Definition
+                FirearmDefinition pistolDefinition = pistol.Definition
                     ?? throw new InvalidOperationException("Pistol has no WeaponDefinition.");
-                WeaponDefinition lightRifleDefinition = lightRifle.Definition
+                FirearmDefinition lightRifleDefinition = lightRifle.Definition
                     ?? throw new InvalidOperationException("Light Rifle has no WeaponDefinition.");
-                WeaponDefinition sniperDefinition = sniper.Definition
+                FirearmDefinition sniperDefinition = sniper.Definition
                     ?? throw new InvalidOperationException("Sniper has no WeaponDefinition.");
 
                 if (pistolDefinition.ResourcePath != "res://resources/weapons/pistol.tres"
@@ -265,25 +266,25 @@ public partial class NetworkSessionLifecycleTest : Node
                     || pistolDefinition.MaxStack != 1
                     || pistol.InstanceId != "starting_pistol"
                     || pistolDefinition.IsAutomatic
-                    || pistolDefinition.Damage != 1
+                    || pistolDefinition.Damage != 20
                     || Mathf.Abs(pistolDefinition.Range - 700.0f) > 0.001f
-                    || Mathf.Abs(pistolDefinition.FireCooldown - 0.16f) > 0.001f
+                    || Mathf.Abs(pistolDefinition.FireCooldown - 0.24f) > 0.001f
                     || Mathf.Abs(pistolDefinition.SpreadAngleDegrees - 1.5f) > 0.001f
                     || lightRifleDefinition.ItemId != "light_rifle"
                     || lightRifleDefinition.DisplayName != "Light Rifle"
                     || lightRifleDefinition.MaxStack != 1
                     || lightRifle.InstanceId != "starting_light_rifle"
                     || !lightRifleDefinition.IsAutomatic
-                    || lightRifleDefinition.Damage != 1
+                    || lightRifleDefinition.Damage != 20
                     || Mathf.Abs(lightRifleDefinition.Range - 850.0f) > 0.001f
-                    || Mathf.Abs(lightRifleDefinition.FireCooldown - 0.085f) > 0.001f
+                    || Mathf.Abs(lightRifleDefinition.FireCooldown - 0.16f) > 0.001f
                     || Mathf.Abs(lightRifleDefinition.SpreadAngleDegrees - 4.5f) > 0.001f
                     || sniperDefinition.ItemId != "sniper"
                     || sniperDefinition.DisplayName != "Sniper"
                     || sniperDefinition.MaxStack != 1
                     || sniper.InstanceId != "starting_sniper"
                     || sniperDefinition.IsAutomatic
-                    || sniperDefinition.Damage != 3
+                    || sniperDefinition.Damage != 50
                     || Mathf.Abs(sniperDefinition.Range - 1400.0f) > 0.001f
                     || Mathf.Abs(sniperDefinition.FireCooldown - 1.0f) > 0.001f
                     || Mathf.Abs(sniperDefinition.SpreadAngleDegrees - 0.2f) > 0.001f)
@@ -1658,11 +1659,11 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("PlayerConfiguration accepted invalid health or movement configuration.");
         }
 
-        WeaponDefinition pistolDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/pistol.tres")
+        FirearmDefinition pistolDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/pistol.tres")
             ?? throw new InvalidOperationException("Could not load the Pistol definition for Inventory tests.");
-        WeaponDefinition lightRifleDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/light_rifle.tres")
+        FirearmDefinition lightRifleDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/light_rifle.tres")
             ?? throw new InvalidOperationException("Could not load the Light Rifle definition for Inventory tests.");
-        WeaponDefinition sniperDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/sniper.tres")
+        FirearmDefinition sniperDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/sniper.tres")
             ?? throw new InvalidOperationException("Could not load the Sniper definition for Inventory tests.");
         InventoryItemDefinition bombDefinition = GD.Load<InventoryItemDefinition>("res://resources/items/bomb.tres")
             ?? throw new InvalidOperationException("Could not load the Bomb definition for Inventory tests.");
@@ -2122,6 +2123,53 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             throw new InvalidOperationException(
                 "Main did not clear CombatNetwork's per-peer anti-replay/rate-limit state on disconnect.");
+        }
+    }
+
+    private static void AssertWeaponCatalogAndDefinitionValidation()
+    {
+        WeaponCatalog catalog = GD.Load<WeaponCatalog>("res://resources/weapons/weapon_catalog.tres")
+            ?? throw new InvalidOperationException("Could not load the authored WeaponCatalog resource.");
+        if (!catalog.TryValidate(out string catalogError)
+            || catalog.Definitions.Count != 4
+            || !catalog.TryGetByItemId("pistol", out WeaponDefinition? pistol)
+            || pistol is not FirearmDefinition
+            || !catalog.TryGetByItemId("heavy_rifle", out WeaponDefinition? heavyRifle)
+            || heavyRifle is not FirearmDefinition
+            || catalog.TryGetByItemId("dagger", out _))
+        {
+            throw new InvalidOperationException(
+                $"WeaponCatalog validation or type lookup failed: {catalogError}");
+        }
+
+        WeaponCatalog duplicateCatalog = new();
+        duplicateCatalog.Definitions.Add(pistol!);
+        duplicateCatalog.Definitions.Add(pistol!);
+        if (duplicateCatalog.TryValidate(out _))
+        {
+            throw new InvalidOperationException("WeaponCatalog accepted duplicate ItemIds.");
+        }
+
+        // Synthetic values exercise validation only; they are not Dagger gameplay tuning.
+        MeleeWeaponDefinition meleeFixture = new()
+        {
+            ItemId = "test_melee_validation",
+            DisplayName = "Test Melee",
+            MaxStack = 1,
+            Damage = 10,
+            Reach = 40.0f,
+            HitRadius = 12.0f,
+            Cooldown = 0.5f
+        };
+        if (!meleeFixture.TryValidate(out _))
+        {
+            throw new InvalidOperationException("A valid synthetic MeleeWeaponDefinition failed validation.");
+        }
+
+        meleeFixture.Reach = float.NaN;
+        if (meleeFixture.TryValidate(out _))
+        {
+            throw new InvalidOperationException("MeleeWeaponDefinition accepted a non-finite reach.");
         }
     }
 

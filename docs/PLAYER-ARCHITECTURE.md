@@ -53,7 +53,7 @@ MatchAvatarManager (owns Avatar lifetime and indexes)
         +-- Inventory : PlayerInventory
         |     +-- AimOrigin : PlayerAim
         |     +-- ItemRuntimes : runtime item nodes (currently Pistol, LightRifle, Sniper)
-        |           each references one authored WeaponDefinition Resource
+        |           each references one authored FirearmDefinition Resource
         |     +-- Four shared slots: firearm instances, stackable items and optional Bomb
         +-- MultiplayerSynchronizer
 ```
@@ -93,7 +93,10 @@ The Domain and Application objects are ordinary C# objects, not Godot Nodes:
 | `PlayerPresentation` | Health label, team/body color and VFX projection | Decide HP or elimination |
 | `PlayerLocalViewAdapter` | Enable local Player/spectator Camera2D | Decide PeerId binding or Player life state |
 | `InventoryItemDefinition` | Authored item identity and MaxStack shared by every instance of one type | Own per-Player quantity, slot membership or runtime state |
-| `WeaponDefinition` | Immutable firearm identity and firing configuration; inherits InventoryItemDefinition | Own cooldown, RNG, owner, raycast or presentation state |
+| `WeaponDefinition` | Common weapon identity and non-stackable rule; inherits InventoryItemDefinition | Own behavior-specific tuning or runtime state |
+| `FirearmDefinition` | Authored hitscan firing mode, damage, range, cadence and spread | Own per-instance cooldown, RNG or hit-resolution state |
+| `MeleeWeaponDefinition` | Authored melee damage, reach, hit radius and cooldown | Own runtime cooldown or world hit resolution |
+| `WeaponCatalog` | Validates unique ItemIds and resolves authored weapon definitions | Create or own weapon runtime Nodes |
 | `HitscanWeapon` | One runtime firearm instance implementing `IInventoryItemRuntime` and `IFirearmAction`; owns cooldown timestamps, spread RNG, RayCast2D hit resolution and WeaponPresentation calls | Own authored balance/configuration or Inventory membership |
 | `PlayerInventory` / `PlayerAim` | Inventory owns shared slots, carried entry identity, stack quantities and selected InstanceId; Aim supplies shot origin/direction | Own item-use mechanics, Bomb objective state, Player identity or network permission |
 | `PlayerWeaponActions` | Resolves the selected `IFirearmAction` and correlates predicted/confirmed/rejected shots | Own Inventory membership, item definitions or network sender validation |

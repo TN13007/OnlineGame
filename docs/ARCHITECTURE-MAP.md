@@ -33,8 +33,11 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 | Player movement command buffering and stale-input timeout | `PlayerRuntime` | `PlayerSimulationAdapter` ticks it; `PlayerMovement` implements `IPlayerMotor` |
 | Player's four shared carried-item slots, item instances, stack quantities and selected `InstanceId` | `PlayerInventory` | Accepts item intents and projects carried entries; it does not own Bomb objective state or network permission |
 | Authored item identity, display name and stack limit | `InventoryItemDefinition` Resource | Shared item-type definition; it does not own per-Player quantity or slot membership |
-| Authored firearm identity and firing configuration | `WeaponDefinition` Resource | Extends `InventoryItemDefinition`; it does not own runtime cooldown, random state or hit resolution |
-| Firearm runtime cooldown, spread RNG, raycast and hit resolution | Selected `HitscanWeapon` instance | Reads its `WeaponDefinition`; it does not own Inventory membership or selection |
+| Authored weapon identity and non-stackable rule | `WeaponDefinition` Resource | Extends `InventoryItemDefinition`; behavior configuration lives in specialized definitions |
+| Authored hitscan firearm configuration | `FirearmDefinition` Resource | Defines firing mode/damage/range/cadence/spread; no per-instance state |
+| Authored melee configuration | `MeleeWeaponDefinition` Resource | Defines damage/reach/hit radius/cooldown; no per-instance state |
+| Weapon definition lookup and duplicate-ID validation | `WeaponCatalog` Resource | Resolves authored definitions by ItemId; does not create or own runtime Nodes |
+| Firearm runtime cooldown, spread RNG, raycast and hit resolution | Selected `HitscanWeapon` instance | Reads its `FirearmDefinition`; it does not own Inventory membership or selection |
 | Bomb carrier/objective state and transitions | `BombObjectiveRuntime` / `BombObjectiveState` | BombModeController supplies trusted actor/map facts; Inventory mirrors carrier membership only |
 | Bomb-specific ordered Round result and objective/clock priority | `BombRoundRuntime` / `BombRoundOutcomeEvaluator` | BombModeController passes team-continuation facts and commits the returned RoundResult to RoundController |
 

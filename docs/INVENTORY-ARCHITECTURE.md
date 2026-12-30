@@ -1,6 +1,6 @@
 # Inventory Architecture
 
-**Integrated baseline reviewed:** `main` at `3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a` (2026-12-30).
+**Integrated baseline reviewed:** `main` at `328163ce5e09cd85ef941ce56b5a6810a66a7323` (2026-12-30).
 **Status:** main remains the integrated baseline. This branch separates runtime identity from firearm actions while retaining Inventory's membership/quantity/selection ownership.
 **Related:** [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md), [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md), [SUBSYSTEM-ARCHITECTURE-REVIEW.md](SUBSYSTEM-ARCHITECTURE-REVIEW.md).
 
@@ -75,7 +75,7 @@ This tree exposes two structural qualifications:
 1. `PlayerInventory` is a `Node2D`, not a plain data object. It both owns the Inventory collection and acts as a scene container for item runtime Nodes.
 2. `AimOrigin` is nested under `Inventory`, but aiming/facing is an actor capability rather than carried-item membership. The current path works; it couples PlayerAim lookup to the Inventory scene structure (`PlayerController.Aim` resolves `Inventory/AimOrigin`). Do not move it without a scoped scene/API proposal.
 
-The runtime scenes under `Player/Inventory/ItemRuntimes` are currently equipped/runtime firearm nodes created with each Player Avatar. They are not dropped pickup scenes and do not have a generic world-item lifecycle.
+Pistol, Light Rifle and Sniper wrapper scenes under `Player/Inventory/ItemRuntimes` instance the shared `scenes/items/hitscan_weapon.tscn` and supply their `FirearmDefinition` plus stable `InstanceId`. They remain equipped/runtime nodes created with each Player Avatar, not dropped pickup scenes, and do not have a generic world-item lifecycle.
 
 ## 4. Logic, world representation and presentation
 

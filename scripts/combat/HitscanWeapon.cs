@@ -1,13 +1,13 @@
 using Godot;
 
 /// <summary>
-/// Host-authoritative hitscan runtime. Authored identity and firing values come from
-/// WeaponDefinition; presentation remains a separate child component.
+/// Host-authoritative hitscan runtime. Authored firing values come from
+/// FirearmDefinition; presentation remains a separate child component.
 /// </summary>
 public partial class HitscanWeapon : Node2D, IInventoryItemRuntime, IPlayerOwnedItemRuntime, IFirearmAction
 {
     [Export]
-    public WeaponDefinition? Definition { get; set; }
+    public FirearmDefinition? Definition { get; set; }
 
     [Export]
     public string InstanceId { get; set; } = string.Empty;
@@ -44,13 +44,13 @@ public partial class HitscanWeapon : Node2D, IInventoryItemRuntime, IPlayerOwned
 
         if (Definition is null)
         {
-            GD.PushError($"HitscanWeapon at {GetPath()} requires a WeaponDefinition resource.");
+            GD.PushError($"HitscanWeapon at {GetPath()} requires a FirearmDefinition resource.");
             return;
         }
 
         if (!Definition.TryValidate(out string error))
         {
-            GD.PushError($"HitscanWeapon at {GetPath()} has an invalid WeaponDefinition: {error}");
+            GD.PushError($"HitscanWeapon at {GetPath()} has an invalid FirearmDefinition: {error}");
             return;
         }
 
