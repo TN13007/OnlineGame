@@ -59,8 +59,7 @@ PlayerController : CharacterBody2D
     ├── AimOrigin : PlayerAim (Marker2D)
     └── ItemRuntimes : Node2D
         ├── Pistol : HitscanWeapon scene
-        ├── LightRifle : HitscanWeapon scene
-        └── Sniper : HitscanWeapon scene
+        └── Dagger : MeleeWeaponRuntime scene
 
 PlayerController
 ├── Health / Movement / ControlBinding / Presentation / LocalView
@@ -76,7 +75,7 @@ This tree exposes two structural qualifications:
 1. `PlayerInventory` is a `Node2D`, not a plain data object. It both owns the Inventory collection and acts as a scene container for item runtime Nodes.
 2. `AimOrigin` is nested under `Inventory`, but aiming/facing is an actor capability rather than carried-item membership. The current path works; it couples PlayerAim lookup to the Inventory scene structure (`PlayerController.Aim` resolves `Inventory/AimOrigin`). Do not move it without a scoped scene/API proposal.
 
-Pistol, Light Rifle and Sniper wrapper scenes under `Player/Inventory/ItemRuntimes` instance the shared `scenes/items/hitscan_weapon.tscn` and supply their `FirearmDefinition` plus stable `InstanceId`. They remain equipped/runtime nodes created with each Player Avatar, not dropped pickup scenes, and do not have a generic world-item lifecycle.
+The Player scene starts with Pistol and permanent Dagger. Firearm wrapper scenes instance the shared `scenes/items/hitscan_weapon.tscn`; the Dagger wrapper instances `scenes/items/melee_weapon.tscn`. All supply a specialized definition and stable `InstanceId`. Non-default firearms remain catalog content/test fixtures; they are not free-issued by the Player scene.
 
 ## 4. Logic, world representation and presentation
 
@@ -101,12 +100,12 @@ For Issue #89, the exact firearm InstanceId must move between a Host-owned world
 
 ### Player scene initialization
 
-1. Godot instantiates the Player scene and its three firearm child scenes.
+1. Godot instantiates the Player scene and its Pistol and Dagger runtime child scenes.
 2. `PlayerController._Ready()` resolves `PlayerInventory` and calls `Initialize(this)`.
 3. `PlayerInventory.Initialize` scans children of `Inventory/ItemRuntimes`, validates each `IInventoryItemRuntime` and its Definition/InstanceId, then invokes the optional `IPlayerOwnedItemRuntime` initialization capability.
 4. Each valid runtime is added as one carried entry. The first runtime-backed entry is selected; PlayerWeaponActions resolves `IFirearmAction` for firearm input, while the PR #111 candidate's PlayerMeleeActions resolves `IMeleeAction` for melee input.
 
-The integrated Player scene therefore starts with Pistol, Light Rifle and Sniper entries in this baseline. `NetworkSessionLifecycleTest` asserts three ordered firearm InstanceIds, Pistol selected and `UsedSlots == 3`.
+The stacked Player scene starts with Pistol and permanent Dagger. `NetworkSessionLifecycleTest` asserts these two ordered runtime InstanceIds, Pistol selected and `UsedSlots == 2`; the multiplayer Inventory RPC test adds Light Rifle and Sniper only as synthetic test fixtures.
 
 ### Selection
 
@@ -174,7 +173,7 @@ When `TryAddQuantity` creates a new stack entry, it generates its `InstanceId` w
 - `RemoveItem` removes carried membership but does not release or transfer the runtime Node. PlayerController forwards InventoryChanged to PlayerWeaponActions, which rejects pending shots, and to PlayerMeleeActions (PR #111), which rejects pending melee predictions when their runtime is removed.
 - The Inventory remains attached to the Player Avatar. Reconnect reuses the Avatar and therefore the same Inventory object; Match/Avatar release ends its lifetime.
 
-### Approved product contract that is not yet implemented here
+### Approved product contract and remaining Inventory integration
 
 Issue [#85](https://github.com/TN13007/OnlineGame/issues/85) approves a new Match starting loadout of Pistol + permanent Dagger, each using one shared slot. On death, all carried firearms drop; Dagger never drops; a free Pistol is issued at the next Prepare; survivors retain their firearms; unused utility remains carried across death and Rounds. Objective Bomb still uses one shared slot.
 
@@ -182,7 +181,7 @@ Issue [#89](https://github.com/TN13007/OnlineGame/issues/89) defines Host-author
 
 Issue [#90](https://github.com/TN13007/OnlineGame/issues/90) defines stackable throwable lifecycle: Host-approved use consumes exactly one unit; unused utility stacks survive death and persist across Rounds. HE, Flashbang and Smoke behavior is split into #91–#93.
 
-The current integrated Player scene and Inventory initialization do not yet match those rules: the scene contains Pistol, LightRifle and Sniper, initialization carries all three, and there is no production Dagger-specific Resource or Dagger instance/entry. Draft PR #111 adds a reusable generic melee runtime scene and capability, but does not instantiate a configured Dagger in the production Player loadout. The existing lifecycle test explicitly asserts the three-firearm starting Inventory. This remains an as-built vs approved-design mismatch; do not silently rewrite the test or claim the approved loadout is implemented.
+The stacked branch now matches the approved Pistol + permanent Dagger starting loadout and records the Dagger persistence policy. Actual death-drop, free Pistol reissue, survivor retention, world pickup/looting and utility persistence remain separate #87–#93 integration work; do not claim those transitions are implemented by this weapon-content change.
 
 ## 8. Inventory-to-Shop transaction seam
 
@@ -206,7 +205,7 @@ The future Shop owner should coordinate the transaction with Match Economy and u
 | Entry membership does not own Node lifecycle | Add/remove methods update collections but do not reparent/free usable Nodes | Future pickup/death-drop cannot be implemented by calling these APIs alone | Define one Host-side transfer owner for world Node and carried entry lifecycle in #89 |
 | Dynamic membership is not a replication contract yet | Player synchronizer replicates selection; no generic entry/quantity snapshot exists | Future purchase, pickup and utility stack updates need explicit authoritative replication | Define membership/quantity replication with the concrete feature; do not broadcast client-authored Inventory state |
 | Public selection property can bypass membership validation | Exported `SelectedItemInstanceId` setter stores arbitrary strings; safe operation is `TrySelectItem` | Callers can create an invalid selected ID if they bypass the validated method | Keep authoritative mutation behind `TrySelectItem`; review setter scope if the replication contract is changed |
-| Approved starting loadout differs from integrated scene | #85 says Pistol + Dagger; Player scene and test currently assert Pistol + LightRifle + Sniper | Gameplay acceptance and current implementation are not aligned | Resolve under the approved weapon/loadout work; keep source facts and design acceptance distinct |
+| Starting loadout | #85 says Pistol + Dagger; stacked branch now has those two ordered defaults | Death-drop and reissue transitions are not implemented in this branch | Keep Dagger permanent; let #89 own firearm/world transfer and free Pistol reissue |
 
 These are structural findings or documented mismatches, not assertions that the currently tested Inventory functions are malfunctioning.
 
@@ -219,7 +218,7 @@ These are structural findings or documented mismatches, not assertions that the 
 - invalid firearm stacking, stack creation up to MaxStack, multiple stack entries, partial acceptance, removal and freed capacity;
 - rejection of a different Resource object with the same ItemId when a stack already exists.
 
-The same in-process lifecycle scene asserts the initial three-firearm scene membership and Bomb snapshot projection. Separate-process Host/Client tests exercise selection through the network adapter; they do not establish general dynamic membership/quantity replication for purchases, firearm pickups or throwable stacks.
+The same in-process lifecycle scene asserts the two-item Pistol + Dagger scene membership and Bomb snapshot projection. Separate-process Host/Client tests exercise selection through the network adapter; they do not establish general dynamic membership/quantity replication for purchases, firearm pickups or throwable stacks.
 
 CI and these tests do not prove the approved Pistol + Dagger starting loadout, death-drop/looting, Shop purchase, utility consumption/retention or a full multiplayer Inventory transfer lifecycle. Those remain feature acceptance gates in #87–#93.
 

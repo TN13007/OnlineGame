@@ -2,7 +2,7 @@ using System;
 
 public sealed class PlayerConfiguration
 {
-    public const int DefaultMaximumHealth = 3;
+    public const int DefaultMaximumHealth = 100;
     public const float DefaultMoveSpeed = 240.0f;
 
     public int MaximumHealth { get; }

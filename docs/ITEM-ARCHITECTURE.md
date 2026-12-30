@@ -1,7 +1,7 @@
 # Item Architecture
 
 **Integrated baseline reviewed:** `main` at `da6a9b287e42810361041b6d0c51e5e637debcdd` (2026-12-30).  
-**Branch status:** PR #111 candidate. The runtime/action split and weapon-definition changes described here are not yet integrated into main.
+**Branch status:** stacked candidate on PR #111. The generic runtime/action split and the sample five-archetype content described here are not yet integrated into main.
 
 This document separates authored item data, per-instance runtime behavior, carried Inventory entries and world-space representations. See [PLAYER-ARCHITECTURE](PLAYER-ARCHITECTURE.md), [INVENTORY-ARCHITECTURE](INVENTORY-ARCHITECTURE.md) and [DEPENDENCY-MATRIX](DEPENDENCY-MATRIX.md) for adjacent ownership.
 
@@ -20,8 +20,8 @@ WeaponCatalog
 ```
 
 - `InventoryItemDefinition` owns ItemId, DisplayName and MaxStack.
-- `WeaponDefinition` adds the weapon-family invariant: MaxStack must equal one.
-- `FirearmDefinition` owns IsAutomatic, Damage, Range, FireCooldown and SpreadAngleDegrees.
+- `WeaponDefinition` adds the weapon-family invariant: MaxStack must equal one, plus the authored IsPermanent policy used by future death-drop eligibility checks.
+- `FirearmDefinition` owns IsAutomatic, Damage, Range, FireCooldown, base SpreadAngleDegrees, recoil accumulation/recovery, movement spread and presentation tint/audio.
 - `MeleeWeaponDefinition` owns Damage, Reach, HitRadius and Cooldown. Its values must be explicitly authored; the Resource intentionally has no gameplay defaults.
 - `WeaponCatalog` validates non-empty definitions, each definition's own rules and unique ItemIds. It provides lookup only. It does not spawn, cache or manage runtime Nodes.
 
@@ -31,15 +31,15 @@ The definitions are immutable configuration during a Match. Cooldowns, random-ge
 
 | Weapon | Definition | Damage | Fire interval | Other current values |
 |---|---|---:|---:|---|
-| Pistol | FirearmDefinition | 20 | 0.24 s | Range 700; spread 1.5°; semi-automatic |
-| Light Rifle | FirearmDefinition | 20 | 0.16 s | Range 850; spread 4.5°; automatic |
-| Heavy Rifle | FirearmDefinition | 30 | 0.20 s | Range 700 and spread 1.5° are provisional defaults; firing mode is also provisional |
-| Sniper | FirearmDefinition | 50 | 1.00 s | Range 1400; spread 0.2°; semi-automatic |
-| Dagger | MeleeWeaponDefinition | TBD | TBD | Reusable melee runtime/action exists on PR #111; production Dagger resource, starting instance, Reach and HitRadius remain TBD |
+| Pistol | FirearmDefinition | 20 | 0.24 s | Range 700; base spread 1.3°; low recoil, low movement penalty; semi-automatic |
+| Light Rifle | FirearmDefinition | 20 | 0.16 s | Range 850; base spread 2.2°; automatic, strong sustained-fire bloom and moderate movement penalty |
+| Heavy Rifle | FirearmDefinition | 30 | 0.20 s | Range 700; base spread 0.8°; semi-automatic, stable standing bursts but a heavy movement penalty |
+| Sniper | FirearmDefinition | 50 | 1.00 s | Range 1400; base spread 0.2°; accurate while stationary, very large movement penalty and slow recoil recovery |
+| Dagger | MeleeWeaponDefinition | 40 | 0.65 s | Reach 56; HitRadius 10; permanent starting fallback; Host-authoritative ShapeCast2D |
 
-Damage and cadence above follow the approved #85 baseline. Existing Pistol/Light Rifle/Sniper Range and Spread values are retained from the previous implementation; they remain open for #88 tuning. Heavy Rifle's unapproved values are explicitly provisional and must be reviewed before the weapon is used as a balanced shop item. No recoil or movement-penalty model is claimed implemented by this increment.
+Damage and cadence follow the approved #85 baseline. The remaining values are a provisional sample profile selected for the first implementation pass, not playtest-validated balance. The Pistol is the controllable fallback; Light Rifle trades sustained output for bloom; Heavy Rifle rewards stationary burst timing but punishes movement; Sniper rewards stationary precision and punishes repositioning. Dagger deals 40 damage every 0.65 s, so it needs three hits (1.30 s between first and third hit) to defeat a 100-HP unarmored Player. The same-direction 40-durability Armor case requires four hits (1.95 s). These calculations omit misses, latency and movement.
 
-`resources/weapons/weapon_catalog.tres` currently lists the four authored firearm definitions. Dagger is deliberately absent until its gameplay values are approved and a production Dagger Resource/loadout instance is authored.
+`resources/weapons/weapon_catalog.tres` contains all five definitions. The Dagger Resource sets `IsPermanent = true`; this flag makes the death-drop policy explicit for the future #89 drop flow, but this branch does not implement firearm world-drop or pickup lifecycle.
 
 ## 3. Runtime behavior and presentation
 
@@ -48,7 +48,8 @@ Damage and cadence above follow the approved #85 baseline. Existing Pistol/Light
 - `HitscanWeapon` is the shared Host-authoritative runtime for the hitscan family.
 - It consumes a `FirearmDefinition`, has one stable InstanceId, binds to one Player owner, owns its cooldown and spread RNG, and resolves the Host raycast hit.
 - It submits damage through `IDamageable.TakeDamage(DamageInfo)`.
-- `WeaponPresentation` remains a child adapter for muzzle, tracer, impact, light and audio effects. It does not own damage, Inventory membership or balance configuration.
+- Each runtime owns transient recoil buildup and recovery. Host derives the movement-spread fraction from authoritative Player velocity; no mutable recoil state is stored in the shared Resource.
+- `WeaponPresentation` remains a child adapter for muzzle, tracer, impact, light and audio effects. The definition supplies a tint, sample shot stream and pitch scale; presentation does not own damage, Inventory membership or balance configuration.
 - `scenes/items/hitscan_weapon.tscn` owns the reusable Node structure. Pistol, Light Rifle and Sniper wrapper scenes only supply their definition and stable InstanceId.
 
 This keeps a new hitscan variant out of Inventory code and avoids duplicating the runtime/presentation Node tree per firearm. A variant still needs its authored Resource and its instance identity/lifecycle to be supplied by the feature that creates or equips it.
@@ -64,7 +65,7 @@ This PR branch adds a reusable melee execution path without authoring a producti
 - Client requests contain only an attack sequence ID and aim rotation. Host resolves the sender to the current Player/MatchPlayerId, then resolves the Host-owned selected runtime and derives the attack origin, hit and damage. The Client does not submit a target, origin, item identity or damage claim.
 - `MeleeWeaponPresentation` renders local prediction and Host-confirmed/remote swing feedback; it does not decide hits or apply damage.
 
-The E2E regression uses synthetic test-only definition values to verify a Host-applied hit, wall occlusion and out-of-range rejection. Those test values are not Dagger balance decisions. No production Dagger Resource, starting Player instance or Pistol + permanent Dagger loadout is authored by this increment. Dagger Damage, Cooldown, Reach and HitRadius remain owner decisions.
+The E2E regression still uses synthetic melee test values to isolate Host-authoritative hit attribution, wall occlusion and out-of-range rejection. Production Dagger now has a separate sample Resource and starting runtime; its numerical values are provisional and must be revisited after owner playtest.
 
 ### Runtime identity and action capabilities
 
@@ -87,7 +88,7 @@ A carried entry and a world object are different things:
 - a world pickup owns world position, collision/interaction, availability and cleanup;
 - an effect is not an item instance and cannot become the source of truth for ownership or gameplay.
 
-The current static firearm runtime Nodes are children of `Player/Inventory/ItemRuntimes`. The generic `TryAddInstance` operation changes Inventory membership only; it does not instantiate, reparent or free a runtime Node. Shop and pickup/drop features must own those transitions.
+The starting Pistol and permanent Dagger runtime Nodes are children of `Player/Inventory/ItemRuntimes`; other authored firearm wrapper scenes remain available as content/test templates and are not free-issued. The generic `TryAddInstance` operation changes Inventory membership only; it does not instantiate, reparent or free a runtime Node. Shop and pickup/drop features must own those transitions.
 
 The Objective Bomb remains specialized:
 - `BombObjectiveRuntime` owns objective phase, carrier MatchPlayerId, position, plant/defuse progress and fuse state;
@@ -114,9 +115,9 @@ A new mechanic may still require integration with Damage, Vision, world lifecycl
 | Generic carried runtime identity | Implemented on PR #111 branch | Merge after review/CI |
 | Shared hitscan runtime/content scene | Implemented on PR #111 branch | Validate scene import and exact-head CI |
 | Weapon definition hierarchy/catalog | Implemented on PR #111 branch | Content/runtime tests and owner review |
-| Heavy Rifle | Definition authored with approved damage/cadence | Range, spread and firing mode need review; weapon is not in starting loadout |
-| Dagger | Reusable melee runtime/action, Host request validation and presentation are implemented on PR #111 | Approve Damage/Cooldown/Reach/HitRadius, author the production Dagger Resource and permanent starting instance, then playtest melee feel |
-| Recoil and movement handling | Not implemented | Design only the handling parameters needed by the #88 playtest |
+| Heavy Rifle | Definition and shared hitscan wrapper authored with approved damage/cadence | Sample range, spread and firing-mode profile needs playtest review; not in starting loadout |
+| Dagger | Production sample Resource/runtime, permanent Pistol + Dagger starting loadout and Host request validation are implemented on this stack | Playtest damage/cooldown/reach/hit shape; tune values after owner review |
+| Recoil and movement handling | Data-authored recoil buildup/recovery and velocity-derived movement spread are implemented | Tune the sample profiles after comparative playtests |
 | Dynamic purchase/drop/pickup | Not integrated | Remains in #87/#89 and must own Node transfer lifecycle |
 
-The Player scene still reflects the old three-firearm test loadout; it does not yet implement the approved Pistol + permanent Dagger starting loadout. Do not describe the approved death/drop/retention rules as implemented by this definition/runtime work.
+The Player scene now starts with Pistol + permanent Dagger, as approved in #85. The actual death-drop/reissue/retention and world pickup transitions remain owned by #89 and are not implemented here.

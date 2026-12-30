@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="FirearmDefinition" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="FirearmDefinition" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/combat/FirearmDefinition.cs" id="1_definition"]
+[ext_resource type="AudioStream" path="res://assets/audio/pistol_shot.wav" id="2_shot"]
 
 [resource]
 script = ExtResource("1_definition")
@@ -11,4 +12,11 @@ IsAutomatic = false
 Damage = 30
 Range = 700.0
 FireCooldown = 0.20
-SpreadAngleDegrees = 1.5
+SpreadAngleDegrees = 0.8
+RecoilPerShotDegrees = 0.8
+MaximumRecoilDegrees = 4.0
+RecoilRecoveryDegreesPerSecond = 2.4
+MovementSpreadDegrees = 4.0
+PresentationTint = Color(1, 0.48, 0.28, 1)
+ShotPitchScale = 0.78
+ShotSound = ExtResource("2_shot")

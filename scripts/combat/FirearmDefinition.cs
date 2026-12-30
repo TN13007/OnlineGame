@@ -22,6 +22,27 @@ public partial class FirearmDefinition : WeaponDefinition
     [Export(PropertyHint.Range, "0, 30, 0.1")]
     public float SpreadAngleDegrees { get; set; } = 1.5f;
 
+    [Export(PropertyHint.Range, "0, 12, 0.05")]
+    public float RecoilPerShotDegrees { get; set; }
+
+    [Export(PropertyHint.Range, "0, 30, 0.05")]
+    public float MaximumRecoilDegrees { get; set; }
+
+    [Export(PropertyHint.Range, "0, 30, 0.1")]
+    public float RecoilRecoveryDegreesPerSecond { get; set; }
+
+    [Export(PropertyHint.Range, "0, 30, 0.1")]
+    public float MovementSpreadDegrees { get; set; }
+
+    [Export]
+    public Color PresentationTint { get; set; } = Colors.White;
+
+    [Export(PropertyHint.Range, "0.1, 2, 0.05")]
+    public float ShotPitchScale { get; set; } = 1.0f;
+
+    [Export]
+    public AudioStream? ShotSound { get; set; }
+
     public override bool TryValidate(out string error)
     {
         if (!base.TryValidate(out error))
@@ -52,6 +73,21 @@ public partial class FirearmDefinition : WeaponDefinition
             || SpreadAngleDegrees > 180.0f)
         {
             error = "SpreadAngleDegrees must be between 0 and 180.";
+            return false;
+        }
+
+        if (!float.IsFinite(RecoilPerShotDegrees) || RecoilPerShotDegrees < 0.0f
+            || !float.IsFinite(MaximumRecoilDegrees) || MaximumRecoilDegrees < 0.0f
+            || !float.IsFinite(RecoilRecoveryDegreesPerSecond) || RecoilRecoveryDegreesPerSecond < 0.0f
+            || !float.IsFinite(MovementSpreadDegrees) || MovementSpreadDegrees < 0.0f)
+        {
+            error = "Recoil and movement spread values must be finite and non-negative.";
+            return false;
+        }
+
+        if (!float.IsFinite(ShotPitchScale) || ShotPitchScale <= 0.0f)
+        {
+            error = "ShotPitchScale must be a finite value greater than zero.";
             return false;
         }
 

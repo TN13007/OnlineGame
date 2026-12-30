@@ -40,6 +40,13 @@ public partial class WeaponPresentation : Node2D
     private Color _weaponRayBaseColor = Colors.White;
     private Color _muzzleBaseColor = Colors.White;
     private Color _impactBaseColor = Colors.White;
+    private Color _weaponRayOriginalColor = Colors.White;
+    private Color _muzzleOriginalColor = Colors.White;
+    private Color _impactOriginalColor = Colors.White;
+    private Color _muzzleLightOriginalColor = Colors.White;
+    private Color _impactLightOriginalColor = Colors.White;
+    private Color _presentationTint = Colors.White;
+    private float _shotPitchScale = 1.0f;
     private readonly RandomNumberGenerator _rng = new();
 
     public override void _Ready()
@@ -51,15 +58,30 @@ public partial class WeaponPresentation : Node2D
         _impactLight = GetNode<PointLight2D>("ImpactLight");
         _shotAudio = GetNode<AudioStreamPlayer2D>("ShotAudio");
 
-        _weaponRayBaseColor = _weaponRayVisual.Modulate;
-        _muzzleBaseColor = _muzzleFlash.Modulate;
-        _impactBaseColor = _impactFlash.Modulate;
+        _weaponRayOriginalColor = _weaponRayVisual.Modulate;
+        _muzzleOriginalColor = _muzzleFlash.Modulate;
+        _impactOriginalColor = _impactFlash.Modulate;
+        _muzzleLightOriginalColor = _muzzleLight.Color;
+        _impactLightOriginalColor = _impactLight.Color;
+        ApplyTint();
         _weaponRayVisual.Visible = false;
         _muzzleFlash.Visible = false;
         _impactFlash.Visible = false;
         _muzzleLight.Energy = 0.0f;
         _impactLight.Energy = 0.0f;
         _rng.Randomize();
+    }
+
+    public void Configure(Color tint, AudioStream? shotSound, float pitchScale)
+    {
+        _presentationTint = tint;
+        _shotPitchScale = Mathf.Clamp(pitchScale, 0.1f, 2.0f);
+        if (_shotAudio is not null && shotSound is not null)
+        {
+            _shotAudio.Stream = shotSound;
+        }
+
+        ApplyTint();
     }
 
     public void PredictShot(long shotId, Vector2 origin, Vector2 direction, float range)
@@ -135,7 +157,7 @@ public partial class WeaponPresentation : Node2D
             _shotAudio.Stop();
             float minimumPitch = Mathf.Min(MinimumShotPitch, MaximumShotPitch);
             float maximumPitch = Mathf.Max(MinimumShotPitch, MaximumShotPitch);
-            _shotAudio.PitchScale = _rng.RandfRange(minimumPitch, maximumPitch);
+            _shotAudio.PitchScale = _rng.RandfRange(minimumPitch, maximumPitch) * _shotPitchScale;
             _shotAudio.Play();
         }
 
@@ -146,6 +168,32 @@ public partial class WeaponPresentation : Node2D
         _shotVisualTween.TweenProperty(_muzzleFlash, "scale", new Vector2(0.35f, 0.6f), MuzzleFadeDuration);
         _shotVisualTween.TweenProperty(_muzzleLight, "energy", 0.0f, MuzzleFadeDuration);
         _shotVisualTween.Chain().TweenCallback(Callable.From(HideShotVisuals));
+    }
+
+    private void ApplyTint()
+    {
+        _weaponRayBaseColor = MultiplyColor(_weaponRayOriginalColor, _presentationTint);
+        _muzzleBaseColor = MultiplyColor(_muzzleOriginalColor, _presentationTint);
+        _impactBaseColor = MultiplyColor(_impactOriginalColor, _presentationTint);
+
+        if (_muzzleLight is not null)
+        {
+            _muzzleLight.Color = MultiplyColor(_muzzleLightOriginalColor, _presentationTint);
+        }
+
+        if (_impactLight is not null)
+        {
+            _impactLight.Color = MultiplyColor(_impactLightOriginalColor, _presentationTint);
+        }
+    }
+
+    private static Color MultiplyColor(Color value, Color tint)
+    {
+        return new Color(
+            value.R * tint.R,
+            value.G * tint.G,
+            value.B * tint.B,
+            value.A * tint.A);
     }
 
     private void DrawSmokeTrail(Vector2 start, Vector2 end)
