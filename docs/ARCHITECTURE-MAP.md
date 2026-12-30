@@ -126,7 +126,7 @@ MatchAvatarManager (Avatar lifetime and indexes)
     ├── PlayerLocalViewAdapter
     └── PlayerInventory
         ├── AimOrigin / PlayerAim
-        ├── ItemRuntimes (Pistol, Light Rifle, Sniper shared HitscanWeapon instances backed by FirearmDefinition Resources; melee scene remains a PR #111 candidate, not a production loadout item)
+        ├── ItemRuntimes (Pistol + permanent Dagger defaults; other firearm definitions are catalog content, with shared hitscan runtime)
         └── Four shared slots (firearms, stackable entries and optional virtual Bomb)
 ```
 
@@ -154,7 +154,7 @@ MatchAvatarManager (Avatar lifetime and indexes)
 - Movement: PlayerInputAdapter → PlayerController event → MatchAvatarManager event forwarding → Main → PlayerMovementNetwork. Host validates sender/Avatar and sends a normalized command to PlayerRuntime; SimulationAdapter ticks the runtime and PlayerMovement applies the motor output. MultiplayerSynchronizer replicates authoritative transforms.
 - Inventory selection: local input produces a selected `InstanceId` intent. Main routes it to PlayerInventoryNetwork. Host validates match epoch, authenticated sender, alive/connected Player and current Inventory membership. `SelectedItemInstanceId` is replicated through the existing Player MultiplayerSynchronizer.
 - Combat: client sends shot ID and aim rotation, not a claimed weapon identity. CombatNetwork validates sender/request sequence/rate and asks the Host Player to resolve its currently selected Inventory firearm. `FirearmDefinition` supplies authored firing values; the selected `HitscanWeapon` instance owns runtime cooldown, spread RNG, raycast and hit resolution. Results/effects are replicated or presented.
-- Melee (PR #111 candidate): Client sends attack ID and aim rotation only. CombatNetwork authenticates the peer; PlayerController returns selected melee InstanceId, Host origin and result together; `PlayerMeleeActions` resolves the selected `IMeleeAction`; `MeleeWeaponRuntime` sweeps `ShapeCast2D`, stops at the nearest collider and submits damage through `IDamageable`. Test-only E2E verifies hit attribution, wall blocking and out-of-range rejection. Production Dagger data/loadout is not yet authored.
+- Melee (stacked weapon-content candidate): Client sends attack ID and aim rotation only. CombatNetwork authenticates the peer; PlayerController returns selected melee InstanceId, Host origin and result together; `PlayerMeleeActions` resolves the selected `IMeleeAction`; `MeleeWeaponRuntime` sweeps `ShapeCast2D`, stops at the nearest collider and submits damage through `IDamageable`. Test-only E2E verifies hit attribution, wall blocking and out-of-range rejection; production Dagger uses a separately authored provisional profile.
 - PlayerState does not know PeerId, Room, Match, InputMap or Godot. Do not push those concerns inward to make an interaction shortcut.
 
 ### Bomb pickup, drop, plant and defuse

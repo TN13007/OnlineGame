@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/items/melee_weapon.tscn" id="1_runtime"]
+[ext_resource type="Resource" path="res://resources/weapons/dagger.tres" id="2_definition"]
+
+[node name="Dagger" instance=ExtResource("1_runtime")]
+Definition = ExtResource("2_definition")
+InstanceId = "starting_dagger"

@@ -124,6 +124,11 @@ public partial class NetworkPeerIntegrationTest : Node
 
         PlayerController hostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
         PlayerController remoteInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        foreach (PlayerController player in new[] { hostInventoryPlayer, remoteInventoryPlayer })
+        {
+            AddSyntheticFirearmRuntime(player, "res://scenes/items/light_rifle.tscn", "starting_light_rifle");
+            AddSyntheticFirearmRuntime(player, "res://scenes/items/sniper.tscn", "starting_sniper");
+        }
         if (!hostInventoryPlayer.Inventory.TrySelectItem("starting_light_rifle"))
         {
             throw new InvalidOperationException("Host could not select its Light Rifle inventory item.");
@@ -586,6 +591,11 @@ public partial class NetworkPeerIntegrationTest : Node
         PlayerInventoryNetwork inventoryNetwork = main.GetNode<PlayerInventoryNetwork>("PlayerInventoryNetwork");
         PlayerController localInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
         PlayerController remoteHostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
+        foreach (PlayerController player in new[] { localInventoryPlayer, remoteHostInventoryPlayer })
+        {
+            AddSyntheticFirearmRuntime(player, "res://scenes/items/light_rifle.tscn", "starting_light_rifle");
+            AddSyntheticFirearmRuntime(player, "res://scenes/items/sniper.tscn", "starting_sniper");
+        }
         await WaitUntil(
             () => remoteHostInventoryPlayer.Inventory.SelectedItemInstanceId == "starting_light_rifle",
             "client receiving the Host's selected Light Rifle");
@@ -906,6 +916,31 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => Time.GetTicksMsec() >= deadline,
             "Host visibility coordinator cadence");
+    }
+
+    private static void AddSyntheticFirearmRuntime(
+        PlayerController player,
+        string scenePath,
+        string instanceId)
+    {
+        if (player.Inventory.TryGetRuntime(instanceId, out _))
+        {
+            return;
+        }
+
+        PackedScene scene = GD.Load<PackedScene>(scenePath)
+            ?? throw new InvalidOperationException($"Could not load test firearm scene '{scenePath}'.");
+        HitscanWeapon runtime = scene.Instantiate<HitscanWeapon>();
+        runtime.InstanceId = instanceId;
+        player.GetNode<Node2D>("Inventory/ItemRuntimes").AddChild(runtime);
+        runtime.Initialize(player);
+
+        if (runtime.Definition is not FirearmDefinition definition
+            || !player.Inventory.TryAddInstance(definition, instanceId, runtime))
+        {
+            runtime.QueueFree();
+            throw new InvalidOperationException($"Could not add synthetic firearm instance '{instanceId}' to the test Inventory.");
+        }
     }
 
     private static void AddSyntheticMeleeRuntime(PlayerController player)

@@ -52,7 +52,7 @@ MatchAvatarManager (owns Avatar lifetime and indexes)
         |     +-- PlayerCamera
         +-- Inventory : PlayerInventory
         |     +-- AimOrigin : PlayerAim
-        |     +-- ItemRuntimes : runtime item nodes (currently Pistol, LightRifle, Sniper)
+        |     +-- ItemRuntimes : runtime item nodes (starting Pistol and permanent Dagger)
         |           each references one authored FirearmDefinition Resource
         |     +-- Four shared slots: firearm instances, stackable items and optional Bomb
         +-- MultiplayerSynchronizer
@@ -60,7 +60,7 @@ MatchAvatarManager (owns Avatar lifetime and indexes)
 
 The Domain and Application objects are ordinary C# objects, not Godot Nodes:
 
-- `PlayerConfiguration`: immutable maximum-health and movement-speed configuration (current defaults: 3 HP and 240 px/s).
+- `PlayerConfiguration`: immutable maximum-health and movement-speed configuration (current defaults: 100 HP and 240 px/s).
 - `PlayerState`: current/max health and alive/dead rules.
 - `PlayerDamageResult`: the result of applying HP damage.
 - `DamageApplicationResult`: synchronous damage outcome returned to the damage source.

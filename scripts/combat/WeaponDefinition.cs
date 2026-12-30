@@ -7,6 +7,13 @@ using Godot;
 [GlobalClass]
 public partial class WeaponDefinition : InventoryItemDefinition
 {
+    /// <summary>
+    /// Permanent weapons remain carried through death and are excluded from death-drop.
+    /// This is authored policy; world/drop systems still own the actual transfer lifecycle.
+    /// </summary>
+    [Export]
+    public bool IsPermanent { get; set; }
+
     public override bool TryValidate(out string error)
     {
         if (!base.TryValidate(out error))
