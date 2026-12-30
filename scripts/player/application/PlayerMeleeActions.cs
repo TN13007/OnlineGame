@@ -43,7 +43,7 @@ public sealed class PlayerMeleeActions
 
     public void ConfirmAttack(long attackId, MeleeAttackResult result)
     {
-        if (!_pendingAttacks.Remove(attackId, out IMeleeAction? action) || !IsAvailable(action))
+        if (!_pendingAttacks.Remove(attackId, out IMeleeAction? action) || !IsRuntimeAvailable(action))
         {
             return;
         }
@@ -55,7 +55,7 @@ public sealed class PlayerMeleeActions
     {
         if (_inventory.TryGetRuntime(instanceId, out IInventoryItemRuntime? runtime)
             && runtime is IMeleeAction action
-            && IsAvailable(action))
+            && IsRuntimeAvailable(action))
         {
             action.ShowRemoteAttack(origin, result);
         }
@@ -63,36 +63,52 @@ public sealed class PlayerMeleeActions
 
     public void RejectAttack(long attackId)
     {
-        if (_pendingAttacks.Remove(attackId, out IMeleeAction? action) && IsAvailable(action))
+        if (_pendingAttacks.Remove(attackId, out IMeleeAction? action)
+            && action is not null
+            && IsRuntimeValid(action))
         {
-            action!.RejectAttack(attackId);
+            action.RejectAttack(attackId);
         }
     }
 
     public void HandleInventoryChanged()
     {
-        List<long> removedAttackIds = new();
-        foreach (KeyValuePair<long, IMeleeAction> pending in _pendingAttacks)
+        List<long>? staleAttackIds = null;
+
+        foreach (KeyValuePair<long, IMeleeAction> pendingAttack in _pendingAttacks)
         {
-            if (!IsAvailable(pending.Value))
+            if (IsRuntimeAvailable(pendingAttack.Value))
             {
-                removedAttackIds.Add(pending.Key);
+                continue;
             }
+
+            if (IsRuntimeValid(pendingAttack.Value))
+            {
+                pendingAttack.Value.RejectAttack(pendingAttack.Key);
+            }
+
+            staleAttackIds ??= new List<long>();
+            staleAttackIds.Add(pendingAttack.Key);
         }
 
-        foreach (long attackId in removedAttackIds)
+        if (staleAttackIds is null)
         {
-            RejectAttack(attackId);
+            return;
+        }
+
+        foreach (long attackId in staleAttackIds)
+        {
+            _pendingAttacks.Remove(attackId);
         }
     }
 
     public void ResetForRound()
     {
-        foreach (KeyValuePair<long, IMeleeAction> pending in _pendingAttacks)
+        foreach (KeyValuePair<long, IMeleeAction> pendingAttack in _pendingAttacks)
         {
-            if (IsAvailable(pending.Value))
+            if (IsRuntimeValid(pendingAttack.Value))
             {
-                pending.Value.RejectAttack(pending.Key);
+                pendingAttack.Value.RejectAttack(pendingAttack.Key);
             }
         }
 
@@ -104,7 +120,7 @@ public sealed class PlayerMeleeActions
         action = null;
         if (!_inventory.TryGetRuntime(_inventory.SelectedItemInstanceId, out IInventoryItemRuntime? runtime)
             || runtime is not IMeleeAction candidate
-            || !IsAvailable(candidate))
+            || !IsRuntimeAvailable(candidate))
         {
             return false;
         }
@@ -113,15 +129,16 @@ public sealed class PlayerMeleeActions
         return true;
     }
 
-    private bool IsAvailable(IMeleeAction action)
+    private bool IsRuntimeAvailable(IMeleeAction action)
     {
-        if (action is not IInventoryItemRuntime runtime
-            || (action is GodotObject godotObject && !GodotObject.IsInstanceValid(godotObject)))
-        {
-            return false;
-        }
+        return action is IInventoryItemRuntime runtime
+            && _inventory.TryGetRuntime(runtime.InstanceId, out IInventoryItemRuntime? current)
+            && ReferenceEquals(current, runtime)
+            && IsRuntimeValid(action);
+    }
 
-        return _inventory.TryGetRuntime(runtime.InstanceId, out IInventoryItemRuntime? current)
-            && ReferenceEquals(current, runtime);
+    private static bool IsRuntimeValid(IMeleeAction action)
+    {
+        return action is not GodotObject godotObject || GodotObject.IsInstanceValid(godotObject);
     }
 }
