@@ -1,7 +1,7 @@
 # Player Flow Contracts
 
 **Status:** proposed target contracts; not implemented or approved for runtime refactoring.  
-**As-built baseline:** `main` at `68bf32af5a4998b954cd3875a5af091eb7735d6c`.  
+**As-built baseline:** `main` at `76b8a85918399e7bd9d6329d628c61889d8feb19`.  
 **Related:** [Player Architecture](PLAYER-ARCHITECTURE.md), [Architecture Map](ARCHITECTURE-MAP.md), [Dependency Matrix](DEPENDENCY-MATRIX.md), [System Lifecycle](SYSTEM-LIFECYCLE.md).
 
 ## 1. Objective and scope
