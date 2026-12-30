@@ -1,9 +1,11 @@
 # Project Status
 
 **Reviewed:** 2026-12-30  
-**Integrated baseline:** `main` at `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc`.  
-**Main CI:** [Godot C# CI run #52695004818](https://github.com/TN13007/OnlineGame/actions/runs/52695004818) — Full suite passed on exact baseline `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc`.  
-**Latest economy integration:** [PR #100](https://github.com/TN13007/OnlineGame/pull/100) merged as the current baseline; Match-scoped wallets, rewards, settlement and private balance projection are integrated.  
+**Latest integrated code baseline:** `main` implementation at `3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a` (PR #110).  
+**Documentation baseline checked:** `main` at `328163ce5e09cd85ef941ce56b5a6810a66a7323` (docs-only PR #112; no code change).  
+**Last verified main CI:** [Godot C# CI run #52753161936](https://github.com/TN13007/OnlineGame/actions/runs/52753161936) — full suite passed on exact documentation baseline `328163ce5e09cd85ef941ce56b5a6810a66a7323`. Post-PR #110 merge CI [#52750730362](https://github.com/TN13007/OnlineGame/actions/runs/52750730362) also passed on the code merge commit.  
+**Latest Room architecture integration:** [PR #110](https://github.com/TN13007/OnlineGame/pull/110) merged as `3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a`; RoomLobby View/Network adapters and three explicit integration controllers are integrated.  
+**Latest economy integration:** [PR #100](https://github.com/TN13007/OnlineGame/pull/100) merged; Match-scoped wallets, rewards, settlement and private balance projection are integrated.  
 **Latest merged gameplay-design follow-up:** [PR #99](https://github.com/TN13007/OnlineGame/pull/99) — exploratory 2v2 balance simulation and approved v1 combat baseline documentation.
 
 ## Integrated baseline
@@ -21,6 +23,7 @@
 - Spectating teardown is stabilized by [PR #106](https://github.com/TN13007/OnlineGame/pull/106): Clients now leave sequentially while the Host observes each disconnect, and repeated transport teardown is idempotent. The six-process E2E and post-merge full CI passed.
 - Player damage coordination is implemented by [PR #107](https://github.com/TN13007/OnlineGame/pull/107): PlayerDamageService applies directional Armor mitigation before PlayerHealthService applies remaining HP damage; PlayerRuntime now owns movement intent/timeout only. Armor equip/purchase, Armor replication and presentation remain future work.
 - Architecture ownership/regression baseline is recorded in [ARCHITECTURE-MAP.md](ARCHITECTURE-MAP.md). Vision and Host capacity profiling are complete for their documented loopback workloads; the measured Host visibility optimization is in [PR #84](https://github.com/TN13007/OnlineGame/pull/84).
+- Session/network lifecycle cleanup is integrated by [PR #109](https://github.com/TN13007/OnlineGame/pull/109). RoomLobby responsibility extraction is integrated by [PR #110](https://github.com/TN13007/OnlineGame/pull/110): `RoomLobbyView`, `RoomLobbyNetwork`, `RoomPlayerIntegrationController`, `RoomMatchIntegrationController` and `RoomSpectatorIntegrationController`. Main remains the composition root; this PR does not extract the separate Match/Round/Economy workflow.
 
 ## Acceptance and verification boundaries
 
@@ -40,7 +43,8 @@
   - [#86](https://github.com/TN13007/OnlineGame/issues/86) is integrated by [PR #100](https://github.com/TN13007/OnlineGame/pull/100); it is no longer an implementation candidate. Automated ENet coverage is 1v1; the owner-reported manual 2v2 result is recorded above with its evidence limits.
   - [#87](https://github.com/TN13007/OnlineGame/issues/87) Shop depends on the integrated wallet, Match/Round eligibility, authored item definitions and shared Inventory. [#88](https://github.com/TN13007/OnlineGame/issues/88) weapon handling can proceed independently of Shop/Economy on its approved scope; spread, range, recoil and Dagger melee values still need implementation/playtest.
   - [#89](https://github.com/TN13007/OnlineGame/issues/89) implements firearm death-drop/looting/retention. [#90–#93](https://github.com/TN13007/OnlineGame/issues/90) cover utility lifecycle and HE/Flash/Smoke.
-- [Epic #68](https://github.com/TN13007/OnlineGame/issues/68) remains open for later RoomLobby/Main maintainability work and conditional review. It is not the immediate gameplay path.
+- [Epic #68](https://github.com/TN13007/OnlineGame/issues/68) remains open for the conditional BombModeController review (Phase 3), Main UI responsibility cleanup (Phase 4) and measurement-gated future work (Phase 5). RoomLobby extraction (Phase 2B) is complete in PR #110. The broader Match/Round/Economy workflow in Main is outside the completed RoomLobby refactor and is not included in Phase 4's UI-only scope.
+- Item runtime capability work is in Draft [PR #111](https://github.com/TN13007/OnlineGame/pull/111) for Issue #88. Its exact current head `5fbc259baf3c984745f7d199cb27b2c512329eef` passed CI run [#52754371476](https://github.com/TN13007/OnlineGame/actions/runs/52754371476), but the PR is not merged. It is an architectural foundation separating generic carried-item runtime identity from firearm actions, not completion of the five-weapon gameplay feature; manual weapon-feel acceptance remains outstanding.
 - Core starting loadout, wallet lifetime, reward tables, buy-only Prepare shop direction, death/retention rules, initial utility prices and v1 combat/Armor numerical baseline are owner-approved and recorded in [PROJECT-VISION.md](PROJECT-VISION.md) and Issue #85. Armor price and remaining behavior choices are still TBD. The balance simulation is exploratory and does not change those runtime rules or settle Armor pricing.
 
 ## Canonical document routing

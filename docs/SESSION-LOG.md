@@ -36,4 +36,4 @@ The owner approved the core starting loadout, Match wallet lifetime, $800 starti
 - **Still open:** maximum wallet balance; Light Armor price, starting/max points and damage conversion; utility MaxStack and exact grenade fuse/throw/range/radius/duration/effect parameters; voluntary/manual firearm drop controls.
 - **Resolved:** a Forfeited Player receives no subsequent Team Round payout and cannot rejoin the Match; a valid temporary disconnect remains eligible while its reservation is active.
 - **Also unresolved:** Team A/B to Attacker/Defender assignment. Physical side rotation does not define this mapping.
-- **Implementation candidate:** #86 is being implemented on `feat/86-match-economy-rewards`; the code is not integrated into `main` until its PR is reviewed and merged. Keep shop, Armor and grenade value tuning dependent on their explicit decisions.
+- **Implementation status:** #86 is integrated by [PR #100](https://github.com/TN13007/OnlineGame/pull/100); Match-scoped wallets, rewards and settlement are in `main`. Do not infer or invent the remaining wallet-cap, Armor or utility values while implementing features that depend on them.
