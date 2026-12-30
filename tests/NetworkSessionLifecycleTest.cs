@@ -20,6 +20,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertPlayerDamageServices();
             AssertPlayerRuntime();
             AssertInventorySupportsNonFirearmRuntimes();
+            AssertPlayerWeaponActionsPrunesRemovedRuntime();
             AssertRoomSubsystems();
             AssertEliminatedSpectatingEligibility();
             AssertEliminatedSpectatorCamera();
@@ -240,9 +241,9 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 PlayerController localPlayer = GetOnlyPlayer(spawnedPlayers);
-                HitscanWeapon pistol = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/Pistol");
-                HitscanWeapon lightRifle = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/LightRifle");
-                HitscanWeapon sniper = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/Sniper");
+                HitscanWeapon pistol = localPlayer.GetNode<HitscanWeapon>("Inventory/ItemRuntimes/Pistol");
+                HitscanWeapon lightRifle = localPlayer.GetNode<HitscanWeapon>("Inventory/ItemRuntimes/LightRifle");
+                HitscanWeapon sniper = localPlayer.GetNode<HitscanWeapon>("Inventory/ItemRuntimes/Sniper");
                 WeaponDefinition pistolDefinition = pistol.Definition
                     ?? throw new InvalidOperationException("Pistol has no WeaponDefinition.");
                 WeaponDefinition lightRifleDefinition = lightRifle.Definition
@@ -2176,6 +2177,86 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             ItemDefinition = itemDefinition;
             InstanceId = instanceId;
+        }
+    }
+
+    private static void AssertPlayerWeaponActionsPrunesRemovedRuntime()
+    {
+        PlayerInventory inventory = new();
+        InventoryItemDefinition definition = new()
+        {
+            ItemId = "test_firearm_action",
+            DisplayName = "Test Firearm Action",
+            MaxStack = 1
+        };
+        TestFirearmActionRuntime firearm = new(definition, "test_firearm_instance");
+        if (!inventory.TryAddInstance(definition, firearm.InstanceId, firearm))
+        {
+            throw new InvalidOperationException("Could not add test firearm runtime to Inventory.");
+        }
+
+        PlayerWeaponActions actions = new(inventory);
+        inventory.InventoryChanged += actions.HandleInventoryChanged;
+
+        if (!actions.PredictShot(1, Vector2.Zero, Vector2.Up)
+            || firearm.PredictedShotCount != 1)
+        {
+            throw new InvalidOperationException("PlayerWeaponActions did not route prediction to the selected firearm.");
+        }
+
+        if (!inventory.RemoveItem(firearm.InstanceId))
+        {
+            throw new InvalidOperationException("Could not remove the test firearm runtime from Inventory.");
+        }
+
+        actions.ConfirmShot(1, ShotResult.NotFired);
+        if (firearm.RejectedShotCount != 1 || firearm.ConfirmedShotCount != 0)
+        {
+            throw new InvalidOperationException(
+                "Removing a firearm runtime did not reject and clear its pending predicted-shot correlation.");
+        }
+
+        inventory.InventoryChanged -= actions.HandleInventoryChanged;
+    }
+
+    private sealed class TestFirearmActionRuntime : IInventoryItemRuntime, IFirearmAction
+    {
+        public InventoryItemDefinition ItemDefinition { get; }
+        public string InstanceId { get; }
+        public bool IsAutomatic => false;
+        public int PredictedShotCount { get; private set; }
+        public int ConfirmedShotCount { get; private set; }
+        public int RejectedShotCount { get; private set; }
+
+        public TestFirearmActionRuntime(InventoryItemDefinition itemDefinition, string instanceId)
+        {
+            ItemDefinition = itemDefinition;
+            InstanceId = instanceId;
+        }
+
+        public bool PredictShot(long shotId, Vector2 origin, Vector2 direction)
+        {
+            PredictedShotCount++;
+            return true;
+        }
+
+        public ShotResult ResolveAuthoritativeShot(Vector2 origin, Vector2 direction, int sourceMatchPlayerId)
+        {
+            return ShotResult.NotFired;
+        }
+
+        public void ConfirmShot(long shotId, ShotResult result)
+        {
+            ConfirmedShotCount++;
+        }
+
+        public void ShowRemoteShot(Vector2 origin, ShotResult result)
+        {
+        }
+
+        public void RejectShot(long shotId)
+        {
+            RejectedShotCount++;
         }
     }
 

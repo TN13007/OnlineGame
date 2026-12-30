@@ -80,9 +80,9 @@ BombDefinition = ExtResource("16_bomb_definition")
 [node name="AimOrigin" type="Marker2D" parent="Inventory"]
 script = ExtResource("4_aim")
 
-[node name="Weapons" type="Node2D" parent="Inventory"]
+[node name="ItemRuntimes" type="Node2D" parent="Inventory"]
 
-[node name="Pistol" parent="Inventory/Weapons" instance=ExtResource("7_pistol")]
+[node name="Pistol" parent="Inventory/ItemRuntimes" instance=ExtResource("7_pistol")]
 
 [node name="LightRifle" parent="Inventory/Weapons" instance=ExtResource("14_light_rifle")]
 

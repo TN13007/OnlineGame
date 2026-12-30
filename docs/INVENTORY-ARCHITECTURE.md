@@ -56,7 +56,7 @@ Capacity rules:
 PlayerController : CharacterBody2D
 └── Inventory : PlayerInventory (Node2D)
     ├── AimOrigin : PlayerAim (Marker2D)
-    └── Weapons : Node2D
+    └── ItemRuntimes : Node2D
         ├── Pistol : HitscanWeapon scene
         ├── LightRifle : HitscanWeapon scene
         └── Sniper : HitscanWeapon scene
@@ -72,10 +72,10 @@ BombModeController
 
 This tree exposes two structural qualifications:
 
-1. `PlayerInventory` is a `Node2D`, not a plain data object. It both owns the Inventory collection and acts as a scene container for firearm runtime Nodes.
+1. `PlayerInventory` is a `Node2D`, not a plain data object. It both owns the Inventory collection and acts as a scene container for item runtime Nodes.
 2. `AimOrigin` is nested under `Inventory`, but aiming/facing is an actor capability rather than carried-item membership. The current path works; it couples PlayerAim lookup to the Inventory scene structure (`PlayerController.Aim` resolves `Inventory/AimOrigin`). Do not move it without a scoped scene/API proposal.
 
-The weapon scenes under `Player/Inventory/Weapons` are currently equipped/runtime firearm nodes created with each Player Avatar. They are not dropped pickup scenes and do not have a generic world-item lifecycle.
+The runtime scenes under `Player/Inventory/ItemRuntimes` are currently equipped/runtime firearm nodes created with each Player Avatar. They are not dropped pickup scenes and do not have a generic world-item lifecycle.
 
 ## 4. Logic, world representation and presentation
 
@@ -83,7 +83,7 @@ The weapon scenes under `Player/Inventory/Weapons` are currently equipped/runtim
 |---|---|---|---|
 | Inventory state | Private `Entry` list and InstanceId dictionary in `PlayerInventory` | Carried membership, quantity, order and selection | Item use rules, world transforms or network permission |
 | Item runtime/action | `HitscanWeapon` plus `PlayerWeaponActions` | Runtime owns firearm mechanics; PlayerWeaponActions owns selected-firearm routing and shot correlation | Inventory membership or Match ownership |
-| Inventory scene/container | `PlayerInventory : Node2D` and its `Weapons` child | Node composition and the current parent path for firearm runtimes | Generic world pickup/drop transfer |
+| Inventory scene/container | `PlayerInventory : Node2D` and its `ItemRuntimes` child | Node composition and the current parent path for firearm runtimes | Generic world pickup/drop transfer |
 | Actor spatial capability | `PlayerAim` under `AimOrigin` | Shot origin/direction from the Player transform | Inventory membership, despite its current scene-tree parent |
 | Objective projection | `BombModeController` adds/removes a virtual Bomb entry from authoritative snapshots | Keeps the carried slot display aligned with the Bomb owner | Canonical Bomb carrier/phase/progress |
 | World object | `BombWorldObject` | Bomb Area2D interaction surface and visual/world projection | Inventory membership or objective eligibility rules |
@@ -101,7 +101,7 @@ For Issue #89, the exact firearm InstanceId must move between a Host-owned world
 
 1. Godot instantiates the Player scene and its three firearm child scenes.
 2. `PlayerController._Ready()` resolves `PlayerInventory` and calls `Initialize(this)`.
-3. `PlayerInventory.Initialize` scans children of `Inventory/Weapons`, validates each `IInventoryItemRuntime` and its Definition/InstanceId, then invokes the optional `IPlayerOwnedItemRuntime` initialization capability.
+3. `PlayerInventory.Initialize` scans children of `Inventory/ItemRuntimes`, validates each `IInventoryItemRuntime` and its Definition/InstanceId, then invokes the optional `IPlayerOwnedItemRuntime` initialization capability.
 4. Each valid runtime is added as one carried entry. The first runtime-backed entry is selected; PlayerWeaponActions resolves `IFirearmAction` only when firearm input is used.
 
 The integrated Player scene therefore starts with Pistol, Light Rifle and Sniper entries in this baseline. `NetworkSessionLifecycleTest` asserts three ordered firearm InstanceIds, Pistol selected and `UsedSlots == 3`.
@@ -197,7 +197,7 @@ The future Shop owner should coordinate the transaction with Match Economy and u
 
 | Finding | Evidence | Consequence | Direction to consider |
 |---|---|---|---|
-| Inventory combines collection state with Godot scene composition | `PlayerInventory : Node2D` owns entries and scans `Weapons` children | Pure Inventory rules are harder to run independently of the Player scene; item Node lifetime is coupled to the subtree | Keep current composition until a concrete consumer needs an engine-independent state boundary; then separate collection rules from Node hosting without moving item behavior into Inventory |
+| Inventory combines collection state with Godot scene composition | `PlayerInventory : Node2D` owns entries and scans `ItemRuntimes` children | Pure Inventory rules are harder to run independently of the Player scene; item Node lifetime is coupled to the subtree | Keep current composition until a concrete consumer needs an engine-independent state boundary; then separate collection rules from Node hosting without moving item behavior into Inventory |
 | Aim is structurally nested under Inventory | `Player.tscn` path `Inventory/AimOrigin`; `PlayerController.Aim` resolves that path | An actor capability is coupled to a carried-item container path | Consider a sibling actor capability only when an approved scene/API change touches this boundary |
 | HUD formatting lives in Inventory | `GetHudText()` builds labels and selection glyph; `Main` assigns it to a Label | Inventory owns a presentation string rather than exposing a structured read-only view | Move formatting to a view/projection only when Inventory HUD changes or a second consumer needs structured data |
 | Firearm shot correlation lives in PlayerWeaponActions | PlayerWeaponActions stores shotId → IFirearmAction and prunes removed runtimes on InventoryChanged | Inventory remains membership/quantity/selection only | Keep other mechanism correlation in its own action owner, not PlayerInventory |

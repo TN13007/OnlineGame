@@ -126,7 +126,7 @@ A carried item and a world object have different lifetimes and responsibilities.
 - A world pickup must have a world position, collision/interaction behavior, availability/ownership transition and a cleanup owner.
 - A visual effect is not an item instance and must not become the source of truth for item ownership or gameplay state.
 
-The current firearm scenes (`scenes/items/pistol.tscn`, `light_rifle.tscn`, `sniper.tscn`) instantiate HitscanWeapon nodes under `Player/Inventory/Weapons`. The proposed branch scans children exposing `IInventoryItemRuntime`, invokes optional Player initialization and adds their identity as carried entries. These scenes are equipped/runtime weapon nodes, not standalone dropped-pickup scenes.
+The current firearm scenes (`scenes/items/pistol.tscn`, `light_rifle.tscn`, `sniper.tscn`) instantiate HitscanWeapon nodes under `Player/Inventory/ItemRuntimes`. The proposed branch scans children exposing `IInventoryItemRuntime`, invokes optional Player initialization and adds their identity as carried entries. These scenes are equipped/runtime weapon nodes, not standalone dropped-pickup scenes.
 
 There is no generic firearm world-pickup object in the integrated baseline. Death-drop and looting belong to the planned firearm lifecycle work, not to the current InventoryItemDefinition or WeaponPresentation.
 

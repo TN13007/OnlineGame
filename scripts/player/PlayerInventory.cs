@@ -72,14 +72,14 @@ public partial class PlayerInventory : Node2D
             return;
         }
 
-        Node2D? weapons = GetNodeOrNull<Node2D>("Weapons");
-        if (weapons is null)
+        Node2D? itemRuntimes = GetNodeOrNull<Node2D>("ItemRuntimes");
+        if (itemRuntimes is null)
         {
-            GD.PushError($"PlayerInventory at {GetPath()} requires a Weapons child.");
+            GD.PushError($"PlayerInventory at {GetPath()} requires an ItemRuntimes child.");
             return;
         }
 
-        foreach (Node child in weapons.GetChildren())
+        foreach (Node child in itemRuntimes.GetChildren())
         {
             if (child is not IInventoryItemRuntime runtime)
             {

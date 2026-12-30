@@ -52,7 +52,7 @@ MatchAvatarManager (owns Avatar lifetime and indexes)
         |     +-- PlayerCamera
         +-- Inventory : PlayerInventory
         |     +-- AimOrigin : PlayerAim
-        |     +-- Weapons : runtime Pistol, LightRifle, Sniper nodes
+        |     +-- ItemRuntimes : runtime item nodes (currently Pistol, LightRifle, Sniper)
         |           each references one authored WeaponDefinition Resource
         |     +-- Four shared slots: firearm instances, stackable items and optional Bomb
         +-- MultiplayerSynchronizer
