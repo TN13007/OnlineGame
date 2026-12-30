@@ -14,8 +14,66 @@ public static class BombGameplayAssertions
         AssertBombRoundOutcomeEvaluator();
         AssertBombObjectiveRuntime();
         AssertBombRoundRuntimeOrdering();
+        AssertBombInteractionInputBuffer();
         await AssertBombSiteScene(runner);
     }
+    private static void AssertBombInteractionInputBuffer()
+    {
+        const ulong timeoutMilliseconds = 350;
+        BombInteractionInputBuffer buffer = new();
+
+        buffer.Refresh(1, 1_000);
+        buffer.Refresh(1, 1_200);
+        buffer.Refresh(2, 1_250);
+        buffer.Refresh(0, 1_250);
+        buffer.Refresh(-1, 1_250);
+
+        if (!buffer.IsHeld(1, 1_450, timeoutMilliseconds)
+            || !buffer.IsHeld(2, 1_600, timeoutMilliseconds)
+            || buffer.IsHeld(0, 1_600, timeoutMilliseconds))
+        {
+            throw new InvalidOperationException(
+                "Interact input refresh, per-Player isolation or invalid MatchPlayerId handling failed.");
+        }
+
+        buffer.Expire(1_600, timeoutMilliseconds);
+        if (buffer.IsHeld(1, 1_600, timeoutMilliseconds)
+            || !buffer.IsHeld(2, 1_600, timeoutMilliseconds))
+        {
+            throw new InvalidOperationException(
+                "Interact input expiry must remove stale entries but preserve the exact timeout boundary.");
+        }
+
+        buffer.Expire(1_601, timeoutMilliseconds);
+        if (buffer.IsHeld(2, 1_601, timeoutMilliseconds))
+        {
+            throw new InvalidOperationException("Interact input remained held after its heartbeat timeout.");
+        }
+
+        buffer.Refresh(3, 2_000);
+        buffer.Refresh(4, 2_000);
+        buffer.Remove(3);
+        if (buffer.IsHeld(3, 2_000, timeoutMilliseconds)
+            || !buffer.IsHeld(4, 2_000, timeoutMilliseconds))
+        {
+            throw new InvalidOperationException("Removing one unavailable/released Player changed another Player's held input.");
+        }
+
+        buffer.Refresh(5, 2_100);
+        buffer.Expire(2_099, timeoutMilliseconds);
+        if (!buffer.IsHeld(5, 2_100, timeoutMilliseconds))
+        {
+            throw new InvalidOperationException("An earlier clock sample incorrectly expired a newer Interact timestamp.");
+        }
+
+        buffer.Clear();
+        if (buffer.IsHeld(4, 2_000, timeoutMilliseconds)
+            || buffer.IsHeld(5, 2_100, timeoutMilliseconds))
+        {
+            throw new InvalidOperationException("Round/session reset did not clear every Interact input state.");
+        }
+    }
+
 private static void AssertBombRoundOutcomeEvaluator()
     {
         BombRoundOutcomeEvaluator evaluator = new();
