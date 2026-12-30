@@ -35,7 +35,7 @@ public partial class NetworkPeerIntegrationTest : Node
             NetworkConnection connection = main.GetNode<NetworkConnection>("NetworkConnection");
             RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
             RoundController roundController = main.GetNode<RoundController>("RoundController");
-            Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
+            Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedCharacters");
 
             if (role == "host")
             {
@@ -226,7 +226,7 @@ public partial class NetworkPeerIntegrationTest : Node
                 && !offlinePlayer.ControlBinding.IsOwnerConnected
                 && !offlinePlayer.GetNode<Polygon2D>("Presentation/Body").Visible
                 && offlinePlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
-                && characterManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out CharacterController? settledOfflineCharacter)
+                && characterManager.TryGetCharacterByMatchPlayerId(teamBMatchPlayerId, out CharacterController? settledOfflineCharacter)
                 && settledOfflineCharacter == offlinePlayer,
             "Round resolving and offline Character becoming fully inactive");
         if (!GodotObject.IsInstanceValid(offlinePlayer)
@@ -235,7 +235,7 @@ public partial class NetworkPeerIntegrationTest : Node
             || offlinePlayer.ControlBinding.IsOwnerConnected
             || offlinePlayer.GetNode<Polygon2D>("Presentation/Body").Visible
             || !offlinePlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
-            || !characterManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out CharacterController? retainedDeadCharacter)
+            || !characterManager.TryGetCharacterByMatchPlayerId(teamBMatchPlayerId, out CharacterController? retainedDeadCharacter)
             || retainedDeadCharacter != offlinePlayer)
         {
             throw new InvalidOperationException(
@@ -255,7 +255,7 @@ public partial class NetworkPeerIntegrationTest : Node
             || offlinePlayer.ControlBinding.IsOwnerConnected
             || !offlinePlayer.GetNode<Polygon2D>("Presentation/Body").Visible
             || offlinePlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
-            || !characterManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out CharacterController? resetOfflineCharacter)
+            || !characterManager.TryGetCharacterByMatchPlayerId(teamBMatchPlayerId, out CharacterController? resetOfflineCharacter)
             || resetOfflineCharacter != offlinePlayer
             || spawnedPlayers.GetChildCount() != 2)
         {
@@ -281,7 +281,7 @@ public partial class NetworkPeerIntegrationTest : Node
             || offlineResumedCharacter.ControlBinding.OwnerPeerId != offlineResumedParticipant.PeerId
             || !offlineResumedCharacter.ControlBinding.IsOwnerConnected
             || !offlineResumedCharacter.IsAlive
-            || !characterManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out CharacterController? resumedMappedCharacter)
+            || !characterManager.TryGetCharacterByMatchPlayerId(teamBMatchPlayerId, out CharacterController? resumedMappedCharacter)
             || resumedMappedCharacter != offlineResumedCharacter
             || !matchController.TryGetMatchPlayerId(offlineResumedParticipant.PeerId, out int offlineResumedMatchPlayerId)
             || offlineResumedMatchPlayerId != teamBMatchPlayerId
@@ -323,7 +323,7 @@ public partial class NetworkPeerIntegrationTest : Node
                 && connectedDeadCharacter.ControlBinding.IsOwnerConnected
                 && !connectedDeadCharacter.GetNode<Polygon2D>("Presentation/Body").Visible
                 && connectedDeadCharacter.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
-                && characterManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out CharacterController? settledConnectedCharacter)
+                && characterManager.TryGetCharacterByMatchPlayerId(teamBMatchPlayerId, out CharacterController? settledConnectedCharacter)
                 && settledConnectedCharacter == connectedDeadCharacter,
             "connected Player elimination and fully inactive Result Character");
         if (!GodotObject.IsInstanceValid(connectedDeadCharacter)
@@ -331,7 +331,7 @@ public partial class NetworkPeerIntegrationTest : Node
             || connectedDeadCharacter.IsAlive
             || !connectedDeadCharacter.ControlBinding.IsOwnerConnected
             || spawnedPlayers.GetChildCount() != 2
-            || !characterManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out CharacterController? p1DeadMappedCharacter)
+            || !characterManager.TryGetCharacterByMatchPlayerId(teamBMatchPlayerId, out CharacterController? p1DeadMappedCharacter)
             || p1DeadMappedCharacter != connectedDeadCharacter)
         {
             throw new InvalidOperationException(
@@ -382,7 +382,7 @@ public partial class NetworkPeerIntegrationTest : Node
             || connectedDeadCharacter.ControlBinding.OwnerPeerId != p1Participant.PeerId
             || !connectedDeadCharacter.ControlBinding.IsOwnerConnected
             || !connectedDeadCharacter.IsAlive
-            || !characterManager.TryGetByMatchPlayerId(teamBMatchPlayerId, out CharacterController? p1ReboundCharacter)
+            || !characterManager.TryGetCharacterByMatchPlayerId(teamBMatchPlayerId, out CharacterController? p1ReboundCharacter)
             || p1ReboundCharacter != connectedDeadCharacter
             || !matchController.TryGetPeerId(teamBMatchPlayerId, out int p1MappedPeer)
             || p1MappedPeer != p1Participant.PeerId)

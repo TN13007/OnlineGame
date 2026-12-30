@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Godot;
 
 /// <summary>
-/// Coordinates Room lifecycle events with Match, Avatar, Round, Bomb, Vision and
+/// Coordinates Room lifecycle events with Match, Character, Round, Bomb, Vision and
 /// feature-network owners. Main constructs this controller; it does not own the workflow.
 /// </summary>
 public sealed class RoomMatchIntegrationController : IDisposable
@@ -195,10 +195,10 @@ public sealed class RoomMatchIntegrationController : IDisposable
             return;
         }
 
-        if (!_characterManager.CreateForMatch(candidateRoster, participants, _resolveSpawnPosition))
+        if (!_characterManager.CreateCharactersForMatch(candidateRoster, participants, _resolveSpawnPosition))
         {
             _hostPlayerVisibility.Clear();
-            _characterManager.ReleaseAll();
+            _characterManager.ReleaseAllCharacters();
             _matchController.ResetSession();
             _roomLobby.CompleteMatchStart(false);
             return;
@@ -207,7 +207,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
         if (!_matchController.CommitMatchStart(candidateRoster))
         {
             _hostPlayerVisibility.Clear();
-            _characterManager.ReleaseAll();
+            _characterManager.ReleaseAllCharacters();
             _matchController.ResetSession();
             _roomLobby.CompleteMatchStart(false);
             return;
@@ -232,7 +232,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
     private void OnMatchEndRequested()
     {
         _hostPlayerVisibility.Clear();
-        _characterManager.ReleaseAll();
+        _characterManager.ReleaseAllCharacters();
         _localVisionAdapter.ClearObserver();
         _matchController.EndMatch();
         _roomLobby.CompleteMatchEnd(true);

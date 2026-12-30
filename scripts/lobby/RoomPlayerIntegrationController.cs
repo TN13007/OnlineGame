@@ -2,7 +2,7 @@ using System;
 using Godot;
 
 /// <summary>
-/// Integrates Room Player reconnect/reservation events with Match identity, Avatar,
+/// Integrates Room Player reconnect/reservation events with Match identity, Character,
 /// Round, Bomb and Host visibility. It does not own any of those systems' state.
 /// </summary>
 public sealed class RoomPlayerIntegrationController : IDisposable
@@ -82,10 +82,10 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         if (_matchController.TryGetMatchPlayerId(peerId, out int matchPlayerId))
         {
             Vector2 lastPosition = Vector2.Zero;
-            if (_characterManager.TryGetByPeerId(peerId, out CharacterController? avatar)
-                && avatar is not null)
+            if (_characterManager.TryGetCharacterByPeerId(peerId, out CharacterController? character)
+                && character is not null)
             {
-                lastPosition = avatar.GlobalPosition;
+                lastPosition = character.GlobalPosition;
             }
 
             _bombModeController.NotifyParticipantUnavailable(matchPlayerId, lastPosition);
@@ -97,11 +97,11 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         bool playerReserved = _roomLobby.RemovePeer(peerId);
         if (playerReserved)
         {
-            _characterManager.SuspendByPeerId(peerId);
+            _characterManager.SuspendCharacterByPeerId(peerId);
         }
         else
         {
-            _characterManager.ReleaseByPeerId(peerId);
+            _characterManager.ReleaseCharacterByPeerId(peerId);
         }
     }
 
@@ -121,19 +121,19 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         _hostPlayerVisibility.RemovePeer(previousPeerId);
         _hostPlayerVisibility.RemovePeer(newPeerId);
         if (!_matchController.TryGetMatchPlayerId(previousPeerId, out int matchPlayerId)
-            || !_characterManager.TryGetByMatchPlayerId(matchPlayerId, out _)
+            || !_characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out _)
             || !_matchController.TryRebindPeerId(previousPeerId, newPeerId))
         {
             GD.PushError(
-                $"[Match][Host] Could not rebind the reserved MatchPlayer {previousPeerId} -> {newPeerId}; its Avatar or identity binding is missing.");
+                $"[Match][Host] Could not rebind the reserved MatchPlayer {previousPeerId} -> {newPeerId}; its Character or identity binding is missing.");
             return;
         }
 
-        // The same Avatar is rebound even when the Player was eliminated; Player Domain state blocks gameplay.
-        if (!_characterManager.TryRebind(matchPlayerId, newPeerId, ownerConnected: true))
+        // The same Character is rebound even when the Player was eliminated; Player Domain state blocks gameplay.
+        if (!_characterManager.TryRebindCharacter(matchPlayerId, newPeerId, ownerConnected: true))
         {
             GD.PushError(
-                $"[Match][Host] MatchPlayerId {matchPlayerId} could not rebind its existing Avatar to PeerId {newPeerId}.");
+                $"[Match][Host] MatchPlayerId {matchPlayerId} could not rebind its existing Character to PeerId {newPeerId}.");
         }
         else
         {
@@ -148,7 +148,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
             || !_roomLobby.IsMatchActive
             || !_matchController.TryGetMatchPlayerId(peerId, out int matchPlayerId))
         {
-            _characterManager.ReleaseByPeerId(peerId);
+            _characterManager.ReleaseCharacterByPeerId(peerId);
             return;
         }
 
@@ -157,7 +157,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
             return;
         }
 
-        if (_characterManager.TryGetByMatchPlayerId(matchPlayerId, out CharacterController? player)
+        if (_characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? player)
             && player is not null)
         {
             _bombModeController.NotifyParticipantUnavailable(matchPlayerId, player.GlobalPosition);
@@ -165,7 +165,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
 
         _bombNetwork.ForgetPeer(peerId);
         // Release before Round can synchronously resolve Combat and end the Match.
-        _characterManager.ReleaseMatchPlayer(matchPlayerId);
+        _characterManager.ReleaseCharacterForMatchPlayer(matchPlayerId);
         _roundController.TryMarkEliminated(matchPlayerId);
         _roomLobby.RefreshEliminationPresentation();
     }

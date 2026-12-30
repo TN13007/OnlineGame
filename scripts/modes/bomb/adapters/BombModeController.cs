@@ -6,7 +6,7 @@ using NumericsVector2 = System.Numerics.Vector2;
 
 /// <summary>
 /// Host-side Godot adapter that feeds trusted Player and Arena facts into the engine-independent
-/// Bomb/Round runtimes. It owns no Avatar or network identity; stable MatchPlayerIds stay internal.
+/// Bomb/Round runtimes. It owns no Character or network identity; stable MatchPlayerIds stay internal.
 /// </summary>
 public partial class BombModeController : Node
 {
@@ -184,7 +184,7 @@ public partial class BombModeController : Node
 
     /// <summary>
     /// Clears an actor's input and immediately cancels their active objective interaction.
-    /// Call before releasing a forfeited Avatar; normal disconnects keep the Avatar alive.
+    /// Call before releasing a forfeited Character; normal disconnects keep the Character alive.
     /// </summary>
     public void NotifyParticipantUnavailable(int matchPlayerId, Vector2 lastAuthoritativePosition)
     {
@@ -196,7 +196,7 @@ public partial class BombModeController : Node
 
         if (_objective.State.CarrierMatchPlayerId == matchPlayerId
             && _characterManager is not null
-            && _characterManager.TryGetByMatchPlayerId(matchPlayerId, out CharacterController? carrier)
+            && _characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? carrier)
             && carrier is not null)
         {
             _worldObject?.SuppressPickupUntilExit(carrier);
@@ -412,7 +412,7 @@ public partial class BombModeController : Node
         {
             int matchPlayerId = matchPlayer.MatchPlayerId;
             if (roster.IsForfeited(matchPlayerId)
-                || !characterManager.TryGetByMatchPlayerId(matchPlayerId, out CharacterController? player)
+                || !characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? player)
                 || player is null)
             {
                 continue;
@@ -493,7 +493,7 @@ public partial class BombModeController : Node
             || _objective?.State.Phase != BombObjectivePhase.Dropped
             || _characterManager is null
             || !_characterManager.TryGetMatchPlayerId(player, out int matchPlayerId)
-            || !_characterManager.TryGetByMatchPlayerId(matchPlayerId, out CharacterController? registered)
+            || !_characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? registered)
             || registered != player)
         {
             return;
@@ -518,7 +518,7 @@ public partial class BombModeController : Node
             || _objective is null
             || _characterManager is null
             || _objective.State.CarrierMatchPlayerId != matchPlayerId
-            || !_characterManager.TryGetByMatchPlayerId(matchPlayerId, out CharacterController? player)
+            || !_characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? player)
             || player is null
             || !player.IsAlive
             || !player.ControlBinding.IsOwnerConnected
@@ -548,7 +548,7 @@ public partial class BombModeController : Node
             return;
         }
 
-        foreach (CharacterController player in _characterManager.Avatars)
+        foreach (CharacterController player in _characterManager.Characters)
         {
             if (GodotObject.IsInstanceValid(player))
             {
@@ -577,7 +577,7 @@ public partial class BombModeController : Node
             return;
         }
 
-        foreach (CharacterController player in _characterManager.Avatars)
+        foreach (CharacterController player in _characterManager.Characters)
         {
             if (GodotObject.IsInstanceValid(player))
             {

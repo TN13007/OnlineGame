@@ -150,7 +150,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
             _hostVisibility = _main.GetNode<HostPlayerVisibilityCoordinator>("HostPlayerVisibility");
             _networkConnection = _main.GetNode<NetworkConnection>("NetworkConnection");
             _arenaRoot = _main.GetNode<Node2D>("TestArena");
-            _spawnedPlayers = _main.GetNode<Node2D>("TestArena/SpawnedPlayers");
+            _spawnedPlayers = _main.GetNode<Node2D>("TestArena/SpawnedCharacters");
 
             Button hostButton = _main.GetNode<Button>(
                 "CanvasLayer/SessionPanel/Layout/HostButton");
@@ -280,7 +280,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
             .ToList();
         MatchRoster candidateRoster = MatchRoster.CreateCandidate(seeds);
 
-        if (!_characterManager.CreateForMatch(
+        if (!_characterManager.CreateCharactersForMatch(
             candidateRoster,
             participants,
             ResolveSpawnPosition))
@@ -1086,7 +1086,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
     private void CleanupScenario()
     {
         _hostVisibility.Clear();
-        _characterManager.ReleaseAll();
+        _characterManager.ReleaseAllCharacters();
         if (_characterManager.CharacterCount != 0)
         {
             throw new InvalidOperationException(
@@ -1178,7 +1178,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
 
         if (_characterManager is not null && GodotObject.IsInstanceValid(_characterManager))
         {
-            _characterManager.ReleaseAll();
+            _characterManager.ReleaseAllCharacters();
         }
 
         if (_networkConnection is not null && GodotObject.IsInstanceValid(_networkConnection))

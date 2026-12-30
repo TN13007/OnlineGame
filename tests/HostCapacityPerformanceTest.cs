@@ -87,7 +87,7 @@ public partial class HostCapacityPerformanceTest : Node
         NetworkConnection connection = main.GetNode<NetworkConnection>("NetworkConnection");
         RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
         RoundController roundController = main.GetNode<RoundController>("RoundController");
-        Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
+        Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedCharacters");
         CharacterMovementNetwork movementNetwork = main.GetNode<CharacterMovementNetwork>("CharacterMovementNetwork");
 
         Godot.MultiplayerApi.PeerDisconnectedEventHandler peerDisconnected = peerId =>
@@ -242,7 +242,7 @@ public partial class HostCapacityPerformanceTest : Node
         NetworkConnection connection = main.GetNode<NetworkConnection>("NetworkConnection");
         RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
         RoundController roundController = main.GetNode<RoundController>("RoundController");
-        Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
+        Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedCharacters");
         CharacterMovementNetwork movementNetwork = main.GetNode<CharacterMovementNetwork>("CharacterMovementNetwork");
 
         OptionButton roleOption = main.GetNode<OptionButton>("CanvasLayer/SessionPanel/Layout/JoinRoleOption");

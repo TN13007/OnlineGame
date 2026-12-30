@@ -43,7 +43,7 @@ public partial class VisualSmokeTest : Node
             Button endMatchButton = main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/EndMatchButton");
             Control spectatorMenuControls = main.GetNode<Control>(
                 "CanvasLayer/EscapeMenu/Layout/SpectatorControls");
-            Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
+            Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedCharacters");
             Button leaveRoomButton = main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/LeaveRoomButton");
             RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
             PanelContainer lobbyPanel = main.GetNode<PanelContainer>(

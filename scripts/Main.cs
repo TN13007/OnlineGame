@@ -135,7 +135,7 @@ public partial class Main : Node2D
         }
 
         _characterManager.Initialize(playerScene, playerSpawner, spawnedPlayers, MaximumPlayersPerTeam);
-        _characterManager.AvatarChanged += OnAvatarChanged;
+        _characterManager.CharacterChanged += OnCharacterChanged;
         _characterManager.PlayerCameraActiveChanged += OnPlayerCameraActiveChanged;
         _characterManager.PlayerInputUpdated += OnPlayerInputUpdated;
         _characterManager.PlayerShotRequested += OnPlayerShotRequested;
@@ -273,7 +273,7 @@ public partial class Main : Node2D
 
         if (_characterManager is not null)
         {
-            _characterManager.AvatarChanged -= OnAvatarChanged;
+            _characterManager.CharacterChanged -= OnCharacterChanged;
             _characterManager.PlayerCameraActiveChanged -= OnPlayerCameraActiveChanged;
             _characterManager.PlayerInputUpdated -= OnPlayerInputUpdated;
             _characterManager.PlayerShotRequested -= OnPlayerShotRequested;
@@ -424,7 +424,7 @@ public partial class Main : Node2D
         SetStatus(message);
     }
 
-    private void OnAvatarChanged()
+    private void OnCharacterChanged()
     {
         _roomLobby?.RefreshPresentation();
         RefreshSpectatorCamera();
@@ -584,14 +584,14 @@ public partial class Main : Node2D
             }
 
             Vector2 spawnPosition = GetSpawnPoint(matchPlayer.Team, matchPlayer.Slot).Position;
-            if (!_characterManager.ResetForRound(
+            if (!_characterManager.ResetCharacterForRound(
                 matchPlayer.MatchPlayerId,
                 matchPlayer.Team,
                 spawnPosition,
                 participant.IsConnected))
             {
                 GD.PushError(
-                    $"[Round][Host] Prepare could not reset the existing Avatar for MatchPlayerId {matchPlayer.MatchPlayerId}.");
+                    $"[Round][Host] Prepare could not reset the existing Character for MatchPlayerId {matchPlayer.MatchPlayerId}.");
             }
         }
 
@@ -785,11 +785,11 @@ public partial class Main : Node2D
     private void RefreshMatchHud()
     {
         CharacterController? localPlayer = null;
-        foreach (CharacterController avatar in _characterManager.Avatars)
+        foreach (CharacterController character in _characterManager.Characters)
         {
-            if (avatar.ControlBinding.IsLocalOwner)
+            if (character.ControlBinding.IsLocalOwner)
             {
-                localPlayer = avatar;
+                localPlayer = character;
                 break;
             }
         }
@@ -913,9 +913,9 @@ public partial class Main : Node2D
 
     private void SetLocalGameplayInputSuspended(bool suspended)
     {
-        foreach (CharacterController avatar in _characterManager.Avatars)
+        foreach (CharacterController character in _characterManager.Characters)
         {
-            avatar.SetLocalInputSuspended(suspended);
+            character.SetLocalInputSuspended(suspended);
         }
     }
 

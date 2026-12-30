@@ -127,12 +127,12 @@ public partial class SpectatingE2ETest : Node
                     player.Name, player.GetInstanceId(), owner, player.IsAlive,
                     player.ControlBinding.IsOwnerConnected, camera.Enabled,
                     camera.Enabled && camera.IsCurrent(),
-                    registry.TryGetByPeerId(owner, out CharacterController? found) && found == player);
+                    registry.TryGetCharacterByPeerId(owner, out CharacterController? found) && found == player);
             }).ToList();
             List<int> registeredProbes = ReadOrEmpty("probes")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(int.Parse)
-                .Where(probe => registry.TryGetByPeerId(probe, out _))
+                .Where(probe => registry.TryGetCharacterByPeerId(probe, out _))
                 .ToList();
             Publish($"report-{index}", JsonSerializer.Serialize(new Report(
                 peer, peer != 0, peer != 0 && lobby.IsLocalEliminatedPlayer(), registry.CharacterCount,
@@ -269,8 +269,8 @@ public partial class SpectatingE2ETest : Node
 
         // 5: identity and registry, each checked on its own.
         Require(IsInstanceValid(second) && second.GetInstanceId() == hostInstance && second.IsInsideTree(), "Host: same node in tree");
-        Require(registry.TryGetByPeerId(newPeer, out CharacterController? rebound) && rebound == second, "Host: registry finds new PeerId");
-        Require(!registry.TryGetByPeerId(secondPeer, out _), "Host: old PeerId removed from registry");
+        Require(registry.TryGetCharacterByPeerId(newPeer, out CharacterController? rebound) && rebound == second, "Host: registry finds new PeerId");
+        Require(!registry.TryGetCharacterByPeerId(secondPeer, out _), "Host: old PeerId removed from registry");
         Require(!match.TryGetMatchPlayerId(secondPeer, out _), "Host: old PeerId removed from roster");
         Require(SpawnedCharacters().Count() == 6 && registry.CharacterCount == 6, "Host: no duplicate Character");
 
@@ -333,10 +333,10 @@ public partial class SpectatingE2ETest : Node
     private static Character Find(Report report, string name) => report.Characters.Single(a => a.Name == name);
 
     private IEnumerable<CharacterController> SpawnedCharacters() =>
-        _main.GetNode("TestArena/SpawnedPlayers").GetChildren().OfType<CharacterController>();
+        _main.GetNode("TestArena/SpawnedCharacters").GetChildren().OfType<CharacterController>();
 
     private static CharacterController CharacterOf(MatchCharacterManager registry, int peer) =>
-        registry.TryGetByPeerId(peer, out CharacterController? player) && player is not null
+        registry.TryGetCharacterByPeerId(peer, out CharacterController? player) && player is not null
             ? player
             : throw new InvalidOperationException($"No Character for PeerId {peer}.");
 

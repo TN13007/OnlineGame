@@ -450,7 +450,7 @@ private static async Task AssertBombSiteScene(Node runner)
             PackedScene playerScene = GD.Load<PackedScene>("res://scenes/player/player.tscn")
                 ?? throw new InvalidOperationException("Could not load the Player scene for Bomb Site overlap testing.");
             CharacterController player = playerScene.Instantiate<CharacterController>();
-            arena.GetNode<Node2D>("SpawnedPlayers").AddChild(player);
+            arena.GetNode<Node2D>("SpawnedCharacters").AddChild(player);
 
             player.GlobalPosition = siteA.GlobalPosition;
             await runner.ToSignal(runner.GetTree(), SceneTree.SignalName.PhysicsFrame);

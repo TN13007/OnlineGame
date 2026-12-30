@@ -4,7 +4,7 @@ using System.Linq;
 using Godot;
 
 /// <summary>
-/// Coordinates Room role/eligibility with Avatar cameras and Host visibility targets.
+/// Coordinates Room role/eligibility with Character cameras and Host visibility targets.
 /// Main keeps only the stable RPC endpoint wrapper for the existing Main node path.
 /// </summary>
 public sealed class RoomSpectatorIntegrationController : IDisposable
@@ -81,7 +81,7 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
             _spectatorTargetPeerId = availableTargets[0];
         }
 
-        foreach (CharacterController player in _characterManager.Avatars)
+        foreach (CharacterController player in _characterManager.Characters)
         {
             if (GodotObject.IsInstanceValid(player))
             {
@@ -158,7 +158,7 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
 
     private void DisableSpectatorCameras()
     {
-        foreach (CharacterController player in _characterManager.Avatars)
+        foreach (CharacterController player in _characterManager.Characters)
         {
             if (GodotObject.IsInstanceValid(player))
             {

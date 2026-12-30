@@ -84,7 +84,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 "CanvasLayer/SessionPanel/Layout/DisconnectButton");
             Label status = main.GetNode<Label>(
                 "CanvasLayer/SessionPanel/Layout/SessionStatus");
-            Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
+            Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedCharacters");
             GameState gameState = main.GetNode<GameState>("GameState");
             RoundController roundController = main.GetNode<RoundController>("RoundController");
             RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
@@ -496,7 +496,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     if (!match.IsForfeited(forfeitedMatchPlayerId)
                         || match.TryGetPeerId(forfeitedMatchPlayerId, out _)
                         || characterManager.CharacterCount != 0
-                        || characterManager.TryGetByMatchPlayerId(forfeitedMatchPlayerId, out _)
+                        || characterManager.TryGetCharacterByMatchPlayerId(forfeitedMatchPlayerId, out _)
                         || !roundController.IsEliminated(forfeitedMatchPlayerId))
                     {
                         throw new InvalidOperationException(
@@ -709,7 +709,7 @@ public partial class NetworkSessionLifecycleTest : Node
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             AssertSessionDestroyed(
                 replacementMain,
-                replacementMain.GetNode<Node>("TestArena/SpawnedPlayers"),
+                replacementMain.GetNode<Node>("TestArena/SpawnedCharacters"),
                 replacementStatus,
                 replacementMain.GetNode<RoundController>("RoundController"));
 
@@ -1540,14 +1540,14 @@ public partial class NetworkSessionLifecycleTest : Node
 
         try
         {
-            if (!manager.TryGetByPeerId(originalPeerId, out CharacterController? initial)
+            if (!manager.TryGetCharacterByPeerId(originalPeerId, out CharacterController? initial)
                 || initial != player)
             {
                 throw new InvalidOperationException("MatchCharacterManager did not index the initial PeerId.");
             }
 
             player.ControlBinding.IsOwnerConnected = false;
-            if (!manager.TryGetByPeerId(originalPeerId, out CharacterController? reserved)
+            if (!manager.TryGetCharacterByPeerId(originalPeerId, out CharacterController? reserved)
                 || reserved != player
                 || manager.ResolveCharacter(originalPeerId) is not null)
             {
@@ -1557,21 +1557,21 @@ public partial class NetworkSessionLifecycleTest : Node
             player.ControlBinding.IsOwnerConnected = true;
 
             player.ControlBinding.OwnerPeerId = reboundPeerId;
-            if (manager.TryGetByPeerId(originalPeerId, out _)
-                || !manager.TryGetByPeerId(reboundPeerId, out CharacterController? rebound)
+            if (manager.TryGetCharacterByPeerId(originalPeerId, out _)
+                || !manager.TryGetCharacterByPeerId(reboundPeerId, out CharacterController? rebound)
                 || rebound != player)
             {
                 throw new InvalidOperationException("OwnerPeerId change did not update the manager's derived PeerId index.");
             }
 
             player.ControlBinding.OwnerPeerId = 0;
-            if (manager.TryGetByPeerId(reboundPeerId, out _))
+            if (manager.TryGetCharacterByPeerId(reboundPeerId, out _))
             {
                 throw new InvalidOperationException("An unowned Character remained addressable by PeerId.");
             }
 
             player.ControlBinding.OwnerPeerId = originalPeerId;
-            if (!manager.TryGetByPeerId(originalPeerId, out CharacterController? restored)
+            if (!manager.TryGetCharacterByPeerId(originalPeerId, out CharacterController? restored)
                 || restored != player)
             {
                 throw new InvalidOperationException("Restoring a positive PeerId did not restore the derived index.");
