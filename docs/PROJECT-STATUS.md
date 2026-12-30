@@ -2,7 +2,7 @@
 
 **Reviewed:** 2026-12-30  
 **Integrated baseline:** `main` at `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc`.  
-**Main CI:** [Godot C# CI run #52695004818](https://github.com/TN13007/OnlineGame/actions/runs/52695004818) — pending on this baseline at the time of this update.  
+**Main CI:** [Godot C# CI run #52695004818](https://github.com/TN13007/OnlineGame/actions/runs/52695004818) — Full suite passed on exact baseline `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc`.  
 **Latest economy integration:** [PR #100](https://github.com/TN13007/OnlineGame/pull/100) merged as the current baseline; Match-scoped wallets, rewards, settlement and private balance projection are integrated.  
 **Latest merged gameplay-design follow-up:** [PR #99](https://github.com/TN13007/OnlineGame/pull/99) — exploratory 2v2 balance simulation and approved v1 combat baseline documentation.
 
