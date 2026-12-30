@@ -65,7 +65,7 @@ script = ExtResource("3_combat_network")
 script = ExtResource("7_network_connection")
 
 [node name="CharacterMovementNetwork" type="Node" parent="."]
-script = ExtResource("8_player_movement_network")
+script = ExtResource("8_character_movement_network")
 
 [node name="GameState" type="Node" parent="."]
 script = ExtResource("6_game_state")
@@ -87,7 +87,7 @@ script = ExtResource("12_bomb_network")
 script = ExtResource("13_bomb_mode")
 
 [node name="CharacterInventoryNetwork" type="Node" parent="."]
-script = ExtResource("14_inventory_network")
+script = ExtResource("14_character_inventory_network")
 
 [node name="MatchEconomyNetwork" type="Node" parent="."]
 script = ExtResource("20_economy_network")
