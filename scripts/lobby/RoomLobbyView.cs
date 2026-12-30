@@ -181,7 +181,13 @@ public sealed class RoomLobbyView
         _nextSpectatorButton = null!;
     }
 
-    public void SetPanelVisible(bool visible) => _panel.Visible = visible;
+    public void SetPanelVisible(bool visible)
+    {
+        if (_initialized)
+        {
+            _panel.Visible = visible;
+        }
+    }
     public void SetStatus(string message) => _statusLabel.Text = message;
     public void SetEditingConfiguration(bool editing) => _isEditingConfiguration = editing;
 
