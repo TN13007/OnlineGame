@@ -88,7 +88,7 @@ public partial class HostCapacityPerformanceTest : Node
         RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
         RoundController roundController = main.GetNode<RoundController>("RoundController");
         Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
-        PlayerMovementNetwork movementNetwork = main.GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
+        CharacterMovementNetwork movementNetwork = main.GetNode<CharacterMovementNetwork>("CharacterMovementNetwork");
 
         Godot.MultiplayerApi.PeerDisconnectedEventHandler peerDisconnected = peerId =>
         {
@@ -125,13 +125,13 @@ public partial class HostCapacityPerformanceTest : Node
             await WaitUntil(
                 () => roomLobby.IsMatchActive
                     && roundController.CurrentPhase == GameState.RoundPhase.Combat
-                    && spawnedPlayers.GetChildren().OfType<PlayerController>().Count() == _expectedPlayers,
-                "all Player Avatars spawning and Match entering Combat",
+                    && spawnedPlayers.GetChildren().OfType<CharacterController>().Count() == _expectedPlayers,
+                "all Player Characters spawning and Match entering Combat",
                 timeoutMilliseconds: 90_000);
             AssertRoomCounts(main, roomLobby, expectedConnectedPeers: _expectedRemoteClients);
 
-            PlayerController hostPlayer = FindLocalPlayer(spawnedPlayers)
-                ?? throw new InvalidOperationException("The Host's own Player Avatar was not spawned.");
+            CharacterController hostPlayer = FindLocalPlayer(spawnedPlayers)
+                ?? throw new InvalidOperationException("The Host's own Player Character was not spawned.");
             WriteMarker("match-ready");
             GD.Print(
                 $"CAPACITY_MATCH_READY participants={roomLobby.GetParticipantSnapshot().Count} " +
@@ -175,7 +175,7 @@ public partial class HostCapacityPerformanceTest : Node
                     connectedRemotePeerIds = actualPeerIds,
                     players = actualParticipants.Count(participant => participant.Role == RoomRoles.Player),
                     spectators = actualParticipants.Count(participant => participant.Role == RoomRoles.Spectator),
-                    spawnedPlayerAvatars = spawnedPlayers.GetChildren().OfType<PlayerController>().Count()
+                    spawnedPlayerCharacters = spawnedPlayers.GetChildren().OfType<CharacterController>().Count()
                 },
                 runtime = new
                 {
@@ -243,7 +243,7 @@ public partial class HostCapacityPerformanceTest : Node
         RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
         RoundController roundController = main.GetNode<RoundController>("RoundController");
         Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
-        PlayerMovementNetwork movementNetwork = main.GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
+        CharacterMovementNetwork movementNetwork = main.GetNode<CharacterMovementNetwork>("CharacterMovementNetwork");
 
         OptionButton roleOption = main.GetNode<OptionButton>("CanvasLayer/SessionPanel/Layout/JoinRoleOption");
         roleOption.Select(_participantRole == RoomRoles.Spectator ? 1 : 0);
@@ -272,12 +272,12 @@ public partial class HostCapacityPerformanceTest : Node
                 && roundController.CurrentPhase == GameState.RoundPhase.Combat
                 && (_participantRole == RoomRoles.Spectator
                     || FindLocalPlayer(spawnedPlayers) is not null),
-            "Client receiving Match start, Combat phase and its owned Avatar",
+            "Client receiving Match start, Combat phase and its owned Character",
             timeoutMilliseconds: 120_000);
-        PlayerController? localPlayer = FindLocalPlayer(spawnedPlayers);
+        CharacterController? localPlayer = FindLocalPlayer(spawnedPlayers);
         if (_participantRole == RoomRoles.Player && localPlayer is null)
         {
-            throw new InvalidOperationException($"Player Client {_clientId} did not receive its own Avatar.");
+            throw new InvalidOperationException($"Player Client {_clientId} did not receive its own Character.");
         }
         if (_participantRole == RoomRoles.Spectator && !roomLobby.IsLocalSpectator())
         {
@@ -313,8 +313,8 @@ public partial class HostCapacityPerformanceTest : Node
 
     private async Task RunMovementWarmup(
         Node main,
-        PlayerMovementNetwork movementNetwork,
-        PlayerController hostPlayer,
+        CharacterMovementNetwork movementNetwork,
+        CharacterController hostPlayer,
         RoomLobby roomLobby,
         NetworkConnection connection)
     {
@@ -336,8 +336,8 @@ public partial class HostCapacityPerformanceTest : Node
 
     private async Task<Dictionary<string, object>> MeasureHost(
         Node main,
-        PlayerMovementNetwork movementNetwork,
-        PlayerController hostPlayer,
+        CharacterMovementNetwork movementNetwork,
+        CharacterController hostPlayer,
         RoomLobby roomLobby,
         NetworkConnection connection,
         ENetConnection enetHost)
@@ -546,9 +546,9 @@ public partial class HostCapacityPerformanceTest : Node
 
     private async Task DriveClientUntilComplete(
         Node main,
-        PlayerMovementNetwork movementNetwork,
+        CharacterMovementNetwork movementNetwork,
         NetworkConnection connection,
-        PlayerController? localPlayer)
+        CharacterController? localPlayer)
     {
         ulong nextInputAt = Time.GetTicksUsec();
         ulong measurementStartUsec = 0;
@@ -592,8 +592,8 @@ public partial class HostCapacityPerformanceTest : Node
     }
 
     private void SendMovementInput(
-        PlayerMovementNetwork movementNetwork,
-        PlayerController player,
+        CharacterMovementNetwork movementNetwork,
+        CharacterController player,
         ref ulong nextInputAt,
         ref float targetRotation)
     {
@@ -637,9 +637,9 @@ public partial class HostCapacityPerformanceTest : Node
         }
     }
 
-    private static PlayerController? FindLocalPlayer(Node spawnedPlayers)
+    private static CharacterController? FindLocalPlayer(Node spawnedPlayers)
     {
-        return spawnedPlayers.GetChildren().OfType<PlayerController>()
+        return spawnedPlayers.GetChildren().OfType<CharacterController>()
             .FirstOrDefault(player =>
                 GodotObject.IsInstanceValid(player)
                 && player.IsInsideTree()

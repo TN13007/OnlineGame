@@ -184,7 +184,7 @@ public partial class VisualSmokeTest : Node
 
             startMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
             await WaitForFrames(2);
-            PlayerController localPlayer = spawnedPlayers.GetChild(0) as PlayerController
+            CharacterController localPlayer = spawnedPlayers.GetChild(0) as CharacterController
                 ?? throw new InvalidOperationException("Visual Match did not spawn its local Player.");
             Label overheadHealth = localPlayer.GetNode<Label>("Presentation/HealthLabel");
             if (!roomLobby.IsMatchActive || sessionPanel.Visible || lobbyPanel.Visible
@@ -204,7 +204,7 @@ public partial class VisualSmokeTest : Node
             await WaitForFrames(ScreenshotSettleFrames);
             CaptureScreenshot("06-match-minimal-hud");
 
-            main.GetNode<PlayerInventoryNetwork>("PlayerInventoryNetwork")
+            main.GetNode<CharacterInventoryNetwork>("CharacterInventoryNetwork")
                 .SubmitSelection(localPlayer, "starting_dagger");
             await WaitForFrames(2);
             if (localPlayer.Inventory.SelectedItemInstanceId != "starting_dagger"

@@ -7,7 +7,7 @@ using Godot;
 /// </summary>
 public partial class PlayerLocalViewAdapter : Node
 {
-    private PlayerController? _player;
+    private CharacterController? _player;
     private PlayerControlBinding? _binding;
     private Camera2D? _camera;
     private bool _spectatorCameraActive;
@@ -22,7 +22,7 @@ public partial class PlayerLocalViewAdapter : Node
 
     public override void _Ready()
     {
-        _player = GetParent<PlayerController>();
+        _player = GetParent<CharacterController>();
         _binding = GetParent().GetNode<PlayerControlBinding>("ControlBinding");
         _camera = GetNode<Camera2D>("PlayerCamera");
         _binding.BindingChanged += OnBindingChanged;

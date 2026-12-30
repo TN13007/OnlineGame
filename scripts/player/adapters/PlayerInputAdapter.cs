@@ -10,10 +10,10 @@ public partial class PlayerInputAdapter : Node
     [Export(PropertyHint.Range, "0.001, 1.0, 0.001")]
     public float RotationSpeedDegreesPerPixel { get; set; } = 0.05f;
 
-    private PlayerController? _player;
+    private CharacterController? _player;
     private PlayerControlBinding? _binding;
-    private PlayerAim? _aim;
-    private PlayerInventory? _inventory;
+    private CharacterAim? _aim;
+    private CharacterInventory? _inventory;
     private bool _captureRequested;
     private bool _ownsLocalInput;
     private bool _inputSuspended;
@@ -37,10 +37,10 @@ public partial class PlayerInputAdapter : Node
 
     public override void _Ready()
     {
-        _player = GetParent<PlayerController>();
+        _player = GetParent<CharacterController>();
         _binding = GetParent().GetNode<PlayerControlBinding>("ControlBinding");
-        _aim = GetParent().GetNode<PlayerAim>("Inventory/AimOrigin");
-        _inventory = GetParent().GetNode<PlayerInventory>("Inventory");
+        _aim = GetParent().GetNode<CharacterAim>("Inventory/AimOrigin");
+        _inventory = GetParent().GetNode<CharacterInventory>("Inventory");
         _inputSuspended = _player.IsLocalInputSuspended;
         _requestedRotation = _player.Rotation;
         _binding.BindingChanged += OnBindingChanged;

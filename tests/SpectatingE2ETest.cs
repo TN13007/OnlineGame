@@ -15,13 +15,13 @@ public partial class SpectatingE2ETest : Node
     private const int ClientCount = 5;
     private const ulong StepTimeoutMilliseconds = 15_000;
 
-    private sealed record Avatar(
+    private sealed record Character(
         string Name, ulong InstanceId, int Owner, bool Alive, bool OwnerConnected,
         bool CameraEnabled, bool CameraCurrent, bool RegistryResolvesToNode);
 
     private sealed record Report(
         int Peer, bool Connected, bool Eliminated, int RegistryCount,
-        List<Avatar> Avatars, List<int> RegisteredProbes, int Commands);
+        List<Character> Characters, List<int> RegisteredProbes, int Commands);
 
     private Node _main = null!;
     private string _directory = string.Empty;
@@ -76,7 +76,7 @@ public partial class SpectatingE2ETest : Node
     {
         NetworkConnection connection = _main.GetNode<NetworkConnection>("NetworkConnection");
         RoomLobby lobby = _main.GetNode<RoomLobby>("RoomLobby");
-        MatchAvatarManager registry = _main.GetNode<MatchAvatarManager>("MatchAvatarManager");
+        MatchCharacterManager registry = _main.GetNode<MatchCharacterManager>("MatchCharacterManager");
         PressJoin();
 
         int commands = 0;
@@ -119,15 +119,15 @@ public partial class SpectatingE2ETest : Node
             }
 
             int peer = connection.IsConnectionEstablished ? Multiplayer.GetUniqueId() : 0;
-            List<Avatar> avatars = SpawnedAvatars().Select(player =>
+            List<Character> characters = SpawnedCharacters().Select(player =>
             {
                 Camera2D camera = player.GetNode<Camera2D>("LocalView/PlayerCamera");
                 int owner = player.ControlBinding.OwnerPeerId;
-                return new Avatar(
+                return new Character(
                     player.Name, player.GetInstanceId(), owner, player.IsAlive,
                     player.ControlBinding.IsOwnerConnected, camera.Enabled,
                     camera.Enabled && camera.IsCurrent(),
-                    registry.TryGetByPeerId(owner, out PlayerController? found) && found == player);
+                    registry.TryGetByPeerId(owner, out CharacterController? found) && found == player);
             }).ToList();
             List<int> registeredProbes = ReadOrEmpty("probes")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries)
@@ -135,8 +135,8 @@ public partial class SpectatingE2ETest : Node
                 .Where(probe => registry.TryGetByPeerId(probe, out _))
                 .ToList();
             Publish($"report-{index}", JsonSerializer.Serialize(new Report(
-                peer, peer != 0, peer != 0 && lobby.IsLocalEliminatedPlayer(), registry.AvatarCount,
-                avatars, registeredProbes, commands)));
+                peer, peer != 0, peer != 0 && lobby.IsLocalEliminatedPlayer(), registry.CharacterCount,
+                characters, registeredProbes, commands)));
             await NextFrame();
         }
     }
@@ -147,7 +147,7 @@ public partial class SpectatingE2ETest : Node
         RoomLobby lobby = _main.GetNode<RoomLobby>("RoomLobby");
         RoundController round = _main.GetNode<RoundController>("RoundController");
         MatchController match = _main.GetNode<MatchController>("MatchController");
-        MatchAvatarManager registry = _main.GetNode<MatchAvatarManager>("MatchAvatarManager");
+        MatchCharacterManager registry = _main.GetNode<MatchCharacterManager>("MatchCharacterManager");
 
         Press("CanvasLayer/SessionPanel/Layout/HostButton");
         await WaitUntil(() => connection.IsServer && lobby.IsSessionActive, "host startup");
@@ -164,8 +164,8 @@ public partial class SpectatingE2ETest : Node
         await NextFrame();
         Press("RoomLobby/LobbyPanel/Layout/Actions/HostActions/MatchActions/StartMatchButton");
         await WaitUntil(
-            () => round.CurrentPhase == GameState.RoundPhase.Combat && SpawnedAvatars().Count() == 6,
-            "six Avatars in Combat");
+            () => round.CurrentPhase == GameState.RoundPhase.Combat && SpawnedCharacters().Count() == 6,
+            "six Characters in Combat");
 
         Dictionary<int, int> clientByPeer = new();
         await WaitUntil(
@@ -174,7 +174,7 @@ public partial class SpectatingE2ETest : Node
                 for (int index = 0; index < ClientCount; index++)
                 {
                     Report? report = TryReport(index);
-                    if (report is null || report.Peer == 0 || report.Avatars.Count < 3)
+                    if (report is null || report.Peer == 0 || report.Characters.Count < 3)
                     {
                         return false;
                     }
@@ -201,32 +201,32 @@ public partial class SpectatingE2ETest : Node
         int observer = clientByPeer[observerPeer];
         int observerTeam = team[2].Team;
         int observerSlot = team[2].Slot;
-        PlayerController observerAvatar = AvatarOf(registry, observerPeer);
-        PlayerController first = AvatarOf(registry, firstPeer);
-        PlayerController second = AvatarOf(registry, secondPeer);
-        string observerName = observerAvatar.Name;
+        CharacterController observerCharacter = CharacterOf(registry, observerPeer);
+        CharacterController first = CharacterOf(registry, firstPeer);
+        CharacterController second = CharacterOf(registry, secondPeer);
+        string observerName = observerCharacter.Name;
         string firstName = first.Name;
         string secondName = second.Name;
 
         // Positive control: the injected input does move the observer while alive.
-        Vector2 start = observerAvatar.GlobalPosition;
+        Vector2 start = observerCharacter.GlobalPosition;
         Send(observer, "press-move");
-        await WaitUntil(() => observerAvatar.GlobalPosition.DistanceTo(start) > 5f, "living observer moving");
+        await WaitUntil(() => observerCharacter.GlobalPosition.DistanceTo(start) > 5f, "living observer moving");
         Send(observer, "release-move");
 
         // 1 + 2: elimination and deterministic first target.
-        Kill(observerAvatar);
+        Kill(observerCharacter);
         await WaitFor(observer, r => r.Eliminated && Follows(r, firstName, firstPeer), "initial target = lowest PeerId");
         Require(match.TryGetMatchPlayerId(observerPeer, out int observerMatchId), "observer keeps a MatchPlayer");
         RoomParticipant eliminated = lobby.GetPlayerSnapshot().Single(item => item.PeerId == observerPeer);
         Require(
             eliminated.Role == RoomRoles.Player && eliminated.Team == observerTeam && eliminated.Slot == observerSlot,
             "eliminated Player keeps role, Team and Slot");
-        Vector2 deathPosition = observerAvatar.GlobalPosition;
+        Vector2 deathPosition = observerCharacter.GlobalPosition;
         Send(observer, "press-move");
         await Seconds(1.0);
         Require(
-            observerAvatar.GlobalPosition.DistanceTo(deathPosition) < 0.1f && !observerAvatar.IsAlive,
+            observerCharacter.GlobalPosition.DistanceTo(deathPosition) < 0.1f && !observerCharacter.IsAlive,
             "eliminated Player does not move");
         Send(observer, "release-move");
         GD.Print($"E2E_SPECTATE_ELIMINATION_PASS observer={observerPeer} first={firstPeer} second={secondPeer}");
@@ -249,7 +249,7 @@ public partial class SpectatingE2ETest : Node
             "target reserved");
         await WaitFor(
             observer,
-            r => r.Eliminated && Sound(r, firstName, secondName, observerName) && r.Avatars.All(a => !a.CameraEnabled && !a.CameraCurrent),
+            r => r.Eliminated && Sound(r, firstName, secondName, observerName) && r.Characters.All(a => !a.CameraEnabled && !a.CameraCurrent),
             "spectator camera cleared with no eligible target");
         Require(round.CurrentPhase == GameState.RoundPhase.Combat && second.IsAlive, "Round continues, target alive");
 
@@ -269,15 +269,15 @@ public partial class SpectatingE2ETest : Node
 
         // 5: identity and registry, each checked on its own.
         Require(IsInstanceValid(second) && second.GetInstanceId() == hostInstance && second.IsInsideTree(), "Host: same node in tree");
-        Require(registry.TryGetByPeerId(newPeer, out PlayerController? rebound) && rebound == second, "Host: registry finds new PeerId");
+        Require(registry.TryGetByPeerId(newPeer, out CharacterController? rebound) && rebound == second, "Host: registry finds new PeerId");
         Require(!registry.TryGetByPeerId(secondPeer, out _), "Host: old PeerId removed from registry");
         Require(!match.TryGetMatchPlayerId(secondPeer, out _), "Host: old PeerId removed from roster");
-        Require(SpawnedAvatars().Count() == 6 && registry.AvatarCount == 6, "Host: no duplicate Avatar");
+        Require(SpawnedCharacters().Count() == 6 && registry.CharacterCount == 6, "Host: no duplicate Character");
 
         await WaitFor(
             observer,
             r => Sound(r, firstName, secondName, observerName)
-                && r.Avatars.Any(a => a.Name == secondName && a.Owner == newPeer
+                && r.Characters.Any(a => a.Name == secondName && a.Owner == newPeer
                     && a.InstanceId == observerSideInstance && a.OwnerConnected),
             "observer: replicated node exists with the new owner");
         await WaitFor(
@@ -287,8 +287,8 @@ public partial class SpectatingE2ETest : Node
         await WaitFor(observer, r => r.Eliminated && Follows(r, secondName, newPeer), "observer resumes spectating");
         await WaitFor(
             target,
-            r => Sound(r, firstName, secondName, observerName) && r.Avatars.Any(a => a.Name == secondName && a.Owner == newPeer && a.RegistryResolvesToNode),
-            "reconnected client owns its restored Avatar");
+            r => Sound(r, firstName, secondName, observerName) && r.Characters.Any(a => a.Name == secondName && a.Owner == newPeer && a.RegistryResolvesToNode),
+            "reconnected client owns its restored Character");
         GD.Print($"E2E_SPECTATE_RECONNECT_PASS old={secondPeer} new={newPeer}");
 
         // Stability: the camera must not drop once resumed.
@@ -313,10 +313,10 @@ public partial class SpectatingE2ETest : Node
         }
     }
 
-    /// <summary>Exactly one camera is enabled and current, and it belongs to the expected Avatar.</summary>
+    /// <summary>Exactly one camera is enabled and current, and it belongs to the expected Character.</summary>
     private static bool Follows(Report report, string name, int owner)
     {
-        List<Avatar> enabled = report.Avatars.Where(a => a.CameraEnabled).ToList();
+        List<Character> enabled = report.Characters.Where(a => a.CameraEnabled).ToList();
         return enabled.Count == 1 && enabled[0].Name == name && enabled[0].Owner == owner
             && enabled[0].CameraCurrent && enabled[0].Alive;
     }
@@ -326,23 +326,23 @@ public partial class SpectatingE2ETest : Node
     /// The registry is compared with the SceneTree rather than trusted on its own.
     /// </summary>
     private static bool Sound(Report report, params string[] team) =>
-        team.All(name => report.Avatars.Any(a => a.Name == name))
-        && report.Avatars.Select(a => a.Name).Distinct().Count() == report.Avatars.Count
-        && report.RegistryCount == report.Avatars.Count;
+        team.All(name => report.Characters.Any(a => a.Name == name))
+        && report.Characters.Select(a => a.Name).Distinct().Count() == report.Characters.Count
+        && report.RegistryCount == report.Characters.Count;
 
-    private static Avatar Find(Report report, string name) => report.Avatars.Single(a => a.Name == name);
+    private static Character Find(Report report, string name) => report.Characters.Single(a => a.Name == name);
 
-    private IEnumerable<PlayerController> SpawnedAvatars() =>
-        _main.GetNode("TestArena/SpawnedPlayers").GetChildren().OfType<PlayerController>();
+    private IEnumerable<CharacterController> SpawnedCharacters() =>
+        _main.GetNode("TestArena/SpawnedPlayers").GetChildren().OfType<CharacterController>();
 
-    private static PlayerController AvatarOf(MatchAvatarManager registry, int peer) =>
-        registry.TryGetByPeerId(peer, out PlayerController? player) && player is not null
+    private static CharacterController CharacterOf(MatchCharacterManager registry, int peer) =>
+        registry.TryGetByPeerId(peer, out CharacterController? player) && player is not null
             ? player
-            : throw new InvalidOperationException($"No Avatar for PeerId {peer}.");
+            : throw new InvalidOperationException($"No Character for PeerId {peer}.");
 
-    private static void Kill(PlayerController player)
+    private static void Kill(CharacterController player)
     {
-        int health = player.GetNode<PlayerHealth>("Health").CurrentHealth;
+        int health = player.GetNode<CharacterHealth>("Health").CurrentHealth;
         player.TakeDamage(new DamageInfo(health, player, player.GlobalPosition, Vector2.Zero));
     }
 

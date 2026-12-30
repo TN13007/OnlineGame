@@ -30,46 +30,46 @@ public partial class HostVisibilityPipelineProfileTest : Node
         RunMaximum
     }
 
-    private delegate List<PlayerController> GetActiveAvatarsHandler();
+    private delegate List<CharacterController> GetActiveCharactersHandler();
 
     private delegate void UpdateRemoteVisibilityHandler(
-        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<CharacterController> characters,
         IReadOnlyList<RoomParticipant> participants,
         HashSet<int> connectedPeerIds,
         PhysicsDirectSpaceState2D spaceState,
         IReadOnlyList<Vector2> occluderVertices);
 
     private delegate void UpdateHostLocalVisibilityHandler(
-        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<CharacterController> characters,
         IReadOnlyList<RoomParticipant> participants,
         PhysicsDirectSpaceState2D spaceState,
         IReadOnlyList<Vector2> occluderVertices);
 
     private delegate VisionFrame? GetOrCalculateFrameHandler(
-        Dictionary<PlayerController, VisionFrame?> framesByObserver,
+        Dictionary<CharacterController, VisionFrame?> framesByObserver,
         PhysicsDirectSpaceState2D spaceState,
-        PlayerController observer,
+        CharacterController observer,
         IReadOnlyList<Vector2> occluderVertices);
 
-    private delegate PlayerController? ResolveObserverHandler(
+    private delegate CharacterController? ResolveObserverHandler(
         RoomParticipant recipient,
         IReadOnlyList<RoomParticipant> participants);
 
     private delegate VisionFrame? CalculateFrameHandler(
         PhysicsDirectSpaceState2D spaceState,
-        PlayerController observer,
+        CharacterController observer,
         IReadOnlyList<Vector2> occluderVertices);
 
-    private delegate bool IsAvatarVisibleHandler(
+    private delegate bool IsCharacterVisibleHandler(
         int recipientPeerId,
         int observerTeam,
-        PlayerController avatar,
+        CharacterController character,
         VisionFrame? frame);
 
     private Main _main = null!;
     private RoomLobby _roomLobby = null!;
     private RoomMembership _membership = null!;
-    private MatchAvatarManager _avatarManager = null!;
+    private MatchCharacterManager _characterManager = null!;
     private HostPlayerVisibilityCoordinator _hostVisibility = null!;
     private NetworkConnection _networkConnection = null!;
     private Node2D _arenaRoot = null!;
@@ -77,13 +77,13 @@ public partial class HostVisibilityPipelineProfileTest : Node
     private VisionProfile _profile = null!;
     private VisionOccluderSource _occluderSource = null!;
 
-    private GetActiveAvatarsHandler _getActiveAvatars = null!;
+    private GetActiveCharactersHandler _getActiveCharacters = null!;
     private UpdateRemoteVisibilityHandler _updateRemoteVisibility = null!;
     private UpdateHostLocalVisibilityHandler _updateHostLocalVisibility = null!;
     private ResolveObserverHandler _resolveObserver = null!;
     private CalculateFrameHandler _calculateFrame = null!;
     private GetOrCalculateFrameHandler _getOrCalculateFrame = null!;
-    private IsAvatarVisibleHandler _isAvatarVisible = null!;
+    private IsCharacterVisibleHandler _isCharacterVisible = null!;
 
     private BenchmarkStage _stage;
     private bool _failed;
@@ -146,7 +146,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
             _roomLobby = _main.GetNode<RoomLobby>("RoomLobby");
-            _avatarManager = _main.GetNode<MatchAvatarManager>("MatchAvatarManager");
+            _characterManager = _main.GetNode<MatchCharacterManager>("MatchCharacterManager");
             _hostVisibility = _main.GetNode<HostPlayerVisibilityCoordinator>("HostPlayerVisibility");
             _networkConnection = _main.GetNode<NetworkConnection>("NetworkConnection");
             _arenaRoot = _main.GetNode<Node2D>("TestArena");
@@ -208,7 +208,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
     {
         try
         {
-            // ReleaseAll uses QueueFree for active Avatars; let those nodes leave the tree first.
+            // ReleaseAll uses QueueFree for active Characters; let those nodes leave the tree first.
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
             _membership.Reset();
@@ -280,17 +280,17 @@ public partial class HostVisibilityPipelineProfileTest : Node
             .ToList();
         MatchRoster candidateRoster = MatchRoster.CreateCandidate(seeds);
 
-        if (!_avatarManager.CreateForMatch(
+        if (!_characterManager.CreateForMatch(
             candidateRoster,
             participants,
             ResolveSpawnPosition))
         {
             throw new InvalidOperationException(
-                $"MatchAvatarManager could not create {expectedPlayers} Player Avatars.");
+                $"MatchCharacterManager could not create {expectedPlayers} Player Characters.");
         }
 
         if (!_hostVisibility.Initialize(
-            _avatarManager,
+            _characterManager,
             _roomLobby,
             _arenaRoot,
             _profile,
@@ -308,18 +308,18 @@ public partial class HostVisibilityPipelineProfileTest : Node
         _hostVisibility.SetPhysicsProcess(false);
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
-        if (_avatarManager.AvatarCount != expectedPlayers)
+        if (_characterManager.CharacterCount != expectedPlayers)
         {
             throw new InvalidOperationException(
-                $"Expected {expectedPlayers} registered Avatars, got {_avatarManager.AvatarCount}.");
+                $"Expected {expectedPlayers} registered Characters, got {_characterManager.CharacterCount}.");
         }
     }
 
     private void BindProductionMethods()
     {
-        _getActiveAvatars = CreateInstanceDelegate<GetActiveAvatarsHandler>(
+        _getActiveCharacters = CreateInstanceDelegate<GetActiveCharactersHandler>(
             _hostVisibility,
-            "GetActiveAvatars");
+            "GetActiveCharacters");
         _updateRemoteVisibility = CreateInstanceDelegate<UpdateRemoteVisibilityHandler>(
             _hostVisibility,
             "UpdateRemoteVisibility");
@@ -335,9 +335,9 @@ public partial class HostVisibilityPipelineProfileTest : Node
         _getOrCalculateFrame = CreateInstanceDelegate<GetOrCalculateFrameHandler>(
             _hostVisibility,
             "GetOrCalculateFrame");
-        _isAvatarVisible = CreateStaticDelegate<IsAvatarVisibleHandler>(
+        _isCharacterVisible = CreateStaticDelegate<IsCharacterVisibleHandler>(
             typeof(HostPlayerVisibilityCoordinator),
-            "IsAvatarVisible");
+            "IsCharacterVisible");
     }
 
     private ScenarioResult MeasureScenario(
@@ -369,18 +369,18 @@ public partial class HostVisibilityPipelineProfileTest : Node
                 $"Scenario '{scenarioName}' expected {expectedPlayers + expectedSpectators - 1} synthetic remote recipients, got {remotePeerIds.Count}.");
         }
 
-        List<PlayerController> initialAvatars = _getActiveAvatars();
-        if (initialAvatars.Count != expectedPlayers)
+        List<CharacterController> initialCharacters = _getActiveCharacters();
+        if (initialCharacters.Count != expectedPlayers)
         {
             throw new InvalidOperationException(
-                $"Scenario '{scenarioName}' expected {expectedPlayers} active Avatars, got {initialAvatars.Count}.");
+                $"Scenario '{scenarioName}' expected {expectedPlayers} active Characters, got {initialCharacters.Count}.");
         }
 
         for (int warmup = 0; warmup < WarmupRefreshes; warmup++)
         {
             if (varyAim)
             {
-                ApplyAimPattern(initialAvatars, warmup);
+                ApplyAimPattern(initialCharacters, warmup);
             }
 
             RunUnmeasuredRefresh(remotePeerIds);
@@ -394,7 +394,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
         long[] totalRefreshAllocatedBytes = new long[MeasuredRefreshes];
         int[] visibilityStateChanges = new int[MeasuredRefreshes];
 
-        StageSamples avatarSnapshot = new(MeasuredRefreshes);
+        StageSamples characterSnapshot = new(MeasuredRefreshes);
         StageSamples participantSnapshot = new(MeasuredRefreshes);
         StageSamples connectedPeerSet = new(MeasuredRefreshes);
         StageSamples occluderGeometry = new(MeasuredRefreshes);
@@ -407,17 +407,17 @@ public partial class HostVisibilityPipelineProfileTest : Node
         {
             if (varyAim)
             {
-                ApplyAimPattern(initialAvatars, WarmupRefreshes + refresh);
+                ApplyAimPattern(initialCharacters, WarmupRefreshes + refresh);
             }
 
-            bool[,] previousVisibility = CaptureVisibilityState(initialAvatars, remotePeerIds);
+            bool[,] previousVisibility = CaptureVisibilityState(initialCharacters, remotePeerIds);
             long totalAllocationStart = GC.GetAllocatedBytesForCurrentThread();
             long totalTimerStart = Stopwatch.GetTimestamp();
 
             long allocationStart = GC.GetAllocatedBytesForCurrentThread();
             long timerStart = Stopwatch.GetTimestamp();
-            List<PlayerController> avatars = _getActiveAvatars();
-            avatarSnapshot.Record(
+            List<CharacterController> characters = _getActiveCharacters();
+            characterSnapshot.Record(
                 refresh,
                 Stopwatch.GetElapsedTime(timerStart).TotalMilliseconds,
                 GC.GetAllocatedBytesForCurrentThread() - allocationStart);
@@ -459,7 +459,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
             timerStart = Stopwatch.GetTimestamp();
             timerStart = Stopwatch.GetTimestamp();
             _updateRemoteVisibility(
-                avatars,
+                characters,
                 participants,
                 connectedPeerIds,
                 spaceState,
@@ -472,7 +472,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
             allocationStart = GC.GetAllocatedBytesForCurrentThread();
             timerStart = Stopwatch.GetTimestamp();
             _updateHostLocalVisibility(
-                avatars,
+                characters,
                 participants,
                 spaceState,
                 occluderVertices);
@@ -486,14 +486,14 @@ public partial class HostVisibilityPipelineProfileTest : Node
             totalRefreshAllocatedBytes[refresh] =
                 GC.GetAllocatedBytesForCurrentThread() - totalAllocationStart;
             visibilityStateChanges[refresh] = CountVisibilityStateChanges(
-                initialAvatars,
+                initialCharacters,
                 remotePeerIds,
                 previousVisibility);
         }
 
         int gen0Collections = GC.CollectionCount(0) - gen0Before;
         RecipientBreakdown recipientBreakdown = MeasureRecipientBreakdown(
-            initialAvatars,
+            initialCharacters,
             initialParticipants,
             remotePeerIds,
             _occluderSource.GetWorldVertices(_profile.OccluderCollisionMask),
@@ -505,11 +505,11 @@ public partial class HostVisibilityPipelineProfileTest : Node
             Name = scenarioName,
             PlayerObservers = expectedPlayers,
             SpectatorObservers = expectedSpectators,
-            AvatarCount = initialAvatars.Count,
+            CharacterCount = initialCharacters.Count,
             RemoteRecipientCount = remotePeerIds.Count,
             MeasuredRefreshes = MeasuredRefreshes,
             TotalRefresh = StageSummary.From(totalRefreshMilliseconds, totalRefreshAllocatedBytes),
-            AvatarSnapshot = avatarSnapshot.ToSummary(),
+            CharacterSnapshot = characterSnapshot.ToSummary(),
             ParticipantSnapshot = participantSnapshot.ToSummary(),
             ConnectedPeerSet = connectedPeerSet.ToSummary(),
             OccluderGeometry = occluderGeometry.ToSummary(),
@@ -525,20 +525,20 @@ public partial class HostVisibilityPipelineProfileTest : Node
 
     private void RunUnmeasuredRefresh(IReadOnlyList<int> remotePeerIds)
     {
-        List<PlayerController> avatars = _getActiveAvatars();
+        List<CharacterController> characters = _getActiveCharacters();
         List<RoomParticipant> participants = _roomLobby.GetParticipantSnapshot();
         HashSet<int> connectedPeerIds = new(remotePeerIds);
         IReadOnlyList<Vector2> vertices = _occluderSource.GetWorldVertices(
             _profile.OccluderCollisionMask);
         PhysicsDirectSpaceState2D spaceState = _arenaRoot.GetWorld2D().DirectSpaceState;
         _updateRemoteVisibility(
-            avatars, participants, connectedPeerIds, spaceState, vertices);
+            characters, participants, connectedPeerIds, spaceState, vertices);
         _updateHostLocalVisibility(
-            avatars, participants, spaceState, vertices);
+            characters, participants, spaceState, vertices);
     }
 
     private RecipientBreakdown MeasureRecipientBreakdown(
-        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<CharacterController> characters,
         IReadOnlyList<RoomParticipant> participants,
         IReadOnlyList<int> remotePeerIds,
         IReadOnlyList<Vector2> occluderVertices,
@@ -553,12 +553,12 @@ public partial class HostVisibilityPipelineProfileTest : Node
 
         double[] observerResolution = new double[BreakdownMeasuredRefreshes];
         double[] polygonCalculation = new double[BreakdownMeasuredRefreshes];
-        double[] avatarVisibility = new double[BreakdownMeasuredRefreshes];
+        double[] characterVisibility = new double[BreakdownMeasuredRefreshes];
         double[] replicationVisibility = new double[BreakdownMeasuredRefreshes];
         double[] localPresentation = new double[BreakdownMeasuredRefreshes];
 
         long totalFrames = 0;
-        long totalAvatarChecks = 0;
+        long totalCharacterChecks = 0;
         long totalCircleIntersections = 0;
         long totalReplicationCalls = 0;
         long totalLocalCalls = 0;
@@ -567,7 +567,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
         for (int warmup = 0; warmup < BreakdownWarmupRefreshes; warmup++)
         {
             ReplayRecipientStages(
-                avatars, recipients, participants, remotePeers, hostPeerId,
+                characters, recipients, participants, remotePeers, hostPeerId,
                 spaceState, occluderVertices,
                 out _, out _, out _, out _, out _, out _, out _, out _, out _);
         }
@@ -575,34 +575,34 @@ public partial class HostVisibilityPipelineProfileTest : Node
         for (int refresh = 0; refresh < BreakdownMeasuredRefreshes; refresh++)
         {
             ReplayRecipientStages(
-                avatars, recipients, participants, remotePeers, hostPeerId,
+                characters, recipients, participants, remotePeers, hostPeerId,
                 spaceState, occluderVertices,
                 out double resolveMs,
                 out double calculateMs,
                 out double visibilityMs,
                 out double replicationMs,
                 out double localMs,
-                out long avatarChecks,
+                out long characterChecks,
                 out long intersections,
                 out long frames,
                 out long polygonPoints);
 
             observerResolution[refresh] = resolveMs;
             polygonCalculation[refresh] = calculateMs;
-            avatarVisibility[refresh] = visibilityMs;
+            characterVisibility[refresh] = visibilityMs;
             replicationVisibility[refresh] = replicationMs;
             localPresentation[refresh] = localMs;
 
-            totalAvatarChecks += avatarChecks;
+            totalCharacterChecks += characterChecks;
             totalCircleIntersections += intersections;
             totalFrames += frames;
             totalPolygonPoints += polygonPoints;
-            totalReplicationCalls += (long)remotePeers.Count * avatars.Count;
-            totalLocalCalls += avatars.Count;
+            totalReplicationCalls += (long)remotePeers.Count * characters.Count;
+            totalLocalCalls += characters.Count;
         }
 
         FrameCacheExperiment frameCacheExperiment = MeasureFrameCacheExperiment(
-            avatars,
+            characters,
             recipients,
             participants,
             remotePeers,
@@ -616,14 +616,14 @@ public partial class HostVisibilityPipelineProfileTest : Node
             RecipientCount = recipients.Length,
             ObserverResolutionsPerRefresh = recipients.Length,
             FramesCalculatedPerRefresh = (double)totalFrames / BreakdownMeasuredRefreshes,
-            AvatarVisibilityChecksPerRefresh = (double)totalAvatarChecks / BreakdownMeasuredRefreshes,
+            CharacterVisibilityChecksPerRefresh = (double)totalCharacterChecks / BreakdownMeasuredRefreshes,
             PolygonCircleIntersectionChecksPerRefresh = (double)totalCircleIntersections / BreakdownMeasuredRefreshes,
             ReplicationVisibilityCallsPerRefresh = (double)totalReplicationCalls / BreakdownMeasuredRefreshes,
             LocalPresentationCallsPerRefresh = (double)totalLocalCalls / BreakdownMeasuredRefreshes,
             PolygonPointsPerRefresh = (double)totalPolygonPoints / BreakdownMeasuredRefreshes,
             ObserverResolution = StageSummary.From(observerResolution),
             PolygonCalculation = StageSummary.From(polygonCalculation),
-            AvatarVisibilityAndIntersection = StageSummary.From(avatarVisibility),
+            CharacterVisibilityAndIntersection = StageSummary.From(characterVisibility),
             ReplicationVisibility = StageSummary.From(replicationVisibility),
             HostLocalPresentation = StageSummary.From(localPresentation),
             FrameCacheExperiment = frameCacheExperiment
@@ -631,7 +631,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
     }
 
     private FrameCacheExperiment MeasureFrameCacheExperiment(
-        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<CharacterController> characters,
         IReadOnlyList<RoomParticipant> recipients,
         IReadOnlyList<RoomParticipant> participants,
         HashSet<int> remotePeers,
@@ -655,10 +655,10 @@ public partial class HostVisibilityPipelineProfileTest : Node
         for (int warmup = 0; warmup < BreakdownWarmupRefreshes; warmup++)
         {
             ReplayResult baseline = ReplayVisibilityPass(
-                avatars, recipients, participants, remotePeers, hostPeerId,
+                characters, recipients, participants, remotePeers, hostPeerId,
                 spaceState, occluderVertices, useFrameCache: false);
             ReplayResult cached = ReplayVisibilityPass(
-                avatars, recipients, participants, remotePeers, hostPeerId,
+                characters, recipients, participants, remotePeers, hostPeerId,
                 spaceState, occluderVertices, useFrameCache: true);
             frameSnapshotsCompared += AssertReplayResultsEquivalent(
                 baseline,
@@ -675,19 +675,19 @@ public partial class HostVisibilityPipelineProfileTest : Node
             if ((refresh & 1) == 0)
             {
                 baseline = MeasureVisibilityPass(
-                    avatars, recipients, participants, remotePeers, hostPeerId,
+                    characters, recipients, participants, remotePeers, hostPeerId,
                     spaceState, occluderVertices, useFrameCache: false);
                 cached = MeasureVisibilityPass(
-                    avatars, recipients, participants, remotePeers, hostPeerId,
+                    characters, recipients, participants, remotePeers, hostPeerId,
                     spaceState, occluderVertices, useFrameCache: true);
             }
             else
             {
                 cached = MeasureVisibilityPass(
-                    avatars, recipients, participants, remotePeers, hostPeerId,
+                    characters, recipients, participants, remotePeers, hostPeerId,
                     spaceState, occluderVertices, useFrameCache: true);
                 baseline = MeasureVisibilityPass(
-                    avatars, recipients, participants, remotePeers, hostPeerId,
+                    characters, recipients, participants, remotePeers, hostPeerId,
                     spaceState, occluderVertices, useFrameCache: false);
             }
 
@@ -733,7 +733,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
     }
 
     private ReplayMeasurement MeasureVisibilityPass(
-        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<CharacterController> characters,
         IReadOnlyList<RoomParticipant> recipients,
         IReadOnlyList<RoomParticipant> participants,
         HashSet<int> remotePeers,
@@ -746,7 +746,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
         long timerStart = Stopwatch.GetTimestamp();
 
         ReplayResult result = ReplayVisibilityPass(
-            avatars,
+            characters,
             recipients,
             participants,
             remotePeers,
@@ -767,7 +767,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
     }
 
     private ReplayResult ReplayVisibilityPass(
-        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<CharacterController> characters,
         IReadOnlyList<RoomParticipant> recipients,
         IReadOnlyList<RoomParticipant> participants,
         HashSet<int> remotePeers,
@@ -776,10 +776,10 @@ public partial class HostVisibilityPipelineProfileTest : Node
         IReadOnlyList<Vector2> occluderVertices,
         bool useFrameCache)
     {
-        Dictionary<PlayerController, VisionFrame?>? framesByObserver = useFrameCache
-            ? new Dictionary<PlayerController, VisionFrame?>(ReferenceEqualityComparer.Instance)
+        Dictionary<CharacterController, VisionFrame?>? framesByObserver = useFrameCache
+            ? new Dictionary<CharacterController, VisionFrame?>(ReferenceEqualityComparer.Instance)
             : null;
-        bool[,] visibilityMatrix = new bool[recipients.Count, avatars.Count];
+        bool[,] visibilityMatrix = new bool[recipients.Count, characters.Count];
         VisionFrame?[] framesByRecipient = new VisionFrame?[recipients.Count];
 
         long frameCalculationCalls = 0;
@@ -788,7 +788,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
         for (int recipientIndex = 0; recipientIndex < recipients.Count; recipientIndex++)
         {
             RoomParticipant recipient = recipients[recipientIndex];
-            PlayerController? observer = _resolveObserver(recipient, participants);
+            CharacterController? observer = _resolveObserver(recipient, participants);
             int observerTeam = observer?.TeamId
                 ?? (recipient.Role == RoomRoles.Player ? recipient.Team : -1);
 
@@ -821,23 +821,23 @@ public partial class HostVisibilityPipelineProfileTest : Node
 
             framesByRecipient[recipientIndex] = frame;
 
-            for (int avatarIndex = 0; avatarIndex < avatars.Count; avatarIndex++)
+            for (int characterIndex = 0; characterIndex < characters.Count; characterIndex++)
             {
-                PlayerController avatar = avatars[avatarIndex];
-                bool visible = _isAvatarVisible(
+                CharacterController character = characters[characterIndex];
+                bool visible = _isCharacterVisible(
                     recipient.PeerId,
                     observerTeam,
-                    avatar,
+                    character,
                     frame);
-                visibilityMatrix[recipientIndex, avatarIndex] = visible;
+                visibilityMatrix[recipientIndex, characterIndex] = visible;
 
                 if (recipient.PeerId == hostPeerId)
                 {
-                    avatar.SetLocalPresentationVisible(visible);
+                    character.SetLocalPresentationVisible(visible);
                 }
                 else if (remotePeers.Contains(recipient.PeerId))
                 {
-                    avatar.SetReplicationVisibility(recipient.PeerId, visible);
+                    character.SetReplicationVisibility(recipient.PeerId, visible);
                 }
             }
         }
@@ -875,16 +875,16 @@ public partial class HostVisibilityPipelineProfileTest : Node
 
         for (int recipientIndex = 0; recipientIndex < expectedVisibility.GetLength(0); recipientIndex++)
         {
-            for (int avatarIndex = 0; avatarIndex < expectedVisibility.GetLength(1); avatarIndex++)
+            for (int characterIndex = 0; characterIndex < expectedVisibility.GetLength(1); characterIndex++)
             {
-                if (expectedVisibility[recipientIndex, avatarIndex]
-                    != actualVisibility[recipientIndex, avatarIndex])
+                if (expectedVisibility[recipientIndex, characterIndex]
+                    != actualVisibility[recipientIndex, characterIndex])
                 {
                     throw new InvalidOperationException(
                         $"Frame-cache A/B replay changed visibility at refresh {refreshIndex}, " +
-                        $"recipient index {recipientIndex}, Avatar index {avatarIndex}: " +
-                        $"baseline={expectedVisibility[recipientIndex, avatarIndex]}, " +
-                        $"cached={actualVisibility[recipientIndex, avatarIndex]}.");
+                        $"recipient index {recipientIndex}, Character index {characterIndex}: " +
+                        $"baseline={expectedVisibility[recipientIndex, characterIndex]}, " +
+                        $"cached={actualVisibility[recipientIndex, characterIndex]}.");
                 }
             }
         }
@@ -944,7 +944,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
     }
 
     private void ReplayRecipientStages(
-        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<CharacterController> characters,
         IReadOnlyList<RoomParticipant> recipients,
         IReadOnlyList<RoomParticipant> participants,
         HashSet<int> remotePeers,
@@ -956,7 +956,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
         out double visibilityMilliseconds,
         out double replicationMilliseconds,
         out double localMilliseconds,
-        out long avatarChecks,
+        out long characterChecks,
         out long intersections,
         out long framesCalculated,
         out long polygonPoints)
@@ -966,7 +966,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
         visibilityMilliseconds = 0.0;
         replicationMilliseconds = 0.0;
         localMilliseconds = 0.0;
-        avatarChecks = 0;
+        characterChecks = 0;
         intersections = 0;
         framesCalculated = 0;
         polygonPoints = 0;
@@ -974,7 +974,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
         foreach (RoomParticipant recipient in recipients)
         {
             long startedAt = Stopwatch.GetTimestamp();
-            PlayerController? observer = _resolveObserver(recipient, participants);
+            CharacterController? observer = _resolveObserver(recipient, participants);
             resolveMilliseconds += Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
 
             int observerTeam = observer?.TeamId
@@ -992,29 +992,29 @@ public partial class HostVisibilityPipelineProfileTest : Node
                 }
             }
 
-            foreach (PlayerController avatar in avatars)
+            foreach (CharacterController character in characters)
             {
-                avatarChecks++;
+                characterChecks++;
                 if (frame is not null
-                    && avatar.ControlBinding.OwnerPeerId != recipient.PeerId
-                    && (observerTeam == -1 || avatar.TeamId != observerTeam))
+                    && character.ControlBinding.OwnerPeerId != recipient.PeerId
+                    && (observerTeam == -1 || character.TeamId != observerTeam))
                 {
                     intersections++;
                 }
 
                 startedAt = Stopwatch.GetTimestamp();
-                bool visible = _isAvatarVisible(recipient.PeerId, observerTeam, avatar, frame);
+                bool visible = _isCharacterVisible(recipient.PeerId, observerTeam, character, frame);
                 visibilityMilliseconds += Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
 
                 startedAt = Stopwatch.GetTimestamp();
                 if (recipient.PeerId == hostPeerId)
                 {
-                    avatar.SetLocalPresentationVisible(visible);
+                    character.SetLocalPresentationVisible(visible);
                     localMilliseconds += Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
                 }
                 else if (remotePeers.Contains(recipient.PeerId))
                 {
-                    avatar.SetReplicationVisibility(recipient.PeerId, visible);
+                    character.SetReplicationVisibility(recipient.PeerId, visible);
                     replicationMilliseconds += Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
                 }
             }
@@ -1022,17 +1022,17 @@ public partial class HostVisibilityPipelineProfileTest : Node
     }
 
     private static bool[,] CaptureVisibilityState(
-        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<CharacterController> characters,
         IReadOnlyList<int> remotePeerIds)
     {
-        bool[,] state = new bool[avatars.Count, remotePeerIds.Count];
-        for (int avatarIndex = 0; avatarIndex < avatars.Count; avatarIndex++)
+        bool[,] state = new bool[characters.Count, remotePeerIds.Count];
+        for (int characterIndex = 0; characterIndex < characters.Count; characterIndex++)
         {
             MultiplayerSynchronizer synchronizer =
-                avatars[avatarIndex].GetNode<MultiplayerSynchronizer>("MultiplayerSynchronizer");
+                characters[characterIndex].GetNode<MultiplayerSynchronizer>("MultiplayerSynchronizer");
             for (int peerIndex = 0; peerIndex < remotePeerIds.Count; peerIndex++)
             {
-                state[avatarIndex, peerIndex] =
+                state[characterIndex, peerIndex] =
                     synchronizer.GetVisibilityFor(remotePeerIds[peerIndex]);
             }
         }
@@ -1041,19 +1041,19 @@ public partial class HostVisibilityPipelineProfileTest : Node
     }
 
     private static int CountVisibilityStateChanges(
-        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<CharacterController> characters,
         IReadOnlyList<int> remotePeerIds,
         bool[,] previousState)
     {
         int changed = 0;
-        for (int avatarIndex = 0; avatarIndex < avatars.Count; avatarIndex++)
+        for (int characterIndex = 0; characterIndex < characters.Count; characterIndex++)
         {
             MultiplayerSynchronizer synchronizer =
-                avatars[avatarIndex].GetNode<MultiplayerSynchronizer>("MultiplayerSynchronizer");
+                characters[characterIndex].GetNode<MultiplayerSynchronizer>("MultiplayerSynchronizer");
             for (int peerIndex = 0; peerIndex < remotePeerIds.Count; peerIndex++)
             {
                 if (synchronizer.GetVisibilityFor(remotePeerIds[peerIndex])
-                    != previousState[avatarIndex, peerIndex])
+                    != previousState[characterIndex, peerIndex])
                 {
                     changed++;
                 }
@@ -1064,12 +1064,12 @@ public partial class HostVisibilityPipelineProfileTest : Node
     }
 
     private static void ApplyAimPattern(
-        IReadOnlyList<PlayerController> avatars,
+        IReadOnlyList<CharacterController> characters,
         int refreshIndex)
     {
-        for (int index = 0; index < avatars.Count; index++)
+        for (int index = 0; index < characters.Count; index++)
         {
-            avatars[index].Rotation = ((refreshIndex + index) & 1) == 0
+            characters[index].Rotation = ((refreshIndex + index) & 1) == 0
                 ? 0.0f
                 : Mathf.Pi;
         }
@@ -1086,11 +1086,11 @@ public partial class HostVisibilityPipelineProfileTest : Node
     private void CleanupScenario()
     {
         _hostVisibility.Clear();
-        _avatarManager.ReleaseAll();
-        if (_avatarManager.AvatarCount != 0)
+        _characterManager.ReleaseAll();
+        if (_characterManager.CharacterCount != 0)
         {
             throw new InvalidOperationException(
-                "MatchAvatarManager retained Avatars after benchmark cleanup.");
+                "MatchCharacterManager retained Characters after benchmark cleanup.");
         }
     }
 
@@ -1123,11 +1123,11 @@ public partial class HostVisibilityPipelineProfileTest : Node
             Scenarios = _results,
             MeasurementNotes = new[]
             {
-                "Uses the production Main scene and local ENet Host, actual RoomMembership snapshots, MatchAvatarManager, Player scenes, HostPlayerVisibilityCoordinator private stages, TestArena and VisionProfile.",
+                "Uses the production Main scene and local ENet Host, actual RoomMembership snapshots, MatchCharacterManager, Player scenes, HostPlayerVisibilityCoordinator private stages, TestArena and VisionProfile.",
                 "The 1v1 scenario has one synthetic remote Player recipient plus the real local Host view. The maximum scenario has 17 synthetic remote recipient PeerIds plus the real local Host view (12 Players + 6 Spectators total). Synthetic recipients are not connected ENet clients.",
-                "The full pass measures active Avatar filtering, RoomParticipant snapshot creation, synthetic connected-peer HashSet creation, occluder vertex projection, DirectSpaceState acquisition, the exact production UpdateRemoteVisibility method and exact production UpdateHostLocalVisibility method.",
+                "The full pass measures active Character filtering, RoomParticipant snapshot creation, synthetic connected-peer HashSet creation, occluder vertex projection, DirectSpaceState acquisition, the exact production UpdateRemoteVisibility method and exact production UpdateHostLocalVisibility method.",
                 "Reflection is used by this test harness only to invoke the current private production stages and helpers. Production Host visibility evaluates target-specific sectors and does not construct a full VisionFrame per observer; owner/team visibility policy and network behavior remain unchanged.",
-                "RecipientBreakdown deliberately replays the original full-polygon ResolveObserver, CalculateFrame, IsAvatarVisible and setter methods as a reference baseline. Those timings are diagnostic and are not additive to TotalRefresh.",
+                "RecipientBreakdown deliberately replays the original full-polygon ResolveObserver, CalculateFrame, IsCharacterVisible and setter methods as a reference baseline. Those timings are diagnostic and are not additive to TotalRefresh.",
                 "FrameCacheExperiment is retained as a legacy reference-path experiment only. It compares direct per-recipient frame calculation with GetOrCalculateFrame and does not measure or represent the optimized production path.",
                 "A/B replay time includes legacy observer resolution, full-polygon frame calculation, visibility checks, presentation/replication setters, matrix/frame capture and candidate dictionary allocation. It is diagnostic and is not additive to TotalRefresh.",
                 "The full coordinator profile invokes the actual production remote and Host-local stages with target-sector visibility queries; no per-observer polygon cache is created.",
@@ -1176,9 +1176,9 @@ public partial class HostVisibilityPipelineProfileTest : Node
             _hostVisibility.Clear();
         }
 
-        if (_avatarManager is not null && GodotObject.IsInstanceValid(_avatarManager))
+        if (_characterManager is not null && GodotObject.IsInstanceValid(_characterManager))
         {
-            _avatarManager.ReleaseAll();
+            _characterManager.ReleaseAll();
         }
 
         if (_networkConnection is not null && GodotObject.IsInstanceValid(_networkConnection))
@@ -1284,11 +1284,11 @@ public partial class HostVisibilityPipelineProfileTest : Node
         public string Name { get; set; } = string.Empty;
         public int PlayerObservers { get; set; }
         public int SpectatorObservers { get; set; }
-        public int AvatarCount { get; set; }
+        public int CharacterCount { get; set; }
         public int RemoteRecipientCount { get; set; }
         public int MeasuredRefreshes { get; set; }
         public StageSummary TotalRefresh { get; set; } = new();
-        public StageSummary AvatarSnapshot { get; set; } = new();
+        public StageSummary CharacterSnapshot { get; set; } = new();
         public StageSummary ParticipantSnapshot { get; set; } = new();
         public StageSummary ConnectedPeerSet { get; set; } = new();
         public StageSummary OccluderGeometry { get; set; } = new();
@@ -1307,14 +1307,14 @@ public partial class HostVisibilityPipelineProfileTest : Node
         public int RecipientCount { get; set; }
         public double ObserverResolutionsPerRefresh { get; set; }
         public double FramesCalculatedPerRefresh { get; set; }
-        public double AvatarVisibilityChecksPerRefresh { get; set; }
+        public double CharacterVisibilityChecksPerRefresh { get; set; }
         public double PolygonCircleIntersectionChecksPerRefresh { get; set; }
         public double ReplicationVisibilityCallsPerRefresh { get; set; }
         public double LocalPresentationCallsPerRefresh { get; set; }
         public double PolygonPointsPerRefresh { get; set; }
         public StageSummary ObserverResolution { get; set; } = new();
         public StageSummary PolygonCalculation { get; set; } = new();
-        public StageSummary AvatarVisibilityAndIntersection { get; set; } = new();
+        public StageSummary CharacterVisibilityAndIntersection { get; set; } = new();
         public StageSummary ReplicationVisibility { get; set; } = new();
         public StageSummary HostLocalPresentation { get; set; } = new();
         public FrameCacheExperiment FrameCacheExperiment { get; set; } = new();

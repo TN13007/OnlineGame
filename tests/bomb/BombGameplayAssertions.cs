@@ -224,7 +224,7 @@ private static void AssertBombObjectiveRuntime()
             ?? throw new InvalidOperationException("Could not load the Pistol definition for Bomb Inventory assertions.");
         InventoryItemDefinition bombDefinition = GD.Load<InventoryItemDefinition>("res://resources/items/bomb.tres")
             ?? throw new InvalidOperationException("Could not load the Bomb definition for Bomb Inventory assertions.");
-        PlayerInventory slotSelection = new()
+        CharacterInventory slotSelection = new()
         {
             BombDefinition = bombDefinition
         };
@@ -238,7 +238,7 @@ private static void AssertBombObjectiveRuntime()
             || !slotIndependentRuntime.TryPickup(plantingCarrier)
             || slotSelection.SelectedItemInstanceId != "test_pistol"
             || slotIndependentRuntime.Tick(plantingCarrier, 1.0) != BombObjectiveEvent.PlantProgressed
-            || !slotSelection.TrySelectItem(PlayerInventory.BombInstanceId)
+            || !slotSelection.TrySelectItem(CharacterInventory.BombInstanceId)
             || slotIndependentRuntime.Tick(plantingCarrier, 1.0) != BombObjectiveEvent.PlantProgressed
             || !slotSelection.TrySelectItem("test_pistol")
             || slotIndependentRuntime.Tick(plantingCarrier, 1.0) != BombObjectiveEvent.BombPlanted
@@ -449,7 +449,7 @@ private static async Task AssertBombSiteScene(Node runner)
 
             PackedScene playerScene = GD.Load<PackedScene>("res://scenes/player/player.tscn")
                 ?? throw new InvalidOperationException("Could not load the Player scene for Bomb Site overlap testing.");
-            PlayerController player = playerScene.Instantiate<PlayerController>();
+            CharacterController player = playerScene.Instantiate<CharacterController>();
             arena.GetNode<Node2D>("SpawnedPlayers").AddChild(player);
 
             player.GlobalPosition = siteA.GlobalPosition;
