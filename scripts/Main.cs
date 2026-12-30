@@ -683,6 +683,10 @@ public partial class Main : Node2D
         _roomSpectatorIntegration?.Refresh();
     }
 
+    [Rpc(
+        MultiplayerApi.RpcMode.AnyPeer,
+        CallLocal = false,
+        TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestSpectatorTarget(int targetPeerId)
     {
         _roomSpectatorIntegration?.HandleTargetRequest(
