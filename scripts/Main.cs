@@ -653,11 +653,11 @@ public partial class Main : Node2D
     private static void LogEconomySettlement(MatchEconomySettlement settlement)
     {
         List<string> playerEntries = new();
-        foreach (MatchEconomyPlayerSettlement playerSettlement)
+        foreach (MatchEconomyPlayerSettlement playerSettlement in settlement.Players)
         {
             playerEntries.Add(
-                $"P{playerSettlement.MatchPlayerId}/T{character.TeamId}: ${character.BalanceBefore} -> ${character.BalanceAfter} " +
-                $"(team +${character.TeamPayout}, personal +${character.PersonalReward})");
+                $"P{playerSettlement.MatchPlayerId}/T{playerSettlement.TeamId}: ${playerSettlement.BalanceBefore} -> ${playerSettlement.BalanceAfter} " +
+                $"(team +${playerSettlement.TeamPayout}, personal +${playerSettlement.PersonalReward})");
         }
 
         string winner = settlement.WinningTeamId is int winnerTeam

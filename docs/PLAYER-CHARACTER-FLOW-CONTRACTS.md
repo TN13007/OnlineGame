@@ -67,11 +67,12 @@ Do not expose Godot child Nodes, mutable collections, raw runtime objects or an 
 |---|---|---|
 | HP, alive/dead and HP damage application | Character Domain: CharacterState through CharacterHealthService | Damage command and read-only life/health query |
 | Movement intent validation, normalization, buffering and timeout | Character Application: CharacterRuntime | Movement command and movement/spatial query |
-| Physical transform, collision and motor execution | Character and Player Godot adapters | Read-only world-space facts; no external writes to motor internals |
+| Physical transform, collision and motor execution | Character Godot adapters | Read-only world-space facts; no external writes to motor internals |
 | Aim origin/direction and local shot intent capture | CharacterAim / PlayerInputAdapter | Aim/spatial query and upward shot-intent notification |
 | Carried-item membership, four shared slots, stack quantity and selection | CharacterInventory | Inventory commands and read-only inventory queries |
 | Weapon cooldown, spread, raycast and shot presentation | Each weapon runtime instance | Combat capability; do not expose its Node or mutable internals |
-| Local Player camera ownership | PlayerLocalViewAdapter; Character body/health-label and collision projection | Character and Avatar adapters | Narrow presentation commands only where another owner has a legitimate reason |
+| Local Player camera ownership and input/control binding | `PlayerLocalViewAdapter` / `PlayerControlBinding` | Read-only ownership facts and camera-activation notification |
+| Character body, Avatar health-label and collision projection | `CharacterController` / `CharacterAvatar` / `CharacterPhysicsAdapter` | Narrow projection commands only where another owner has a legitimate reason |
 | Match identity, Team/Slot policy, PeerId binding and Forfeit | MatchController / MatchRoster | Match owns stable Player identity and routing; resolve Characters through MatchCharacterManager |
 | Character creation, registration, reset, rebind and release | MatchCharacterManager | Lifecycle operations on the Character actor facade; never transfer node lifetime to Player |
 | Bomb carrier/objective state and objective rules | BombObjectiveRuntime | Bomb feature contract; Inventory only mirrors the carried objective |
