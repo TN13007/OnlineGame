@@ -1,7 +1,8 @@
 # Network Architecture
 
-**Integrated baseline reviewed:** `main` at `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc` (2026-12-30).
-**Status:** as-built analysis of transport, feature RPCs, replication and authority. This document does not authorize protocol changes, a unified Network manager or gameplay changes.
+**Integrated baseline reviewed:** `main` at `300565d903802128d03b00cd36c9e53adbfd8797` (2026-12-30).
+**Candidate branch:** `refactor/68-room-lobby-layers-and-integration` separates RoomLobby outgoing Network work and Room-to-feature Integration; it is not yet merged.
+**Status:** as-built analysis of transport, feature RPCs, replication and authority. This document does not propose a unified Network manager or gameplay/protocol changes.
 **Related:** [NETWORKING.md](NETWORKING.md) (setup and behavior), [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md), [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md), [MODE-ARCHITECTURE.md](MODE-ARCHITECTURE.md), [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md), [SUBSYSTEM-ARCHITECTURE-REVIEW.md](SUBSYSTEM-ARCHITECTURE-REVIEW.md).
 
 ## 1. Network is a set of boundaries, not the owner of gameplay state
@@ -13,7 +14,7 @@ The integrated code is feature-oriented: each owner has a nearby adapter for the
 | Concern | Current owner | Network responsibility | State owner remains |
 |---|---|---|---|
 | ENet peer, connect/disconnect, reconnect timer and MultiplayerAPI attachment | `NetworkConnection` | Own local transport resource and connection/retry lifecycle | Room/Match/Player owners remain external |
-| Room join, role/slot/config/lineup requests, resume token and RoomSnapshot | `RoomLobby` | Request RPCs, sender identity, private token and public Room projection | `RoomMembership`, `RoomConfiguration`, `RoomLifecycle` |
+| Room join, role/slot/config/lineup requests, resume token and RoomSnapshot | `RoomLobby` endpoints + `RoomLobbyNetwork` adapter | Request RPCs, sender identity, private token and public Room projection | `RoomMembership`, `RoomConfiguration`, `RoomLifecycle` |
 | Player movement intent | `PlayerMovementNetwork` | Submit intent and resolve authenticated sender to current Player Avatar | `PlayerRuntime` / `PlayerState` + movement motor |
 | Shot request and shot-result effects | `CombatNetwork` | Validate request cadence/sequence/sender and return accepted/rejected effects | `HitscanWeapon`, Player damage contract and target Player |
 | Inventory selection request | `PlayerInventoryNetwork` | Validate sender/Match epoch and submit InstanceId selection | `PlayerInventory` |
@@ -22,7 +23,7 @@ The integrated code is feature-oriented: each owner has a nearby adapter for the
 | Round phase | `RoundController` | Authority RPC of the phase projection | `GameState` / `RoundController` |
 | Player spawn, selected replicated fields and recipient visibility | `MatchAvatarManager`, Player `MultiplayerSynchronizer`, `HostPlayerVisibilityCoordinator` | Spawn/despawn, replicate selected fields and filter visibility by recipient | MatchAvatarManager owns Avatar lifetime; Player/Match/Round own underlying facts |
 
-Several of these adapters are not physically under `scripts/network/`: CombatNetwork is under `scripts/combat`, BombNetwork under `scripts/modes/bomb`, and Room RPCs live in `RoomLobby`. That is a feature-colocated implementation, not evidence that a central network module is missing.
+Several of these adapters are not physically under `scripts/network/`: CombatNetwork is under `scripts/combat`, BombNetwork under `scripts/modes/bomb`, and Room RPC endpoints remain on `RoomLobby` while outgoing dispatch/session identity/serialization are handled by `RoomLobbyNetwork`. That is a feature-colocated implementation, not evidence that a central network module is missing.
 
 ## 2. Transport connection lifecycle
 
@@ -41,7 +42,7 @@ The current client retry behavior is:
 
 On connection loss, NetworkConnection enters Reconnecting, emits `ConnectionLost`, then defers transport destruction and retry scheduling. Main handles that event by clearing this process’s replicated Room/Match/Avatar state while preserving the local ResumeToken. The transport component does not decide whether the server-side participant should be reserved, Forfeited or removed.
 
-On Host, `PeerConnected` and `PeerDisconnected` are forwarded to Main. Main asks RoomLobby to admit/remove the peer; during an active Match, Room may create the disconnected Player reservation and Main suspends or releases the corresponding Avatar according to the result. One remote peer disconnect does not tear down the Host’s session.
+On Host, `PeerConnected` and `PeerDisconnected` are forwarded to Main. Main asks RoomLobby to admit a new peer and forwards disconnected peers to `RoomPlayerIntegrationController`, which clears peer-scoped feature state, asks RoomLobby to remove/reserve the participant and suspends or releases the corresponding Avatar. One remote peer disconnect does not tear down the Host’s session.
 
 `StartHost` only creates the ENet server peer. Main separately calls `RoomLobby.CreateHostRoom`. `ConnectedToServer` only confirms the Client transport; Main then calls `RoomLobby.JoinRoom` with the selected Room role. These are deliberate separate lifetimes.
 
@@ -76,7 +77,7 @@ The server is the authoritative owner of Player/Match/Round/Bomb/Economy gamepla
 
 | Adapter | Client sends | Host validates | Delivery / response |
 |---|---|---|---|
-| `RoomLobby` | Join role/token, role change, slot move, config/lineup locks, config apply, Match start/end | Host peer, Room phase, role permissions, capacity, token/reservation, lock state and authored spawn capacity | Reliable request/snapshot RPCs; token sent privately to owning peer |
+| `RoomLobby` endpoints / `RoomLobbyNetwork` | Join role/token, role change, slot move, config/lineup locks, config apply, Match start/end | Host peer, Room phase, role permissions, capacity, token/reservation, lock state and authored spawn capacity | Reliable request/snapshot RPCs; token sent privately to owning peer |
 | `PlayerMovementNetwork` | Direction and target facing only | Current sender-to-Avatar binding, connected state, alive state; PlayerRuntime then rejects non-finite input, clamps direction length and wraps angle | UnreliableOrdered request; Host simulation and MultiplayerSynchronizer return transform |
 | `CombatNetwork` | Shot ID and aim angle only | Current sender/avatar, Match identity, monotonic shot ID per PeerId, 50 ms request interval, finite/ranged aim, alive/connected state and weapon cooldown | Reliable request and accepted/rejected shot effect RPC; target HP arrives via Player replication |
 | `PlayerInventoryNetwork` | Selected Item InstanceId plus Match epoch | Current sender/avatar, exact Match epoch, alive/connected state and membership validation through `PlayerInventory.TrySelectItem` | Reliable request; selected InstanceId replicates through Player MultiplayerSynchronizer |
@@ -153,14 +154,14 @@ Current manual acceptance limits are documented in [NETWORKING.md](NETWORKING.md
 | Finding | Evidence | Consequence | Direction to consider |
 |---|---|---|---|
 | Transport and gameplay-session lifecycle are correctly separate | NetworkConnection owns ENet/retry; Main handles local cleanup; Room owns server-side reservation/admission | A transport disconnect cannot be treated as proof that the Room/Match participant should be deleted | Preserve this split; keep reservation and Forfeit policy outside NetworkConnection |
-| Network adapters are distributed by feature | RoomLobby, CombatNetwork, Movement/Inventory/Economy adapters, BombNetwork and RoundController each own a distinct RPC/projection | There is no single file to inspect for every RPC, but state/validation remain near the relevant feature | Keep feature ownership and maintain this index; do not centralize RPCs solely for folder symmetry |
+| Network adapters are distributed by feature | RoomLobby RPC endpoints + RoomLobbyNetwork, CombatNetwork, Movement/Inventory/Economy adapters, BombNetwork and RoundController own distinct RPC/projection boundaries | There is no single file to inspect for every RPC, but state/validation remain near the relevant feature | Keep feature ownership and maintain this index; do not centralize RPCs solely for folder symmetry |
 | Main routes many feature events and network adapters | Main initialization and event handlers wire all network boundaries and lifecycle workflows | Main changes are needed when adding a networked feature even when that feature has its own adapter | Evaluate a narrower application composition boundary after the other subsystem contracts are stable and owner-approved |
 | Replication is intentionally partial | Player synchronizer omits generic Inventory contents and wallet; Match score has no projection; Bomb has its own snapshot | UI or new systems must not assume that a replicated Avatar contains all relevant gameplay state | Define each projection from its canonical owner with explicit recipient rules and test it |
 | Recipient visibility is not a universal privacy filter | Host visibility coordinator controls Player spawner/synchronizer; separate RPCs have independent scopes | New RPC/snapshots could disclose facts that the local Vision layer hides | Review every new projection’s recipients and information content independently |
 | Request invalidation/versioning differs by feature | Bomb/Inventory/Economy use Match epochs in their own contracts; Movement/Combat use current bindings/sequences and no explicit epoch | Reset/stale request behavior must be reviewed at the relevant feature seam | Add explicit versioning only where an identified stale-message scenario requires it |
 | Bomb snapshot epoch watermark lifecycle | `BombNetwork.SetMatchActive` now ignores duplicate Match-active notifications and clears the received epoch/Round watermark only on a real transition; regression coverage checks duplicate activation and deactivation | Duplicate Room snapshots no longer reopen the stale-snapshot acceptance window | Resolved by the idempotent transition guard and lifecycle regression assertion |
 | PlayerInventoryNetwork epoch lifetime | `ResetSession` now clears `_matchEpoch`; `ReceiveMatchEpoch` accepts a lower positive epoch after the session boundary, while the epoch remains monotonic across Matches in one session | A Client can accept the first Match epoch from a restarted Host instead of retaining a stale high watermark | Resolved by session-scoped epoch reset and a lower-epoch regression assertion |
-| Combat per-PeerId anti-replay state | `Main.OnPeerDisconnected` now calls the existing `CombatNetwork.ForgetPlayer` cleanup seam; lifecycle regression coverage seeds both caches and verifies the disconnect path clears them | A later connection cannot inherit stale shot sequence or request-cadence state for a reused PeerId | Resolved by disconnect cleanup and a deterministic Main callback regression assertion |
+| Combat per-PeerId anti-replay state | `Main.OnPeerDisconnected` forwards to `RoomPlayerIntegrationController.HandlePeerDisconnected`, which calls the existing `CombatNetwork.ForgetPlayer` cleanup seam; lifecycle regression coverage seeds both caches and exercises the Main-to-controller disconnect path | A later connection cannot inherit stale shot sequence or request-cadence state for a reused PeerId | Resolved by disconnect cleanup and a deterministic Main callback regression assertion |
 | Client-originated Combat RPC and Bomb RPC have incomplete process-level evidence | Test docs explicitly exclude Client shot RPC and full Bomb interaction E2E | Host-side direct calls do not prove the remote request path, transport order or feedback on the originating Client | Add targeted E2E with the actual Client input/RPC path when those feature issues are worked on |
 
 These findings describe architectural evidence/coverage limits, not a demonstrated exploit or a reproduced multiplayer bug.
