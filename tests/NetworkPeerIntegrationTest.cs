@@ -124,8 +124,6 @@ public partial class NetworkPeerIntegrationTest : Node
 
         PlayerController hostInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 0);
         PlayerController remoteInventoryPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
-        AddSyntheticMeleeRuntime(hostInventoryPlayer);
-        AddSyntheticMeleeRuntime(remoteInventoryPlayer);
         if (!hostInventoryPlayer.Inventory.TrySelectItem("starting_light_rifle"))
         {
             throw new InvalidOperationException("Host could not select its Light Rifle inventory item.");
@@ -147,9 +145,14 @@ public partial class NetworkPeerIntegrationTest : Node
         }
         if (remoteInventoryPlayer.Inventory.SelectedItemInstanceId != "starting_sniper")
         {
-            throw new InvalidOperationException("Host accepted a selection for an item the Player does not own.");
+            string slots = string.Join(", ", Enumerable.Range(0, remoteInventoryPlayer.Inventory.UsedSlots)
+                .Select(index => remoteInventoryPlayer.Inventory.GetInstanceIdAt(index)));
+            throw new InvalidOperationException(
+                $"Host selection changed after a forged request: current='{remoteInventoryPlayer.Inventory.SelectedItemInstanceId}', slots=[{slots}].");
         }
 
+        AddSyntheticMeleeRuntime(hostInventoryPlayer);
+        AddSyntheticMeleeRuntime(remoteInventoryPlayer);
         GD.Print("E2E_INVENTORY_SELECTION_PASS host_to_client=true client_to_host=true invalid_item_rejected=true.");
 
         MatchController matchController = main.GetNode<MatchController>("MatchController");
@@ -576,8 +579,6 @@ public partial class NetworkPeerIntegrationTest : Node
         WriteMarker(readyFile, "client-initial-wallet-confirmed");
         File.WriteAllText(readyFile, "client-ready");
         await RunClientVisibilityAcceptance(main, spawnedPlayers, readyFile);
-        AddSyntheticMeleeRuntime(GetPlayerForTeam(spawnedPlayers, teamId: 0));
-        AddSyntheticMeleeRuntime(GetPlayerForTeam(spawnedPlayers, teamId: 1));
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "host-selected-light-rifle")),
             "Host selecting its Light Rifle");
@@ -601,6 +602,9 @@ public partial class NetworkPeerIntegrationTest : Node
         {
             throw new InvalidOperationException("Client changed its selection to an item it does not own.");
         }
+
+        AddSyntheticMeleeRuntime(GetPlayerForTeam(spawnedPlayers, teamId: 0));
+        AddSyntheticMeleeRuntime(localInventoryPlayer);
         WriteMarker(readyFile, "client-invalid-selection-requested");
         GD.Print("E2E_CLIENT_INVENTORY_SELECTION_PASS host_replication=true client_selection=true invalid_item_rejected=true.");
 
