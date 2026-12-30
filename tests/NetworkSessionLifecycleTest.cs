@@ -299,8 +299,8 @@ public partial class NetworkSessionLifecycleTest : Node
                     || sniper.FireCooldown <= pistol.FireCooldown
                     || !localPlayer.Inventory.TrySelectItem("starting_light_rifle")
                     || !localPlayer.IsSelectedWeaponAutomatic
-                    || !localPlayer.Inventory.TryGetItemDefinition(pistol.InstanceId, out InventoryItemDefinition? pistolDefinition)
-                    || !ReferenceEquals(pistolDefinition, pistol.Definition)
+                    || !localPlayer.Inventory.TryGetItemDefinition(pistol.InstanceId, out InventoryItemDefinition? carriedPistolDefinition)
+                    || !ReferenceEquals(carriedPistolDefinition, pistol.Definition)
                     || localPlayer.Inventory.GetQuantity(pistol.InstanceId) != 1
                     || !localPlayer.Inventory.TryGetRuntime(pistol.InstanceId, out IInventoryItemRuntime? pistolRuntime)
                     || !ReferenceEquals(pistolRuntime, pistol)
