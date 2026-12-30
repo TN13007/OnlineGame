@@ -1,6 +1,6 @@
 # Item Architecture
 
-**Integrated baseline reviewed:** `76b8a85918399e7bd9d6329d628c61889d8feb19`  
+**Integrated baseline reviewed:** `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc`  
 **Status:** as-built reference. Proposed boundaries are design guidance only; this document does not authorize gameplay or architecture changes.
 
 This document describes the current Item-related contracts and distinguishes authored item data, per-instance runtime behavior, carried Inventory entries and world-space representations. For Player actor ownership, see [PLAYER-ARCHITECTURE](PLAYER-ARCHITECTURE.md). For the detailed carried-entry, capacity and selection owner, see [INVENTORY-ARCHITECTURE](INVENTORY-ARCHITECTURE.md). For cross-system prerequisites, see [DEPENDENCY-MATRIX](DEPENDENCY-MATRIX.md).
