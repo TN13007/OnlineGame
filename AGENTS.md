@@ -33,5 +33,16 @@
 - Không thêm abstraction/framework hoặc cleanup ngoài scope. Lỗi còn sau hai lần sửa có mục tiêu: dừng và nêu bằng chứng thiếu.
 - Không đánh dấu **Verified** nếu thiếu acceptance evidence. CI/build không thay manual playtest.
 
+## Fast execution loop
+- Phân loại task trước khi đọc sâu. Small không cần plan; Normal chỉ cần outcome, scope/non-goals, acceptance và test plan ngắn; Architectural cần so sánh lựa chọn và owner approval.
+- Đọc AGENTS một lần. Lấy các file nguồn/test/domain doc có liên quan theo nhóm; chỉ đọc đoạn cần thiết và không tải lại tài liệu/history nếu chưa có thay đổi làm thông tin cũ.
+- Xác minh latest `main`, branch và PR liên quan trong một lượt preflight trước khi sửa. Chỉ kiểm tra lại khi có commit/PR mới hoặc baseline có thể đã thay đổi.
+- Khi nhiều nguồn độc lập cần đọc, truy vấn song song. Ưu tiên file/đoạn cụ thể và lịch sử theo Issue, subsystem hoặc lỗi; không đọc toàn bộ archive để tìm một chi tiết.
+- Gom thay đổi liên quan thành một commit/PR có thể review độc lập. Không commit từng file hoặc push nhiều lần chỉ để chia nhỏ thay đổi cùng một mục tiêu.
+- Dùng `python tools/run_tests.py <mode>` theo boundary: `quick` cho docs/validator, `logic` cho logic/scene/lifecycle cục bộ, `network` cho network/session/reconnect/replication, `full` cho thay đổi rộng, không phân loại hoặc khi rủi ro yêu cầu. Với thay đổi hỗn hợp, lấy tier cao nhất. CI selector là nguồn chọn tier cho PR; không tự hạ tier.
+- Nếu local toolchain không sẵn có, không mất thời gian cài đặt ngoài scope: ghi rõ local checks bị Blocked/Not run và dùng CI làm bằng chứng. Không tuyên bố test đã chạy.
+- Sau push, kiểm tra CI trên đúng head SHA mới nhất. Khi thất bại, đọc log và xác định nguyên nhân trước: sửa code thì push commit sửa để CI chạy lại; chỉ rerun job thất bại khi có bằng chứng lỗi hạ tầng/tạm thời. Không rerun toàn workflow nếu job thành công không cần chạy lại.
+- Không chạy lặp một tier cao hơn nếu không có thay đổi/rủi ro mới chứng minh cần thiết. Không bỏ acceptance test bắt buộc chỉ để tiết kiệm thời gian.
+
 ## Verification và handoff
 Chọn test theo boundary; exact commands ở VALIDATION/GODOT-TESTING. Ghi command, commit, kết quả trung thực; bàn giao thay đổi, acceptance còn thiếu, rủi ro và bước tiếp theo.
