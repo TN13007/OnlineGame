@@ -53,7 +53,7 @@ MatchAvatarManager (owns Avatar lifetime and indexes)
         +-- Inventory : PlayerInventory
         |     +-- AimOrigin : PlayerAim
         |     +-- ItemRuntimes : runtime item nodes (starting Pistol and permanent Dagger)
-        |           each references one authored FirearmDefinition Resource
+        |           each references its specialized WeaponDefinition Resource
         |     +-- Four shared slots: firearm instances, stackable items and optional Bomb
         +-- MultiplayerSynchronizer
 ```

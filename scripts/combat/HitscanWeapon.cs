@@ -6,6 +6,7 @@ using Godot;
 /// </summary>
 public partial class HitscanWeapon : Node2D, IInventoryItemRuntime, IPlayerOwnedItemRuntime, IFirearmAction
 {
+    // Keep aligned with PlayerConfiguration.DefaultMoveSpeed; full-speed movement applies the authored maximum penalty.
     private const float MovementReferenceSpeed = 240.0f;
     [Export]
     public FirearmDefinition? Definition { get; set; }
