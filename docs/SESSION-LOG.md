@@ -12,6 +12,13 @@ This file contains only active unresolved findings and decisions. Resolved evide
 
 ## Current unresolved findings
 
+### ITEM-FOUNDATION-PR-01 — Latest CI failure for Item runtime PR #111
+
+- **First observed:** 2026-12-30.
+- **Evidence:** Draft PR #111 is open at head `bd83d6804ca0f2ac8cbfd47f0ec76396a65496f6`; pull_request CI [#52755235185](https://github.com/TN13007/OnlineGame/actions/runs/52755235185) completed with conclusion `failure`. Earlier run [#52754371476](https://github.com/TN13007/OnlineGame/actions/runs/52754371476) passed on the older head `5fbc259baf3c984745f7d199cb27b2c512329eef` and does not validate the newer commit.
+- **Root cause:** not investigated in this documentation synchronization. Do not infer a cause or treat the older green run as evidence for the current head.
+- **Next check:** re-evaluate the exact latest head and its CI after the Item/Inventory work is updated or the failure is triaged. No code changes for PR #111 are included here.
+
 
 ### NET-LIFE-02 — Cancel behavior during reconnect is not manually confirmed
 
@@ -36,4 +43,4 @@ The owner approved the core starting loadout, Match wallet lifetime, $800 starti
 - **Still open:** maximum wallet balance; Light Armor price, starting/max points and damage conversion; utility MaxStack and exact grenade fuse/throw/range/radius/duration/effect parameters; voluntary/manual firearm drop controls.
 - **Resolved:** a Forfeited Player receives no subsequent Team Round payout and cannot rejoin the Match; a valid temporary disconnect remains eligible while its reservation is active.
 - **Also unresolved:** Team A/B to Attacker/Defender assignment. Physical side rotation does not define this mapping.
-- **Implementation candidate:** #86 is being implemented on `feat/86-match-economy-rewards`; the code is not integrated into `main` until its PR is reviewed and merged. Keep shop, Armor and grenade value tuning dependent on their explicit decisions.
+- **Implementation status:** #86 is integrated by [PR #100](https://github.com/TN13007/OnlineGame/pull/100); Match-scoped wallets, rewards and settlement are in `main`. Do not infer or invent the remaining wallet-cap, Armor or utility values while implementing features that depend on them.
