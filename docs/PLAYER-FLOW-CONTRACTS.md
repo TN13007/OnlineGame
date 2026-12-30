@@ -1,7 +1,7 @@
 # Player Flow Contracts
 
 **Status:** proposed target contracts; not implemented or approved for runtime refactoring.  
-**As-built baseline:** `main` at `76b8a85918399e7bd9d6329d628c61889d8feb19`.  
+**As-built baseline:** `main` at `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc`.  
 **Related:** [Player Architecture](PLAYER-ARCHITECTURE.md), [Architecture Map](ARCHITECTURE-MAP.md), [Dependency Matrix](DEPENDENCY-MATRIX.md), [System Lifecycle](SYSTEM-LIFECYCLE.md).
 
 ## 1. Objective and scope
@@ -319,7 +319,7 @@ The target Player is the only owner allowed to decide how incoming damage change
 - Armor owns its four independent durability pools. It is not part of Inventory and does not expose its mutable state to Weapon or Combat.
 - The HP domain continues to own HP bounds, alive/dead transition and depletion. Armor mitigation happens before the HP mutation.
 - Under the approved rule, the matched direction absorbs 50% of incoming damage, capped by that direction's remaining durability; the absorbed amount reduces only that direction's durability and the unabsorbed remainder reaches HP. No Armor/broken direction means all incoming damage reaches HP.
-- Exact front/back/left/right angular sector boundaries remain unresolved. Do not invent them. The local facing basis is fixed by the Player root; only the sector cutoffs remain open.
+- The current implementation uses four equal 90-degree sectors; exact diagonal ties resolve to Front/Back. These are temporary test conventions, not a final balance decision. The local facing basis is fixed by the Player root.
 - Damage/Armor mutation is Host-authoritative. Clients receive existing HP state replication and the future Armor state projection; do not replicate the `DamageApplicationResult` as a per-hit state stream.
 
 Keep `PlayerDamageService` inside the Player subsystem. It is not a Combat handler: it enforces the target Player's own defensive and HP invariants. Weapon calls the target's `IDamageable` capability; it does not call Armor or HP separately.
