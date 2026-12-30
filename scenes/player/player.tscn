@@ -84,9 +84,9 @@ script = ExtResource("4_aim")
 
 [node name="Pistol" parent="Inventory/ItemRuntimes" instance=ExtResource("7_pistol")]
 
-[node name="LightRifle" parent="Inventory/Weapons" instance=ExtResource("14_light_rifle")]
+[node name="LightRifle" parent="Inventory/ItemRuntimes" instance=ExtResource("14_light_rifle")]
 
-[node name="Sniper" parent="Inventory/Weapons" instance=ExtResource("15_sniper")]
+[node name="Sniper" parent="Inventory/ItemRuntimes" instance=ExtResource("15_sniper")]
 
 [node name="Health" type="Node" parent="."]
 script = ExtResource("5_health")
