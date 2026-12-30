@@ -44,10 +44,15 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 
 ### Composition and integration owners
 
-- **Main** is the application composition root. It resolves scene references, subscribes to public events, routes Player intents to network adapters, coordinates Room/Match/Round start/end, and connects the local and Host Vision pipelines. It currently also contains some UI/HUD and cross-system lifecycle logic; it is not a pure dependency-injection container.
-- **RoomLobby** is the Room scene facade and coordinator. It owns the Room helper objects and still combines UI rendering, RPC endpoints, sender/Host validation, request handling, membership/reservation workflow and snapshot replication. The helpers reduce state complexity but do not yet isolate the UI boundary.
+- **Main** is the application composition root. It resolves scene references, creates and disposes the Room integration controllers, routes unrelated Player intents and owns session/HUD workflows that still belong at the application level. It no longer implements Room-to-Match start/end, Player reconnect/Forfeit or spectator-target selection details.
+- **RoomLobby** is the Room scene facade and Host workflow coordinator. RoomMembership, RoomConfiguration and RoomLifecycle own canonical Room state/rules. RoomLobbyView owns the UI projection and user-intent subscriptions; RoomLobbyNetwork owns outgoing Room RPC dispatch and serialization. Inbound [Rpc] endpoint methods remain on RoomLobby to preserve the existing scene path and method names.
+- **RoomPlayerIntegrationController** bridges Room Player resume/reservation-expiry events to Match identity, Avatar, Bomb, visibility and Round owners.
+- **RoomMatchIntegrationController** bridges Room Match start/end/active lifecycle and Room resynchronization to Match, Avatar, Round, Bomb, Vision and feature-network owners.
+- **RoomSpectatorIntegrationController** owns Room-driven spectator target selection, eligibility checks, camera activation and Host visibility target updates. Main retains the stable RPC endpoint wrapper and composes this controller.
 - **PlayerController** is the Player scene composition root and actor facade. It wires Player domain/application objects to input, simulation, physics, health, presentation, camera and Inventory child nodes. It does not own Match identity or Avatar lifetime.
 - **BombModeController** is a Host-side adapter/coordinator. It reads Player/Match/Round/map facts, owns the held-Interact heartbeat and snapshot cadence, drives BombObjectiveRuntime/BombRoundRuntime, and projects snapshots into the world object and Player Inventory. Its size alone is not evidence that another coordinator is needed.
+
+RoomLobbyView, RoomLobbyNetwork and the integration controllers are plain C# helpers; they do not need independent Godot scene nodes or a generic event bus. The four Room groups (UI, Network, Logic, Integration) are responsibility boundaries, not a mandatory four-class template.
 
 ## 3. Dependency direction
 
