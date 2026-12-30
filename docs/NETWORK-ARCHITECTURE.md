@@ -1,7 +1,7 @@
 # Network Architecture
 
-**Integrated baseline reviewed:** `main` at `300565d903802128d03b00cd36c9e53adbfd8797` (2026-12-30).
-**Candidate branch:** `refactor/68-room-lobby-layers-and-integration` separates RoomLobby outgoing Network work and Room-to-feature Integration; it is not yet merged.
+**Integrated baseline reviewed:** `main` at `3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a` (2026-12-30, PR #110 merged).
+**Implementation:** PR #110 separates RoomLobby outgoing Network work into RoomLobbyNetwork and Room-to-feature workflows into explicit Integration controllers; inbound RPC endpoints remain on RoomLobby to preserve their existing NodePath and RPC contract.
 **Status:** as-built analysis of transport, feature RPCs, replication and authority. This document does not propose a unified Network manager or gameplay/protocol changes.
 **Related:** [NETWORKING.md](NETWORKING.md) (setup and behavior), [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md), [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md), [MODE-ARCHITECTURE.md](MODE-ARCHITECTURE.md), [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md), [SUBSYSTEM-ARCHITECTURE-REVIEW.md](SUBSYSTEM-ARCHITECTURE-REVIEW.md).
 
