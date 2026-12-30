@@ -2,7 +2,7 @@
 
 **Tracking:** [Issue #47](https://github.com/TN13007/OnlineGame/issues/47)  
 **Integrated baseline reviewed:** `3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a`  
-**Status:** as-built architecture reference for the integrated baseline, including the Player damage-service refactor from PR #107. This document separates verified implementation from proposed boundary improvements; it does not approve or implement an architectural refactor.  
+**Status:** as-built architecture reference for the integrated baseline, including the Player damage-service refactor from PR #107. Draft PR #111 additionally contains an unmerged firearm/melee runtime candidate; current main remains unchanged until that PR is reviewed and merged. This document separates verified implementation from proposed boundary improvements.  
 **Proposed cross-system contracts:** see [Player Flow Contracts](PLAYER-FLOW-CONTRACTS.md) for capability ports, Handler ownership and upward-only event rules.
 
 This document describes the Player subsystem's Clean Architecture boundaries. It is a practical Godot composition, not a requirement to turn every Node into a separate layer.
@@ -18,7 +18,7 @@ Godot / ENet / InputMap / SceneTree
 Player Godot adapters
              |
              v
-Player Application (PlayerHealthService, PlayerDamageService, PlayerRuntime, commands, ports)
+Player Application (PlayerHealthService, PlayerDamageService, PlayerRuntime, PlayerWeaponActions, PlayerMeleeActions, commands, ports)
              |
              v
 Player Domain (PlayerState, configuration, results)
@@ -72,6 +72,8 @@ The Domain and Application objects are ordinary C# objects, not Godot Nodes:
 - `IPlayerMotor`: Application output port for movement/stop; receives speed as configuration rather than reading a Godot export.
 - `PlayerRuntime`: application coordinator for movement intent, stale-input timeout and simulation tick; it observes health changes to stop movement.
 - `PlayerWeaponActions`: ordinary C# Player-local coordinator for selected firearm actions and predicted-shot correlation.
+- `PlayerMeleeActions`: ordinary C# Player-local coordinator for the selected `IMeleeAction`, predicted-attack correlation and cleanup when a runtime leaves Inventory.
+- `PlayerMeleeAttackResolution`: immutable Player-facade result containing selected runtime identity, Host query origin and melee result together.
 
 ## 3. Ownership and responsibilities
 
@@ -84,7 +86,7 @@ The Domain and Application objects are ordinary C# objects, not Godot Nodes:
 | `ArmorService` | Owns four directional durability pools and damage absorption | Read Player scene, Shop, Economy or weapon state |
 | `PlayerController` | Compose child adapters, expose Player facade, forward events and coordinate state projection | Read raw Input, decide local peer identity, perform RPC or own Match lifetime |
 | `PlayerControlBinding` | Replicated `OwnerPeerId`, `IsOwnerConnected`, local-owner projection | Decide whether the Player is alive or owns Match identity |
-| `PlayerInputAdapter` | Keyboard/mouse InputMap, aim delta, predicted shot request, local mouse capture | Perform network authorization or mutate Player Domain directly |
+| `PlayerInputAdapter` | Keyboard/mouse InputMap, aim delta, local capture; routes `fire` to the selected firearm or melee capability for prediction/request | Perform network authorization or mutate Player Domain directly |
 | `PlayerMovementNetwork` | Client RPC submission and Host sender/PeerId validation | Implement movement rules or own Player state |
 | `PlayerSimulationAdapter` | Tick PlayerRuntime on authoritative Host | Read local input or own movement state |
 | `PlayerMovement` | Godot CharacterBody2D motor implementation of `IPlayerMotor` | Read Input, PeerId or Match state |
@@ -100,6 +102,8 @@ The Domain and Application objects are ordinary C# objects, not Godot Nodes:
 | `HitscanWeapon` | One runtime firearm instance implementing `IInventoryItemRuntime` and `IFirearmAction`; owns cooldown timestamps, spread RNG, RayCast2D hit resolution and WeaponPresentation calls | Own authored balance/configuration or Inventory membership |
 | `PlayerInventory` / `PlayerAim` | Inventory owns shared slots, carried entry identity, stack quantities and selected InstanceId; Aim supplies shot origin/direction | Own item-use mechanics, Bomb objective state, Player identity or network permission |
 | `PlayerWeaponActions` | Resolves the selected `IFirearmAction` and correlates predicted/confirmed/rejected shots | Own Inventory membership, item definitions or network sender validation |
+| `PlayerMeleeActions` | Resolves the selected `IMeleeAction`; correlates prediction, confirmation/rejection and runtime-removal cleanup | Own Inventory membership, item definitions or network sender validation |
+| `MeleeWeaponRuntime` | Per-instance melee cooldown, ShapeCast2D sweep, nearest-collider blocking, Host damage submission and presentation requests | Own shared definition values, Inventory membership or target HP/Armor internals |
 | `MatchAvatarManager` | Create/register/reset/rebind/release Avatar nodes; MatchPlayerId and derived PeerId indexes | Implement Player health/movement rules |
 | `Main` | Compose systems and route lifecycle/gameplay events | Own Player child state or manipulate Avatar lifetime directly |
 

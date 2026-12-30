@@ -1,6 +1,6 @@
 # Item Architecture
 
-**Integrated baseline reviewed:** `main` at `328163ce5e09cd85ef941ce56b5a6810a66a7323` (2026-12-30).  
+**Integrated baseline reviewed:** `main` at `da6a9b287e42810361041b6d0c51e5e637debcdd` (2026-12-30).  
 **Branch status:** PR #111 candidate. The runtime/action split and weapon-definition changes described here are not yet integrated into main.
 
 This document separates authored item data, per-instance runtime behavior, carried Inventory entries and world-space representations. See [PLAYER-ARCHITECTURE](PLAYER-ARCHITECTURE.md), [INVENTORY-ARCHITECTURE](INVENTORY-ARCHITECTURE.md) and [DEPENDENCY-MATRIX](DEPENDENCY-MATRIX.md) for adjacent ownership.
@@ -35,11 +35,11 @@ The definitions are immutable configuration during a Match. Cooldowns, random-ge
 | Light Rifle | FirearmDefinition | 20 | 0.16 s | Range 850; spread 4.5°; automatic |
 | Heavy Rifle | FirearmDefinition | 30 | 0.20 s | Range 700 and spread 1.5° are provisional defaults; firing mode is also provisional |
 | Sniper | FirearmDefinition | 50 | 1.00 s | Range 1400; spread 0.2°; semi-automatic |
-| Dagger | MeleeWeaponDefinition | TBD | TBD | Reach and hit radius TBD; no gameplay resource/runtime yet |
+| Dagger | MeleeWeaponDefinition | TBD | TBD | Reusable melee runtime/action exists on PR #111; production Dagger resource, starting instance, Reach and HitRadius remain TBD |
 
 Damage and cadence above follow the approved #85 baseline. Existing Pistol/Light Rifle/Sniper Range and Spread values are retained from the previous implementation; they remain open for #88 tuning. Heavy Rifle's unapproved values are explicitly provisional and must be reviewed before the weapon is used as a balanced shop item. No recoil or movement-penalty model is claimed implemented by this increment.
 
-`resources/weapons/weapon_catalog.tres` currently lists the four authored firearm definitions. Dagger is deliberately absent until its gameplay values are approved and its runtime is implemented.
+`resources/weapons/weapon_catalog.tres` currently lists the four authored firearm definitions. Dagger is deliberately absent until its gameplay values are approved and a production Dagger Resource/loadout instance is authored.
 
 ## 3. Runtime behavior and presentation
 
@@ -55,7 +55,16 @@ This keeps a new hitscan variant out of Inventory code and avoids duplicating th
 
 ### Melee
 
-`MeleeWeaponDefinition` establishes the authored data boundary only. There is not yet a live melee action contract, melee runtime, Dagger scene or Host-authoritative melee request path in this branch increment. The approved next step is a focused melee runtime and capability, not a short-range hitscan alias. Dagger damage, cooldown, reach and hit-shape values remain owner decisions.
+This PR branch adds a reusable melee execution path without authoring a production Dagger balance profile:
+
+- `IMeleeAction` is a separate capability for prediction, Host resolution and result reconciliation. It is not a generic `Use()` interface.
+- `MeleeWeaponRuntime` consumes `MeleeWeaponDefinition`, owns per-instance cooldown and uses a `ShapeCast2D` sweep over configured Reach/HitRadius. The nearest collision stops the attack; a blocking wall prevents damage to anything behind it.
+- The first `IDamageable` collision receives `DamageInfo` from the Host runtime. The melee runtime does not read or mutate the target's HP/Armor implementation.
+- `PlayerMeleeActions` coordinates only the selected `IMeleeAction` and predicted-attack correlation. `PlayerMeleeAttackResolution` returns the selected InstanceId, authoritative origin and result together.
+- Client requests contain only an attack sequence ID and aim rotation. Host resolves the sender to the current Player/MatchPlayerId, then resolves the Host-owned selected runtime and derives the attack origin, hit and damage. The Client does not submit a target, origin, item identity or damage claim.
+- `MeleeWeaponPresentation` renders local prediction and Host-confirmed/remote swing feedback; it does not decide hits or apply damage.
+
+The E2E regression uses synthetic test-only definition values to verify a Host-applied hit, wall occlusion and out-of-range rejection. Those test values are not Dagger balance decisions. No production Dagger Resource, starting Player instance or Pistol + permanent Dagger loadout is authored by this increment. Dagger Damage, Cooldown, Reach and HitRadius remain owner decisions.
 
 ### Runtime identity and action capabilities
 
@@ -63,7 +72,9 @@ This keeps a new hitscan variant out of Inventory code and avoids duplicating th
 - `IPlayerOwnedItemRuntime` is an optional owner-initialization capability.
 - `IFirearmAction` contains only firearm-specific prediction, Host resolution and shot-presentation reconciliation.
 - `PlayerWeaponActions` resolves the selected firearm action and owns pending-shot correlation.
-- A future melee runtime should implement its own narrow action capability and use its own result/presentation flow. It must not add melee branches to PlayerInventory.
+- `IMeleeAction` is a separate close-range action capability; `MeleeWeaponRuntime` supplies its Host-authoritative collision/damage implementation.
+- `PlayerMeleeActions` resolves the selected melee action and owns pending-attack correlation. It does not own Inventory membership or network sender validation.
+- `PlayerMeleeAttackResolution` keeps Host-selected InstanceId, origin and result together so CombatNetwork does not read Inventory/Aim children to build a melee result.
 
 Do not create a universal `Use()`, global ItemManager, runtime factory or event bus.
 
@@ -104,7 +115,7 @@ A new mechanic may still require integration with Damage, Vision, world lifecycl
 | Shared hitscan runtime/content scene | Implemented on PR #111 branch | Validate scene import and exact-head CI |
 | Weapon definition hierarchy/catalog | Implemented on PR #111 branch | Content/runtime tests and owner review |
 | Heavy Rifle | Definition authored with approved damage/cadence | Range, spread and firing mode need review; weapon is not in starting loadout |
-| Dagger | Melee definition contract exists | Approve values, implement focused melee runtime/action/Host validation/presentation, then add content |
+| Dagger | Reusable melee runtime/action, Host request validation and presentation are implemented on PR #111 | Approve Damage/Cooldown/Reach/HitRadius, author the production Dagger Resource and permanent starting instance, then playtest melee feel |
 | Recoil and movement handling | Not implemented | Design only the handling parameters needed by the #88 playtest |
 | Dynamic purchase/drop/pickup | Not integrated | Remains in #87/#89 and must own Node transfer lifecycle |
 

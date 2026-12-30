@@ -2,6 +2,7 @@
 
 **Integrated baseline reviewed:** `main` at `3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a` (2026-12-30, PR #110 merged).
 **Implementation:** PR #110 separates RoomLobby outgoing Network work into RoomLobbyNetwork and Room-to-feature workflows into explicit Integration controllers; inbound RPC endpoints remain on RoomLobby to preserve their existing NodePath and RPC contract.
+**PR #111 candidate (not integrated):** adds a separate Host-authoritative melee request/result path through CombatNetwork and the selected Player melee-action capability.
 **Status:** as-built analysis of transport, feature RPCs, replication and authority. This document does not propose a unified Network manager or gameplay/protocol changes.
 **Related:** [NETWORKING.md](NETWORKING.md) (setup and behavior), [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md), [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md), [MODE-ARCHITECTURE.md](MODE-ARCHITECTURE.md), [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md), [SUBSYSTEM-ARCHITECTURE-REVIEW.md](SUBSYSTEM-ARCHITECTURE-REVIEW.md).
 
@@ -17,6 +18,7 @@ The integrated code is feature-oriented: each owner has a nearby adapter for the
 | Room join, role/slot/config/lineup requests, resume token and RoomSnapshot | `RoomLobby` endpoints + `RoomLobbyNetwork` adapter | Request RPCs, sender identity, private token and public Room projection | `RoomMembership`, `RoomConfiguration`, `RoomLifecycle` |
 | Player movement intent | `PlayerMovementNetwork` | Submit intent and resolve authenticated sender to current Player Avatar | `PlayerRuntime` / `PlayerState` + movement motor |
 | Shot request and shot-result effects | `CombatNetwork` | Validate request cadence/sequence/sender and return accepted/rejected effects | `HitscanWeapon`, Player damage contract and target Player |
+| Melee request and melee-result effects (PR #111 candidate) | `CombatNetwork` | Validate session, sender ownership, monotonic attack ID and request cadence; send attack ID/aim and return Host result | Player facade resolves selected InstanceId/origin atomically; `MeleeWeaponRuntime` owns sweep, reach, blocking and damage resolution |
 | Inventory selection request | `PlayerInventoryNetwork` | Validate sender/Match epoch and submit InstanceId selection | `PlayerInventory` |
 | Bomb interaction/drop request and Bomb snapshot | `BombNetwork` | Validate input sender/epoch/Round and replicate Mode snapshot | `BombObjectiveRuntime` / `BombRoundRuntime` |
 | Private wallet balance | `MatchEconomyNetwork` | Send a reliable balance only to its current owner PeerId | `MatchEconomyRuntime` |
