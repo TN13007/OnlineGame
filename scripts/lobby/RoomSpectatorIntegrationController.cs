@@ -87,6 +87,13 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
         SubmitSpectatorTarget(_spectatorTargetPeerId);
     }
 
+    public bool HasAvailableTargets => GetAvailableSpectatorTargets().Count > 0;
+
+    public void ChangeTarget(int direction)
+    {
+        OnSpectatorTargetChangeRequested(direction);
+    }
+
     public void HandleTargetRequest(int senderPeerId, int targetPeerId)
     {
         if (!_networkConnection.IsServer || !_roomLobby.IsMatchActive)
