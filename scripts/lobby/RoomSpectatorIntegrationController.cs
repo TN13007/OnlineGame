@@ -41,7 +41,6 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
     {
         if (_attached) return;
         _roomLobby.SpectatorTargetChangeRequested += OnSpectatorTargetChangeRequested;
-        _roomLobby.MatchActiveChanged += OnMatchActiveChanged;
         _attached = true;
     }
 
@@ -49,7 +48,6 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
     {
         if (!_attached) return;
         _roomLobby.SpectatorTargetChangeRequested -= OnSpectatorTargetChangeRequested;
-        _roomLobby.MatchActiveChanged -= OnMatchActiveChanged;
         _attached = false;
     }
 
@@ -132,7 +130,7 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
         _roomLobby.ShowSpectatorTarget(_spectatorTargetPeerId);
     }
 
-    private void OnMatchActiveChanged(bool active)
+    public void SetMatchActive(bool active)
     {
         if (_lastMatchActiveState != active)
         {
