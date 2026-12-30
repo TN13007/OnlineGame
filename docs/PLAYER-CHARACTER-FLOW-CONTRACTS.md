@@ -32,7 +32,7 @@ This document distinguishes **As-built** from **Proposed**. The contract names b
 3. A Handler does not own another system's state or bypass that system's invariants. It calls narrow Ports/Contracts.
 4. A system may expose a capability directly when the operation is a single cohesive command/query and no multi-system workflow exists. Do not add a Handler that only forwards one method call.
 5. A Handler is named after the business use case (for example, Combat Shot or Item Pickup), never merely after a pair of classes (for example, PlayerToInventoryHandler).
-6. Handlers belong to feature/application composition, not inside Player. Player implements capabilities but does not know which feature consumes them.
+6. Handlers belong to feature/application composition, not inside Character. Character implements gameplay capabilities but does not know which feature consumes them.
 
 ### 2.2 Events
 
@@ -135,9 +135,9 @@ A Handler is justified when a business operation coordinates multiple owners or 
 | Bomb pickup/drop/plant/defuse | Existing Bomb integration flow (currently `BombModeController`, with `BombObjectiveRuntime` as rule owner) | Coordinates map/actor facts, objective transitions, Round ordering, network snapshot and Character Inventory projection. |
 | Character create/reset/rebind/release | `MatchCharacterManager` | One cohesive lifecycle/registry owner already exists. |
 | Purchase | Future `PurchaseFlowHandler` | Will coordinate Shop eligibility, Match wallet and Character Inventory atomically when Shop is implemented. |
-| Movement command | `CharacterRuntime` plus feature Network adapter | One Player-owned command, not a multi-owner business workflow. |
-| Inventory selection | `CharacterInventory` plus feature Network adapter | One Player-owned invariant after sender validation. |
-| Vision evaluation | Vision coordinator | It is a read/policy calculation, not a Player-owned gameplay workflow. |
+| Movement command | `CharacterRuntime` plus feature Network adapter | One Character-owned command, not a multi-owner business workflow. |
+| Inventory selection | `CharacterInventory` plus feature Network adapter | One Character-owned invariant after sender validation. |
+| Vision evaluation | Vision coordinator | It is a read/policy calculation, not a Character-owned gameplay workflow. |
 | HUD refresh | UI/application presentation | A view projection, not a gameplay Flow Handler. |
 
 Do not create `PlayerToCombatHandler`, `PlayerToInventoryHandler` or a universal `PlayerFlowHandler`. The Handler name and location follow the business capability being orchestrated.
@@ -209,7 +209,7 @@ This is a proposed sequence, not an implementation plan approval.
 7. **Verify:** domain/unit tests, Godot scene tests, Host/Client process tests for RPC/replication, and manual 2v2 acceptance where presentation or gameplay behavior changes.
 
 Acceptance criteria:
-- No feature outside Player reads or writes Player child components directly.
+- No feature outside Character reads or writes Character child components directly.
 - Every cross-system gameplay workflow has one named owner and explicit entry point.
 - Every Player-facing dependency is a narrow, typed capability; no universal `ICharacter` interface.
 - Commands return an acceptance/result where the caller must branch on success.

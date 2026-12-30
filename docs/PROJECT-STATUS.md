@@ -3,7 +3,7 @@
 **Reviewed:** 2026-12-31  
 **Latest integrated code baseline before the Player/Character rename:** `main` at `d4312128e8a52b0effa3ed1eba1b8fdee6681e1b` (PRs #111, #114 and #115 merged).  
 **Documentation baseline checked:** `main` at `d4312128e8a52b0effa3ed1eba1b8fdee6681e1b`.  
-**Last verified main CI:** [Godot C# CI run #52797939670](https://github.com/TN13007/OnlineGame/actions/runs/52797939670) — selected verification suite passed on exact main SHA `d4312128e8a52b0effa3ed1eba1b8fdee6681e1b`; the run completed toolchain, test-suite and rendered-smoke steps.  
+**Last verified main CI:** [Godot C# CI run #52797939670](https://github.com/TN13007/OnlineGame/actions/runs/52797939670) — full verification suite passed on exact main SHA `d4312128e8a52b0effa3ed1eba1b8fdee6681e1b`; the run completed toolchain, test-suite and rendered-smoke steps.  
 **Latest Room architecture integration:** [PR #110](https://github.com/TN13007/OnlineGame/pull/110) merged as `3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a`; RoomLobby View/Network adapters and three explicit integration controllers are integrated.  
 **Latest economy integration:** [PR #100](https://github.com/TN13007/OnlineGame/pull/100) merged; Match-scoped wallets, rewards, settlement and private balance projection are integrated.  
 **Latest merged gameplay-design follow-up:** [PR #99](https://github.com/TN13007/OnlineGame/pull/99) — exploratory 2v2 balance simulation and approved v1 combat baseline documentation.

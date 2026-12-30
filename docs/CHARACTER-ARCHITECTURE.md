@@ -15,7 +15,7 @@ Source dependencies point inward:
 Godot / ENet / InputMap / SceneTree
              |
              v
-Player Godot adapters
+Player control adapters + Character Godot adapters
              |
              v
 Character Application (CharacterHealthService, CharacterDamageService, CharacterRuntime, CharacterWeaponActions, CharacterMeleeActions, commands, ports)
