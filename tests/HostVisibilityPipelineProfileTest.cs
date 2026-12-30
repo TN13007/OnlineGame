@@ -833,7 +833,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
 
                 if (recipient.PeerId == hostPeerId)
                 {
-                    character.SetLocalPresentationVisible(visible);
+                    character.SetLocalCharacterVisible(visible);
                 }
                 else if (remotePeers.Contains(recipient.PeerId))
                 {
@@ -1009,7 +1009,7 @@ public partial class HostVisibilityPipelineProfileTest : Node
                 startedAt = Stopwatch.GetTimestamp();
                 if (recipient.PeerId == hostPeerId)
                 {
-                    character.SetLocalPresentationVisible(visible);
+                    character.SetLocalCharacterVisible(visible);
                     localMilliseconds += Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
                 }
                 else if (remotePeers.Contains(recipient.PeerId))

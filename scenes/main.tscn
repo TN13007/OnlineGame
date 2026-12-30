@@ -32,7 +32,7 @@ spawn_path = NodePath("../TestArena/SpawnedCharacters")
 spawn_limit = 12
 
 [node name="MatchCharacterManager" type="Node" parent="."]
-script = ExtResource("11_match_avatar_manager")
+script = ExtResource("11_match_character_manager")
 
 [node name="LocalVision" type="Node" parent="."]
 script = ExtResource("15_local_vision")
