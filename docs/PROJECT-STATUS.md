@@ -1,8 +1,8 @@
 # Project Status
 
-**Reviewed:** 2026-12-29  
-**Integrated baseline:** `main` at `68bf32af5a4998b954cd3875a5af091eb7735d6c`.  
-**Main CI:** [Godot C# CI run #52527704853](https://github.com/TN13007/OnlineGame/actions/runs/52527704853) — Full suite passed on this exact commit.  
+**Reviewed:** 2026-12-30  
+**Integrated baseline:** `main` at `76b8a85918399e7bd9d6329d628c61889d8feb19`.  
+**Main CI:** [Godot C# CI run #52694402076](https://github.com/TN13007/OnlineGame/actions/runs/52694402076) — Full suite passed on exact baseline `76b8a85918399e7bd9d6329d628c61889d8feb19`.  
 **Latest economy integration:** [PR #100](https://github.com/TN13007/OnlineGame/pull/100) merged as the current baseline; Match-scoped wallets, rewards, settlement and private balance projection are integrated.  
 **Latest merged gameplay-design follow-up:** [PR #99](https://github.com/TN13007/OnlineGame/pull/99) — exploratory 2v2 balance simulation and approved v1 combat baseline documentation.
 
@@ -18,6 +18,7 @@
 - Vision: modular map-configured forward FOV and obstacle occlusion, with Host-authoritative per-recipient visibility. Integrated by [PRs #56](https://github.com/TN13007/OnlineGame/pull/56), [#63](https://github.com/TN13007/OnlineGame/pull/63), [#64](https://github.com/TN13007/OnlineGame/pull/64) and [#65](https://github.com/TN13007/OnlineGame/pull/65).
 - Contextual connection/lobby controls, in-match status UI and Escape menu are integrated by [PR #61](https://github.com/TN13007/OnlineGame/pull/61).
 - Tiered verification runner is integrated by [PR #102](https://github.com/TN13007/OnlineGame/pull/102); PRs select a conservative CI tier, while main pushes and manual runs use the full suite.
+- Spectating teardown is stabilized by [PR #106](https://github.com/TN13007/OnlineGame/pull/106): Clients now leave sequentially while the Host observes each disconnect, and repeated transport teardown is idempotent. The six-process E2E and post-merge full CI passed.
 - Architecture ownership/regression baseline is recorded in [ARCHITECTURE-MAP.md](ARCHITECTURE-MAP.md). Vision and Host capacity profiling are complete for their documented loopback workloads; the measured Host visibility optimization is in [PR #84](https://github.com/TN13007/OnlineGame/pull/84).
 
 ## Acceptance and verification boundaries
