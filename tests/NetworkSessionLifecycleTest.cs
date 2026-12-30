@@ -693,9 +693,20 @@ public partial class NetworkSessionLifecycleTest : Node
                     "Could not start a Match before testing Main scene exit.");
             }
 
+            RoomLobby exitRoomLobby = exitMain.GetNode<RoomLobby>("RoomLobby");
+            int roomResetNotifications = 0;
+            exitRoomLobby.RoomChanged += () => roomResetNotifications++;
+
+            // Godot exits child Nodes before their parent. Main must still be able to reset
+            // the Room facade after RoomLobby has disposed its view/network adapters.
             exitMain.QueueFree();
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (roomResetNotifications != 1)
+            {
+                throw new InvalidOperationException(
+                    "Main exit did not complete RoomLobby.ResetSession after the child exited its tree.");
+            }
 
             Node replacementMain = mainScene.Instantiate();
             AddChild(replacementMain);
