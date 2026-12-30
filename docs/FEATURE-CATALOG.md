@@ -1,7 +1,7 @@
 # Feature Catalog — OnlineGame
 
-- **Last updated:** 2026-12-29
-- **Baseline:** `main` at `76b8a85918399e7bd9d6329d628c61889d8feb19`
+- **Last updated:** 2026-12-30
+- **Baseline:** `main` at `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc`
 - **Product source:** [PROJECT-VISION.md](PROJECT-VISION.md)
 - **Implementation truth:** code, scenes and resources on `main`; acceptance is recorded separately.
 
