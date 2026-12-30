@@ -22,13 +22,13 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 | State / resource | Canonical owner | Other systems may do |
 |---|---|---|
 | ENet peer, local connection state, retry/timeout timers | `NetworkConnection` | Notify Room/Main of connect, disconnect and recovery events |
-| Room participants, role, Team/Slot while in Room, ResumeToken and 30s reservation | `RoomLobby` via `RoomMembership`; configuration and lifecycle via their dedicated objects | Main reacts to Room events; snapshots project Room-owned state |
-| Match-local identity, frozen Team/Slot, current PeerId binding and permanent Forfeit | `MatchController` / `MatchRoster` | Room validates a resume claim; Main requests a rebind after that claim succeeds |
+| Room participants, role, Team/Slot while in Room, ResumeToken and 30s reservation | `RoomLobby` via `RoomMembership`; configuration and lifecycle via their dedicated objects | Integration controllers translate Room events into Match/Avatar/Round/Spectator operations; snapshots project Room-owned state |
+| Match-local identity, frozen Team/Slot, current PeerId binding and permanent Forfeit | `MatchController` / `MatchRoster` | Room validates a resume claim; `RoomPlayerIntegrationController` requests a rebind after that claim succeeds |
 | Score, played-round count, role assignment and physical side rotation | `MatchRuntime` | Main reads results and asks Room to end the Match when the target score is reached |
 | Match-scoped wallets, personal reward accumulation, Team loss streaks and settlement records | `MatchEconomyRuntime`, owned by `MatchController` | Main supplies Host-confirmed action facts and settles only after MatchController accepts a RoundResult |
 | Owner-only wallet projection and local balance cache | `MatchEconomyNetwork` | Host sends the current balance only to the owning Player's current PeerId; no shared Room/Player snapshot carries wallet data |
 | Round phase/timer and MatchPlayerId-keyed elimination | `RoundController` / `RoundParticipantState` | Main asks for Avatar reset/release; Bomb mode can own ordered outcome calculation during an active Bomb Match |
-| Player Avatar creation, registration, indexes, reset and release | `MatchAvatarManager` | Main requests lifecycle operations; other systems resolve Players through its registries. On replicated OwnerPeerId rebind, it updates the PeerId index before emitting `AvatarChanged` so Main can refresh dependent spectator state against the new registry. |
+| Player Avatar creation, registration, indexes, reset and release | `MatchAvatarManager` | `RoomMatchIntegrationController` requests Match start/end operations and `RoomPlayerIntegrationController` handles reconnect/Forfeit Avatar operations; other systems resolve Players through its registries. On replicated OwnerPeerId rebind, it updates the PeerId index before emitting `AvatarChanged` so consumers can refresh against the new registry. |
 | Player HP/alive invariant | `PlayerState` | `PlayerHealthService` coordinates health use cases and projects through `PlayerHealth`; `PlayerRuntime` observes depletion to stop movement |
 | Player movement command buffering and stale-input timeout | `PlayerRuntime` | `PlayerSimulationAdapter` ticks it; `PlayerMovement` implements `IPlayerMotor` |
 | Player's four shared carried-item slots, item instances, stack quantities and selected `InstanceId` | `PlayerInventory` | Accepts item intents and projects carried entries; it does not own Bomb objective state or network permission |
@@ -80,13 +80,17 @@ The sketch is conceptual, not a universal runtime call graph. The specific subsy
 ### Cross-subsystem composition
 
 ```text
-Main
+Main (composition root)
 ├── NetworkConnection
-├── RoomLobby
+├── RoomLobby : CanvasLayer
+│   ├── RoomLobbyView
+│   ├── RoomLobbyNetwork
 │   ├── RoomMembership
 │   ├── RoomConfiguration
-│   ├── RoomLifecycle
-│   └── RoomReplication
+│   └── RoomLifecycle
+├── RoomPlayerIntegrationController
+├── RoomMatchIntegrationController
+├── RoomSpectatorIntegrationController
 ├── MatchController
 │   ├── MatchRuntime + MatchRoster
 │   └── MatchEconomyRuntime
@@ -127,18 +131,18 @@ MatchAvatarManager (Avatar lifetime and indexes)
 
 1. NetworkConnection owns the ENet transport and reports the peer event.
 2. RoomLobby validates join/role requests. A valid Player reconnect must claim the Room-owned ResumeToken and unexpired reservation; Room emits `PlayerResumed(oldPeerId, newPeerId)`.
-3. Main resolves the existing MatchPlayerId, rebinds MatchRoster's PeerId index, then asks MatchAvatarManager to rebind the same Avatar. A new Avatar/MatchPlayer identity is not created.
-4. On reservation expiry, Room removes its reservation and emits the expired PeerId. Main marks the MatchPlayer permanently Forfeited, clears dependent Bomb/visibility peer state, releases the Avatar through MatchAvatarManager, then marks Round elimination. Round only resolves immediately in Combat when its own outcome owner is active.
+3. RoomPlayerIntegrationController resolves the existing MatchPlayerId, rebinds MatchController's PeerId index, then asks MatchAvatarManager to rebind the same Avatar. A new Avatar/MatchPlayer identity is not created.
+4. On reservation expiry, Room removes its reservation and emits the expired PeerId. RoomPlayerIntegrationController marks the MatchPlayer permanently Forfeited, clears dependent Bomb/visibility peer state, releases the Avatar through MatchAvatarManager, then marks Round elimination. Round only resolves immediately in Combat when its own outcome owner is active.
 5. A Forfeit is not a Room disconnect flag and is not reset at Prepare.
 
 ### Match start, Round and Match end
 
 1. RoomLobby validates the lineup and emits `MatchStartRequested`.
-2. Main creates an uncommitted MatchRoster and MatchRuntime, validates map-owned Bomb/Vision settings, and asks MatchAvatarManager to create all Avatars.
-3. Main commits the candidate roster only after Avatar creation succeeds; failure releases the partial Avatar set and resets Match state.
+2. RoomMatchIntegrationController creates an uncommitted MatchRoster candidate, validates map-owned Bomb/Vision settings, and asks MatchAvatarManager to create all Avatars.
+3. The controller commits the candidate roster only after Avatar creation succeeds; failure releases the partial Avatar set and resets Match state.
 4. RoundController activates with the committed roster. Prepare/Combat/Result phase and Round-scoped elimination remain Round-owned.
-5. In Bomb mode, Main enables externally owned Combat resolution. BombModeController advances BombRoundRuntime and commits its ordered RoundResult into RoundController. MatchRuntime then scores the result.
-6. Match completion is requested through RoomLobby. Main asks MatchAvatarManager to release all Avatars, ends Match state, and completes Room lifecycle. Session teardown resets each owner and closes NetworkConnection separately.
+5. In Bomb mode, RoomMatchIntegrationController activates externally owned Combat resolution. BombModeController advances BombRoundRuntime and commits its ordered RoundResult into RoundController. MatchRuntime then scores the result.
+6. Match completion is requested through RoomLobby. RoomMatchIntegrationController asks MatchAvatarManager to release all Avatars, ends Match state and completes Room lifecycle. Session teardown resets each owner and closes NetworkConnection separately.
 
 ### Player input, movement, Inventory and combat
 
