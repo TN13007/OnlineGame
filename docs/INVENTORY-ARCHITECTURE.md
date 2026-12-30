@@ -1,7 +1,7 @@
 # Inventory Architecture
 
-**Integrated baseline reviewed:** `main` at `328163ce5e09cd85ef941ce56b5a6810a66a7323` (2026-12-30).
-**Status:** main remains the integrated baseline. This branch separates runtime identity from firearm actions while retaining Inventory's membership/quantity/selection ownership.
+**Integrated baseline reviewed:** `main` at `da6a9b287e42810361041b6d0c51e5e637debcdd` (2026-12-30).
+**Status:** main remains the integrated baseline. Draft PR #111 separates generic runtime identity from firearm and melee action capabilities while retaining Inventory's membership/quantity/selection ownership; none of that candidate code is integrated until the PR is reviewed and merged.
 **Related:** [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md), [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md), [SUBSYSTEM-ARCHITECTURE-REVIEW.md](SUBSYSTEM-ARCHITECTURE-REVIEW.md).
 
 ## 1. Inventory boundary
@@ -14,6 +14,7 @@ Inventory does **not** define what an item does, own Match identity or money, de
 |---|---|---|
 | Authored item identity, display name and MaxStack | `InventoryItemDefinition` Resource | Reads definition data |
 | Firearm behavior/cooldown/hit resolution | `HitscanWeapon` | Inventory stores an optional `IInventoryItemRuntime` identity reference; `PlayerWeaponActions` invokes firearm actions separately |
+| Melee behavior/cooldown/hit resolution (PR #111 candidate) | `MeleeWeaponRuntime` plus `PlayerMeleeActions` | Inventory stores only the runtime identity; the melee capability and Player-local coordinator own behavior and attack correlation |
 | Carried entry membership, quantity, selection and slot count | `PlayerInventory` | Canonical owner |
 | Stable Match participant identity and Team/Slot | `MatchRoster` / `MatchController` | Does not own or store it as Inventory identity |
 | Wallet and purchase eligibility | Match Economy + Shop use case (Shop planned) | Purchase caller must coordinate with Inventory; Inventory only enforces capacity/membership |
@@ -82,8 +83,9 @@ Pistol, Light Rifle and Sniper wrapper scenes under `Player/Inventory/ItemRuntim
 | Layer | Current implementation | What it owns | What it does not prove/own |
 |---|---|---|---|
 | Inventory state | Private `Entry` list and InstanceId dictionary in `PlayerInventory` | Carried membership, quantity, order and selection | Item use rules, world transforms or network permission |
-| Item runtime/action | `HitscanWeapon` plus `PlayerWeaponActions` | Runtime owns firearm mechanics; PlayerWeaponActions owns selected-firearm routing and shot correlation | Inventory membership or Match ownership |
-| Inventory scene/container | `PlayerInventory : Node2D` and its `ItemRuntimes` child | Node composition and the current parent path for firearm runtimes | Generic world pickup/drop transfer |
+| Firearm action | `HitscanWeapon` plus `PlayerWeaponActions` | Runtime owns firearm mechanics; PlayerWeaponActions owns selected-firearm routing and shot correlation | Inventory membership or Match ownership |
+| Melee action (PR #111 candidate) | `MeleeWeaponRuntime` plus `PlayerMeleeActions` | Runtime owns melee mechanics; PlayerMeleeActions owns selected-melee routing and attack correlation | Inventory membership or Match ownership |
+| Inventory scene/container | `PlayerInventory : Node2D` and its `ItemRuntimes` child | Node composition and the current parent path for carried runtime Nodes (currently firearm instances in the main baseline) | Generic world pickup/drop transfer |
 | Actor spatial capability | `PlayerAim` under `AimOrigin` | Shot origin/direction from the Player transform | Inventory membership, despite its current scene-tree parent |
 | Objective projection | `BombModeController` adds/removes a virtual Bomb entry from authoritative snapshots | Keeps the carried slot display aligned with the Bomb owner | Canonical Bomb carrier/phase/progress |
 | World object | `BombWorldObject` | Bomb Area2D interaction surface and visual/world projection | Inventory membership or objective eligibility rules |
@@ -102,7 +104,7 @@ For Issue #89, the exact firearm InstanceId must move between a Host-owned world
 1. Godot instantiates the Player scene and its three firearm child scenes.
 2. `PlayerController._Ready()` resolves `PlayerInventory` and calls `Initialize(this)`.
 3. `PlayerInventory.Initialize` scans children of `Inventory/ItemRuntimes`, validates each `IInventoryItemRuntime` and its Definition/InstanceId, then invokes the optional `IPlayerOwnedItemRuntime` initialization capability.
-4. Each valid runtime is added as one carried entry. The first runtime-backed entry is selected; PlayerWeaponActions resolves `IFirearmAction` only when firearm input is used.
+4. Each valid runtime is added as one carried entry. The first runtime-backed entry is selected; PlayerWeaponActions resolves `IFirearmAction` for firearm input, while the PR #111 candidate's PlayerMeleeActions resolves `IMeleeAction` for melee input.
 
 The integrated Player scene therefore starts with Pistol, Light Rifle and Sniper entries in this baseline. `NetworkSessionLifecycleTest` asserts three ordered firearm InstanceIds, Pistol selected and `UsedSlots == 3`.
 
@@ -150,7 +152,7 @@ Inventory cannot independently grant or transfer Bomb ownership. `BombWorldObjec
 | Kind | Current surface | Semantics / boundary |
 |---|---|---|
 | Mutations | `TryAddInstance`, `TryAddQuantity`, `TryRemoveQuantity`, `RemoveItem`, `AddBombItem`, `RemoveBombItem`, `ResetForRound`, `TrySelectItem` | Public state operations; none authenticates a peer or independently proves Host authority |
-| Queries | `UsedSlots`, `FreeSlots`, `HasFreeSlot`, `HasBombItem`, `IsBombSelected`, `GetInstanceIdAt`, `GetQuantity`, `GetCycledInstanceId` | Read the local collection; internal runtime lookup is reserved for PlayerWeaponActions. No public immutable full-membership/quantity snapshot exists |
+| Queries | `UsedSlots`, `FreeSlots`, `HasFreeSlot`, `HasBombItem`, `IsBombSelected`, `GetInstanceIdAt`, `GetQuantity`, `GetCycledInstanceId` | Read the local collection; internal runtime lookup is used by PlayerWeaponActions and (in PR #111 candidate) PlayerMeleeActions. No public immutable full-membership/quantity snapshot exists |
 | Notification | `InventoryChanged` | Payload-free invalidation signal, not a typed delta or transaction result |
 | Selection intent | Player input → `InventoryItemSelectionRequested` → `PlayerInventoryNetwork` | Separate from the collection notification; Host validates participant and then calls `TrySelectItem` |
 
@@ -167,9 +169,9 @@ When `TryAddQuantity` creates a new stack entry, it generates its `InstanceId` w
 ### As-built behavior
 
 - `PlayerController.ResetForRound` calls `PlayerInventory.ResetForRound` on the existing Avatar.
-- `ResetForRound` removes the virtual Bomb entry and selects the first runtime-backed entry (or first remaining entry). PlayerWeaponActions separately clears pending shot correlations.
+- `ResetForRound` removes the virtual Bomb entry and selects the first runtime-backed entry (or first remaining entry). PlayerWeaponActions clears pending shot correlations; PlayerMeleeActions also clears pending predicted attacks in PR #111.
 - It does not perform firearm death-drop, preserve-vs-drop decisions, free Pistol reissue, Dagger protection or utility retention logic.
-- `RemoveItem` removes carried membership but does not release or transfer the runtime Node. PlayerController forwards InventoryChanged to PlayerWeaponActions, which rejects and clears pending shots whose runtime was removed.
+- `RemoveItem` removes carried membership but does not release or transfer the runtime Node. PlayerController forwards InventoryChanged to PlayerWeaponActions, which rejects pending shots, and to PlayerMeleeActions (PR #111), which rejects pending melee predictions when their runtime is removed.
 - The Inventory remains attached to the Player Avatar. Reconnect reuses the Avatar and therefore the same Inventory object; Match/Avatar release ends its lifetime.
 
 ### Approved product contract that is not yet implemented here
@@ -180,7 +182,7 @@ Issue [#89](https://github.com/TN13007/OnlineGame/issues/89) defines Host-author
 
 Issue [#90](https://github.com/TN13007/OnlineGame/issues/90) defines stackable throwable lifecycle: Host-approved use consumes exactly one unit; unused utility stacks survive death and persist across Rounds. HE, Flashbang and Smoke behavior is split into #91–#93.
 
-The current integrated Player scene and Inventory initialization do not yet match those rules: the scene contains Pistol, LightRifle and Sniper, initialization carries all three, and there is no Dagger runtime/entry. The existing lifecycle test explicitly asserts the three-firearm starting Inventory. This is an as-built vs approved-design mismatch to resolve within the relevant feature work; do not silently rewrite the test or claim the approved loadout is implemented.
+The current integrated Player scene and Inventory initialization do not yet match those rules: the scene contains Pistol, LightRifle and Sniper, initialization carries all three, and there is no production Dagger-specific Resource or Dagger instance/entry. Draft PR #111 adds a reusable generic melee runtime scene and capability, but does not instantiate a configured Dagger in the production Player loadout. The existing lifecycle test explicitly asserts the three-firearm starting Inventory. This remains an as-built vs approved-design mismatch; do not silently rewrite the test or claim the approved loadout is implemented.
 
 ## 8. Inventory-to-Shop transaction seam
 
