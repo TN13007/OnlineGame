@@ -7,16 +7,16 @@ using Godot;
 /// </summary>
 public sealed class RoomPlayerIntegrationController : IDisposable
 {
-    private readonly RoomLobby _roomLobby;
-    private readonly NetworkConnection _networkConnection;
-    private readonly MatchController _matchController;
-    private readonly RoundController _roundController;
-    private readonly MatchAvatarManager _avatarManager;
-    private readonly BombModeController _bombModeController;
-    private readonly BombNetwork _bombNetwork;
-    private readonly MatchEconomyNetwork _matchEconomyNetwork;
-    private readonly CombatNetwork _combatNetwork;
-    private readonly HostPlayerVisibilityCoordinator _hostPlayerVisibility;
+    private RoomLobby _roomLobby;
+    private NetworkConnection _networkConnection;
+    private MatchController _matchController;
+    private RoundController _roundController;
+    private MatchAvatarManager _avatarManager;
+    private BombModeController _bombModeController;
+    private BombNetwork _bombNetwork;
+    private MatchEconomyNetwork _matchEconomyNetwork;
+    private CombatNetwork _combatNetwork;
+    private HostPlayerVisibilityCoordinator _hostPlayerVisibility;
     private bool _attached;
 
     public RoomPlayerIntegrationController(
@@ -57,6 +57,17 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         _roomLobby.PlayerResumed -= HandlePlayerResumed;
         _roomLobby.PlayerReservationExpired -= HandlePlayerReservationExpired;
         _attached = false;
+
+        _roomLobby = null!;
+        _networkConnection = null!;
+        _matchController = null!;
+        _roundController = null!;
+        _avatarManager = null!;
+        _bombModeController = null!;
+        _bombNetwork = null!;
+        _matchEconomyNetwork = null!;
+        _hostPlayerVisibility = null!;
+        _combatNetwork = null!;
     }
 
     public void HandlePeerDisconnected(int peerId)
