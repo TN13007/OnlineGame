@@ -244,7 +244,7 @@ Local input
   -> Host-selected weapon runtime
   -> raycast / hit detection
   -> IDamageable.TakeDamage(DamageInfo)
-  -> PlayerDamageHandler
+  -> PlayerDamageService
   -> Armor mitigation -> Player HP application
   <- DamageApplicationResult (synchronous)
   <- ShotResolution / ShotResult
