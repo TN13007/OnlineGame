@@ -12,6 +12,13 @@ This file contains only active unresolved findings and decisions. Resolved evide
 
 ## Current unresolved findings
 
+### ITEM-FOUNDATION-PR-01 — Latest CI failure for Item runtime PR #111
+
+- **First observed:** 2026-12-30.
+- **Evidence:** Draft PR #111 is open at head `bd83d6804ca0f2ac8cbfd47f0ec76396a65496f6`; pull_request CI [#52755235185](https://github.com/TN13007/OnlineGame/actions/runs/52755235185) completed with conclusion `failure`. Earlier run [#52754371476](https://github.com/TN13007/OnlineGame/actions/runs/52754371476) passed on the older head `5fbc259baf3c984745f7d199cb27b2c512329eef` and does not validate the newer commit.
+- **Root cause:** not investigated in this documentation synchronization. Do not infer a cause or treat the older green run as evidence for the current head.
+- **Next check:** re-evaluate the exact latest head and its CI after the Item/Inventory work is updated or the failure is triaged. No code changes for PR #111 are included here.
+
 
 ### NET-LIFE-02 — Cancel behavior during reconnect is not manually confirmed
 
