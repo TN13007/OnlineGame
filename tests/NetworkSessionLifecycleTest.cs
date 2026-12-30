@@ -184,10 +184,13 @@ public partial class NetworkSessionLifecycleTest : Node
 
                 if (attempt == 1)
                 {
-                    MethodInfo startMatchHandler = typeof(Main).GetMethod(
-                        "OnMatchStartRequested",
+                    FieldInfo roomIntegrationField = typeof(Main).GetField(
+                        "_roomMatchIntegration",
                         BindingFlags.Instance | BindingFlags.NonPublic)
-                        ?? throw new InvalidOperationException("Could not locate Main's Match-start handler.");
+                        ?? throw new InvalidOperationException("Could not locate Main's Room/Match integration controller.");
+                    RoomMatchIntegrationController roomIntegration =
+                        (RoomMatchIntegrationController)(roomIntegrationField.GetValue(main)
+                            ?? throw new InvalidOperationException("Room/Match integration controller was not initialized."));
 
                     List<RoomParticipant> partialSpawnLineup = new()
                     {
@@ -206,7 +209,7 @@ public partial class NetworkSessionLifecycleTest : Node
                             Slot = 6
                         }
                     };
-                    startMatchHandler.Invoke(main, new object[] { partialSpawnLineup });
+                    roomIntegration.HandleMatchStartRequested(partialSpawnLineup);
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
                     MatchController failedStartMatch = main.GetNode<MatchController>("MatchController");
@@ -503,11 +506,14 @@ public partial class NetworkSessionLifecycleTest : Node
                         throw new InvalidOperationException("Could not resolve MatchPlayerId before reservation expiry.");
                     }
 
-                    MethodInfo expiryHandler = typeof(Main).GetMethod(
-                        "OnPlayerReservationExpired",
+                    FieldInfo roomIntegrationField = typeof(Main).GetField(
+                        "_roomMatchIntegration",
                         BindingFlags.Instance | BindingFlags.NonPublic)
-                        ?? throw new InvalidOperationException("Could not locate reservation-expiry handler.");
-                    expiryHandler.Invoke(main, new object[] { expiredPeerId });
+                        ?? throw new InvalidOperationException("Could not locate Main's Room/Match integration controller.");
+                    RoomMatchIntegrationController roomIntegration =
+                        (RoomMatchIntegrationController)(roomIntegrationField.GetValue(main)
+                            ?? throw new InvalidOperationException("Room/Match integration controller was not initialized."));
+                    roomIntegration.HandlePlayerReservationExpired(expiredPeerId);
 
                     if (!match.IsForfeited(forfeitedMatchPlayerId)
                         || match.TryGetPeerId(forfeitedMatchPlayerId, out _)
@@ -519,7 +525,7 @@ public partial class NetworkSessionLifecycleTest : Node
                             "Expiry did not forfeit the MatchPlayer, release its PeerId and Avatar, and record Round elimination.");
                     }
 
-                    expiryHandler.Invoke(main, new object[] { expiredPeerId });
+                    roomIntegration.HandlePlayerReservationExpired(expiredPeerId);
                     if (avatarManager.AvatarCount != 0 || !match.IsForfeited(forfeitedMatchPlayerId))
                     {
                         throw new InvalidOperationException("A duplicate expiry callback mutated an already-forfeited MatchPlayer.");
