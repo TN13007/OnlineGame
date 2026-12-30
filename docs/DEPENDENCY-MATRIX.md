@@ -56,7 +56,7 @@ The word *foundation* describes a reusable prerequisite, not a reason to make ev
 
 The ownership claims above are reflected in these implementation files:
 
-- Player: [CharacterState](../scripts/character/domain/CharacterState.cs), [CharacterRuntime](../scripts/character/application/CharacterRuntime.cs), [CharacterController](../scripts/player/CharacterController.cs), [CharacterInventory](../scripts/player/CharacterInventory.cs).
+- Character: [CharacterState](../scripts/character/domain/CharacterState.cs), [CharacterRuntime](../scripts/character/application/CharacterRuntime.cs), [CharacterController](../scripts/character/CharacterController.cs), [CharacterInventory](../scripts/character/CharacterInventory.cs).
 - Session and Room: [NetworkConnection](../scripts/network/NetworkConnection.cs), [RoomLobby](../scripts/lobby/RoomLobby.cs).
 - Match and Round: [MatchController](../scripts/match/MatchController.cs), [MatchRoster](../scripts/match/MatchRoster.cs), [MatchRuntime](../scripts/match/application/MatchRuntime.cs), [MatchCharacterManager](../scripts/match/MatchCharacterManager.cs), [RoundController](../scripts/round/RoundController.cs), [GameState](../scripts/round/GameState.cs).
 - Items and combat: [InventoryItemDefinition](../scripts/items/InventoryItemDefinition.cs), [WeaponDefinition](../scripts/combat/WeaponDefinition.cs), [FirearmDefinition](../scripts/combat/FirearmDefinition.cs), [HitscanWeapon](../scripts/combat/HitscanWeapon.cs), [DamageInfo](../scripts/combat/DamageInfo.cs), [IDamageable](../scripts/combat/IDamageable.cs), [CombatNetwork](../scripts/combat/CombatNetwork.cs).
