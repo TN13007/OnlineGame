@@ -1,8 +1,8 @@
 # Architecture Map — OnlineGame
 
-**Baseline for this implementation:** `main` at `9e79865dd76cc92b0fa99aae5186c7c751da256e` (2026-12-29). This branch records the #86 Match economy implementation candidate; it is not integrated into `main` until merged.
-**Detailed contracts:** [Player Architecture](PLAYER-ARCHITECTURE.md) and [System Lifecycle](SYSTEM-LIFECYCLE.md) remain the deeper references; this map is the cross-subsystem overview.  
-**Purpose:** record the implementation that exists today so future changes can preserve ownership and dependency direction. This is an as-built map, not a proposal to migrate the game to another architecture.
+**Baseline for this implementation:** `main` at `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc` (2026-12-30, PRs #100, #106 and #107 integrated).
+**Detailed contracts:** [Dependency and Foundation Matrix](DEPENDENCY-MATRIX.md) maps prerequisites and consumers; [Player Architecture](PLAYER-ARCHITECTURE.md), [Item Architecture](ITEM-ARCHITECTURE.md), [Inventory Architecture](INVENTORY-ARCHITECTURE.md), [Match Architecture](MATCH-ARCHITECTURE.md), [Room Architecture](ROOM-ARCHITECTURE.md), [Mode Architecture](MODE-ARCHITECTURE.md), [Network Architecture](NETWORK-ARCHITECTURE.md) and [System Lifecycle](SYSTEM-LIFECYCLE.md) hold the deeper subsystem/lifecycle references; this map is the cross-subsystem overview.  
+**Purpose:** record the implementation that exists today so future changes can preserve ownership and dependency direction. This is an as-built map, not a proposal to migrate the game to another architecture. The dependency classifications and feature prerequisite matrix live in [DEPENDENCY-MATRIX.md](DEPENDENCY-MATRIX.md).
 
 ## 1. Architectural shape
 
@@ -29,7 +29,7 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 | Owner-only wallet projection and local balance cache | `MatchEconomyNetwork` | Host sends the current balance only to the owning Player's current PeerId; no shared Room/Player snapshot carries wallet data |
 | Round phase/timer and MatchPlayerId-keyed elimination | `RoundController` / `RoundParticipantState` | Main asks for Avatar reset/release; Bomb mode can own ordered outcome calculation during an active Bomb Match |
 | Player Avatar creation, registration, indexes, reset and release | `MatchAvatarManager` | Main requests lifecycle operations; other systems resolve Players through its registries. On replicated OwnerPeerId rebind, it updates the PeerId index before emitting `AvatarChanged` so Main can refresh dependent spectator state against the new registry. |
-| Player HP/alive invariant | `PlayerState` | PlayerRuntime coordinates use cases; Godot adapters replicate/project state |
+| Player HP/alive invariant | `PlayerState` | `PlayerHealthService` coordinates health use cases and projects through `PlayerHealth`; `PlayerRuntime` observes depletion to stop movement |
 | Player movement command buffering and stale-input timeout | `PlayerRuntime` | `PlayerSimulationAdapter` ticks it; `PlayerMovement` implements `IPlayerMotor` |
 | Player's four shared carried-item slots, item instances, stack quantities and selected `InstanceId` | `PlayerInventory` | Accepts item intents and projects carried entries; it does not own Bomb objective state or network permission |
 | Authored item identity, display name and stack limit | `InventoryItemDefinition` Resource | Shared item-type definition; it does not own per-Player quantity or slot membership |
