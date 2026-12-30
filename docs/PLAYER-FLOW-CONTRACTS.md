@@ -59,7 +59,7 @@ Do not expose Godot child Nodes, mutable collections, raw runtime objects or an 
 
 | Responsibility | Canonical owner | Contract exposed outside Player |
 |---|---|---|
-| HP, alive/dead and damage application | Player Domain: PlayerState through PlayerRuntime | Damage command and read-only life/health query |
+| HP, alive/dead and HP damage application | Player Domain: PlayerState through PlayerHealthService | Damage command and read-only life/health query |
 | Movement intent validation, normalization, buffering and timeout | Player Application: PlayerRuntime | Movement command and movement/spatial query |
 | Physical transform, collision and motor execution | Player Godot adapters | Read-only world-space facts; no external writes to motor internals |
 | Aim origin/direction and local shot intent capture | PlayerAim / PlayerInputAdapter | Aim/spatial query and upward shot-intent notification |
@@ -302,7 +302,7 @@ The exact type name may follow repository naming conventions, but the semantics 
 
 Why synchronous result:
 - The hit source needs to know whether the target accepted any damage; the current `HitscanWeapon` sets `ShotResult.DamagedTarget=true` merely because the collider implements `IDamageable`, even if the target is already dead or rejects the call.
-- `PlayerRuntime.ApplyDamage` already computes and returns `PlayerDamageResult`, but `PlayerController.TakeDamage` currently discards it and `IDamageable.TakeDamage` is void.
+- `PlayerDamageService` now returns `DamageApplicationResult` synchronously through `IDamageable`; `PlayerController` retains the original `DamageInfo` for upward lethal attribution.
 - The result is part of the same authoritative hit call. An event would introduce ordering ambiguity and would be the wrong mechanism for a caller that needs an immediate answer.
 
 Set `ShotResult.DamagedTarget` from `DamageApplicationResult.WasApplied`, not from interface presence. A wall/non-damageable collider remains a hit but not a damaged target. A dead/stopping target may be hit but returns no applied damage.
@@ -315,21 +315,21 @@ The target Player is the only owner allowed to decide how incoming damage change
 - The authoritative weapon supplies hit travel direction after spread. It points from source toward target. Do not infer it from the source Node position, requested aim angle or hit normal.
 - The Player adapter converts the incoming vector (`-HitDirection`, pointing from target toward source) into the Player root's local facing frame. Armor orientation follows the character root rotation as approved in Issue #85; do not use a separately computed Aim rotation.
 - `PlayerController` adapts the Godot/combat-facing `DamageInfo` into an engine-independent `PlayerDamageCommand` containing requested amount and target-local incoming direction. Do not pass `Node2D Source`, MatchPlayerId or ItemId into `PlayerState`.
-- A Player-owned `PlayerDamageHandler` coordinates the Armor mitigation capability and the existing HP state/runtime. It returns `DamageApplicationResult` to the damage source while preserving the original `DamageInfo` for the upward lethal-attribution notification.
+- `PlayerDamageService` coordinates `ArmorService` and `PlayerHealthService`; `PlayerState` remains the HP invariant owner. It returns `DamageApplicationResult` to the damage source while preserving the original `DamageInfo` for the upward lethal-attribution notification.
 - Armor owns its four independent durability pools. It is not part of Inventory and does not expose its mutable state to Weapon or Combat.
 - The HP domain continues to own HP bounds, alive/dead transition and depletion. Armor mitigation happens before the HP mutation.
 - Under the approved rule, the matched direction absorbs 50% of incoming damage, capped by that direction's remaining durability; the absorbed amount reduces only that direction's durability and the unabsorbed remainder reaches HP. No Armor/broken direction means all incoming damage reaches HP.
 - Exact front/back/left/right angular sector boundaries remain unresolved. Do not invent them. The local facing basis is fixed by the Player root; only the sector cutoffs remain open.
 - Damage/Armor mutation is Host-authoritative. Clients receive existing HP state replication and the future Armor state projection; do not replicate the `DamageApplicationResult` as a per-hit state stream.
 
-Keep `PlayerDamageHandler` inside the Player subsystem. It is not a Combat handler: it enforces the target Player's own defensive and HP invariants. Weapon calls the target's `IDamageable` capability; it does not call Armor or HP separately.
+Keep `PlayerDamageService` inside the Player subsystem. It is not a Combat handler: it enforces the target Player's own defensive and HP invariants. Weapon calls the target's `IDamageable` capability; it does not call Armor or HP separately.
 
 ### 11.6 Lethal notification and economy attribution
 
 Keep the current upward fact path:
 
 ```text
-Player damage pipeline detects HP depletion
+PlayerHealthService detects HP depletion
   -> PlayerController emits EliminatedBy(DamageInfo)
   -> MatchAvatarManager resolves victim MatchPlayerId and relays PlayerKilled
   -> Main checks Host / active Match / active Combat
