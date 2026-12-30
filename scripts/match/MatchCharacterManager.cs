@@ -60,8 +60,8 @@ public partial class MatchCharacterManager : Node
         _maximumPlayersPerTeam = maximumPlayersPerTeam;
         _characterSpawner.AddSpawnableScene(_characterScene.ResourcePath);
         _characterSpawner.SpawnLimit = (uint)(_maximumPlayersPerTeam * 2);
-        _characterSpawner.Spawned += OnPlayerSpawned;
-        _characterSpawner.Despawned += OnPlayerDespawned;
+        _characterSpawner.Spawned += OnCharacterSpawned;
+        _characterSpawner.Despawned += OnCharacterDespawned;
         _initialized = true;
 
         foreach (Node child in _spawnedCharacters.GetChildren())
@@ -280,8 +280,8 @@ public partial class MatchCharacterManager : Node
         _isExitingTree = true;
         if (_characterSpawner is not null)
         {
-            _characterSpawner.Spawned -= OnPlayerSpawned;
-            _characterSpawner.Despawned -= OnPlayerDespawned;
+            _characterSpawner.Spawned -= OnCharacterSpawned;
+            _characterSpawner.Despawned -= OnCharacterDespawned;
         }
 
         ReleaseAllCharacters();
@@ -338,7 +338,7 @@ public partial class MatchCharacterManager : Node
             character.InventoryChanged += OnCharacterInventoryChanged;
             character.DropItemRequested += OnPlayerDropItemRequested;
             character.EliminatedBy += OnCharacterEliminatedBy;
-            character.Eliminated += OnPlayerDepleted;
+            character.Eliminated += OnCharacterDepleted;
         }
 
         if (matchPlayerId > 0)
@@ -403,7 +403,7 @@ public partial class MatchCharacterManager : Node
             character.InventoryChanged -= OnCharacterInventoryChanged;
             character.DropItemRequested -= OnPlayerDropItemRequested;
             character.EliminatedBy -= OnCharacterEliminatedBy;
-            character.Eliminated -= OnPlayerDepleted;
+            character.Eliminated -= OnCharacterDepleted;
             if (!_isExitingTree)
             {
                 CharacterChanged?.Invoke();
@@ -440,7 +440,7 @@ public partial class MatchCharacterManager : Node
         }
     }
 
-    private void OnPlayerSpawned(Node node)
+    private void OnCharacterSpawned(Node node)
     {
         if (!_isExitingTree && node is CharacterController character)
         {
@@ -448,7 +448,7 @@ public partial class MatchCharacterManager : Node
         }
     }
 
-    private void OnPlayerDespawned(Node node)
+    private void OnCharacterDespawned(Node node)
     {
         if (node is CharacterController character)
         {
@@ -540,7 +540,7 @@ public partial class MatchCharacterManager : Node
         }
     }
 
-    private void OnPlayerDepleted(CharacterController character)
+    private void OnCharacterDepleted(CharacterController character)
     {
         if (_matchPlayerIdsByCharacter.TryGetValue(character, out int matchPlayerId))
         {

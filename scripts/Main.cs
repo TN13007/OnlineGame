@@ -99,7 +99,7 @@ public partial class Main : Node2D
             return;
         }
 
-        MulticharacterSpawner characterSpawner = GetNode<MulticharacterSpawner>("CharacterSpawner");
+        MultiplayerSpawner characterSpawner = GetNode<MultiplayerSpawner>("CharacterSpawner");
         _arenaRoot = GetNode<Node2D>("TestArena");
         _visionMapSettings = _arenaRoot.GetNodeOrNull<VisionMapSettings>("VisionSettings");
         _localVisionAdapter = GetNode<LocalVisionAdapter>("LocalVision");
