@@ -86,6 +86,10 @@ public partial class RoomLobby : CanvasLayer
         _view.SpectatorTargetChangeRequested -= OnSpectatorTargetChangeRequested;
         _view.PlayerMoveRequested -= OnPlayerMoveRequested;
         _view.Dispose();
+        _network.Dispose();
+        _view = null!;
+        _network = null!;
+        _isEliminatedResolver = null!;
     }
 
     public void Initialize(int teamASpawnCount, int teamBSpawnCount)
