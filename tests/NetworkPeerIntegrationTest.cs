@@ -1045,14 +1045,14 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "host-melee-wall-ready")),
             "Host placing a wall between melee attacker and target");
-        await ToSignal(main.GetTree().CreateTimer(0.35), SceneTreeTimer.SignalName.Timeout);
+        await ToSignal(main.GetTree().CreateTimer(0.8), SceneTreeTimer.SignalName.Timeout);
         SubmitClientMeleeProbe(main, localPlayer, 2, Mathf.Pi / 2.0f);
         WriteMarker(readyFile, "client-melee-wall-requested");
 
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "host-melee-range-ready")),
             "Host moving the target outside melee reach");
-        await ToSignal(main.GetTree().CreateTimer(0.35), SceneTreeTimer.SignalName.Timeout);
+        await ToSignal(main.GetTree().CreateTimer(0.8), SceneTreeTimer.SignalName.Timeout);
         SubmitClientMeleeProbe(main, localPlayer, 3, Mathf.Pi / 2.0f);
         WriteMarker(readyFile, "client-melee-range-requested");
 
