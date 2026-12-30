@@ -1,7 +1,7 @@
 /// <summary>
-/// Defines a node that can receive damage with its source and hit context.
+/// Defines an actor that can receive damage and synchronously report whether state changed.
 /// </summary>
 public interface IDamageable
 {
-    void TakeDamage(DamageInfo damageInfo);
+    DamageApplicationResult TakeDamage(DamageInfo damageInfo);
 }

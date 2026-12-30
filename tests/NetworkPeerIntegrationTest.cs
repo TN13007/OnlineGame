@@ -956,17 +956,26 @@ public partial class NetworkPeerIntegrationTest : Node
             throw new InvalidOperationException("Host shot shooter has no authoritative MatchPlayerId.");
         }
 
+        DamageInfo? receivedDamage = null;
+        targetHealth.DamageReceived += damageInfo => receivedDamage = damageInfo;
+
         GD.Print(
             $"E2E_HOST_SHOT_SETUP shooter={shooter.GetShotOrigin()} target={target.GetShotOrigin()} " +
             $"direction={direction} angle={aimRotation} selected={shooter.Inventory.SelectedItemInstanceId}.");
         ShotResult? shotResult = combatNetwork.SubmitShot(shooter, shotId, aimRotation);
-        if (shotResult is not ShotResult result || !result.WasFired || !result.Hit || target.IsAlive)
+        if (shotResult is not ShotResult result
+            || !result.WasFired
+            || !result.Hit
+            || !result.DamagedTarget
+            || target.IsAlive
+            || receivedDamage is not DamageInfo damageInfo
+            || damageInfo.HitDirection.DistanceTo(result.Direction) > 0.0001f)
         {
             throw new InvalidOperationException(
-                $"Host-authoritative Pistol shot {shotId} did not hit/eliminate through HitscanWeapon; " +
-                $"result={shotResult}, HP={targetHealth.CurrentHealth}, " +
-                $"shooter={shooter.GetShotOrigin()}, target={target.GetShotOrigin()}, " +
-                $"matchPlayer={shooterMatchPlayerId}.");
+                $"Host-authoritative Pistol shot {shotId} did not apply damage with its actual post-spread direction; " +
+                $"result={shotResult}, damageDirection={receivedDamage?.HitDirection}, " +
+                $"HP={targetHealth.CurrentHealth}, shooter={shooter.GetShotOrigin()}, " +
+                $"target={target.GetShotOrigin()}, matchPlayer={shooterMatchPlayerId}.");
         }
 
         GD.Print($"E2E_REAL_HOST_PISTOL_KILL_PASS shot={shotId} sourceItem=pistol instance=starting_pistol");
