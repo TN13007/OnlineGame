@@ -4,17 +4,17 @@ using Godot;
 /// <summary>
 /// Sends local movement intent and validates the sender before queuing authoritative input.
 /// </summary>
-public partial class PlayerMovementNetwork : Node
+public partial class CharacterMovementNetwork : Node
 {
-    private Func<int, PlayerController?>? _resolvePlayer;
+    private Func<int, CharacterController?>? _resolvePlayer;
 
-    public void Initialize(Func<int, PlayerController?> resolvePlayer)
+    public void Initialize(Func<int, CharacterController?> resolvePlayer)
     {
         _resolvePlayer = resolvePlayer ?? throw new ArgumentNullException(nameof(resolvePlayer));
     }
 
     public void SubmitInput(
-        PlayerController player,
+        CharacterController player,
         Vector2 localDirection,
         float targetRotation)
     {
@@ -50,7 +50,7 @@ public partial class PlayerMovementNetwork : Node
         }
 
         int senderPeerId = Multiplayer.GetRemoteSenderId();
-        if (_resolvePlayer(senderPeerId) is not PlayerController player
+        if (_resolvePlayer(senderPeerId) is not CharacterController player
             || player.ControlBinding.OwnerPeerId != senderPeerId
             || !player.ControlBinding.IsOwnerConnected
             || !player.IsAlive)

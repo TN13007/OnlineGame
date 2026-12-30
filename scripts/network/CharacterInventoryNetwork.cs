@@ -2,17 +2,17 @@ using Godot;
 
 /// <summary>
 /// Host-authoritative inventory selection. The selected item itself is replicated
-/// through PlayerInventory.SelectedItemInstanceId; clients send only an instance-selection intent.
+/// through CharacterInventory.SelectedItemInstanceId; clients send only an instance-selection intent.
 /// </summary>
-public partial class PlayerInventoryNetwork : Node
+public partial class CharacterInventoryNetwork : Node
 {
     private const int ServerPeerId = 1;
 
-    private MatchAvatarManager? _avatarManager;
+    private MatchCharacterManager? _avatarManager;
     private bool _matchActive;
     private int _matchEpoch;
 
-    public void Initialize(MatchAvatarManager avatarManager)
+    public void Initialize(MatchCharacterManager avatarManager)
     {
         _avatarManager = avatarManager;
     }
@@ -42,7 +42,7 @@ public partial class PlayerInventoryNetwork : Node
         }
     }
 
-    public void SubmitSelection(PlayerController player, string instanceId)
+    public void SubmitSelection(CharacterController player, string instanceId)
     {
         if (!_matchActive
             || _avatarManager is null
@@ -97,7 +97,7 @@ public partial class PlayerInventoryNetwork : Node
             || senderPeerId <= 0
             || matchEpoch <= 0
             || matchEpoch != _matchEpoch
-            || _avatarManager?.ResolvePlayer(senderPeerId) is not PlayerController player
+            || _avatarManager?.ResolvePlayer(senderPeerId) is not CharacterController player
             || player.ControlBinding.OwnerPeerId != senderPeerId
             || !player.ControlBinding.IsOwnerConnected
             || !player.IsAlive)

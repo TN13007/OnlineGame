@@ -4,7 +4,7 @@ using Godot;
 /// Local-only movement and mouse aiming used by the standalone vision test scene.
 /// It does not participate in the online session or Player lifecycle.
 /// </summary>
-public partial class VisionPrototypePlayer : CharacterBody2D
+public partial class VisionPrototypeCharacter : CharacterBody2D
 {
     [Export(PropertyHint.Range, "50, 600, 10")]
     public float MovementSpeed { get; set; } = 260.0f;

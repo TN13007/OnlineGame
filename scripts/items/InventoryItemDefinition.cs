@@ -3,7 +3,7 @@ using Godot;
 
 /// <summary>
 /// Authored identity and stack rules shared by every carried item type.
-/// Mutable quantity and ownership belong to PlayerInventory entries, not this Resource.
+/// Mutable quantity and ownership belong to CharacterInventory entries, not this Resource.
 /// </summary>
 [GlobalClass]
 public partial class InventoryItemDefinition : Resource
