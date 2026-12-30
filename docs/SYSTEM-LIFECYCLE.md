@@ -176,12 +176,17 @@ This section records the refactored ownership contract. It supersedes the earlie
 ### Dependency tree
 
 ```text
-Main
-├── RoomLobby
+Main (composition root)
+├── RoomLobby : CanvasLayer
+│   ├── RoomLobbyView
+│   ├── RoomLobbyNetwork
+│   │   └── RoomReplication
 │   ├── RoomMembership
 │   ├── RoomConfiguration
-│   ├── RoomLifecycle
-│   └── RoomReplication
+│   └── RoomLifecycle
+├── RoomPlayerIntegrationController
+├── RoomMatchIntegrationController
+├── RoomSpectatorIntegrationController
 ├── MatchController
 │   └── MatchRoster
 ├── RoundController
