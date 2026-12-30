@@ -506,14 +506,14 @@ public partial class NetworkSessionLifecycleTest : Node
                         throw new InvalidOperationException("Could not resolve MatchPlayerId before reservation expiry.");
                     }
 
-                    FieldInfo roomIntegrationField = typeof(Main).GetField(
-                        "_roomMatchIntegration",
+                    FieldInfo roomPlayerIntegrationField = typeof(Main).GetField(
+                        "_roomPlayerIntegration",
                         BindingFlags.Instance | BindingFlags.NonPublic)
-                        ?? throw new InvalidOperationException("Could not locate Main's Room/Match integration controller.");
-                    RoomMatchIntegrationController roomIntegration =
-                        (RoomMatchIntegrationController)(roomIntegrationField.GetValue(main)
-                            ?? throw new InvalidOperationException("Room/Match integration controller was not initialized."));
-                    roomIntegration.HandlePlayerReservationExpired(expiredPeerId);
+                        ?? throw new InvalidOperationException("Could not locate Main's Room/Player integration controller.");
+                    RoomPlayerIntegrationController roomPlayerIntegration =
+                        (RoomPlayerIntegrationController)(roomPlayerIntegrationField.GetValue(main)
+                            ?? throw new InvalidOperationException("Room/Player integration controller was not initialized."));
+                    roomPlayerIntegration.HandlePlayerReservationExpired(expiredPeerId);
 
                     if (!match.IsForfeited(forfeitedMatchPlayerId)
                         || match.TryGetPeerId(forfeitedMatchPlayerId, out _)
@@ -525,7 +525,7 @@ public partial class NetworkSessionLifecycleTest : Node
                             "Expiry did not forfeit the MatchPlayer, release its PeerId and Avatar, and record Round elimination.");
                     }
 
-                    roomIntegration.HandlePlayerReservationExpired(expiredPeerId);
+                    roomPlayerIntegration.HandlePlayerReservationExpired(expiredPeerId);
                     if (avatarManager.AvatarCount != 0 || !match.IsForfeited(forfeitedMatchPlayerId))
                     {
                         throw new InvalidOperationException("A duplicate expiry callback mutated an already-forfeited MatchPlayer.");
