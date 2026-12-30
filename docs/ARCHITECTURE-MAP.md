@@ -4,18 +4,27 @@
 **Detailed contracts:** [Dependency and Foundation Matrix](DEPENDENCY-MATRIX.md) maps prerequisites and consumers; [Player Architecture](CHARACTER-ARCHITECTURE.md), [Item Architecture](ITEM-ARCHITECTURE.md), [Inventory Architecture](INVENTORY-ARCHITECTURE.md), [Match Architecture](MATCH-ARCHITECTURE.md), [Room Architecture](ROOM-ARCHITECTURE.md), [Mode Architecture](MODE-ARCHITECTURE.md), [Network Architecture](NETWORK-ARCHITECTURE.md) and [System Lifecycle](SYSTEM-LIFECYCLE.md) hold the deeper subsystem/lifecycle references; this map is the cross-subsystem overview.  
 **Purpose:** record the implementation that exists today so future changes can preserve ownership and dependency direction. This is an as-built map, not a proposal to migrate the game to another architecture. The dependency classifications and feature prerequisite matrix live in [DEPENDENCY-MATRIX.md](DEPENDENCY-MATRIX.md).
 
+## Terminology and identity boundary
+
+- **Player** is a Room/Match participant identity and input/control source. `MatchPlayer` carries MatchPlayerId, Team and Slot; PeerId is a rebindable transport route.
+- **Character** is the gameplay actor, rooted at `CharacterController : CharacterBody2D`. It owns transform, collision, HP/life, Armor, movement, Inventory and combat-facing actor capabilities.
+- **Avatar** is only the visual child `CharacterAvatar : Node2D` under Character. It projects body, health label, animation and VFX; it does not own gameplay state or lifecycle.
+- During a Match, each active Player identity is mapped to one Character by `MatchCharacterManager`. A Spectator has no gameplay Character. MatchCharacterManager owns Character node lifetime; it does not own the Avatar separately.
+
+
+
 ## 1. Architectural shape
 
 OnlineGame is a **Modular Monolith** built on the Godot Scene Tree and C# component composition. A single Godot process hosts the application and its gameplay subsystems; the Host is authoritative for shared multiplayer state.
 
 Clean Architecture is used selectively where isolating rules is valuable:
 
-- **Player:** Domain / Application / Godot adapters, composed by `CharacterController`.
+- **Character:** Domain / Application / Godot adapters, composed by `CharacterController`.
 - **Match:** engine-independent `MatchRuntime` and domain rules behind `MatchController`.
 - **Bomb:** engine-independent objective and round runtimes behind Godot/network adapters.
 - **Vision:** geometry/profile calculation is separated from local rendering and Host visibility integration.
 
-This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and ordinary C# objects. There is no global Entity registry, archetype/sparse-set component store, or world-level system query loop. No ECS migration is needed for the current room size or gameplay.
+This is **not ECS**. Character is a `CharacterBody2D` composed from child Nodes and ordinary C# objects. There is no global Entity registry, archetype/sparse-set component store, or world-level system query loop. No ECS migration is needed for the current room size or gameplay.
 
 ## 2. Ownership map
 
@@ -28,10 +37,10 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 | Match-scoped wallets, personal reward accumulation, Team loss streaks and settlement records | `MatchEconomyRuntime`, owned by `MatchController` | Main supplies Host-confirmed action facts and settles only after MatchController accepts a RoundResult |
 | Owner-only wallet projection and local balance cache | `MatchEconomyNetwork` | Host sends the current balance only to the owning Player's current PeerId; no shared Room/Player snapshot carries wallet data |
 | Round phase/timer and MatchPlayerId-keyed elimination | `RoundController` / `RoundParticipantState` | Main asks for Character reset/release; Bomb mode can own ordered outcome calculation during an active Bomb Match |
-| Player Character creation, registration, indexes, reset and release | `MatchCharacterManager` | `RoomMatchIntegrationController` requests Match start/end operations and `RoomPlayerIntegrationController` handles reconnect/Forfeit Character operations; other systems resolve Players through its registries. On replicated OwnerPeerId rebind, it updates the PeerId index before emitting `AvatarChanged` so consumers can refresh against the new registry. |
-| Player HP/alive invariant | `CharacterState` | `CharacterHealthService` coordinates health use cases and projects through `CharacterHealth`; `CharacterRuntime` observes depletion to stop movement |
-| Player movement command buffering and stale-input timeout | `CharacterRuntime` | `CharacterSimulationAdapter` ticks it; `CharacterMovement` implements `ICharacterMotor` |
-| Player's four shared carried-item slots, item instances, stack quantities and selected `InstanceId` | `CharacterInventory` | Accepts item intents and projects carried entries; it does not own Bomb objective state or network permission |
+| Character creation, registration, indexes, reset and release | `MatchCharacterManager` | `RoomMatchIntegrationController` requests Match start/end operations and `RoomPlayerIntegrationController` handles reconnect/Forfeit Character operations; other systems resolve Players through its Character indexes. On replicated OwnerPeerId rebind, it updates the PeerId index before emitting `CharacterChanged` so consumers can refresh against the new registry. |
+| Character HP/alive invariant | `CharacterState` | `CharacterHealthService` coordinates health use cases and projects through `CharacterHealth`; `CharacterRuntime` observes depletion to stop movement |
+| Character movement command buffering and stale-input timeout | `CharacterRuntime` | `CharacterSimulationAdapter` ticks it; `CharacterMovement` implements `ICharacterMotor` |
+| Character's four shared carried-item slots, item instances, stack quantities and selected `InstanceId` | `CharacterInventory` | Accepts item intents and projects carried entries; it does not own Bomb objective state or network permission |
 | Authored item identity, display name and stack limit | `InventoryItemDefinition` Resource | Shared item-type definition; it does not own per-Player quantity or slot membership |
 | Authored weapon identity and non-stackable rule | `WeaponDefinition` Resource | Extends `InventoryItemDefinition`; behavior configuration lives in specialized definitions |
 | Authored hitscan firearm configuration | `FirearmDefinition` Resource | Defines firing mode/damage/range/cadence/spread; no per-instance state |
@@ -55,8 +64,8 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 - **RoomPlayerIntegrationController** owns Player peer-disconnect, resume and reservation-expiry workflows across Room membership, Match identity, Character, Combat/Bomb network state, Host visibility and Round owners.
 - **RoomMatchIntegrationController** bridges Room Match start/end/active lifecycle and Room resynchronization to Match, Character, Round, Bomb, Vision and feature-network owners.
 - **RoomSpectatorIntegrationController** owns Room-driven spectator target selection, eligibility checks, camera activation and Host visibility target updates. Main retains the stable RPC endpoint wrapper and composes this controller.
-- **CharacterController** is the Player scene composition root and actor facade. It wires Player domain/application objects to input, simulation, physics, health, presentation, camera and Inventory child nodes. It does not own Match identity or Character lifetime.
-- **BombModeController** is a Host-side adapter/coordinator. It reads Player/Match/Round/map facts, owns snapshot cadence and the lifecycle of `BombInteractionInputBuffer`, drives BombObjectiveRuntime/BombRoundRuntime, and projects snapshots into the world object and Player Inventory. The buffer owns only accepted held timestamps keyed by MatchPlayerId; authorization remains in BombNetwork/BombModeController. Its size alone is not evidence that another coordinator is needed.
+- **CharacterController** is the Character scene composition root and actor facade. It wires Player domain/application objects to input, simulation, physics, health, presentation, camera and Inventory child nodes. It does not own Match identity or Character lifetime.
+- **BombModeController** is a Host-side adapter/coordinator. It reads Player/Match/Round/map facts, owns snapshot cadence and the lifecycle of `BombInteractionInputBuffer`, drives BombObjectiveRuntime/BombRoundRuntime, and projects snapshots into the world object and Character Inventory. The buffer owns only accepted held timestamps keyed by MatchPlayerId; authorization remains in BombNetwork/BombModeController. Its size alone is not evidence that another coordinator is needed.
 
 RoomLobbyView, RoomLobbyNetwork and the integration controllers are plain C# helpers; they do not need independent Godot scene nodes or a generic event bus. The four Room groups (UI, Network, Logic, Integration) are responsibility boundaries, not a mandatory four-class template.
 
@@ -112,7 +121,7 @@ Main (composition root)
 └── LocalVisionAdapter + HostPlayerVisibilityCoordinator
 ```
 
-### Player composition
+### Character composition
 
 ```text
 MatchCharacterManager (Character lifetime and indexes)
@@ -123,7 +132,7 @@ MatchCharacterManager (Character lifetime and indexes)
     ├── CharacterMovement (ICharacterMotor)
     ├── CharacterPhysicsAdapter
     ├── CharacterHealth (replication adapter)
-    ├── CharacterAvatar
+    ├── Avatar : Avatar : CharacterAvatar
     ├── PlayerLocalViewAdapter
     └── CharacterInventory
         ├── AimOrigin / CharacterAim
@@ -206,7 +215,7 @@ Main remains the composition root. Do not split every Main event handler into a 
 
 ## 7. Known verification boundaries
 
-Automated evidence currently covers Player Domain/Runtime, Room helper state, Match/Round logic, reconnect/Character lifecycle, Inventory selection replication, Bomb domain/scene/order boundaries, Vision geometry and a separate-process Host/Client Match journey.
+Automated evidence currently covers Character Domain/Runtime, Room helper state, Match/Round logic, reconnect/Character lifecycle, Inventory selection replication, Bomb domain/scene/order boundaries, Vision geometry and a separate-process Host/Client Match journey.
 
 Not established by those checks alone:
 - Physical separate-machine/Radmin behavior, packet-loss/reordering and full configured room capacity.

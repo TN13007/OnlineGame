@@ -10,7 +10,7 @@ This guide covers the map-authored pieces of Bomb Mode. Bomb gameplay rules live
 4. Set a unique, non-empty `SiteId` such as `A` or `B`.
 5. Position the root and edit its `SiteShape` resource. The default is a 220 × 220 RectangleShape2D; each scene instance owns its local shape resource.
 
-`BombSiteArea` is an Area2D, not a wall. It does not block movement. Its collision mask must include the Player physics body's collision layer (layer 1 in the current Player scene). `ContainsBody` reports only the current physics overlap; Bomb Mode separately decides whether the body belongs to an eligible Attacker.
+`BombSiteArea` is an Area2D, not a wall. It does not block movement. Its collision mask must include the Player physics body's collision layer (layer 1 in the current Character scene). `ContainsBody` reports only the current physics overlap; Bomb Mode separately decides whether the body belongs to an eligible Attacker.
 
 ## Author the Bomb spawn and world object
 
@@ -26,7 +26,7 @@ These radii are authored on the CollisionShape2D resources in `bomb_world_object
 ## Runtime ownership and authority
 
 - `BombSiteArea` and `BombWorldObject` report raw physics overlaps only. They do not resolve Team, role, Player identity or objective transitions.
-- `BombWorldObject.PickupCandidateDetected` emits a generic Node2D body candidate. `BombModeController` resolves it through `MatchAvatarManager` and checks current Match/Round, role, alive/connected state and forfeiture before the Bomb domain accepts pickup.
+- `BombWorldObject.PickupCandidateDetected` emits a generic Node2D body candidate. `BombModeController` resolves it through `MatchCharacterManager` and checks current Match/Round, role, alive/connected state and forfeiture before the Bomb domain accepts pickup.
 - `BombObjectiveRuntime` owns the canonical Bomb phase, carrier, position, plant/defuse progress and fuse. There is no second mutable Bomb state in the scene adapter.
 - `BombModeController` is the Host-side mode coordinator. It builds trusted actor facts from Match roster, Player state and Area overlaps, drives the Bomb/Round runtimes, and applies the snapshot to the world object.
 - `BombNetwork` validates sender PeerId, Match epoch and Round index. Clients send only input intent; they never decide pickup, site occupancy, defuse range or winners.
