@@ -447,7 +447,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 PlayerController resetPlayer = GetOnlyPlayer(spawnedPlayers);
-                if (resetPlayer.GetNode<PlayerHealth>("Health").CurrentHealth != 3
+                if (resetPlayer.GetNode<PlayerHealth>("Health").CurrentHealth != 100
                     || resetPlayer.Position != main.GetNode<Marker2D>("TestArena/SpawnPoints/TeamA/Spawn1").Position)
                 {
                     throw new InvalidOperationException(
@@ -560,6 +560,9 @@ public partial class NetworkSessionLifecycleTest : Node
 
                     PlayerHealth health = hostedPlayer.GetNode<PlayerHealth>("Health");
                     ulong avatarInstanceId = hostedPlayer.GetInstanceId();
+                    // Keep this focused decrement/depletion check on a three-HP fixture;
+                    // the production Player baseline is 100 HP.
+                    health.CurrentHealth = 3;
                     health.TakeDamage(new DamageInfo(1, null, Vector2.Zero, Vector2.Up));
                     if (health.CurrentHealth != 2)
                     {
@@ -1360,7 +1363,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
         PlayerController player = playerScene.Instantiate<PlayerController>();
         AddChild(player);
-        player.TakeDamage(new DamageInfo(3, player, player.GlobalPosition, Vector2.Zero));
+        player.TakeDamage(new DamageInfo(player.MaximumHealth, player, player.GlobalPosition, Vector2.Zero));
 
         Camera2D camera = player.GetNode<Camera2D>("LocalView/PlayerCamera");
         if (camera.Enabled)
