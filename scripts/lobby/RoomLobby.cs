@@ -465,7 +465,7 @@ public partial class RoomLobby : CanvasLayer
     {
         if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
-            HandleJoinRequest(Multiplayer.GetRemoteSenderId(), role, resumeToken);
+            HandleJoinRequest(_network.GetRemoteSenderPeerId(), role, resumeToken);
         }
     }
 
@@ -477,7 +477,7 @@ public partial class RoomLobby : CanvasLayer
     {
         if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
-            HandleRoleChange(Multiplayer.GetRemoteSenderId(), targetPeerId, role);
+            HandleRoleChange(_network.GetRemoteSenderPeerId(), targetPeerId, role);
         }
     }
 
@@ -489,7 +489,7 @@ public partial class RoomLobby : CanvasLayer
     {
         if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
-            HandleMovePlayer(Multiplayer.GetRemoteSenderId(), targetPeerId, team, slot);
+            HandleMovePlayer(_network.GetRemoteSenderPeerId(), targetPeerId, team, slot);
         }
     }
 
@@ -501,7 +501,7 @@ public partial class RoomLobby : CanvasLayer
     {
         if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
-            HandleSetLineupLocked(Multiplayer.GetRemoteSenderId(), locked);
+            HandleSetLineupLocked(_network.GetRemoteSenderPeerId(), locked);
         }
     }
 
@@ -513,7 +513,7 @@ public partial class RoomLobby : CanvasLayer
     {
         if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
-            HandleSetConfigLocked(Multiplayer.GetRemoteSenderId(), locked);
+            HandleSetConfigLocked(_network.GetRemoteSenderPeerId(), locked);
         }
     }
 
@@ -525,7 +525,7 @@ public partial class RoomLobby : CanvasLayer
     {
         if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
-            HandleApplyConfiguration(Multiplayer.GetRemoteSenderId(), payload);
+            HandleApplyConfiguration(_network.GetRemoteSenderPeerId(), payload);
         }
     }
 
@@ -537,7 +537,7 @@ public partial class RoomLobby : CanvasLayer
     {
         if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
-            HandleStartMatch(Multiplayer.GetRemoteSenderId());
+            HandleStartMatch(_network.GetRemoteSenderPeerId());
         }
     }
 
@@ -549,7 +549,7 @@ public partial class RoomLobby : CanvasLayer
     {
         if (_lifecycle.IsSessionActive && Multiplayer.IsServer())
         {
-            HandleEndMatch(Multiplayer.GetRemoteSenderId());
+            HandleEndMatch(_network.GetRemoteSenderPeerId());
         }
     }
 
