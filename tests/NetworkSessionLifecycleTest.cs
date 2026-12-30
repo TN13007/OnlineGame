@@ -303,7 +303,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     || sniper.Range <= lightRifle.Range
                     || sniper.FireCooldown <= pistol.FireCooldown
                     || !localPlayer.Inventory.TrySelectItem("starting_light_rifle")
-                    || !localPlayer.Inventory.IsSelectedAutomatic
+                    || !localPlayer.IsSelectedWeaponAutomatic
                     || localPlayer.Inventory.TrySelectItem(PlayerInventory.BombInstanceId))
                 {
                     throw new InvalidOperationException("The initial Inventory did not contain the three ordered firearms with distinct Pistol, automatic Light Rifle and long-range Sniper behavior.");
