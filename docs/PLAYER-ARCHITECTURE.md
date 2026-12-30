@@ -127,7 +127,7 @@ PlayerRuntime does not know whether a command came from local input or from an R
 ## 5. Damage and elimination flow
 
 1. CombatNetwork validates shot ownership, request sequence/cooldown and sender.
-2. PlayerWeaponActions resolves the selected runtime identity from Inventory and invokes its `IFirearmAction`. `WeaponDefinition` supplies immutable firing values; `HitscanWeapon` owns cooldown, random spread state and raycast hit resolution, then calls `IDamageable.TakeDamage` on the hit actor.
+2. PlayerWeaponActions resolves the selected runtime identity from Inventory and invokes its `IFirearmAction`. `FirearmDefinition` supplies immutable firing values; `HitscanWeapon` owns cooldown, random spread state and raycast hit resolution, then calls `IDamageable.TakeDamage` on the hit actor.
 3. PlayerController enforces Host-only mutation, converts the actual post-spread hit direction into the Player-local facing frame, and calls PlayerDamageService.
 4. PlayerDamageService applies the matched Armor pool first, then sends the unabsorbed remainder to PlayerHealthService; PlayerState remains the HP/alive invariant owner.
 5. PlayerHealthService projects health changes through PlayerHealth and emits one depletion notification; PlayerRuntime clears movement when it observes the depleted state.

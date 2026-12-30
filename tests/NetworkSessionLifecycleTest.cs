@@ -1659,11 +1659,11 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("PlayerConfiguration accepted invalid health or movement configuration.");
         }
 
-        FirearmDefinition pistolDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/pistol.tres")
+        FirearmDefinition pistolDefinition = GD.Load<FirearmDefinition>("res://resources/weapons/pistol.tres")
             ?? throw new InvalidOperationException("Could not load the Pistol definition for Inventory tests.");
-        FirearmDefinition lightRifleDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/light_rifle.tres")
+        FirearmDefinition lightRifleDefinition = GD.Load<FirearmDefinition>("res://resources/weapons/light_rifle.tres")
             ?? throw new InvalidOperationException("Could not load the Light Rifle definition for Inventory tests.");
-        FirearmDefinition sniperDefinition = GD.Load<WeaponDefinition>("res://resources/weapons/sniper.tres")
+        FirearmDefinition sniperDefinition = GD.Load<FirearmDefinition>("res://resources/weapons/sniper.tres")
             ?? throw new InvalidOperationException("Could not load the Sniper definition for Inventory tests.");
         InventoryItemDefinition bombDefinition = GD.Load<InventoryItemDefinition>("res://resources/items/bomb.tres")
             ?? throw new InvalidOperationException("Could not load the Bomb definition for Inventory tests.");

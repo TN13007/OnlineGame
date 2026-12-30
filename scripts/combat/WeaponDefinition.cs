@@ -1,3 +1,5 @@
+using Godot;
+
 /// <summary>
 /// Common authored identity for a non-stackable weapon family.
 /// Behavior-specific values belong to FirearmDefinition or MeleeWeaponDefinition.
