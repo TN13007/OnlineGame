@@ -84,7 +84,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 "CanvasLayer/SessionPanel/Layout/DisconnectButton");
             Label status = main.GetNode<Label>(
                 "CanvasLayer/SessionPanel/Layout/SessionStatus");
-            Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedCharacters");
+            Node spawnedCharacters = main.GetNode<Node>("TestArena/SpawnedCharacters");
             GameState gameState = main.GetNode<GameState>("GameState");
             RoundController roundController = main.GetNode<RoundController>("RoundController");
             RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
@@ -112,7 +112,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
             disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
+            AssertSessionDestroyed(main, spawnedCharacters, status, roundController);
 
             // Let a failed connection callback close an already-inactive ENet peer.
             joinButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -138,11 +138,11 @@ public partial class NetworkSessionLifecycleTest : Node
 
             disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
+            AssertSessionDestroyed(main, spawnedCharacters, status, roundController);
 
             // Cancel immediately after Host, before the Lobby has started a match.
             hostButton.EmitSignal(BaseButton.SignalName.Pressed);
-            if (spawnedPlayers.GetChildCount() != 0)
+            if (spawnedCharacters.GetChildCount() != 0)
             {
                 throw new InvalidOperationException("Host created a Player character before the match started.");
             }
@@ -150,7 +150,7 @@ public partial class NetworkSessionLifecycleTest : Node
             disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
+            AssertSessionDestroyed(main, spawnedCharacters, status, roundController);
 
             for (int attempt = 1; attempt <= 3; attempt++)
             {
@@ -217,7 +217,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
                     MatchController failedStartMatch = main.GetNode<MatchController>("MatchController");
-                    if (spawnedPlayers.GetChildCount() != 0
+                    if (spawnedCharacters.GetChildCount() != 0
                         || failedStartMatch.HasRoster
                         || failedStartMatch.MatchPlayerCount != 0
                         || roomLobby.IsMatchActive
@@ -230,7 +230,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
                 startMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                if (spawnedPlayers.GetChildCount() != 0)
+                if (spawnedCharacters.GetChildCount() != 0)
                 {
                     throw new InvalidOperationException("An unlocked lineup started a match.");
                 }
@@ -245,7 +245,7 @@ public partial class NetworkSessionLifecycleTest : Node
                         $"Expected Prepare immediately after Match start, got {roundController.CurrentPhase}.");
                 }
 
-                CharacterController localPlayer = GetOnlyPlayer(spawnedPlayers);
+                CharacterController localPlayer = GetOnlyPlayer(spawnedCharacters);
                 HitscanWeapon pistol = localPlayer.GetNode<HitscanWeapon>("Inventory/ItemRuntimes/Pistol");
                 MeleeWeaponRuntime dagger = localPlayer.GetNode<MeleeWeaponRuntime>("Inventory/ItemRuntimes/Dagger");
                 FirearmDefinition pistolDefinition = pistol.Definition
@@ -428,7 +428,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     throw new InvalidOperationException("Prepare did not close both waiting-room barriers.");
                 }
 
-                CharacterController playerBeforeReset = GetOnlyPlayer(spawnedPlayers);
+                CharacterController playerBeforeReset = GetOnlyPlayer(spawnedCharacters);
                 AssertPlayerRegistryReindexesOnOwnerPeerIdChanged(main, playerBeforeReset);
                 playerBeforeReset.GetNode<CharacterHealth>("Health").CurrentHealth = 1;
                 playerBeforeReset.Position = new Vector2(123.0f, 456.0f);
@@ -446,7 +446,7 @@ public partial class NetworkSessionLifecycleTest : Node
                         "Result did not transition into a new Prepare phase.");
                 }
 
-                CharacterController resetPlayer = GetOnlyPlayer(spawnedPlayers);
+                CharacterController resetPlayer = GetOnlyPlayer(spawnedCharacters);
                 if (resetPlayer.GetNode<CharacterHealth>("Health").CurrentHealth != 100
                     || resetPlayer.Position != main.GetNode<Marker2D>("TestArena/SpawnPoints/TeamA/Spawn1").Position)
                 {
@@ -472,7 +472,7 @@ public partial class NetworkSessionLifecycleTest : Node
                         "The next Combat did not resolve with an empty Team B.");
                 }
 
-                CharacterController hostedPlayer = GetOnlyPlayer(spawnedPlayers);
+                CharacterController hostedCharacter = GetOnlyPlayer(spawnedCharacters);
 
                 if (attempt == 2)
                 {
@@ -530,7 +530,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
                     if (roundController.CurrentPhase != GameState.RoundPhase.Inactive
-                        || spawnedPlayers.GetChildCount() != 0
+                        || spawnedCharacters.GetChildCount() != 0
                         || match.HasRoster
                         || match.Runtime is not null
                         || match.TeamAScore != finalTeamAScore
@@ -544,22 +544,22 @@ public partial class NetworkSessionLifecycleTest : Node
 
                 if (attempt == 1)
                 {
-                    ShotResult wallShot = hostedPlayer.ResolveAuthoritativeShot(hostedPlayer.Rotation);
+                    ShotResult wallShot = hostedCharacter.ResolveAuthoritativeShot(hostedCharacter.Rotation);
                     if (!wallShot.WasFired || !wallShot.Hit || wallShot.DamagedTarget)
                     {
                         throw new InvalidOperationException(
                             "Authoritative pistol shot did not resolve against the arena boundary.");
                     }
 
-                    ShotResult cooldownShot = hostedPlayer.ResolveAuthoritativeShot(hostedPlayer.Rotation);
+                    ShotResult cooldownShot = hostedCharacter.ResolveAuthoritativeShot(hostedCharacter.Rotation);
                     if (cooldownShot.WasFired)
                     {
                         throw new InvalidOperationException(
                             "Authoritative pistol accepted a second shot inside its cooldown.");
                     }
 
-                    CharacterHealth health = hostedPlayer.GetNode<CharacterHealth>("Health");
-                    ulong characterInstanceId = hostedPlayer.GetInstanceId();
+                    CharacterHealth health = hostedCharacter.GetNode<CharacterHealth>("Health");
+                    ulong characterInstanceId = hostedCharacter.GetInstanceId();
                     // Keep this focused decrement/depletion check on a three-HP fixture;
                     // the production Player baseline is 100 HP.
                     health.CurrentHealth = 3;
@@ -575,14 +575,14 @@ public partial class NetworkSessionLifecycleTest : Node
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
                     MatchCharacterManager characterManager = main.GetNode<MatchCharacterManager>("MatchCharacterManager");
-                    if (spawnedPlayers.GetChildCount() != 1
-                        || !GodotObject.IsInstanceValid(hostedPlayer)
-                        || hostedPlayer.GetInstanceId() != characterInstanceId
-                        || hostedPlayer.IsAlive
-                        || !hostedPlayer.ControlBinding.IsOwnerConnected
-                        || hostedPlayer.GetNode<Polygon2D>("Presentation/Body").Visible
-                        || !hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
-                        || !characterManager.TryGetMatchPlayerId(hostedPlayer, out int eliminatedMatchPlayerId)
+                    if (spawnedCharacters.GetChildCount() != 1
+                        || !GodotObject.IsInstanceValid(hostedCharacter)
+                        || hostedCharacter.GetInstanceId() != characterInstanceId
+                        || hostedCharacter.IsAlive
+                        || !hostedCharacter.ControlBinding.IsOwnerConnected
+                        || hostedCharacter.GetNode<Polygon2D>("Avatar/Body").Visible
+                        || !hostedCharacter.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
+                        || !characterManager.TryGetMatchPlayerId(hostedCharacter, out int eliminatedMatchPlayerId)
                         || !roundController.IsEliminated(eliminatedMatchPlayerId))
                     {
                         throw new InvalidOperationException(
@@ -591,20 +591,20 @@ public partial class NetworkSessionLifecycleTest : Node
 
                     for (int frame = 0; frame < 60
                         && (roundController.CurrentPhase == GameState.RoundPhase.Result
-                            || hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
-                            || !hostedPlayer.GetNode<Polygon2D>("Presentation/Body").Visible);
+                            || hostedCharacter.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
+                            || !hostedCharacter.GetNode<Polygon2D>("Avatar/Body").Visible);
                         frame++)
                     {
                         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     }
 
                     if (roundController.CurrentPhase != GameState.RoundPhase.Prepare
-                        || !GodotObject.IsInstanceValid(hostedPlayer)
-                        || hostedPlayer.GetInstanceId() != characterInstanceId
-                        || !hostedPlayer.IsAlive
-                        || !hostedPlayer.ControlBinding.IsOwnerConnected
-                        || !hostedPlayer.GetNode<Polygon2D>("Presentation/Body").Visible
-                        || hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
+                        || !GodotObject.IsInstanceValid(hostedCharacter)
+                        || hostedCharacter.GetInstanceId() != characterInstanceId
+                        || !hostedCharacter.IsAlive
+                        || !hostedCharacter.ControlBinding.IsOwnerConnected
+                        || !hostedCharacter.GetNode<Polygon2D>("Avatar/Body").Visible
+                        || hostedCharacter.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
                         || roundController.IsEliminated(eliminatedMatchPlayerId))
                     {
                         throw new InvalidOperationException(
@@ -631,8 +631,8 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
-                CharacterController? queuedPlayer = spawnedPlayers.GetChildCount() > 0
-                    ? spawnedPlayers.GetChild(0) as CharacterController
+                CharacterController? queuedPlayer = spawnedCharacters.GetChildCount() > 0
+                    ? spawnedCharacters.GetChild(0) as CharacterController
                     : null;
 
                 if (queuedPlayer is not null)
@@ -641,7 +641,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
+                AssertSessionDestroyed(main, spawnedCharacters, status, roundController);
                 if (attempt == 3 && !injectedCleanupFailure)
                 {
                     throw new InvalidOperationException(
@@ -651,7 +651,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 // A second Disconnect after cleanup must remain harmless.
                 disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
+                AssertSessionDestroyed(main, spawnedCharacters, status, roundController);
             }
 
             main.QueueFree();
@@ -1586,13 +1586,13 @@ public partial class NetworkSessionLifecycleTest : Node
         }
     }
 
-    private static CharacterController GetOnlyPlayer(Node spawnedPlayers)
+    private static CharacterController GetOnlyPlayer(Node spawnedCharacters)
     {
-        if (spawnedPlayers.GetChildCount() != 1
-            || spawnedPlayers.GetChild(0) is not CharacterController player)
+        if (spawnedCharacters.GetChildCount() != 1
+            || spawnedCharacters.GetChild(0) is not CharacterController player)
         {
             throw new InvalidOperationException(
-                $"Expected exactly one Player, found {spawnedPlayers.GetChildCount()}.");
+                $"Expected exactly one Player, found {spawnedCharacters.GetChildCount()}.");
         }
 
         return player;
@@ -2017,7 +2017,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
     private static void AssertSessionDestroyed(
         Node main,
-        Node spawnedPlayers,
+        Node spawnedCharacters,
         Label status,
         RoundController roundController)
     {
@@ -2040,11 +2040,11 @@ public partial class NetworkSessionLifecycleTest : Node
                 $"Expected NetworkConnection to be Disconnected, got {networkConnection.State}.");
         }
 
-        if (spawnedPlayers.GetChildCount() != 0)
+        if (spawnedCharacters.GetChildCount() != 0)
         {
             throw new InvalidOperationException(
                 $"Expected no spawned Players after teardown, " +
-                $"found {spawnedPlayers.GetChildCount()}.");
+                $"found {spawnedCharacters.GetChildCount()}.");
         }
 
         if (roundController.CurrentPhase != GameState.RoundPhase.Inactive)
