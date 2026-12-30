@@ -1,9 +1,9 @@
 # Project Status
 
-**Reviewed:** 2026-12-30  
-**Latest integrated code baseline before the current Bomb refactor:** `main` at `7a9ef2a2e6d909cb3751fa8402e7154d4fc5e8ac` (PRs #111 and #114 merged).  
-**Documentation baseline checked:** `main` at `7a9ef2a2e6d909cb3751fa8402e7154d4fc5e8ac`.  
-**Last verified main CI:** [Godot C# CI run #52789167053](https://github.com/TN13007/OnlineGame/actions/runs/52789167053) — full suite passed on exact main SHA `7a9ef2a2e6d909cb3751fa8402e7154d4fc5e8ac`.  
+**Reviewed:** 2026-12-31  
+**Latest integrated code baseline before the Player/Character rename:** `main` at `d4312128e8a52b0effa3ed1eba1b8fdee6681e1b` (PRs #111, #114 and #115 merged).  
+**Documentation baseline checked:** `main` at `d4312128e8a52b0effa3ed1eba1b8fdee6681e1b`.  
+**Last verified main CI:** [Godot C# CI run #52797939670](https://github.com/TN13007/OnlineGame/actions/runs/52797939670) — selected verification suite passed on exact main SHA `d4312128e8a52b0effa3ed1eba1b8fdee6681e1b`; the run completed toolchain, test-suite and rendered-smoke steps.  
 **Latest Room architecture integration:** [PR #110](https://github.com/TN13007/OnlineGame/pull/110) merged as `3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a`; RoomLobby View/Network adapters and three explicit integration controllers are integrated.  
 **Latest economy integration:** [PR #100](https://github.com/TN13007/OnlineGame/pull/100) merged; Match-scoped wallets, rewards, settlement and private balance projection are integrated.  
 **Latest merged gameplay-design follow-up:** [PR #99](https://github.com/TN13007/OnlineGame/pull/99) — exploratory 2v2 balance simulation and approved v1 combat baseline documentation.
@@ -21,7 +21,7 @@
 - Contextual connection/lobby controls, in-match status UI and Escape menu are integrated by [PR #61](https://github.com/TN13007/OnlineGame/pull/61).
 - Tiered verification runner is integrated by [PR #102](https://github.com/TN13007/OnlineGame/pull/102); PRs select a conservative CI tier, while main pushes and manual runs use the full suite.
 - Spectating teardown is stabilized by [PR #106](https://github.com/TN13007/OnlineGame/pull/106): Clients now leave sequentially while the Host observes each disconnect, and repeated transport teardown is idempotent. The six-process E2E and post-merge full CI passed.
-- Player damage coordination is implemented by [PR #107](https://github.com/TN13007/OnlineGame/pull/107): CharacterDamageService applies directional Armor mitigation before CharacterHealthService applies remaining HP damage; CharacterRuntime now owns movement intent/timeout only. Armor equip/purchase, Armor replication and presentation remain future work.
+- Character damage coordination is implemented by [PR #107](https://github.com/TN13007/OnlineGame/pull/107): CharacterDamageService applies directional Armor mitigation before CharacterHealthService applies remaining HP damage; CharacterRuntime now owns movement intent/timeout only. Armor equip/purchase, Armor replication and presentation remain future work.
 - Architecture ownership/regression baseline is recorded in [ARCHITECTURE-MAP.md](ARCHITECTURE-MAP.md). Vision and Host capacity profiling are complete for their documented loopback workloads; the measured Host visibility optimization is in [PR #84](https://github.com/TN13007/OnlineGame/pull/84).
 - Session/network lifecycle cleanup is integrated by [PR #109](https://github.com/TN13007/OnlineGame/pull/109). RoomLobby responsibility extraction is integrated by [PR #110](https://github.com/TN13007/OnlineGame/pull/110): `RoomLobbyView`, `RoomLobbyNetwork`, `RoomPlayerIntegrationController`, `RoomMatchIntegrationController` and `RoomSpectatorIntegrationController`. Main remains the composition root; this PR does not extract the separate Match/Round/Economy workflow.
 

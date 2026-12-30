@@ -1,7 +1,7 @@
 # Inventory Architecture
 
-**Integrated baseline reviewed:** `main` at `da6a9b287e42810361041b6d0c51e5e637debcdd` (2026-12-30).
-**Status:** main remains the integrated baseline. Draft PR #111 separates generic runtime identity from firearm and melee action capabilities while retaining Inventory's membership/quantity/selection ownership; none of that candidate code is integrated until the PR is reviewed and merged.
+**Integrated baseline before the Player/Character rename:** `main` at `d4312128e8a52b0effa3ed1eba1b8fdee6681e1b` (2026-12-30).
+**Status:** as-built reference. The generic runtime identity and firearm/melee action capability split was integrated by PR #111; CharacterInventory remains the owner of carried membership, quantity, slots and selection.
 **Related:** [CHARACTER-ARCHITECTURE.md](CHARACTER-ARCHITECTURE.md), [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md), [SUBSYSTEM-ARCHITECTURE-REVIEW.md](SUBSYSTEM-ARCHITECTURE-REVIEW.md).
 
 ## 1. Inventory boundary

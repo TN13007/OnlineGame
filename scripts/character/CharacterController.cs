@@ -87,7 +87,7 @@ public partial class CharacterController : CharacterBody2D, IDamageable
     public void SetAvatarHealthLabelVisible(bool visible)
     {
         _avatarHealthLabelVisible = visible;
-        _avatar?.SetAvatarHealthLabelVisible(visible);
+        _avatar?.SetHealthLabelVisible(visible);
     }
 
     /// <summary>
@@ -135,7 +135,7 @@ public partial class CharacterController : CharacterBody2D, IDamageable
         _aim = GetNode<CharacterAim>("Inventory/AimOrigin");
         _health = GetNode<CharacterHealth>("Health");
         _avatar = GetNode<CharacterAvatar>("Avatar");
-        _avatar.SetAvatarHealthLabelVisible(_avatarHealthLabelVisible);
+        _avatar.SetHealthLabelVisible(_avatarHealthLabelVisible);
         _inputAdapter = GetNode<PlayerInputAdapter>("PlayerInput");
         _localView = GetNode<PlayerLocalViewAdapter>("LocalView");
         _inputAdapter.SetInputSuspended(_localInputSuspended);
@@ -219,7 +219,7 @@ public partial class CharacterController : CharacterBody2D, IDamageable
     }
 
     /// <summary>
-    /// Changes only this process's rendered Character subtree visibility; physics and replication are untouched.
+    /// Changes this process's rendered Character subtree visibility only; physics and replication are untouched.
     /// </summary>
     public void SetLocalCharacterVisible(bool visible)
     {

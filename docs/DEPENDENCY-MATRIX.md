@@ -1,7 +1,7 @@
 # Dependency and Foundation Matrix
 
-**Reviewed:** 2026-12-30  
-**As-built baseline:** main at 3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a.  
+**Reviewed:** 2026-12-31  
+**As-built baseline before the Player/Character rename:** main at d4312128e8a52b0effa3ed1eba1b8fdee6681e1b.  
 **Purpose:** identify the foundations that make other capabilities possible, the contracts they provide, and the systems that own their state and lifecycle. This is an evidence-based map of the integrated implementation, not a proposal to migrate the architecture.
 
 Related references: [Architecture Map](ARCHITECTURE-MAP.md), [System Lifecycle](SYSTEM-LIFECYCLE.md), [Player Architecture](CHARACTER-ARCHITECTURE.md), [Networking](NETWORKING.md), [Godot Testing](GODOT-TESTING.md).

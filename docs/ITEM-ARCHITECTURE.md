@@ -1,7 +1,7 @@
 # Item Architecture
 
-**Integrated baseline reviewed:** `main` at `da6a9b287e42810361041b6d0c51e5e637debcdd` (2026-12-30).  
-**Branch status:** stacked candidate on PR #111. The generic runtime/action split and the sample five-archetype content described here are not yet integrated into main.
+**Integrated baseline before the Player/Character rename:** `main` at `d4312128e8a52b0effa3ed1eba1b8fdee6681e1b` (2026-12-30).  
+**Status:** the generic runtime/action split described here is integrated on main by PR #111. This document records the implemented item data, runtime and world-object boundaries.
 
 This document separates authored item data, per-instance runtime behavior, carried Inventory entries and world-space representations. See [CHARACTER-ARCHITECTURE](CHARACTER-ARCHITECTURE.md), [INVENTORY-ARCHITECTURE](INVENTORY-ARCHITECTURE.md) and [DEPENDENCY-MATRIX](DEPENDENCY-MATRIX.md) for adjacent ownership.
 

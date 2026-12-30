@@ -3,7 +3,7 @@
 **Tracking:** [Issue #47](https://github.com/TN13007/OnlineGame/issues/47)  
 **Integrated baseline before this rename:** `d4312128e8a52b0effa3ed1eba1b8fdee6681e1b` (including PRs #111, #114 and #115).  
 **Status:** as-built architecture reference for the integrated baseline, including the Player damage-service refactor from PR #107. PRs #111 and #114 integrate firearm/melee runtime capabilities and weapon content; PR #115 isolates Bomb held-interaction input state. This document separates verified implementation from proposed boundary improvements.  
-**Proposed cross-system contracts:** see [Player Flow Contracts](PLAYER-CHARACTER-FLOW-CONTRACTS.md) for capability ports, Handler ownership and upward-only event rules.
+**Proposed cross-system contracts:** see [Player–Character Flow Contracts](PLAYER-CHARACTER-FLOW-CONTRACTS.md) for capability ports, Handler ownership and upward-only event rules.
 
 This document describes Character gameplay ownership and its boundary with Player identity. Its Clean Architecture split is selective and does not require turning every Node into a separate layer. It is a practical Godot composition, not a requirement to turn every Node into a separate layer.
 

@@ -1,8 +1,8 @@
 # Player–Character Flow Contracts
 
 **Status:** proposed target contracts; not implemented or approved for runtime refactoring.  
-**As-built baseline:** `main` at `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc`.  
-**Related:** [Player Architecture](CHARACTER-ARCHITECTURE.md), [Architecture Map](ARCHITECTURE-MAP.md), [Dependency Matrix](DEPENDENCY-MATRIX.md), [System Lifecycle](SYSTEM-LIFECYCLE.md).
+**As-built baseline before the current rename:** `main` at `d4312128e8a52b0effa3ed1eba1b8fdee6681e1b`.  
+**Related:** [Character Architecture](CHARACTER-ARCHITECTURE.md), [Architecture Map](ARCHITECTURE-MAP.md), [Dependency Matrix](DEPENDENCY-MATRIX.md), [System Lifecycle](SYSTEM-LIFECYCLE.md).
 
 ## Terminology
 
@@ -63,20 +63,20 @@ Do not expose Godot child Nodes, mutable collections, raw runtime objects or an 
 
 ## 3. Character's canonical responsibilities
 
-| Responsibility | Canonical owner | Contract exposed outside Player |
+| Responsibility | Canonical owner | Contract exposed outside Character |
 |---|---|---|
 | HP, alive/dead and HP damage application | Character Domain: CharacterState through CharacterHealthService | Damage command and read-only life/health query |
 | Movement intent validation, normalization, buffering and timeout | Character Application: CharacterRuntime | Movement command and movement/spatial query |
-| Physical transform, collision and motor execution | Player Godot adapters | Read-only world-space facts; no external writes to motor internals |
+| Physical transform, collision and motor execution | Character and Player Godot adapters | Read-only world-space facts; no external writes to motor internals |
 | Aim origin/direction and local shot intent capture | CharacterAim / PlayerInputAdapter | Aim/spatial query and upward shot-intent notification |
 | Carried-item membership, four shared slots, stack quantity and selection | CharacterInventory | Inventory commands and read-only inventory queries |
 | Weapon cooldown, spread, raycast and shot presentation | Each weapon runtime instance | Combat capability; do not expose its Node or mutable internals |
-| Player local camera, body, health-label and physics projection | Player adapters | Narrow presentation commands only where another owner has a legitimate reason |
-| Match identity, Team/Slot policy, PeerId binding and Forfeit | MatchController / MatchRoster | Not Player-owned; resolve through Match/Character boundary |
+| Local Player camera ownership | PlayerLocalViewAdapter; Character body/health-label and collision projection | Character and Avatar adapters | Narrow presentation commands only where another owner has a legitimate reason |
+| Match identity, Team/Slot policy, PeerId binding and Forfeit | MatchController / MatchRoster | Match owns stable Player identity and routing; resolve Characters through MatchCharacterManager |
 | Character creation, registration, reset, rebind and release | MatchCharacterManager | Lifecycle operations on the Character actor facade; never transfer node lifetime to Player |
 | Bomb carrier/objective state and objective rules | BombObjectiveRuntime | Bomb feature contract; Inventory only mirrors the carried objective |
 | Network sender authentication and RPC transport | Feature Network adapters | Authenticated commands enter the relevant flow/Player contract |
-| HUD formatting and local UI policy | UI/application presentation | Read-only Player HUD projection plus upward invalidation notification |
+| HUD formatting and local UI policy | UI/application presentation | Read-only Character HUD projection plus upward invalidation notification |
 
 Character gameplay rules must not depend on Room, Match, Round, Economy, Bomb, CombatNetwork, PeerId, UI or global application composition. Player identity and control binding are supplied through the scene adapters.
 
@@ -84,7 +84,7 @@ Character gameplay rules must not depend on Room, Match, Round, Economy, Bomb, C
 
 These are separate capabilities. A consumer receives only the one it needs; there is no universal `ICharacter` interface.
 
-| Contract | Minimum business surface | Caller(s) | Player remains responsible for |
+| Contract | Minimum business surface | Caller(s) | Character remains responsible for |
 |---|---|---|---|
 | `ICharacterMovementCommands` | Submit normalized movement intent; clear pending movement | CharacterMovementNetwork after Host authentication; local Player input adapter | Finite-value validation, normalization, stale-input policy, command buffer |
 | `ICharacterLifeQuery` | IsAlive, current/max health | Combat, Bomb, Round integration, HUD | Canonical life/health state |
