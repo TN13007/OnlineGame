@@ -153,6 +153,7 @@ public partial class NetworkPeerIntegrationTest : Node
 
         AddSyntheticMeleeRuntime(hostInventoryPlayer);
         AddSyntheticMeleeRuntime(remoteInventoryPlayer);
+        WriteMarker(readyFile, "host-melee-runtime-ready");
         GD.Print("E2E_INVENTORY_SELECTION_PASS host_to_client=true client_to_host=true invalid_item_rejected=true.");
 
         MatchController matchController = main.GetNode<MatchController>("MatchController");
@@ -1018,6 +1019,9 @@ public partial class NetworkPeerIntegrationTest : Node
     private async Task RunClientMeleeAcceptance(Node main, Node spawnedPlayers, string readyFile)
     {
         PlayerController localPlayer = GetPlayerForTeam(spawnedPlayers, teamId: 1);
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "host-melee-runtime-ready")),
+            "Host registering its authoritative melee runtime");
         PlayerInventoryNetwork inventoryNetwork = main.GetNode<PlayerInventoryNetwork>("PlayerInventoryNetwork");
         inventoryNetwork.SubmitSelection(localPlayer, "test_melee_instance");
         await WaitUntil(
