@@ -9,12 +9,12 @@ using Godot;
 /// </summary>
 public sealed class RoomSpectatorIntegrationController : IDisposable
 {
-    private readonly Node _rpcNode;
-    private readonly RoomLobby _roomLobby;
-    private readonly NetworkConnection _networkConnection;
-    private readonly MatchAvatarManager _avatarManager;
-    private readonly HostPlayerVisibilityCoordinator _hostPlayerVisibility;
-    private readonly Func<int, bool> _isPlayerEliminated;
+    private Node _rpcNode;
+    private RoomLobby _roomLobby;
+    private NetworkConnection _networkConnection;
+    private MatchAvatarManager _avatarManager;
+    private HostPlayerVisibilityCoordinator _hostPlayerVisibility;
+    private Func<int, bool> _isPlayerEliminated;
 
     private int _spectatorTargetPeerId;
     private int _lastSubmittedSpectatorTargetPeerId;
@@ -49,6 +49,13 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
         if (!_attached) return;
         _roomLobby.SpectatorTargetChangeRequested -= OnSpectatorTargetChangeRequested;
         _attached = false;
+
+        _rpcNode = null!;
+        _roomLobby = null!;
+        _networkConnection = null!;
+        _avatarManager = null!;
+        _hostPlayerVisibility = null!;
+        _isPlayerEliminated = null!;
     }
 
     public void Refresh()
