@@ -1,8 +1,8 @@
 # Subsystem Architecture Review
 
 **Purpose:** shared method and index for the subsystem-by-subsystem architecture review. This is a review framework, not a target architecture or an authorization to refactor code. The cross-system findings and priority register are tracked in [ARCHITECTURE-AUDIT-MATRIX.md](ARCHITECTURE-AUDIT-MATRIX.md).
-**Integrated source baseline:** `main` at `300565d903802128d03b00cd36c9e53adbfd8797` (2026-12-30).
-**Candidate branch:** `refactor/68-room-lobby-layers-and-integration` records the proposed Room UI/Network split and explicit integration controllers; it is not yet merged.
+**Integrated source baseline:** `main` at `3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a` (2026-12-30, PR #110 merged).
+**Room implementation:** PR #110 integrates the Room UI/Network split and explicit Player/Match/Spectator integration controllers.
 **Detailed current Player analysis:** [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md).
 
 ## 1. What this review is trying to separate
@@ -89,7 +89,7 @@ The order below is the requested review sequence. It is an analysis order, not a
 | 2 | Item | Definition/content data vs per-instance runtime behavior vs world pickup/drop representation and presentation | Documented in [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md); detailed Inventory boundary cross-linked below |
 | 3 | Inventory | Carried instance membership, shared capacity, stacks, selection and transitions between carried/world states | Documented in [INVENTORY-ARCHITECTURE.md](INVENTORY-ARCHITECTURE.md); future transfer/replication features remain unimplemented |
 | 4 | Match | Stable Match identity, roster, result/score, economy and relationship to Avatar/Room/Round | Documented in [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md); client score projection, Avatar event-relay coupling and the legacy result-overload contract remain noted |
-| 5 | Room | Participant admission, role/slot configuration, reservation/reconnect and Room snapshot/UI projection | [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md) documents the candidate RoomLobbyView/RoomLobbyNetwork adapters and Player/Match/Spectator integration controllers; RoundCount remains unused by Match runtime; Client membership is a snapshot read model, not reservation authority |
+| 5 | Room | Participant admission, role/slot configuration, reservation/reconnect and Room snapshot/UI projection | [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md) documents the integrated RoomLobbyView/RoomLobbyNetwork adapters and Player/Match/Spectator integration controllers; RoundCount remains unused by Match runtime; Client membership is a snapshot read model, not reservation authority |
 | 6 | Mode (including Bomb) | Mode-specific objectives, world objects, rule runtimes and ordered Round-result integration | Documented in [MODE-ARCHITECTURE.md](MODE-ARCHITECTURE.md); duplicate Match-active notifications no longer clear Bomb snapshot watermarks after PR #109; dedicated two-process Bomb RPC acceptance remains open |
 | 7 | Network | Transport/session lifecycle vs feature RPC boundaries, authentication, replication and recipient projections | Documented in [NETWORK-ARCHITECTURE.md](NETWORK-ARCHITECTURE.md); Inventory epoch reset and Combat per-PeerId cleanup were resolved by PR #109; Client-originated Combat and full Bomb RPC process coverage remain open |
 
@@ -100,8 +100,8 @@ RoundController and Round state will be traced where Match and Mode cross them. 
 - **Logical state/rules:** PlayerState/Runtime, RoomMembership/Configuration/Lifecycle, MatchRoster/Runtime/Economy and BombObjective/Round runtimes own their respective facts. A UI or world Node is not their canonical owner merely because it displays them.
 - **World actors:** PlayerController is the Player actor facade; MatchAvatarManager owns its SceneTree lifetime. BombWorldObject and BombSiteArea report world facts and render projections; BombObjectiveRuntime owns the objective. Room has no world actor.
 - **Presentation and replication:** RoomSnapshot, Player MultiplayerSynchronizer fields, Round phase, Bomb snapshot and private wallet updates are different projections with different authority/recipient rules. None is a complete replicated game state.
-- **Composition:** Main is the application composition/routing root. The candidate Room refactor gives UI, outgoing Network work and Room-to-feature integration explicit owners while retaining RoomLobby's facade and existing RPC endpoints. These controllers do not own canonical Room/Match/Avatar/Round state. No global EventBus, generic NetworkManager or universal coordinator is needed.
-- **Current highest-value follow-up:** complete review and exact-head verification of the Room integration candidate, then consider only the remaining Main UI/HUD concentration or conditional BombModeController review when a distinct responsibility is demonstrated. Preserve the current logic/world/presentation and authority boundaries.
+- **Composition:** Main is the application composition/routing root. The integrated Room refactor gives UI, outgoing Network work and Room-to-feature integration explicit owners while retaining RoomLobby's facade and existing RPC endpoints. These controllers do not own canonical Room/Match/Avatar/Round state. No global EventBus, generic NetworkManager or universal coordinator is needed.
+- **Current highest-value follow-up:** continue review of the remaining Main UI/HUD concentration or conditional BombModeController work only when a distinct responsibility is demonstrated; Room integration is already merged and verified. Preserve the current logic/world/presentation and authority boundaries.
 
 ## 6. Scope and change control
 
