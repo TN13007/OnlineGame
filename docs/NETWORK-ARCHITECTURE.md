@@ -1,6 +1,6 @@
 # Network Architecture
 
-**Integrated baseline reviewed:** `main` at `68bf32af5a4998b954cd3875a5af091eb7735d6c` (2026-12-29).
+**Integrated baseline reviewed:** `main` at `76b8a85918399e7bd9d6329d628c61889d8feb19` (2026-12-29).
 **Status:** as-built analysis of transport, feature RPCs, replication and authority. This document does not authorize protocol changes, a unified Network manager or gameplay changes.
 **Related:** [NETWORKING.md](NETWORKING.md) (setup and behavior), [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md), [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md), [MODE-ARCHITECTURE.md](MODE-ARCHITECTURE.md), [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md), [SUBSYSTEM-ARCHITECTURE-REVIEW.md](SUBSYSTEM-ARCHITECTURE-REVIEW.md).
 
