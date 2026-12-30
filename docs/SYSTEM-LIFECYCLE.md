@@ -372,6 +372,7 @@ Bomb gameplay is a feature-owned subsystem. Its canonical state is engine-indepe
 | Authored spawn and site geometry | Map `BombSpawnPoint` + `BombSiteArea` | Map owns placement/shape; site adapter reports physics overlap only |
 | Pickup/defuse area overlap and Bomb presentation | `BombWorldObject` | Generic body candidates and scene visuals; no Player, Match or Round dependency |
 | Match-mode actor validation and orchestration | `BombModeController` | The sole Host adapter that joins Bomb rules to Match roster, Player state, Round phase/result and map facts |
+| Host-accepted Interact heartbeat timestamps | `BombInteractionInputBuffer`, lifetime controlled by `BombModeController` | Plain C# per-MatchPlayerId timestamp buffer; no Node, timer, PeerId, authorization or objective rules |
 | Input RPC validation and snapshot transport | `BombNetwork` | Validates sender PeerId, Match epoch and Round index; never owns objective state |
 | Composition and cross-subsystem lifecycle wiring | `Main` | Resolves nodes, supplies dependencies and connects events; no Bomb rules |
 
@@ -382,6 +383,7 @@ Main (composition root)
 ├── BombModeController (Host mode adapter)
 │   ├── BombObjectiveRuntime ── BombObjectiveRules / BombObjectiveState
 │   ├── BombRoundRuntime ────── BombRoundOutcomeEvaluator ── shared RoundResult
+│   ├── BombInteractionInputBuffer (held timestamps; controller-owned lifetime)
 │   ├── MatchController / MatchRoster
 │   ├── MatchAvatarManager ──── PlayerController facts
 │   ├── RoundController ─────── phase, team viability, result commit
@@ -395,11 +397,14 @@ Main (composition root)
 
 The concrete Match/Round/Avatar references in `BombModeController` and `BombNetwork` are intentional adapter dependencies: those classes must validate authoritative Match identity and commit a generic Round result. Do not add interfaces or another global GameMode manager merely to hide these references. Shared `MatchController` and `RoundController` do not reference Bomb classes or Bomb phases.
 
+`BombInteractionInputBuffer` is a plain C# collaborator with the same lifetime as its owning `BombModeController`. It stores only the last accepted held timestamp per MatchPlayerId. The controller supplies `Time.GetTicksMsec()` and the configured timeout; the buffer owns no clock, Node, timer, signal, peer identity or authorization. The Host physics tick expires stale entries. Release and participant-unavailable paths remove one entry; Prepare, Result, Inactive and session reset clear all entries. No separate disposal protocol is needed because the helper owns no external resource or callback.
+
 ### Body and identity boundary
 
 - `BombWorldObject.PickupCandidateDetected` emits a generic `Node2D` body candidate. It does not cast to `PlayerController` or decide eligibility.
 - `BombSiteArea.ContainsBody` reports whether a physics body overlaps its authored Area2D. It does not decide Team, role or whether planting is allowed.
 - `BombModeController` is responsible for resolving a candidate through `MatchAvatarManager`, confirming it is the registered Player for a current MatchPlayerId, and deriving role, life, connection, forfeiture and input facts.
+- `BombNetwork` authenticates sender/epoch/Round and packet rate before passing input onward; `BombModeController` rechecks Host/Match/Combat/Forfeit/Peer binding. Only then is the timestamp written into `BombInteractionInputBuffer`; the buffer is not a security boundary.
 - `BombActorSnapshot` is a source-neutral value passed into the engine-independent objective runtime. It contains the trusted facts required by the rules, not Godot Nodes or PeerIds.
 - `PlayerInventory` owns four shared carried-item slots, ordered entry instances, stack quantities and the selected InstanceId. Each occupied entry consumes one slot; authored `InventoryItemDefinition.MaxStack` controls units per stack. Firearm `ItemId` identifies the type while `InstanceId` identifies the runtime firearm. The carried Bomb is a non-stackable virtual entry consuming one slot; Inventory does not own/dispose BombWorldObject or decide carrier eligibility. `TryAddQuantity` reports the accepted unit count, leaving any partial-pickup decision to the caller.
 - `BombObjectiveRuntime` remains the canonical source of Bomb carrier/objective state. `BombModeController` projects the Bomb entry from Host snapshots. The Inventory cannot grant Bomb ownership; planting remains independent of selection, while G drop requires the Bomb entry to be selected.

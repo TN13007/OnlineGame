@@ -1,7 +1,7 @@
 # Subsystem Architecture Review
 
 **Purpose:** shared method and index for the subsystem-by-subsystem architecture review. This is a review framework, not a target architecture or an authorization to refactor code. The cross-system findings and priority register are tracked in [ARCHITECTURE-AUDIT-MATRIX.md](ARCHITECTURE-AUDIT-MATRIX.md).
-**Integrated source baseline:** `main` at `3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a` (2026-12-30, PR #110 merged).
+**Baseline at start of current refactor:** `main` at `7a9ef2a2e6d909cb3751fa8402e7154d4fc5e8ac` (2026-12-30, PRs #111 and #114 merged).
 **Room implementation:** PR #110 integrates the Room UI/Network split and explicit Player/Match/Spectator integration controllers.
 **Detailed current Player analysis:** [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md).
 
@@ -101,7 +101,7 @@ RoundController and Round state will be traced where Match and Mode cross them. 
 - **World actors:** PlayerController is the Player actor facade; MatchAvatarManager owns its SceneTree lifetime. BombWorldObject and BombSiteArea report world facts and render projections; BombObjectiveRuntime owns the objective. Room has no world actor.
 - **Presentation and replication:** RoomSnapshot, Player MultiplayerSynchronizer fields, Round phase, Bomb snapshot and private wallet updates are different projections with different authority/recipient rules. None is a complete replicated game state.
 - **Composition:** Main is the application composition/routing root. The integrated Room refactor gives UI, outgoing Network work and Room-to-feature integration explicit owners while retaining RoomLobby's facade and existing RPC endpoints. These controllers do not own canonical Room/Match/Avatar/Round state. No global EventBus, generic NetworkManager or universal coordinator is needed.
-- **Current highest-value follow-up:** continue review of the remaining Main UI/HUD concentration or conditional BombModeController work only when a distinct responsibility is demonstrated; Room integration is already merged and verified. Preserve the current logic/world/presentation and authority boundaries.
+- **Current highest-value follow-up:** Main UI/HUD responsibility cleanup (Phase 4) remains the next scoped review. Bomb's held-Interact timestamp state has a narrow Application owner in `BombInteractionInputBuffer`; keep the remaining BombModeController integration cohesive unless new evidence demonstrates another independent lifecycle. Preserve the current logic/world/presentation and authority boundaries.
 
 ## 6. Scope and change control
 

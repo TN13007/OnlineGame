@@ -19,12 +19,6 @@ public partial class BombModeController : Node
     [Export(PropertyHint.Range, "0.05,1,0.05")]
     public double SnapshotIntervalSeconds { get; set; } = 0.1;
 
-    private sealed class InteractionState
-    {
-        public bool IsHeld { get; set; }
-        public ulong LastUpdatedTicks { get; set; }
-    }
-
     private MatchController? _matchController;
     private RoundController? _roundController;
     private MatchAvatarManager? _avatarManager;
@@ -34,7 +28,7 @@ public partial class BombModeController : Node
     private BombObjectiveRuntime? _objective;
     private BombRoundRuntime? _roundRuntime;
     private BombModeRuleset? _modeRuleset;
-    private readonly Dictionary<int, InteractionState> _interactionStates = new();
+    private readonly BombInteractionInputBuffer _interactionInputBuffer = new();
     private bool _matchActive;
     private bool _roundEnded;
     private double _snapshotElapsedSeconds;
@@ -171,7 +165,7 @@ public partial class BombModeController : Node
 
         if (!isHeld)
         {
-            _interactionStates.Remove(matchPlayerId);
+            _interactionInputBuffer.Remove(matchPlayerId);
             return;
         }
 
@@ -185,14 +179,7 @@ public partial class BombModeController : Node
             return;
         }
 
-        if (!_interactionStates.TryGetValue(matchPlayerId, out InteractionState? state))
-        {
-            state = new InteractionState();
-            _interactionStates.Add(matchPlayerId, state);
-        }
-
-        state.IsHeld = true;
-        state.LastUpdatedTicks = Time.GetTicksMsec();
+        _interactionInputBuffer.Refresh(matchPlayerId, Time.GetTicksMsec());
     }
 
     /// <summary>
@@ -201,7 +188,7 @@ public partial class BombModeController : Node
     /// </summary>
     public void NotifyParticipantUnavailable(int matchPlayerId, Vector2 lastAuthoritativePosition)
     {
-        _interactionStates.Remove(matchPlayerId);
+        _interactionInputBuffer.Remove(matchPlayerId);
         if (_objective is null)
         {
             return;
@@ -278,7 +265,7 @@ public partial class BombModeController : Node
 
         _objective = null;
         _roundRuntime = null;
-        _interactionStates.Clear();
+        _interactionInputBuffer.Clear();
         _snapshotElapsedSeconds = 0.0;
         _worldObject?.ConfigureAuthority(false);
         _worldObject?.ResetPickupRestrictions();
@@ -645,35 +632,20 @@ public partial class BombModeController : Node
         return null;
     }
 
+    private ulong InteractionTimeoutMilliseconds =>
+        (ulong)Math.Max(1.0, InteractionTimeoutSeconds * 1000.0);
+
     private void ExpireStaleInteractionInputs()
     {
-        ulong now = Time.GetTicksMsec();
-        ulong timeoutMilliseconds = (ulong)Math.Max(1.0, InteractionTimeoutSeconds * 1000.0);
-
-        List<int> stalePlayers = new();
-        foreach (KeyValuePair<int, InteractionState> entry in _interactionStates)
-        {
-            if (entry.Value.IsHeld
-                && now >= entry.Value.LastUpdatedTicks
-                && now - entry.Value.LastUpdatedTicks > timeoutMilliseconds)
-            {
-                stalePlayers.Add(entry.Key);
-            }
-        }
-
-        foreach (int matchPlayerId in stalePlayers)
-        {
-            _interactionStates.Remove(matchPlayerId);
-        }
+        _interactionInputBuffer.Expire(Time.GetTicksMsec(), InteractionTimeoutMilliseconds);
     }
 
     private bool IsInteractionHeld(int matchPlayerId)
     {
-        return _interactionStates.TryGetValue(matchPlayerId, out InteractionState? state)
-            && state.IsHeld
-            && Time.GetTicksMsec() >= state.LastUpdatedTicks
-            && Time.GetTicksMsec() - state.LastUpdatedTicks
-                <= (ulong)Math.Max(1.0, InteractionTimeoutSeconds * 1000.0);
+        return _interactionInputBuffer.IsHeld(
+            matchPlayerId,
+            Time.GetTicksMsec(),
+            InteractionTimeoutMilliseconds);
     }
 
     private int ResolvePeerId(int? matchPlayerId)
@@ -687,7 +659,7 @@ public partial class BombModeController : Node
 
     private void ClearInteractionStates()
     {
-        _interactionStates.Clear();
+        _interactionInputBuffer.Clear();
     }
 
     private void OnSuccessfulActionCompleted(BombObjectiveEvent objectiveEvent, int actorMatchPlayerId)
