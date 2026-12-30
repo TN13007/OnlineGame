@@ -17,7 +17,8 @@ public static class BombGameplayAssertions
         AssertBombInteractionInputBuffer();
         await AssertBombSiteScene(runner);
     }
-    private static void AssertBombInteractionInputBuffer()
+
+private static void AssertBombInteractionInputBuffer()
     {
         const ulong timeoutMilliseconds = 350;
         BombInteractionInputBuffer buffer = new();
