@@ -117,7 +117,7 @@ public partial class PlayerInputAdapter : Node
 
         if (@event.IsActionPressed("fire"))
         {
-            if (_inventory?.IsSelectedAutomatic != true)
+            if (_player?.IsSelectedWeaponAutomatic != true)
             {
                 RequestShot();
             }
@@ -153,7 +153,7 @@ public partial class PlayerInputAdapter : Node
 
         if (_captureRequested
             && Input.MouseMode == Input.MouseModeEnum.Captured
-            && _inventory?.IsSelectedAutomatic == true
+            && _player?.IsSelectedWeaponAutomatic == true
             && Input.IsActionPressed("fire"))
         {
             RequestShot();
@@ -260,11 +260,11 @@ public partial class PlayerInputAdapter : Node
 
     private void RequestShot()
     {
-        if (_aim is null || _inventory is null) return;
+        if (_aim is null || _player is null) return;
         long shotId = ++_nextShotId;
         Vector2 origin = _aim.GetOrigin();
         Vector2 direction = _aim.GetDirection(_requestedRotation);
-        if (_inventory.PredictShot(shotId, origin, direction))
+        if (_player.PredictShot(shotId, origin, direction))
         {
             ShotRequested?.Invoke(shotId, _requestedRotation);
         }

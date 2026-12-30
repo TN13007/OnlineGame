@@ -86,7 +86,7 @@ These are separate capabilities. A consumer receives only the one it needs; ther
 | `IPlayerCombatActions` | Resolve authoritative shot from aim input; confirm/reject local shot; show remote shot | Combat flow | Resolve through currently selected carried weapon; keep shot correlation and weapon runtime details private |
 | `IPlayerSpatialQuery` | Position, velocity, facing/aim origin/direction, visibility bounds | Bomb/interaction and Vision | Return facts from the Player actor and Aim adapter; no Match policy |
 | `IPlayerInventoryCommands` | Select a carried InstanceId; add/remove an entry or stack quantity through validated owner APIs | Inventory Network, item transfer or feature flow | Slot capacity, uniqueness, stack limits, selection invariants |
-| `IPlayerInventoryQuery` | Free/used slots, item membership, selected InstanceId, quantity and immutable carried-item snapshot | Bomb, Shop/Item flows, HUD | Return read-only snapshots; never expose mutable Entry or IUsableItem |
+| `IPlayerInventoryQuery` | Free/used slots, item membership, selected InstanceId, quantity and immutable carried-item snapshot | Bomb, Shop/Item flows, HUD | Return read-only snapshots; never expose mutable Entry or live item runtime objects |
 | `IPlayerAvatarLifecycle` | Reset for Prepare; stop local/simulation processing; apply owner-connection binding and approved actor presentation changes | MatchAvatarManager only | Apply the requested Player-local reset/projection; does not create/free itself |
 | `IPlayerHudReadModel` | Immutable health/inventory display snapshot | Local HUD/UI | Produce a view-safe projection without transferring Inventory ownership |
 
@@ -97,7 +97,7 @@ These are separate capabilities. A consumer receives only the one it needs; ther
 - `DamageInfo` must include the actual world-space hit travel direction, in addition to hit point and surface normal. The direction is produced by the authoritative weapon after spread; a surface normal is not a substitute for incoming direction.
 - `DamageApplicationResult` is returned synchronously to the damage source. It reports requested, absorbed and HP-applied damage, previous/current HP and depletion. It does not expose Armor component internals or become a network payload.
 - Inventory commands must distinguish all-or-nothing operations from partial stack acceptance. A purchase/transfer flow must not mistake partial `TryAddQuantity` acceptance for a successful full purchase.
-- Inventory snapshots contain stable IDs and values, not Godot Nodes or live `IUsableItem` references.
+- Inventory snapshots contain stable IDs and values, not Godot Nodes or live item runtime references.
 - The Bomb entry is a projection of BombObjectiveRuntime's carrier state. Inventory membership must never grant or revoke objective ownership independently.
 - Player ports must not accept caller-supplied MatchPlayerId/PeerId as proof of identity. The caller/Host resolves and authenticates identity before invoking a command.
 - Replicated properties are projections, not public command APIs. In particular, setting `SelectedItemInstanceId` directly is not a substitute for validated selection.

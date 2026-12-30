@@ -19,6 +19,8 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertPlayerDomain();
             AssertPlayerDamageServices();
             AssertPlayerRuntime();
+            AssertInventorySupportsNonFirearmRuntimes();
+            AssertPlayerWeaponActionsPrunesRemovedRuntime();
             AssertRoomSubsystems();
             AssertEliminatedSpectatingEligibility();
             AssertEliminatedSpectatorCamera();
@@ -242,9 +244,9 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 PlayerController localPlayer = GetOnlyPlayer(spawnedPlayers);
-                HitscanWeapon pistol = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/Pistol");
-                HitscanWeapon lightRifle = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/LightRifle");
-                HitscanWeapon sniper = localPlayer.GetNode<HitscanWeapon>("Inventory/Weapons/Sniper");
+                HitscanWeapon pistol = localPlayer.GetNode<HitscanWeapon>("Inventory/ItemRuntimes/Pistol");
+                HitscanWeapon lightRifle = localPlayer.GetNode<HitscanWeapon>("Inventory/ItemRuntimes/LightRifle");
+                HitscanWeapon sniper = localPlayer.GetNode<HitscanWeapon>("Inventory/ItemRuntimes/Sniper");
                 WeaponDefinition pistolDefinition = pistol.Definition
                     ?? throw new InvalidOperationException("Pistol has no WeaponDefinition.");
                 WeaponDefinition lightRifleDefinition = lightRifle.Definition
@@ -2120,6 +2122,152 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             throw new InvalidOperationException(
                 "Main did not clear CombatNetwork's per-peer anti-replay/rate-limit state on disconnect.");
+        }
+    }
+
+    private static void AssertInventorySupportsNonFirearmRuntimes()
+    {
+        PlayerInventory inventory = new();
+        InventoryItemDefinition deployableDefinition = new()
+        {
+            ItemId = "test_deployable",
+            DisplayName = "Test Deployable",
+            MaxStack = 1
+        };
+        TestInventoryItemRuntime deployableRuntime = new(
+            deployableDefinition,
+            "test_deployable_instance");
+
+        if (!inventory.TryAddInstance(
+                deployableDefinition,
+                deployableRuntime.InstanceId,
+                deployableRuntime)
+            || !inventory.TryGetRuntime(deployableRuntime.InstanceId, out IInventoryItemRuntime? storedRuntime)
+            || !ReferenceEquals(storedRuntime, deployableRuntime)
+            || storedRuntime is IFirearmAction
+            || !inventory.TryGetItemDefinition(deployableRuntime.InstanceId, out InventoryItemDefinition? storedDefinition)
+            || !ReferenceEquals(storedDefinition, deployableDefinition)
+            || inventory.GetQuantity(deployableRuntime.InstanceId) != 1)
+        {
+            throw new InvalidOperationException(
+                "Inventory required a firearm action to carry a runtime-backed non-firearm item.");
+        }
+
+        InventoryItemDefinition utilityDefinition = new()
+        {
+            ItemId = "test_stackable_utility",
+            DisplayName = "Test Stackable Utility",
+            MaxStack = 4
+        };
+
+        if (!inventory.TryAddQuantity(utilityDefinition, 2, out int acceptedQuantity)
+            || acceptedQuantity != 2)
+        {
+            throw new InvalidOperationException(
+                "Inventory could not add a stackable item without creating a per-instance runtime.");
+        }
+
+        string stackInstanceId = inventory.GetInstanceIdAt(1);
+        if (string.IsNullOrWhiteSpace(stackInstanceId)
+            || !inventory.TryGetItemDefinition(stackInstanceId, out InventoryItemDefinition? stackDefinition)
+            || !ReferenceEquals(stackDefinition, utilityDefinition)
+            || inventory.GetQuantity(stackInstanceId) != 2
+            || inventory.TryGetRuntime(stackInstanceId, out _))
+        {
+            throw new InvalidOperationException(
+                "Inventory did not preserve Definition + Quantity for a stack without a runtime.");
+        }
+    }
+
+    private sealed class TestInventoryItemRuntime : IInventoryItemRuntime
+    {
+        public InventoryItemDefinition ItemDefinition { get; }
+        public string InstanceId { get; }
+
+        public TestInventoryItemRuntime(InventoryItemDefinition itemDefinition, string instanceId)
+        {
+            ItemDefinition = itemDefinition;
+            InstanceId = instanceId;
+        }
+    }
+
+    private static void AssertPlayerWeaponActionsPrunesRemovedRuntime()
+    {
+        PlayerInventory inventory = new();
+        InventoryItemDefinition definition = new()
+        {
+            ItemId = "test_firearm_action",
+            DisplayName = "Test Firearm Action",
+            MaxStack = 1
+        };
+        TestFirearmActionRuntime firearm = new(definition, "test_firearm_instance");
+        if (!inventory.TryAddInstance(definition, firearm.InstanceId, firearm))
+        {
+            throw new InvalidOperationException("Could not add test firearm runtime to Inventory.");
+        }
+
+        PlayerWeaponActions actions = new(inventory);
+        inventory.InventoryChanged += actions.HandleInventoryChanged;
+
+        if (!actions.PredictShot(1, Vector2.Zero, Vector2.Up)
+            || firearm.PredictedShotCount != 1)
+        {
+            throw new InvalidOperationException("PlayerWeaponActions did not route prediction to the selected firearm.");
+        }
+
+        if (!inventory.RemoveItem(firearm.InstanceId))
+        {
+            throw new InvalidOperationException("Could not remove the test firearm runtime from Inventory.");
+        }
+
+        actions.ConfirmShot(1, ShotResult.NotFired);
+        if (firearm.RejectedShotCount != 1 || firearm.ConfirmedShotCount != 0)
+        {
+            throw new InvalidOperationException(
+                "Removing a firearm runtime did not reject and clear its pending predicted-shot correlation.");
+        }
+
+        inventory.InventoryChanged -= actions.HandleInventoryChanged;
+    }
+
+    private sealed class TestFirearmActionRuntime : IInventoryItemRuntime, IFirearmAction
+    {
+        public InventoryItemDefinition ItemDefinition { get; }
+        public string InstanceId { get; }
+        public bool IsAutomatic => false;
+        public int PredictedShotCount { get; private set; }
+        public int ConfirmedShotCount { get; private set; }
+        public int RejectedShotCount { get; private set; }
+
+        public TestFirearmActionRuntime(InventoryItemDefinition itemDefinition, string instanceId)
+        {
+            ItemDefinition = itemDefinition;
+            InstanceId = instanceId;
+        }
+
+        public bool PredictShot(long shotId, Vector2 origin, Vector2 direction)
+        {
+            PredictedShotCount++;
+            return true;
+        }
+
+        public ShotResult ResolveAuthoritativeShot(Vector2 origin, Vector2 direction, int sourceMatchPlayerId)
+        {
+            return ShotResult.NotFired;
+        }
+
+        public void ConfirmShot(long shotId, ShotResult result)
+        {
+            ConfirmedShotCount++;
+        }
+
+        public void ShowRemoteShot(Vector2 origin, ShotResult result)
+        {
+        }
+
+        public void RejectShot(long shotId)
+        {
+            RejectedShotCount++;
         }
     }
 
