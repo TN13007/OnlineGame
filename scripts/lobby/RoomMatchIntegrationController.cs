@@ -23,6 +23,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
     private readonly Node2D _arenaRoot;
     private readonly VisionMapSettings? _visionMapSettings;
     private readonly Func<int, int, Vector2> _resolveSpawnPosition;
+    private readonly Func<int, bool> _isPlayerEliminated;
 
     private bool _lastMatchActiveState;
     private bool _attached;
@@ -42,7 +43,8 @@ public sealed class RoomMatchIntegrationController : IDisposable
         HostPlayerVisibilityCoordinator hostPlayerVisibility,
         Node2D arenaRoot,
         VisionMapSettings? visionMapSettings,
-        Func<int, int, Vector2> resolveSpawnPosition)
+        Func<int, int, Vector2> resolveSpawnPosition,
+        Func<int, bool> isPlayerEliminated)
     {
         _roomLobby = roomLobby;
         _networkConnection = networkConnection;
@@ -59,6 +61,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
         _arenaRoot = arenaRoot;
         _visionMapSettings = visionMapSettings;
         _resolveSpawnPosition = resolveSpawnPosition;
+        _isPlayerEliminated = isPlayerEliminated;
     }
 
     public void Attach()
@@ -71,8 +74,6 @@ public sealed class RoomMatchIntegrationController : IDisposable
         _roomLobby.MatchActiveChanged += OnMatchActiveChanged;
         _roomLobby.MatchStartRequested += HandleMatchStartRequested;
         _roomLobby.MatchEndRequested += OnMatchEndRequested;
-        _roomLobby.PlayerResumed += OnPlayerResumed;
-        _roomLobby.PlayerReservationExpired += HandlePlayerReservationExpired;
         _attached = true;
     }
 
@@ -86,15 +87,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
         _roomLobby.MatchActiveChanged -= OnMatchActiveChanged;
         _roomLobby.MatchStartRequested -= HandleMatchStartRequested;
         _roomLobby.MatchEndRequested -= OnMatchEndRequested;
-        _roomLobby.PlayerResumed -= OnPlayerResumed;
-        _roomLobby.PlayerReservationExpired -= HandlePlayerReservationExpired;
         _attached = false;
-    }
-
-    public bool IsPlayerEliminatedForPresentation(int peerId)
-    {
-        return _matchController.TryGetMatchPlayerId(peerId, out int matchPlayerId)
-            && _roundController.IsEliminated(matchPlayerId);
     }
 
     public void HandleRoomChanged()
@@ -105,65 +98,6 @@ public sealed class RoomMatchIntegrationController : IDisposable
             _bombNetwork.BroadcastCurrentSnapshot();
             _inventoryNetwork.BroadcastCurrentMatchEpoch();
         }
-    }
-
-    private void OnPlayerResumed(int previousPeerId, int newPeerId)
-    {
-        if (!_roomLobby.IsMatchActive)
-        {
-            return;
-        }
-
-        _hostPlayerVisibility.RemovePeer(previousPeerId);
-        _hostPlayerVisibility.RemovePeer(newPeerId);
-        if (!_matchController.TryGetMatchPlayerId(previousPeerId, out int matchPlayerId)
-            || !_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out _)
-            || !_matchController.TryRebindPeerId(previousPeerId, newPeerId))
-        {
-            GD.PushError(
-                $"[Match][Host] Could not rebind the reserved MatchPlayer {previousPeerId} -> {newPeerId}; its Avatar or identity binding is missing.");
-            return;
-        }
-
-        // The same Avatar is rebound even when the Player was eliminated; Player Domain state blocks gameplay.
-        if (!_avatarManager.TryRebind(matchPlayerId, newPeerId, ownerConnected: true))
-        {
-            GD.PushError(
-                $"[Match][Host] MatchPlayerId {matchPlayerId} could not rebind its existing Avatar to PeerId {newPeerId}.");
-        }
-        else
-        {
-            _matchEconomyNetwork.PublishBalanceForMatchPlayer(matchPlayerId);
-        }
-    }
-
-    public void HandlePlayerReservationExpired(int peerId)
-    {
-        _hostPlayerVisibility.RemovePeer(peerId);
-        if (!_networkConnection.IsServer
-            || !_roomLobby.IsMatchActive
-            || !_matchController.TryGetMatchPlayerId(peerId, out int matchPlayerId))
-        {
-            _avatarManager.ReleaseByPeerId(peerId);
-            return;
-        }
-
-        if (!_matchController.TryMarkForfeited(matchPlayerId))
-        {
-            return;
-        }
-
-        if (_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
-            && player is not null)
-        {
-            _bombModeController.NotifyParticipantUnavailable(matchPlayerId, player.GlobalPosition);
-        }
-
-        _bombNetwork.ForgetPeer(peerId);
-        // Release before Round can synchronously resolve Combat and end the Match.
-        _avatarManager.ReleaseMatchPlayer(matchPlayerId);
-        _roundController.TryMarkEliminated(matchPlayerId);
-        _roomLobby.RefreshEliminationPresentation();
     }
 
     public void HandleMatchStartRequested(IReadOnlyList<RoomParticipant> participants)
@@ -234,7 +168,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
             _roomLobby,
             _arenaRoot,
             visionProfile,
-            IsPlayerEliminatedForPresentation,
+            _isPlayerEliminated,
             out string visibilityInitError))
         {
             GD.PushError($"[Match][Host] Cannot initialize authoritative Player visibility: {visibilityInitError}");
