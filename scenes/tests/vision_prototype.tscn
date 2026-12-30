@@ -24,7 +24,7 @@ rotation = 1.570796
 z_index = 81
 collision_layer = 1
 collision_mask = 1
-script = ExtResource("2_player")
+script = ExtResource("2_character")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Observer"]
 shape = SubResource("ObserverCollision")
@@ -33,7 +33,7 @@ shape = SubResource("ObserverCollision")
 
 [node name="AimOrigin" type="Marker2D" parent="Observer/Equipment"]
 position = Vector2(0, -10)
-script = ExtResource("7_player_aim")
+script = ExtResource("7_character_aim")
 
 [node name="Body" type="Polygon2D" parent="Observer"]
 polygon = PackedVector2Array(0, -15, 10, -4, 5, -4, 5, 12, -5, 12, -5, -4, -10, -4)
