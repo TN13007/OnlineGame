@@ -1,6 +1,6 @@
 # Mode Architecture — Bomb
 
-**Integrated baseline reviewed:** `main` at `68bf32af5a4998b954cd3875a5af091eb7735d6c` (2026-12-29).
+**Integrated baseline reviewed:** `main` at `76b8a85918399e7bd9d6329d628c61889d8feb19` (2026-12-29).
 **Status:** as-built analysis of the only integrated mode, Bomb. This is not a generic mode framework design and does not authorize gameplay, scene or network changes.
 **Related:** [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md), [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md), [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md), [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md), [INVENTORY-ARCHITECTURE.md](INVENTORY-ARCHITECTURE.md), [ROUND lifecycle](SYSTEM-LIFECYCLE.md), [NETWORKING.md](NETWORKING.md).
 
