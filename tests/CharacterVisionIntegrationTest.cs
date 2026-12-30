@@ -61,8 +61,8 @@ public partial class CharacterVisionIntegrationTest : Node2D
             VisibilityRenderer renderer = _localVision.GetNode<VisibilityRenderer>("VisibilityRenderer");
             Polygon2D visibleArea = renderer.GetNode<Polygon2D>("VisibleArea");
             Polygon2D darkness = renderer.GetNode<Polygon2D>("Darkness");
-            Camera2D firstCamera = _character.GetNode<Camera2D>("LocalView/CharacterCamera");
-            Camera2D secondCamera = _secondCharacter.GetNode<Camera2D>("LocalView/CharacterCamera");
+            Camera2D firstCamera = _character.GetNode<Camera2D>("LocalView/PlayerCamera");
+            Camera2D secondCamera = _secondCharacter.GetNode<Camera2D>("LocalView/PlayerCamera");
 
             // Switch observer A -> B, then deliver A's camera-off event after B is active.
             _character.SetSpectatorCameraActive(true);
