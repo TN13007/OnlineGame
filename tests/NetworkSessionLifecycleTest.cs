@@ -19,6 +19,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AssertPlayerDomain();
             AssertPlayerDamageServices();
             AssertPlayerRuntime();
+            AssertInventorySupportsNonFirearmRuntimes();
             AssertRoomSubsystems();
             AssertEliminatedSpectatingEligibility();
             AssertEliminatedSpectatorCamera();
@@ -2109,6 +2110,72 @@ public partial class NetworkSessionLifecycleTest : Node
         {
             throw new InvalidOperationException(
                 "Main did not clear CombatNetwork's per-peer anti-replay/rate-limit state on disconnect.");
+        }
+    }
+
+    private static void AssertInventorySupportsNonFirearmRuntimes()
+    {
+        PlayerInventory inventory = new();
+        InventoryItemDefinition deployableDefinition = new()
+        {
+            ItemId = "test_deployable",
+            DisplayName = "Test Deployable",
+            MaxStack = 1
+        };
+        TestInventoryItemRuntime deployableRuntime = new(
+            deployableDefinition,
+            "test_deployable_instance");
+
+        if (!inventory.TryAddInstance(
+                deployableDefinition,
+                deployableRuntime.InstanceId,
+                deployableRuntime)
+            || !inventory.TryGetRuntime(deployableRuntime.InstanceId, out IInventoryItemRuntime? storedRuntime)
+            || !ReferenceEquals(storedRuntime, deployableRuntime)
+            || storedRuntime is IFirearmAction
+            || !inventory.TryGetItemDefinition(deployableRuntime.InstanceId, out InventoryItemDefinition? storedDefinition)
+            || !ReferenceEquals(storedDefinition, deployableDefinition)
+            || inventory.GetQuantity(deployableRuntime.InstanceId) != 1)
+        {
+            throw new InvalidOperationException(
+                "Inventory required a firearm action to carry a runtime-backed non-firearm item.");
+        }
+
+        InventoryItemDefinition utilityDefinition = new()
+        {
+            ItemId = "test_stackable_utility",
+            DisplayName = "Test Stackable Utility",
+            MaxStack = 4
+        };
+
+        if (!inventory.TryAddQuantity(utilityDefinition, 2, out int acceptedQuantity)
+            || acceptedQuantity != 2)
+        {
+            throw new InvalidOperationException(
+                "Inventory could not add a stackable item without creating a per-instance runtime.");
+        }
+
+        string stackInstanceId = inventory.GetInstanceIdAt(1);
+        if (string.IsNullOrWhiteSpace(stackInstanceId)
+            || !inventory.TryGetItemDefinition(stackInstanceId, out InventoryItemDefinition? stackDefinition)
+            || !ReferenceEquals(stackDefinition, utilityDefinition)
+            || inventory.GetQuantity(stackInstanceId) != 2
+            || inventory.TryGetRuntime(stackInstanceId, out _))
+        {
+            throw new InvalidOperationException(
+                "Inventory did not preserve Definition + Quantity for a stack without a runtime.");
+        }
+    }
+
+    private sealed class TestInventoryItemRuntime : IInventoryItemRuntime
+    {
+        public InventoryItemDefinition ItemDefinition { get; }
+        public string InstanceId { get; }
+
+        public TestInventoryItemRuntime(InventoryItemDefinition itemDefinition, string instanceId)
+        {
+            ItemDefinition = itemDefinition;
+            InstanceId = instanceId;
         }
     }
 
