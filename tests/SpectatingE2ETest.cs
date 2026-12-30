@@ -57,7 +57,7 @@ public partial class SpectatingE2ETest : Node
             {
                 Press("CanvasLayer/SessionPanel/Layout/DisconnectButton");
                 await WaitUntil(
-                    () => connection.State == ConnectionState.Disconnected,
+                    () => connection.State == NetworkConnection.ConnectionState.Disconnected,
                     "local session teardown");
             }
             await NextFrame();
@@ -109,7 +109,7 @@ public partial class SpectatingE2ETest : Node
                     case "shutdown":
                         LeaveThroughMenu();
                         await WaitUntil(
-                            () => connection.State == ConnectionState.Disconnected,
+                            () => connection.State == NetworkConnection.ConnectionState.Disconnected,
                             "ordered Client disconnect");
                         Publish($"shutdown-{index}-done", "ok");
                         return;
