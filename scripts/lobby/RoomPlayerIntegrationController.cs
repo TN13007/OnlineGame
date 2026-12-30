@@ -15,6 +15,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
     private readonly BombModeController _bombModeController;
     private readonly BombNetwork _bombNetwork;
     private readonly MatchEconomyNetwork _matchEconomyNetwork;
+    private readonly CombatNetwork _combatNetwork;
     private readonly HostPlayerVisibilityCoordinator _hostPlayerVisibility;
     private bool _attached;
 
@@ -27,6 +28,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         BombModeController bombModeController,
         BombNetwork bombNetwork,
         MatchEconomyNetwork matchEconomyNetwork,
+        CombatNetwork combatNetwork,
         HostPlayerVisibilityCoordinator hostPlayerVisibility)
     {
         _roomLobby = roomLobby;
@@ -37,6 +39,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         _bombModeController = bombModeController;
         _bombNetwork = bombNetwork;
         _matchEconomyNetwork = matchEconomyNetwork;
+        _combatNetwork = combatNetwork;
         _hostPlayerVisibility = hostPlayerVisibility;
     }
 
@@ -54,6 +57,41 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         _roomLobby.PlayerResumed -= HandlePlayerResumed;
         _roomLobby.PlayerReservationExpired -= HandlePlayerReservationExpired;
         _attached = false;
+    }
+
+    public void HandlePeerDisconnected(int peerId)
+    {
+        if (!_networkConnection.IsServer)
+        {
+            return;
+        }
+
+        _hostPlayerVisibility.RemovePeer(peerId);
+        _combatNetwork.ForgetPlayer(peerId);
+        if (_matchController.TryGetMatchPlayerId(peerId, out int matchPlayerId))
+        {
+            Vector2 lastPosition = Vector2.Zero;
+            if (_avatarManager.TryGetByPeerId(peerId, out PlayerController? avatar)
+                && avatar is not null)
+            {
+                lastPosition = avatar.GlobalPosition;
+            }
+
+            _bombModeController.NotifyParticipantUnavailable(matchPlayerId, lastPosition);
+        }
+
+        _bombNetwork.ForgetPeer(peerId);
+
+        // RoomLobby may synchronously complete a pending resume before returning.
+        bool playerReserved = _roomLobby.RemovePeer(peerId);
+        if (playerReserved)
+        {
+            _avatarManager.SuspendByPeerId(peerId);
+        }
+        else
+        {
+            _avatarManager.ReleaseByPeerId(peerId);
+        }
     }
 
     public bool IsPlayerEliminatedForPresentation(int peerId)
