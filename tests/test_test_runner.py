@@ -38,7 +38,7 @@ class TestRunnerPlanTests(unittest.TestCase):
         names = self.names("logic")
         self.assertIn("Test visibility polygon occlusion", names)
         self.assertIn("Test Vision module contracts and renderer composition", names)
-        self.assertIn("Test production Player Vision integration", names)
+        self.assertIn("Test production Character Vision integration", names)
         self.assertIn("Test multiplayer host shutdown and port reuse", names)
         self.assertNotIn("Test host-client multiplayer across separate processes", names)
         self.assertNotIn("Capture rendered UI smoke screenshots", names)
@@ -47,7 +47,7 @@ class TestRunnerPlanTests(unittest.TestCase):
         names = self.names("network")
         self.assertIn("Test visibility polygon occlusion", names)
         self.assertIn("Test Vision module contracts and renderer composition", names)
-        self.assertIn("Test production Player Vision integration", names)
+        self.assertIn("Test production Character Vision integration", names)
         self.assertIn("Test multiplayer host shutdown and port reuse", names)
         self.assertIn("Test host-client multiplayer across separate processes", names)
         self.assertIn("Test eliminated Player spectating across six processes", names)
@@ -64,14 +64,14 @@ class TestRunnerPlanTests(unittest.TestCase):
             "Smoke test main scene",
             "Test visibility polygon occlusion",
             "Test Vision module contracts and renderer composition",
-            "Test production Player Vision integration",
+            "Test production Character Vision integration",
             "Profile complete Host visibility pipeline at representative and maximum recipient counts",
             "Test multiplayer host shutdown and port reuse",
             "Test host-client multiplayer across separate processes",
             "Test eliminated Player spectating across six processes",
             "Capture rendered UI smoke screenshots",
             "Capture rendered vision prototype",
-            "Capture rendered production Player Vision integration",
+            "Capture rendered production Character Vision integration",
         ]
         self.assertEqual(names, expected)
         self.assertEqual(len(names), len(set(names)))
