@@ -8,7 +8,7 @@
 
 A game Mode defines its own objective rules, objective state transitions, mode-specific outcome ordering and the map facts required to evaluate those rules. It is not a Player, a Match, a Round phase controller or a single physical object placed in the map.
 
-In the integrated project, Bomb Mode has four distinct categories:
+In the integrated project, Bomb Mode is described through five responsibility layers:
 
 | Category | Current owner | Responsibility |
 |---|---|---|
