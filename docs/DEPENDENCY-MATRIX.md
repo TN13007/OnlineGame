@@ -1,6 +1,6 @@
 # Dependency and Foundation Matrix
 
-**Reviewed:** 2026-12-29  
+**Reviewed:** 2026-12-30  
 **As-built baseline:** main at 3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc.  
 **Purpose:** identify the foundations that make other capabilities possible, the contracts they provide, and the systems that own their state and lifecycle. This is an evidence-based map of the integrated implementation, not a proposal to migrate the architecture.
 
@@ -67,7 +67,7 @@ The following flows separate independent foundations from the workflows that joi
 
 | Flow | Current dependency path | Boundary |
 |---|---|---|
-| Player core | PlayerState → PlayerRuntime + IPlayerMotor → PlayerController and its adapters | Player Domain/Application is independent of Room, Match and ENet. The Player scene composes it with Godot input, physics, view and Inventory. |
+| Player core | PlayerState → PlayerHealthService; ArmorService + PlayerHealthService → PlayerDamageService; PlayerRuntime + IPlayerMotor → PlayerController and its adapters | Player Domain/Application is independent of Room, Match and ENet. The Player scene composes it with Godot input, physics, view and Inventory. |
 | Transport and Room | Godot Multiplayer API → NetworkConnection (ENet transport); RoomLobby separately uses Godot Multiplayer API | RoomLobby does not own or directly wrap NetworkConnection. Main currently connects their lifecycle events. |
 | Room admission to Match | RoomLobby validated participant snapshot → Main workflow → MatchRoster candidate → MatchController commit | Room identity/role/reservation is not MatchPlayer identity. |
 | Match identity to Avatar | Committed MatchRoster + Player PackedScene/spawner → MatchAvatarManager → PlayerController instances | MatchAvatarManager owns Avatar nodes and lookup indexes; MatchController owns Match identity and rules. Main currently coordinates their commit/start sequence. |
