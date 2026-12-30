@@ -116,7 +116,7 @@ public partial class MatchCharacterManager : Node
             }
 
             CharacterController player = _characterScene!.Instantiate<CharacterController>();
-            player.Name = $"Player_{matchPlayer.MatchPlayerId}";
+            player.Name = $"Character_{matchPlayer.MatchPlayerId}";
             player.ControlBinding.OwnerPeerId = peerId;
             player.TeamId = matchPlayer.Team;
             player.Position = resolveSpawnPosition(matchPlayer.Team, matchPlayer.Slot);
@@ -203,7 +203,7 @@ public partial class MatchCharacterManager : Node
         return true;
     }
 
-    public bool TryRebind(int matchPlayerId, int newPeerId, bool ownerConnected)
+    public bool TryRebindCharacter(int matchPlayerId, int newPeerId, bool ownerConnected)
     {
         if (newPeerId <= 0
             || !TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? player)
@@ -237,7 +237,7 @@ public partial class MatchCharacterManager : Node
         }
 
         player.ControlBinding.IsOwnerConnected = ownerConnected;
-        player.ResetCharacterForRound(teamId, spawnPosition);
+        player.ResetForRound(teamId, spawnPosition);
         return true;
     }
 

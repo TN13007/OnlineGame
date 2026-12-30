@@ -10,7 +10,7 @@ public partial class Main : Node2D
     private const int ServerPort = 7000;
     private const int MaxRemoteClients = 17;
     private const int MaximumPlayersPerTeam = 6;
-    private const string PlayerScenePath = "res://scenes/player/player.tscn";
+    private const string CharacterScenePath = "res://scenes/character/character.tscn";
 
     private MatchCharacterManager _characterManager = null!;
     private CombatNetwork _combatNetwork = null!;
@@ -86,16 +86,16 @@ public partial class Main : Node2D
         _escapeBackdrop.Visible = false;
         _escapeMenuPanel.Visible = false;
 
-        PackedScene? playerScene = GD.Load<PackedScene>(PlayerScenePath);
-        if (playerScene is null)
+        PackedScene? characterScene = GD.Load<PackedScene>(CharacterScenePath);
+        if (characterScene is null)
         {
             _hostButton.Disabled = true;
             _joinButton.Disabled = true;
             _joinRoleOption.Disabled = true;
             _addressInput.Editable = false;
             _disconnectButton.Disabled = true;
-            SetStatus($"Unavailable: could not load player scene {PlayerScenePath}.");
-            GD.PushError($"Could not load player scene: {PlayerScenePath}");
+            SetStatus($"Unavailable: could not load Character scene {CharacterScenePath}.");
+            GD.PushError($"Could not load Character scene: {CharacterScenePath}");
             return;
         }
 
@@ -104,7 +104,7 @@ public partial class Main : Node2D
         _visionMapSettings = _arenaRoot.GetNodeOrNull<VisionMapSettings>("VisionSettings");
         _localVisionAdapter = GetNode<LocalVisionAdapter>("LocalVision");
         _hostPlayerVisibility = GetNode<HostPlayerVisibilityCoordinator>("HostPlayerVisibility");
-        Node2D spawnedPlayers = GetNode<Node2D>("TestArena/SpawnedCharacters");
+        Node2D spawnedCharacters = GetNode<Node2D>("TestArena/SpawnedCharacters");
         _characterManager = GetNode<MatchCharacterManager>("MatchCharacterManager");
         _combatNetwork = GetNode<CombatNetwork>("CombatNetwork");
         _matchEconomyNetwork = GetNode<MatchEconomyNetwork>("MatchEconomyNetwork");
@@ -134,7 +134,7 @@ public partial class Main : Node2D
                 $"TestArena/SpawnPoints/TeamB/Spawn{slot + 1}");
         }
 
-        _characterManager.Initialize(playerScene, playerSpawner, spawnedPlayers, MaximumPlayersPerTeam);
+        _characterManager.Initialize(characterScene, playerSpawner, spawnedCharacters, MaximumPlayersPerTeam);
         _characterManager.CharacterChanged += OnCharacterChanged;
         _characterManager.PlayerCameraActiveChanged += OnPlayerCameraActiveChanged;
         _characterManager.PlayerInputUpdated += OnPlayerInputUpdated;
@@ -147,12 +147,12 @@ public partial class Main : Node2D
         _characterManager.CharacterEliminated += OnCharacterEliminated;
         _characterManager.CharacterKilled += OnCharacterKilled;
         _combatNetwork.Initialize(
-            _characterManager.ResolvePlayer,
+            _characterManager.ResolveCharacter,
             player => _characterManager.TryGetMatchPlayerId(player, out int matchPlayerId)
                 ? matchPlayerId
                 : null);
         _inventoryNetwork.Initialize(_characterManager);
-        _movementNetwork.Initialize(_characterManager.ResolvePlayer);
+        _movementNetwork.Initialize(_characterManager.ResolveCharacter);
 
         List<BombSiteArea> bombSites = new();
         foreach (Node child in GetNode<Node2D>("TestArena/BombSites").GetChildren())
@@ -733,7 +733,7 @@ public partial class Main : Node2D
         RunCleanupStep("MatchEconomyNetwork.ResetSession", () => _matchEconomyNetwork?.ResetSession());
         RunCleanupStep("HostPlayerVisibilityCoordinator.Clear", () => _hostPlayerVisibility?.Clear());
         RunCleanupStep("LocalVisionAdapter.ClearObserver", () => _localVisionAdapter?.ClearObserver());
-        RunCleanupStep("MatchCharacterManager.ReleaseAll", () => _characterManager?.ReleaseAll());
+        RunCleanupStep("MatchCharacterManager.ReleaseAllCharacters", () => _characterManager?.ReleaseAllCharacters());
 
         RunCleanupStep(
             "RoomLobby.ResetSession",
