@@ -10,7 +10,7 @@
 ## Task level
 - **Small:** typo, link, đoạn docs, sửa cục bộ rõ. Chỉ đọc file này và file đích; kiểm tra link/validator liên quan.
 - **Normal:** bug/feature có scope rõ. Đọc Issue/PR, source/test bị ảnh hưởng và domain doc liên quan. Lập plan ngắn; preview trước khi đổi behavior.
-- **Architectural:** đổi ownership/lifecycle, API, persisted data, network protocol, dependency, scene contract hoặc quyết định khó đảo ngược. Đọc WORKFLOW, SYSTEM-LIFECYCLE, ADR/domain docs và history liên quan; xin owner duyệt trước khi implement.
+- **Architectural:** đổi ownership/lifecycle, API, persisted data, network protocol, dependency, scene contract hoặc quyết định khó đảo ngược. Chạy đầy đủ mục **System & Architecture Analysis** trong [WORKFLOW](docs/WORKFLOW.md): xác định yêu cầu, đánh giá các lens liên quan, phân loại Critical/Priority/Secondary, nghiên cứu và so sánh phương án, phân tích rủi ro, lập kế hoạch kiểm chứng. Đọc SYSTEM-LIFECYCLE, ADR/domain docs và history liên quan; xin owner duyệt trước khi implement.
 
 ## Canonical document routing
 - Baseline/blocker/handoff: [PROJECT-STATUS](docs/PROJECT-STATUS.md).
@@ -34,7 +34,7 @@
 - Không đánh dấu **Verified** nếu thiếu acceptance evidence. CI/build không thay manual playtest.
 
 ## Fast execution loop
-- Phân loại task trước khi đọc sâu. Small không cần plan; Normal chỉ cần outcome, scope/non-goals, acceptance và test plan ngắn; Architectural cần so sánh lựa chọn và owner approval.
+- Phân loại task trước khi đọc sâu. Small không cần plan; Normal chỉ cần outcome, scope/non-goals, acceptance và test plan ngắn, đồng thời áp dụng các lens phân tích liên quan; Architectural phải chạy đầy đủ **System & Architecture Analysis** trong WORKFLOW, so sánh phương án và xin owner approval trước khi implement.
 - Đọc AGENTS một lần. Lấy các file nguồn/test/domain doc có liên quan theo nhóm; chỉ đọc đoạn cần thiết và không tải lại tài liệu/history nếu chưa có thay đổi làm thông tin cũ.
 - Xác minh latest `main`, branch và PR liên quan trong một lượt preflight trước khi sửa. Chỉ kiểm tra lại khi có commit/PR mới hoặc baseline có thể đã thay đổi.
 - Khi nhiều nguồn độc lập cần đọc, truy vấn song song. Ưu tiên file/đoạn cụ thể và lịch sử theo Issue, subsystem hoặc lỗi; không đọc toàn bộ archive để tìm một chi tiết.
