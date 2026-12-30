@@ -18,21 +18,20 @@ public partial class PlayerInventory : Node2D
         public InventoryItemDefinition Definition { get; }
         public string InstanceId { get; }
         public int Quantity { get; set; }
-        public IUsableItem? UsableItem { get; }
+        public IInventoryItemRuntime? Runtime { get; }
 
-        public Entry(InventoryItemDefinition definition, string instanceId, int quantity, IUsableItem? usableItem)
+        public Entry(InventoryItemDefinition definition, string instanceId, int quantity, IInventoryItemRuntime? runtime)
         {
             Definition = definition;
             InstanceId = instanceId;
             Quantity = quantity;
-            UsableItem = usableItem;
+            Runtime = runtime;
         }
     }
 
     private readonly List<Entry> _items = new();
     private readonly Dictionary<string, Entry> _itemsByInstanceId = new(StringComparer.Ordinal);
-    private readonly Dictionary<long, IUsableItem> _pendingShots = new();
-    private string _selectedItemInstanceId = string.Empty;
+        private string _selectedItemInstanceId = string.Empty;
     private bool _initialized;
 
     [Export]
@@ -64,7 +63,6 @@ public partial class PlayerInventory : Node2D
         && FindByItemId(BombDefinition.ItemId) is not null;
     public bool IsBombSelected => BombDefinition is not null
         && GetSelectedEntry()?.Definition.ItemId == BombDefinition.ItemId;
-    public bool IsSelectedAutomatic => GetSelectedEntry()?.UsableItem?.IsAutomatic == true;
 
     public void Initialize(CharacterBody2D owner)
     {
@@ -83,34 +81,40 @@ public partial class PlayerInventory : Node2D
 
         foreach (Node child in weapons.GetChildren())
         {
-            if (child is not IUsableItem weapon)
+            if (child is not IInventoryItemRuntime runtime)
             {
                 continue;
             }
 
-            if (string.IsNullOrWhiteSpace(weapon.InstanceId)
-                || string.IsNullOrWhiteSpace(weapon.ItemId)
-                || string.IsNullOrWhiteSpace(weapon.DisplayName))
+            InventoryItemDefinition definition = runtime.ItemDefinition;
+            if (string.IsNullOrWhiteSpace(runtime.InstanceId)
+                || definition is null
+                || string.IsNullOrWhiteSpace(definition.ItemId)
+                || string.IsNullOrWhiteSpace(definition.DisplayName))
             {
-                GD.PushError($"Inventory weapon '{child.GetPath()}' requires a valid definition and stable InstanceId.");
+                GD.PushError($"Inventory runtime '{child.GetPath()}' requires a valid definition and stable InstanceId.");
                 continue;
             }
 
-            if (!weapon.ItemDefinition.TryValidate(out string error))
+            if (!definition.TryValidate(out string error))
             {
-                GD.PushError($"Inventory weapon '{child.GetPath()}' has an invalid definition: {error}");
+                GD.PushError($"Inventory runtime '{child.GetPath()}' has an invalid item definition: {error}");
                 continue;
             }
 
-            weapon.Initialize(owner);
-            if (!TryAddInstance(weapon.ItemDefinition, weapon.InstanceId, weapon))
+            if (child is IPlayerOwnedItemRuntime playerOwnedRuntime)
             {
-                GD.PushError($"PlayerInventory at {GetPath()} could not add weapon instance '{weapon.InstanceId}'.");
+                playerOwnedRuntime.Initialize(owner);
+            }
+
+            if (!TryAddInstance(definition, runtime.InstanceId, runtime))
+            {
+                GD.PushError($"PlayerInventory at {GetPath()} could not add runtime instance '{runtime.InstanceId}'.");
             }
         }
 
         _initialized = true;
-        Entry? defaultEntry = FindFirstWeapon() ?? (_items.Count > 0 ? _items[0] : null);
+        Entry? defaultEntry = FindFirstRuntimeItem() ?? (_items.Count > 0 ? _items[0] : null);
         if (defaultEntry is not null)
         {
             TrySelectItem(defaultEntry.InstanceId);
@@ -120,7 +124,7 @@ public partial class PlayerInventory : Node2D
     /// <summary>
     /// Adds one non-stackable item instance. ItemId may repeat; InstanceId may not.
     /// </summary>
-    public bool TryAddInstance(InventoryItemDefinition definition, string instanceId, IUsableItem? usableItem = null)
+    public bool TryAddInstance(InventoryItemDefinition definition, string instanceId, IInventoryItemRuntime? runtime = null)
     {
         if (definition is null
             || !definition.TryValidate(out _)
@@ -130,9 +134,9 @@ public partial class PlayerInventory : Node2D
             return false;
         }
 
-        if (usableItem is not null
-            && (!string.Equals(usableItem.InstanceId, instanceId, StringComparison.Ordinal)
-                || !ReferenceEquals(usableItem.ItemDefinition, definition)))
+        if (runtime is not null
+            && (!string.Equals(runtime.InstanceId, instanceId, StringComparison.Ordinal)
+                || !ReferenceEquals(runtime.ItemDefinition, definition)))
         {
             return false;
         }
@@ -142,7 +146,7 @@ public partial class PlayerInventory : Node2D
             return false;
         }
 
-        Entry entry = new(definition, instanceId, 1, usableItem);
+        Entry entry = new(definition, instanceId, 1, runtime);
         _items.Add(entry);
         _itemsByInstanceId.Add(instanceId, entry);
         if (!_itemsByInstanceId.ContainsKey(SelectedItemInstanceId))
@@ -184,7 +188,7 @@ public partial class PlayerInventory : Node2D
         int remaining = quantity;
         foreach (Entry entry in _items)
         {
-            if (entry.UsableItem is not null
+            if (entry.Runtime is not null
                 || !ReferenceEquals(entry.Definition, definition)
                 || entry.Quantity >= definition.MaxStack)
             {
@@ -262,17 +266,9 @@ public partial class PlayerInventory : Node2D
         }
 
         _items.Remove(entry);
-        foreach (long shotId in new List<long>(_pendingShots.Keys))
-        {
-            if (ReferenceEquals(_pendingShots[shotId], entry.UsableItem))
-            {
-                _pendingShots.Remove(shotId);
-            }
-        }
-
         if (string.Equals(SelectedItemInstanceId, instanceId, StringComparison.Ordinal))
         {
-            Entry? fallback = FindFirstWeapon() ?? (_items.Count > 0 ? _items[0] : null);
+            Entry? fallback = FindFirstRuntimeItem() ?? (_items.Count > 0 ? _items[0] : null);
             SelectedItemInstanceId = fallback?.InstanceId ?? string.Empty;
         }
         else
@@ -326,8 +322,7 @@ public partial class PlayerInventory : Node2D
     public void ResetForRound()
     {
         RemoveBombItem();
-        _pendingShots.Clear();
-        Entry? defaultEntry = FindFirstWeapon() ?? (_items.Count > 0 ? _items[0] : null);
+        Entry? defaultEntry = FindFirstRuntimeItem() ?? (_items.Count > 0 ? _items[0] : null);
         if (defaultEntry is not null)
         {
             TrySelectItem(defaultEntry.InstanceId);
@@ -353,6 +348,22 @@ public partial class PlayerInventory : Node2D
     public int GetQuantity(string instanceId)
     {
         return _itemsByInstanceId.TryGetValue(instanceId, out Entry? entry) ? entry.Quantity : 0;
+    }
+
+    /// <summary>
+    /// Resolves a carried runtime by its stable entry identity without exposing Inventory internals.
+    /// </summary>
+    public bool TryGetRuntime(string instanceId, out IInventoryItemRuntime? runtime)
+    {
+        if (_itemsByInstanceId.TryGetValue(instanceId, out Entry? entry)
+            && entry.Runtime is not null)
+        {
+            runtime = entry.Runtime;
+            return true;
+        }
+
+        runtime = null;
+        return false;
     }
 
     public string GetCycledInstanceId(int direction)
@@ -401,62 +412,14 @@ public partial class PlayerInventory : Node2D
         return text.ToString();
     }
 
-    public bool PredictShot(long shotId, Vector2 origin, Vector2 direction)
-    {
-        IUsableItem? weapon = GetSelectedEntry()?.UsableItem;
-        if (weapon is null || !weapon.PredictShot(shotId, origin, direction))
-        {
-            return false;
-        }
-
-        _pendingShots[shotId] = weapon;
-        return true;
-    }
-
-    public ShotResult ResolveAuthoritativeShot(
-        Vector2 origin,
-        Vector2 direction,
-        int sourceMatchPlayerId)
-    {
-        return GetSelectedEntry()?.UsableItem?.ResolveAuthoritativeShot(
-            origin,
-            direction,
-            sourceMatchPlayerId)
-            ?? ShotResult.NotFired;
-    }
-
-    public void ConfirmShot(long shotId, ShotResult result)
-    {
-        if (_pendingShots.Remove(shotId, out IUsableItem? weapon))
-        {
-            weapon.ConfirmShot(shotId, result);
-        }
-    }
-
-    public void ShowRemoteShot(string weaponInstanceId, Vector2 origin, ShotResult result)
-    {
-        if (_itemsByInstanceId.TryGetValue(weaponInstanceId, out Entry? entry))
-        {
-            entry.UsableItem?.ShowRemoteShot(origin, result);
-        }
-    }
-
-    public void RejectShot(long shotId)
-    {
-        if (_pendingShots.Remove(shotId, out IUsableItem? weapon))
-        {
-            weapon.RejectShot(shotId);
-        }
-    }
-
     private Entry? GetSelectedEntry()
     {
         return _itemsByInstanceId.TryGetValue(SelectedItemInstanceId, out Entry? entry) ? entry : null;
     }
 
-    private Entry? FindFirstWeapon()
+    private Entry? FindFirstRuntimeItem()
     {
-        return _items.Find(item => item.UsableItem is not null);
+        return _items.Find(item => item.Runtime is not null);
     }
 
     private Entry? FindByItemId(string itemId)

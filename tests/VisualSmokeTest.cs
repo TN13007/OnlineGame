@@ -208,7 +208,7 @@ public partial class VisualSmokeTest : Node
             await WaitForFrames(2);
             if (localPlayer.Inventory.SelectedItemInstanceId != "starting_light_rifle"
                 || !inventoryLabel.Text.Contains("▶ [2] Light Rifle", StringComparison.Ordinal)
-                || !localPlayer.Inventory.IsSelectedAutomatic)
+                || !localPlayer.IsSelectedWeaponAutomatic)
             {
                 throw new InvalidOperationException("Selecting Light Rifle did not update the active inventory entry and HUD.");
             }

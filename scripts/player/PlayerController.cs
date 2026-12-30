@@ -19,6 +19,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
     private PlayerRuntime? _runtime;
     private PlayerMovement? _movement;
     private PlayerInventory? _inventory;
+    private PlayerWeaponActions? _weaponActions;
     private PlayerAim? _aim;
     private PlayerHealth? _health;
     private PlayerPresentation? _presentation;
@@ -142,6 +143,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         _health.HealthValueChanged += OnHealthChanged;
         _health.Initialize(this);
         _inventory.Initialize(this);
+        _weaponActions = new PlayerWeaponActions(_inventory);
         _inventory.InventoryChanged += OnInventoryChanged;
 
         _inputAdapter.MovementUpdated += OnLocalMovementUpdated;
@@ -245,8 +247,16 @@ public partial class PlayerController : CharacterBody2D, IDamageable
         Velocity = Vector2.Zero;
         _inputAdapter?.ResetAim(0.0f);
         _inventory?.ResetForRound();
+        _weaponActions?.ResetForRound();
         _runtime?.ResetMovement(0.0f);
         _healthService?.Restore();
+    }
+
+    public bool IsSelectedWeaponAutomatic => _weaponActions?.IsSelectedAutomatic == true;
+
+    public bool PredictShot(long shotId, Vector2 origin, Vector2 direction)
+    {
+        return _weaponActions?.PredictShot(shotId, origin, direction) == true;
     }
 
     public ShotResult ResolveAuthoritativeShot(float aimRotation)
@@ -256,12 +266,12 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public ShotResult ResolveAuthoritativeShot(float aimRotation, int sourceMatchPlayerId)
     {
-        if (_aim is null || _inventory is null)
+        if (_aim is null || _weaponActions is null)
         {
             return ShotResult.NotFired;
         }
 
-        return _inventory.ResolveAuthoritativeShot(
+        return _weaponActions.ResolveAuthoritativeShot(
             _aim.GetOrigin(),
             _aim.GetDirection(aimRotation),
             sourceMatchPlayerId);
@@ -269,7 +279,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public void ConfirmShot(long shotId, ShotResult result)
     {
-        _inventory?.ConfirmShot(shotId, result);
+        _weaponActions?.ConfirmShot(shotId, result);
     }
 
     public Vector2 GetShotOrigin()
@@ -279,12 +289,12 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public void ShowRemoteShot(string weaponInstanceId, Vector2 origin, ShotResult result)
     {
-        _inventory?.ShowRemoteShot(weaponInstanceId, origin, result);
+        _weaponActions?.ShowRemoteShot(weaponInstanceId, origin, result);
     }
 
     public void RejectShot(long shotId)
     {
-        _inventory?.RejectShot(shotId);
+        _weaponActions?.RejectShot(shotId);
     }
 
     public DamageApplicationResult TakeDamage(DamageInfo damageInfo)
@@ -328,6 +338,7 @@ public partial class PlayerController : CharacterBody2D, IDamageable
 
     public override void _ExitTree()
     {
+        _weaponActions?.ResetForRound();
         if (_health is not null)
         {
             _health.HealthValueChanged -= OnHealthChanged;

@@ -4,7 +4,7 @@ using Godot;
 /// Host-authoritative hitscan runtime. Authored identity and firing values come from
 /// WeaponDefinition; presentation remains a separate child component.
 /// </summary>
-public partial class HitscanWeapon : Node2D, IUsableItem
+public partial class HitscanWeapon : Node2D, IInventoryItemRuntime, IPlayerOwnedItemRuntime, IFirearmAction
 {
     [Export]
     public WeaponDefinition? Definition { get; set; }
