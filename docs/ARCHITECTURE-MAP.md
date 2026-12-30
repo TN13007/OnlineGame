@@ -132,7 +132,7 @@ MatchCharacterManager (Character lifetime and indexes)
     ├── CharacterMovement (ICharacterMotor)
     ├── CharacterPhysicsAdapter
     ├── CharacterHealth (replication adapter)
-    ├── Avatar : Avatar : CharacterAvatar
+    ├── Avatar : CharacterAvatar
     ├── PlayerLocalViewAdapter
     └── CharacterInventory
         ├── AimOrigin / CharacterAim

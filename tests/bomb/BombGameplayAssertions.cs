@@ -447,9 +447,9 @@ private static async Task AssertBombSiteScene(Node runner)
                     "Resizing one Bomb Site also changed the other site's shape resource.");
             }
 
-            PackedScene playerScene = GD.Load<PackedScene>("res://scenes/player/player.tscn")
+            PackedScene characterScene = GD.Load<PackedScene>("res://scenes/character/character.tscn")
                 ?? throw new InvalidOperationException("Could not load the Player scene for Bomb Site overlap testing.");
-            CharacterController player = playerScene.Instantiate<CharacterController>();
+            CharacterController player = characterScene.Instantiate<CharacterController>();
             arena.GetNode<Node2D>("SpawnedCharacters").AddChild(player);
 
             player.GlobalPosition = siteA.GlobalPosition;

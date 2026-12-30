@@ -1358,10 +1358,10 @@ public partial class NetworkSessionLifecycleTest : Node
 
     private void AssertEliminatedSpectatorCamera()
     {
-        PackedScene playerScene = GD.Load<PackedScene>("res://scenes/player/player.tscn")
+        PackedScene characterScene = GD.Load<PackedScene>("res://scenes/character/character.tscn")
             ?? throw new InvalidOperationException("Could not load the Player scene for spectating tests.");
 
-        CharacterController player = playerScene.Instantiate<CharacterController>();
+        CharacterController player = characterScene.Instantiate<CharacterController>();
         AddChild(player);
         player.TakeDamage(new DamageInfo(player.MaximumHealth, player, player.GlobalPosition, Vector2.Zero));
 

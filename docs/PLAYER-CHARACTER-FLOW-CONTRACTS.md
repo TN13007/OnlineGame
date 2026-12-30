@@ -6,9 +6,9 @@
 
 ## Terminology
 
-- **Player** is the Room/Match participant identity and control source. MatchPlayerId is stable for the Match; PeerId is a rebindable transport address.
-- **Character** is the in-world gameplay actor (`CharacterController : CharacterBody2D`) and owns gameplay state and physical interaction.
-- **Character** is the visual child (`CharacterAvatar`) of Character. It only projects state into rendering; it is not an actor, identity or lifecycle owner.
+- **Player** is the Room/Match participant identity and control source. It owns participation facts such as role, Team/Slot, stable MatchPlayerId, current PeerId binding, connection/reconnect and Forfeit state. PeerId is a rebindable transport address, not durable identity.
+- **Character** is the in-world gameplay actor (`CharacterController : CharacterBody2D`) and owns gameplay state and physical interaction: movement, collision, health/life, Armor, Inventory and combat capabilities.
+- **Avatar** is the visual child (`CharacterAvatar : Node2D`, scene node named `Avatar`) of Character. It only projects state into rendering; it is not an actor, identity, gameplay-state owner or lifecycle owner.
 
 ## 1. Objective and scope
 
@@ -82,7 +82,7 @@ Character gameplay rules must not depend on Room, Match, Round, Economy, Bomb, C
 
 ## 4. Proposed Character-facing capability contracts
 
-These are separate capabilities. A consumer receives only the one it needs; there is no universal `IPlayer` interface.
+These are separate capabilities. A consumer receives only the one it needs; there is no universal `ICharacter` interface.
 
 | Contract | Minimum business surface | Caller(s) | Player remains responsible for |
 |---|---|---|---|
@@ -188,7 +188,7 @@ The first migration target should be removing external child-component access, n
 
 ## 9. Composition and dependency rules
 
-- CharacterController remains the Character scene composition root and actor facade. It implements/adapts the Player-facing capability ports and hides child Nodes.
+- CharacterController remains the Character scene composition root and actor facade. It implements/adapts the Character-facing capability ports and hides child Nodes.
 - Feature Handlers are constructed by the application/scene composition root and receive only the required ports. They do not locate nodes by path or query a global registry.
 - Network adapters authenticate sender/epoch and resolve stable Match identity before invoking a feature flow. A Player port is not an authorization mechanism.
 - MatchCharacterManager remains the only owner of gameplay Character Node creation, registration, reset/rebind orchestration and release.
@@ -211,7 +211,7 @@ This is a proposed sequence, not an implementation plan approval.
 Acceptance criteria:
 - No feature outside Player reads or writes Player child components directly.
 - Every cross-system gameplay workflow has one named owner and explicit entry point.
-- Every Player-facing dependency is a narrow, typed capability; no universal `IPlayer` interface.
+- Every Player-facing dependency is a narrow, typed capability; no universal `ICharacter` interface.
 - Commands return an acceptance/result where the caller must branch on success.
 - Queries return immutable values/snapshots, not mutable internal objects.
 - Events only propagate upward and carry facts/invalidation, not hidden commands.

@@ -1,8 +1,8 @@
 # Character Architecture
 
 **Tracking:** [Issue #47](https://github.com/TN13007/OnlineGame/issues/47)  
-**Integrated baseline reviewed:** `3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a`  
-**Status:** as-built architecture reference for the integrated baseline, including the Player damage-service refactor from PR #107. Draft PR #111 additionally contains an unmerged firearm/melee runtime candidate; current main remains unchanged until that PR is reviewed and merged. This document separates verified implementation from proposed boundary improvements.  
+**Integrated baseline before this rename:** `d4312128e8a52b0effa3ed1eba1b8fdee6681e1b` (including PRs #111, #114 and #115).  
+**Status:** as-built architecture reference for the integrated baseline, including the Player damage-service refactor from PR #107. PRs #111 and #114 integrate firearm/melee runtime capabilities and weapon content; PR #115 isolates Bomb held-interaction input state. This document separates verified implementation from proposed boundary improvements.  
 **Proposed cross-system contracts:** see [Player Flow Contracts](PLAYER-CHARACTER-FLOW-CONTRACTS.md) for capability ports, Handler ownership and upward-only event rules.
 
 This document describes Character gameplay ownership and its boundary with Player identity. Its Clean Architecture split is selective and does not require turning every Node into a separate layer. It is a practical Godot composition, not a requirement to turn every Node into a separate layer.
@@ -24,9 +24,9 @@ Character Application (CharacterHealthService, CharacterDamageService, Character
 Character Domain (CharacterState, configuration, results)
 ```
 
-- **Domain** owns Player gameplay facts and rules. It has no Godot, ENet, PeerId, InputMap, Match or presentation dependency.
-- **Application** coordinates Player use cases and transient command processing. It depends on Domain and an output port, not on Godot.
-- **Adapters** translate engine input, authoritative network messages, replicated properties, physics and presentation into or out of Player contracts.
+- **Domain** owns Character gameplay facts and rules. It has no Godot, ENet, PeerId, InputMap, Match or presentation dependency.
+- **Application** coordinates Character use cases and transient command processing. It depends on Domain and an output port, not on Godot.
+- **Adapters** translate engine input, authoritative network messages, replicated properties, physics and presentation into or out of Character contracts.
 - **CharacterController** is the Godot scene composition root/facade. It composes CharacterRuntime, CharacterHealthService, CharacterDamageService and ArmorService with Godot adapters, then exposes the actor API to external systems.
 - **Main / MatchCharacterManager / Network systems** remain outside the Character scene and own cross-Player identity, admission, routing and lifetime.
 
@@ -72,8 +72,8 @@ The Domain and Application objects are ordinary C# objects, not Godot Nodes:
 - `ICharacterMotor`: Application output port for movement/stop; receives speed as configuration rather than reading a Godot export.
 - `CharacterRuntime`: application coordinator for movement intent, stale-input timeout and simulation tick; it observes health changes to stop movement.
 - `CharacterWeaponActions`: ordinary C# Character-local coordinator for selected firearm actions and predicted-shot correlation.
-- `CharacterMeleeActions`: ordinary C# Player-local coordinator for the selected `IMeleeAction`, predicted-attack correlation and cleanup when a runtime leaves Inventory.
-- `CharacterMeleeAttackResolution`: immutable Player-facade result containing selected runtime identity, Host query origin and melee result together.
+- `CharacterMeleeActions`: ordinary C# Character-local coordinator for the selected `IMeleeAction`, predicted-attack correlation and cleanup when a runtime leaves Inventory.
+- `CharacterMeleeAttackResolution`: immutable Character-facade result containing selected runtime identity, Host query origin and melee result together.
 
 ## 3. Ownership and responsibilities
 
@@ -84,7 +84,7 @@ The Domain and Application objects are ordinary C# objects, not Godot Nodes:
 | `CharacterHealthService` | Coordinates CharacterState HP, restore, replicated-value validation and health/depletion notifications | Read Godot, network, Match or presentation state |
 | `CharacterDamageService` | Applies target-local directional Armor mitigation, then passes remaining damage to CharacterHealthService | Read weapon, Inventory, Match or Network state |
 | `ArmorService` | Owns four directional durability pools and damage absorption | Read Character scene, Shop, Economy or weapon state |
-| `CharacterController` | Compose child adapters, expose Player facade, forward events and coordinate state projection | Read raw Input, decide local peer identity, perform RPC or own Match lifetime |
+| `CharacterController` | Compose child adapters, expose Character facade, forward events and coordinate state projection | Read raw Input, decide local peer identity, perform RPC or own Match lifetime |
 | `PlayerControlBinding` | Replicated `OwnerPeerId`, `IsOwnerConnected`, local-owner projection | Decide whether the Player is alive or owns Match identity |
 | `PlayerInputAdapter` | Keyboard/mouse InputMap, aim delta, local capture; routes `fire` to the selected firearm or melee capability for prediction/request | Perform network authorization or mutate Character Domain directly |
 | `CharacterMovementNetwork` | Client RPC submission and Host sender/PeerId validation | Implement movement rules or own Character state |
@@ -94,7 +94,7 @@ The Domain and Application objects are ordinary C# objects, not Godot Nodes:
 | `CharacterHealth` | Replicated Godot-facing HP property; project snapshots to/from CharacterHealthService | Own damage rules or check Host/Client authority |
 | `CharacterAvatar` | Health label, team/body color and VFX projection | Decide HP or elimination |
 | `PlayerLocalViewAdapter` | Enable local Player/spectator Camera2D | Decide PeerId binding or Player life state |
-| `InventoryItemDefinition` | Authored item identity and MaxStack shared by every instance of one type | Own per-Player quantity, slot membership or runtime state |
+| `InventoryItemDefinition` | Authored item identity and MaxStack shared by every instance of one type | Own per-Character quantity, slot membership or runtime state |
 | `WeaponDefinition` | Common weapon identity and non-stackable rule; inherits InventoryItemDefinition | Own behavior-specific tuning or runtime state |
 | `FirearmDefinition` | Authored hitscan firing mode, damage, range, cadence and spread | Own per-instance cooldown, RNG or hit-resolution state |
 | `MeleeWeaponDefinition` | Authored melee damage, reach, hit radius and cooldown | Own runtime cooldown or world hit resolution |
@@ -105,7 +105,7 @@ The Domain and Application objects are ordinary C# objects, not Godot Nodes:
 | `CharacterMeleeActions` | Resolves the selected `IMeleeAction`; correlates prediction, confirmation/rejection and runtime-removal cleanup | Own Inventory membership, item definitions or network sender validation |
 | `MeleeWeaponRuntime` | Per-instance melee cooldown, ShapeCast2D sweep, nearest-collider blocking, Host damage submission and presentation requests | Own shared definition values, Inventory membership or target HP/Armor internals |
 | `MatchCharacterManager` | Create/register/reset/rebind/release Character nodes; MatchPlayerId and derived PeerId indexes | Implement Character health/movement rules |
-| `Main` | Compose systems and route lifecycle/gameplay events | Own Player child state or manipulate Character lifetime directly |
+| `Main` | Compose systems and route lifecycle/gameplay events | Own Character child state or manipulate Character lifetime directly |
 
 ## 4. Movement command flow
 
@@ -132,7 +132,7 @@ CharacterRuntime does not know whether a command came from local input or from a
 
 1. CombatNetwork validates shot ownership, request sequence/cooldown and sender.
 2. CharacterWeaponActions resolves the selected runtime identity from Inventory and invokes its `IFirearmAction`. `FirearmDefinition` supplies immutable firing values; `HitscanWeapon` owns cooldown, random spread state and raycast hit resolution, then calls `IDamageable.TakeDamage` on the hit actor.
-3. CharacterController enforces Host-only mutation, converts the actual post-spread hit direction into the Player-local facing frame, and calls CharacterDamageService.
+3. CharacterController enforces Host-only mutation, converts the actual post-spread hit direction into the Character-local facing frame, and calls CharacterDamageService.
 4. CharacterDamageService applies the matched Armor pool first, then sends the unabsorbed remainder to CharacterHealthService; CharacterState remains the HP/alive invariant owner.
 5. CharacterHealthService projects health changes through CharacterHealth and emits one depletion notification; CharacterRuntime clears movement when it observes the depleted state.
 6. CharacterController forwards elimination; MatchCharacterManager resolves MatchPlayerId and informs Main/Round.
@@ -155,7 +155,7 @@ Do not recreate a single `IsControllable` flag that conflates connection and gam
 - `IsOwnerConnected` is a replicated connection projection maintained by the Match/connection lifecycle.
 - `CharacterState.IsAlive` is Character Domain state.
 - `PlayerLocalViewAdapter` computes local camera ownership from ControlBinding and can separately receive spectator-camera intent.
-- A resumed eliminated Player becomes owner-connected again, but cannot move or fire while Domain says dead. Prepare restores the Player state on the same Character.
+- A resumed eliminated Player becomes owner-connected again, but cannot move or fire while Domain says dead. Prepare restores the Character state on the same Character.
 - Reservation expiry remains Match Forfeit and releases the Character through MatchCharacterManager.
 
 ## 7. Replication contract
@@ -198,43 +198,23 @@ The existing separate-process `NetworkPeerIntegrationTest` is updated for the mo
 CI must pass on the exact final branch head. Because this refactor changes input, camera, physics and multiplayer boundaries, owner manual acceptance is still required after CI; CI does not prove Radmin/two-machine behavior or game feel.
 
 
-## 10. Player identity, Character actor and Character visual
+## 10. Player identity, Character actor and Avatar visual
 
-These names identify three different things and must not be used interchangeably.
+These terms describe different entities and must not be used interchangeably.
 
 | Concept | Current representation | Owns |
 |---|---|---|
-| **Player** | `RoomParticipant`, `MatchPlayer`, `PlayerControlBinding` | Room/Match participation, stable MatchPlayerId, Team/Slot, current PeerId binding, connection/reconnect and Forfeit state |
+| **Player** | `RoomParticipant`, `MatchPlayer`, `PlayerControlBinding` | Room/Match participation, stable MatchPlayerId, Team/Slot, current PeerId binding, connection/reconnect and Forfeit state; local input/control ownership |
 | **Character** | `CharacterController : CharacterBody2D` | The in-world gameplay actor: transform, movement, collision, HP/alive state, Armor, damage, Inventory and combat capabilities |
-| **Character** | `CharacterAvatar : Node2D`, child named `Character` under Character | Visual projection only: body rendering, health label, animation and VFX. It does not own HP, collision, movement, Inventory, identity or network authority |
-| **Character lifecycle** | `MatchCharacterManager` | Creates/registers/resolves/resets/rebinds/releases Character nodes and indexes Character by MatchPlayerId and PeerId |
+| **Avatar** | `CharacterAvatar : Node2D`, child node named `Avatar` under Character | Visual projection only: body rendering, health label, animation and VFX. It does not own HP, collision, movement, Inventory, Player identity or network authority |
+| **Character Domain / Application** | `CharacterState`, `ArmorService`, `CharacterHealthService`, `CharacterDamageService`, `CharacterRuntime` and action coordinators | Engine-independent Character rules and use cases |
+| **Character lifecycle** | `MatchCharacterManager` | Creates/registers/resolves/resets/rebinds/releases Character nodes and indexes Characters by MatchPlayerId and PeerId |
 
-A Player participating as a Match player is mapped to one Character for that Match. A Room Spectator has no gameplay Character. MatchPlayer remains the durable Match identity; PeerId is only the current transport route.
+An active Player participating in a Match is mapped to one Character for that Match. A Room Spectator has no gameplay Character. `MatchPlayer` remains the durable Match identity; PeerId is only the current transport route. Character does not become the Player identity and does not own MatchPlayerId.
 
-The Character is the physical `CharacterBody2D` root and scene composition root. The Character is a visual child whose lifetime is naturally bounded by its Character. Camera ownership stays in `PlayerLocalViewAdapter` because it follows the current local Player/control binding; collision and transform stay on Character. There is no Character manager and no independent Character lifecycle.
+The Character is the physical `CharacterBody2D` root and scene composition root. The Avatar is a visual child whose lifetime is bounded by its Character. Camera ownership stays in `PlayerLocalViewAdapter` because the camera follows local Player ownership or spectator intent; collision, transform and gameplay state stay on Character. `CharacterAvatar` only receives projection updates from Character. There is no independent Avatar manager or Avatar lifecycle.
 
-The current implementation has two related but distinct concepts. Do not treat them as the same ownership boundary.
-
-| Concept | Current representation | Owns |
-|---|---|---|
-| Character Domain | Engine-independent `CharacterState` and `ArmorService` | Health value, alive/dead invariant, HP amount application/restore and four directional Armor durability pools |
-| Character Application | `CharacterHealthService`, `CharacterDamageService`, `CharacterRuntime` | Health/depletion use cases, directional mitigation coordination, movement command buffer, stale-input timeout and calls to `ICharacterMotor` |
-| Character actor facade | `CharacterController` | Composition of one Character scene, public actor operations and forwarding local/confirmed events |
-| World Character | Instantiated `CharacterController : CharacterBody2D` in the world | Transform, collision body, visible body/presentation, camera subtree, Inventory subtree and replication properties |
-| Match identity | `MatchRoster` / `MatchController` | Stable MatchPlayerId, frozen Team/Slot, current PeerId binding and Forfeit state |
-| Character lifetime/lookup | `MatchCharacterManager` | Spawn/register/rebind/reset/release and indexes between MatchPlayerId, PeerId and CharacterController |
-
-**Important as-built qualification:** the logical Domain/Application objects are separate from Godot, but the world Character is not a separate presentation-only object. The same `CharacterController` node is the physical `CharacterBody2D`, scene composition root and actor facade. A future split between a logical Player entity and a replaceable world representation is not required by the current design and should only be introduced if a concrete use case needs multiple representations, character replacement, persistence across scene transitions or headless simulation.
-
-The word *Player* can therefore refer to:
-- a participant identity in Room;
-- a stable Match participant (`MatchPlayerId`);
-- the per-actor Domain/Application state;
-- the in-world Character node;
-- a human-controlled local or remote participant.
-
-Use the specific term in APIs and documents. In particular, do not use PeerId as a durable Player identity.
-
+The engine-independent Character Domain/Application is already separate from Godot, but the physical Character actor remains a Godot `CharacterBody2D`. A future pure-C# simulation model is not required by the current design and should be introduced only for a concrete need such as headless simulation or a replaceable physical representation.
 ## 11. Character's outward communication contract
 
 Character is a foundational gameplay capability provider. It should not know which feature consumes a capability. Feature owners depend on Character-facing operations; Player does not import Room, Match, Bomb, Shop, CombatNetwork or other feature controllers.
@@ -262,7 +242,7 @@ Current consumers read facts such as:
 - carried entries, selected InstanceId and stack quantity;
 - camera/presentation state.
 
-Some are exposed through `CharacterController`; others are reached through public child accessors such as `Inventory`, `Aim` and `ControlBinding`. That is an implementation fact, not a recommended permanent API. Prefer explicit actor-level queries or narrow capability ports when a real consumer requires them. Do not create one large `IPlayer` interface containing every property and operation.
+Some are exposed through `CharacterController`; others are reached through public child accessors such as `Inventory`, `Aim` and `ControlBinding`. That is an implementation fact, not a recommended permanent API. Prefer explicit actor-level queries or narrow capability ports when a real consumer requires them. Do not create one large `ICharacter` interface containing every property and operation.
 
 ### Notifications
 
@@ -296,7 +276,7 @@ Do not introduce a global EventBus. Direct C# events or explicit method calls at
 | Flashbang (planned) | timed Player effect/status capability if approved | projectile flight or throwable inventory ownership |
 
 Dependency rule:
-- Player owns its actor-level facts and the operations that mutate them.
+- Character owns its actor-level facts and the operations that mutate them.
 - Match owns participant identity and team/slot assignment.
 - Room owns admission, role and reconnect reservation.
 - Network adapters own transport and sender validation.
@@ -312,7 +292,7 @@ The following are observations against the current source, not approved implemen
 |---|---|---|---|
 | Actor facade exposes child internals | `CharacterController.ControlBinding`, `Inventory` and `Aim` are public | External consumers can couple to scene structure and adapter implementation | Introduce only narrow actor/capability methods for proven consumers; keep child nodes private where practical |
 | Firearm action correlation is separated from Inventory | CharacterWeaponActions owns pending shot IDs and invokes `IFirearmAction`; Inventory provides only internal runtime lookup | Inventory no longer owns firearm behavior or predicted-shot correlation | Add distinct action capabilities for new mechanisms without putting their behavior into Inventory |
-| Player damage pipeline now owns mitigation before HP mutation | `CharacterController.TakeDamage(DamageInfo)` adapts `HitDirection`; `CharacterDamageService` calls `ArmorService` and then `CharacterHealthService` | The synchronous result now distinguishes absorbed Armor damage from HP damage and preserves lethal attribution | Keep the current service boundary; treat sector tie-breaking and odd-damage rounding as temporary test conventions until the owner approves final Armor balance |
+| Character damage pipeline now owns mitigation before HP mutation | `CharacterController.TakeDamage(DamageInfo)` adapts `HitDirection`; `CharacterDamageService` calls `ArmorService` and then `CharacterHealthService` | The synchronous result now distinguishes absorbed Armor damage from HP damage and preserves lethal attribution | Keep the current service boundary; treat sector tie-breaking and odd-damage rounding as temporary test conventions until the owner approves final Armor balance |
 | Generic-looking drop event has one objective-specific consumer | `DropItemRequested` is forwarded to `BombNetwork.SubmitDropBomb` | Name suggests any carried item can be dropped although current behavior is Bomb-specific | Rename or narrow the intent when the relevant approved drop feature is implemented; do not imply voluntary firearm drop exists |
 | Manager relays most Player events | `MatchCharacterManager` exposes Player input, shot, interaction, Inventory and elimination events | Registry/lifecycle and event routing are combined, increasing its knowledge of actor event details | Keep identity mapping and Character lifecycle there; consider a small explicit application boundary for cross-feature routing rather than adding more feature logic to the manager |
 | Main routes cross-feature Player workflows | Main subscribes to manager events and routes movement, combat, Inventory and Bomb requests | Top-level app composition currently knows feature-level message wiring | A GameSession/Gameplay coordinator may own those workflows, while Main remains at NetworkConnection, RoomLobby, GameSession and UI level. This is a separate architectural proposal, not an existing class |
