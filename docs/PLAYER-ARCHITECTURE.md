@@ -2,7 +2,8 @@
 
 **Tracking:** [Issue #47](https://github.com/TN13007/OnlineGame/issues/47)  
 **Integrated baseline reviewed:** `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc`  
-**Status:** as-built architecture reference for the integrated baseline, including the Player damage-service refactor from PR #107. This document separates verified implementation from proposed boundary improvements; it does not approve or implement an architectural refactor.  \n**Proposed cross-system contracts:** see [Player Flow Contracts](PLAYER-FLOW-CONTRACTS.md) for capability ports, Handler ownership and upward-only event rules.
+**Status:** as-built architecture reference for the integrated baseline, including the Player damage-service refactor from PR #107. This document separates verified implementation from proposed boundary improvements; it does not approve or implement an architectural refactor.  
+**Proposed cross-system contracts:** see [Player Flow Contracts](PLAYER-FLOW-CONTRACTS.md) for capability ports, Handler ownership and upward-only event rules.
 
 This document describes the Player subsystem's Clean Architecture boundaries. It is a practical Godot composition, not a requirement to turn every Node into a separate layer.
 
