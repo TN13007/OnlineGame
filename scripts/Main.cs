@@ -688,7 +688,7 @@ public partial class Main : Node2D
     private void OnMatchActiveChanged(bool active)
     {
         SetEscapeMenuOpen(false);
-        RefreshSpectatorCamera();
+        _roomSpectatorIntegration?.SetMatchActive(active);
         RefreshMatchHud();
         SetSessionControls(
             _networkConnection.State is not NetworkConnection.ConnectionState.Disconnected
