@@ -7,7 +7,7 @@ public sealed class RoomLobbyView
 {
     private const int MaximumPlayersPerTeam = 6;
     private const int MaximumRoomParticipants = 18;
-    private readonly Node _owner;
+    private Node _owner;
     private readonly List<LobbySlot> _teamASlots = new();
     private readonly List<LobbySlot> _teamBSlots = new();
 
@@ -145,6 +145,40 @@ public sealed class RoomLobbyView
         foreach (LobbySlot slot in _teamASlots.Concat(_teamBSlots))
             slot.PlayerDropped -= OnPlayerDropped;
         _initialized = false;
+
+        _teamASlots.Clear();
+        _teamBSlots.Clear();
+        _owner = null!;
+        _panel = null!;
+        _configurationContainer = null!;
+        _configurationSummaryLabel = null!;
+        _configurationEditor = null!;
+        _settingsActionsContainer = null!;
+        _hostActionsContainer = null!;
+        _teamsContainer = null!;
+        _spectatorsContainer = null!;
+        _headerLabel = null!;
+        _statusLabel = null!;
+        _spectatorListLabel = null!;
+        _joinControls = null!;
+        _joinRoleOption = null!;
+        _joinRoomButton = null!;
+        _roleControls = null!;
+        _roleOption = null!;
+        _changeRoleButton = null!;
+        _roundTimeInput = null!;
+        _roundCountInput = null!;
+        _slotsPerTeamInput = null!;
+        _spectatorSlotsInput = null!;
+        _editConfigButton = null!;
+        _applyConfigButton = null!;
+        _cancelConfigButton = null!;
+        _lineupLockButton = null!;
+        _configLockButton = null!;
+        _startMatchButton = null!;
+        _spectatorControls = null!;
+        _previousSpectatorButton = null!;
+        _nextSpectatorButton = null!;
     }
 
     public void SetPanelVisible(bool visible) => _panel.Visible = visible;
