@@ -1,6 +1,6 @@
 # Architecture Map — OnlineGame
 
-**Baseline for this implementation:** `main` at `3e6c617dd4fb64a68f3bd4d82c5303bc37ee177a` (2026-12-30, PRs #100, #106, #107, #109 and #110 integrated).
+**Baseline at start of the current Bomb refactor:** `main` at `7a9ef2a2e6d909cb3751fa8402e7154d4fc5e8ac` (2026-12-30, including merged PRs #111 and #114).
 **Detailed contracts:** [Dependency and Foundation Matrix](DEPENDENCY-MATRIX.md) maps prerequisites and consumers; [Player Architecture](PLAYER-ARCHITECTURE.md), [Item Architecture](ITEM-ARCHITECTURE.md), [Inventory Architecture](INVENTORY-ARCHITECTURE.md), [Match Architecture](MATCH-ARCHITECTURE.md), [Room Architecture](ROOM-ARCHITECTURE.md), [Mode Architecture](MODE-ARCHITECTURE.md), [Network Architecture](NETWORK-ARCHITECTURE.md) and [System Lifecycle](SYSTEM-LIFECYCLE.md) hold the deeper subsystem/lifecycle references; this map is the cross-subsystem overview.  
 **Purpose:** record the implementation that exists today so future changes can preserve ownership and dependency direction. This is an as-built map, not a proposal to migrate the game to another architecture. The dependency classifications and feature prerequisite matrix live in [DEPENDENCY-MATRIX.md](DEPENDENCY-MATRIX.md).
 
@@ -41,6 +41,7 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 | Melee cooldown, ShapeCast2D sweep and hit resolution | Selected `MeleeWeaponRuntime` instance | Reads its `MeleeWeaponDefinition`; nearest collision blocks anything behind it; Host submits damage through `IDamageable` |
 | Player-local pending melee correlation | `PlayerMeleeActions` | Resolves the selected `IMeleeAction`; does not own Inventory membership or network sender validation |
 | Bomb carrier/objective state and transitions | `BombObjectiveRuntime` / `BombObjectiveState` | BombModeController supplies trusted actor/map facts; Inventory mirrors carrier membership only |
+| Host-accepted Interact held timestamps | `BombInteractionInputBuffer` (lifetime controlled by `BombModeController`) | Stores a per-MatchPlayerId timestamp only; controller removes, expires and clears it on the owning lifecycle |
 | Bomb-specific ordered Round result and objective/clock priority | `BombRoundRuntime` / `BombRoundOutcomeEvaluator` | BombModeController passes team-continuation facts and commits the returned RoundResult to RoundController |
 
 | Map collision geometry and Vision profile | Map scene / `VisionMapSettings` / `VisionProfile` | VisionOccluderSource reads existing colliders; it does not own a parallel collision database |
@@ -55,7 +56,7 @@ This is **not ECS**. Player is a `CharacterBody2D` composed from child Nodes and
 - **RoomMatchIntegrationController** bridges Room Match start/end/active lifecycle and Room resynchronization to Match, Avatar, Round, Bomb, Vision and feature-network owners.
 - **RoomSpectatorIntegrationController** owns Room-driven spectator target selection, eligibility checks, camera activation and Host visibility target updates. Main retains the stable RPC endpoint wrapper and composes this controller.
 - **PlayerController** is the Player scene composition root and actor facade. It wires Player domain/application objects to input, simulation, physics, health, presentation, camera and Inventory child nodes. It does not own Match identity or Avatar lifetime.
-- **BombModeController** is a Host-side adapter/coordinator. It reads Player/Match/Round/map facts, owns the held-Interact heartbeat and snapshot cadence, drives BombObjectiveRuntime/BombRoundRuntime, and projects snapshots into the world object and Player Inventory. Its size alone is not evidence that another coordinator is needed.
+- **BombModeController** is a Host-side adapter/coordinator. It reads Player/Match/Round/map facts, owns snapshot cadence and the lifecycle of `BombInteractionInputBuffer`, drives BombObjectiveRuntime/BombRoundRuntime, and projects snapshots into the world object and Player Inventory. The buffer owns only accepted held timestamps keyed by MatchPlayerId; authorization remains in BombNetwork/BombModeController. Its size alone is not evidence that another coordinator is needed.
 
 RoomLobbyView, RoomLobbyNetwork and the integration controllers are plain C# helpers; they do not need independent Godot scene nodes or a generic event bus. The four Room groups (UI, Network, Logic, Integration) are responsibility boundaries, not a mandatory four-class template.
 
@@ -192,7 +193,7 @@ These are complexity indicators, not automatic extraction requests:
 | RoomLobby | Host request/validation workflows, pending reconnect handoff and snapshot coordination remain in the facade; UI and outgoing Network work are separated | Is any remaining workflow a distinct lifecycle/change reason, or is the facade now an acceptable Room coordinator? |
 | Main | Composition, unrelated Player routing, session lifecycle, HUD/menu and Vision wiring remain | Which remaining workflow has an independently verifiable owner, rather than just a long handler? |
 | Room integration | Three explicit controllers bridge Player reconnect/Forfeit, Match lifecycle and Spectator camera/visibility | Keep their contracts narrow; do not merge them into a generic GameSession/EventBus or split them further without new evidence |
-| BombModeController | Host adapter, map/actor fact collection, interaction heartbeat, objective/runtime tick and snapshot projection | Does any responsibility have independent state/lifecycle, or is this still one cohesive mode adapter? |
+| BombModeController | Host adapter, map/actor fact collection, objective/runtime tick and snapshot projection; `BombInteractionInputBuffer` owns held timestamps | Keep remaining integration cohesive; do not add another coordinator or split the adapter by line count. |
 | HostPlayerVisibilityCoordinator | Per-recipient visibility calculation and replication presentation | Profile only after realistic 2v2/four-player evidence; do not optimize from line count. |
 
 The current Room refactor preserves:
@@ -201,7 +202,7 @@ The current Room refactor preserves:
 - RoomMembership, RoomConfiguration, RoomLifecycle, ResumeToken and reconnect behavior.
 - Existing UI behavior; it does not bundle the #60 redesign.
 
-Main remains the composition root. Do not split every Main event handler into a new orchestrator. Review BombModeController separately and only after Bomb acceptance gaps have focused regression evidence.
+Main remains the composition root. Do not split every Main event handler into a new orchestrator. The Interact heartbeat state seam is now extracted; keep remaining Bomb adapter responsibilities cohesive unless a separate lifecycle or acceptance need is evidenced.
 
 ## 7. Known verification boundaries
 
