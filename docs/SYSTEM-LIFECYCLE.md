@@ -109,7 +109,7 @@ This section records the integrated ownership boundaries. Main composes feature 
 | Room membership and reservation | `RoomLobby` via `RoomMembership` | Room participants, ResumeToken, PeerId membership and 30-second reservation | Room leave, reservation expiry or session reset; never touches PlayerController |
 | Room Lobby presentation | `RoomLobbyView`, owned by `RoomLobby` | Binds the existing controls, creates LobbySlot widgets, subscribes button/drag handlers and renders RoomLobbyViewState | `RoomLobby._ExitTree` detaches facade events; View.Dispose unsubscribes controls/slots |
 | Room Lobby network adapter | `RoomLobbyNetwork`, owned by `RoomLobby` | Holds the existing RoomLobby RPC Node reference, RoomReplication and outgoing RPC/session identity methods | No independent subscriptions/timers; released with RoomLobby. Inbound RPC endpoints remain on RoomLobby to preserve NodePath |
-| Room integration controllers | `Main` | Constructs controllers after dependencies exist; each Attach subscribes only to its Room events | Main calls Dispose before owner teardown; controllers hold no canonical Room/Match/Avatar/Round state |
+| Room integration controllers | `Main` | Constructs controllers after dependencies exist; RoomPlayerIntegrationController receives peer-disconnect from Main and subscribes to Room resume/expiry events; Match/Spectator controllers subscribe to their own Room events | Main calls Dispose before owner teardown; controllers hold no canonical Room/Match/Avatar/Round state |
 | Match identity | `MatchController` / `MatchRoster` | Frozen Team/Slot, match-local MatchPlayerId and current PeerId indexes | Forfeit releases the PeerId binding; Match end clears the roster |
 | Match economy | `MatchController` owns `MatchEconomyRuntime` | Created after successful MatchRoster commit; initializes one $800 wallet per MatchPlayerId | Match end/session reset clears balances, pending rewards, loss streaks and settlement records |
 | Private balance projection | `MatchEconomyNetwork` child | Main initializes it with MatchController; Host projects a balance to the owning current PeerId | Match end/session reset clears the local cache; no wallet data is placed in shared snapshots |
@@ -139,7 +139,7 @@ This section records the integrated ownership boundaries. Main composes feature 
 
 ### Disconnect scopes
 
-- **One remote peer disconnects on the Host:** NetworkConnection emits `PeerDisconnected`; Main asks RoomLobby to remove/reserve the participant. A valid reservation keeps the same Avatar suspended; successful resume and reservation expiry are handled by `RoomPlayerIntegrationController`. If no reservation is created, the existing Main disconnect path releases that peer's Avatar. This does not close the Host ENet peer.
+- **One remote peer disconnects on the Host:** NetworkConnection emits `PeerDisconnected`; Main forwards the PeerId to RoomPlayerIntegrationController. The controller clears peer-scoped Combat/Bomb/visibility state, asks RoomLobby to remove/reserve the participant, then suspends the same Avatar when a valid reservation exists or releases it otherwise. A later resume or reservation expiry is handled by the same controller. This does not close the Host ENet peer.
 - **A client loses its connection to the Host:** NetworkConnection enters Reconnecting and emits ConnectionLost. Main clears only that process's Room/Round/Combat/Match/Avatar state. NetworkConnection owns subsequent transport recovery.
 - **The local process explicitly disconnects or exits:** Main asks MatchAvatarManager to release all local Avatar replicas, resets feature owners and then closes the transport via NetworkConnection.
 
@@ -218,7 +218,7 @@ RoomLobby passes the relevant values or participant snapshots to child adapters 
 
 **End:** RoomLobby validates Host permission and begins a pending end transition. `RoomMatchIntegrationController` clears Host visibility, releases Avatars, clears local Vision, ends Match state and calls `CompleteMatchEnd(true)`. RoomLifecycle commits Match → Lobby, lineup/config locks are released and the room snapshot is broadcast.
 
-**Remote peer disconnect:** Main calls `RoomLobby.RemovePeer(peerId)`. RoomLobby reserves a valid disconnected Player for the existing timeout window or removes the participant. A later resume or expiry is handled by `RoomPlayerIntegrationController`; without a reservation, the existing Main disconnect cleanup releases that peer's Avatar. RoomLobby never invokes Player cleanup.
+**Remote peer disconnect:** Main forwards the NetworkConnection event to `RoomPlayerIntegrationController`. The controller asks RoomLobby to reserve or remove the participant, then suspends/releases the Avatar and clears peer-scoped feature state. RoomLobby never invokes Player cleanup.
 
 **Spectator camera:** RoomLobby exposes participant role/peer IDs and emits a target-cycle intent. `RoomSpectatorIntegrationController` resolves available targets, toggles Player cameras and sends target intent through the unchanged Main RPC endpoint. RoomLobby does not resolve or retain PlayerController references.
 
