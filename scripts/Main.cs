@@ -28,6 +28,7 @@ public partial class Main : Node2D
     private VisionMapSettings? _visionMapSettings;
     private LocalVisionAdapter _localVisionAdapter = null!;
     private HostPlayerVisibilityCoordinator _hostPlayerVisibility = null!;
+    private RoomPlayerIntegrationController _roomPlayerIntegration = null!;
     private RoomMatchIntegrationController _roomMatchIntegration = null!;
     private RoomSpectatorIntegrationController _roomSpectatorIntegration = null!;
     private Marker2D[] _teamASpawnPoints = new Marker2D[MaximumPlayersPerTeam];
@@ -175,15 +176,27 @@ public partial class Main : Node2D
 
         _bombNetwork.Initialize(_avatarManager, _matchController, _bombModeController);
 
+        _roomPlayerIntegration = new RoomPlayerIntegrationController(
+            _roomLobby,
+            _networkConnection,
+            _matchController,
+            _roundController,
+            _avatarManager,
+            _bombModeController,
+            _bombNetwork,
+            _matchEconomyNetwork,
+            _hostPlayerVisibility);
         _roomMatchIntegration = new RoomMatchIntegrationController(
             _roomLobby, _networkConnection, _matchController, _roundController, _avatarManager,
             _bombModeController, _bombNetwork, _inventoryNetwork, _matchEconomyNetwork, _combatNetwork,
             _localVisionAdapter, _hostPlayerVisibility, _arenaRoot, _visionMapSettings,
-            (team, slot) => GetSpawnPoint(team, slot).Position);
+            (team, slot) => GetSpawnPoint(team, slot).Position,
+            _roomPlayerIntegration.IsPlayerEliminatedForPresentation);
         _roomSpectatorIntegration = new RoomSpectatorIntegrationController(
             this, _roomLobby, _networkConnection, _avatarManager, _hostPlayerVisibility,
-            _roomMatchIntegration.IsPlayerEliminatedForPresentation);
-        _roomLobby.SetEliminationPresentationResolver(_roomMatchIntegration.IsPlayerEliminatedForPresentation);
+            _roomPlayerIntegration.IsPlayerEliminatedForPresentation);
+        _roomLobby.SetEliminationPresentationResolver(_roomPlayerIntegration.IsPlayerEliminatedForPresentation);
+        _roomPlayerIntegration.Attach();
         _roomMatchIntegration.Attach();
         _roomSpectatorIntegration.Attach();
 
@@ -232,6 +245,7 @@ public partial class Main : Node2D
     {
         _roomSpectatorIntegration?.Dispose();
         _roomMatchIntegration?.Dispose();
+        _roomPlayerIntegration?.Dispose();
         if (_hostButton is not null)
         {
             _hostButton.Pressed -= OnHostPressed;
