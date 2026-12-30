@@ -148,7 +148,7 @@ The current flow has two distinct 30-second windows:
 
 The current automated Room tests cover successful resume at 5 and 29 seconds, rejection after the 30-second expiry, same-PeerId reclaim, duplicate claim rejection, preservation of Team/Slot, repeated disconnect not extending an existing reservation, and cleanup of disconnected reservations at Match end.
 
-Room does not directly create, suspend, move or free the Player Avatar. It reports membership/resume facts; `RoomPlayerIntegrationController` coordinates MatchController, MatchAvatarManager, Bomb and Round. Main only constructs and owns the controller lifecycle.
+Room does not directly create, suspend, move or free the Player Avatar. It reports membership/resume facts; `RoomPlayerIntegrationController` coordinates disconnect suspension/release, reconnect, Forfeit, Combat/Bomb peer cleanup, Host visibility, MatchController, MatchAvatarManager and Round. Main only forwards the transport callback and owns the controller lifecycle.
 
 ## 6. RoomSnapshot: public projection vs private credential
 
@@ -171,7 +171,7 @@ On a Client, `ReceiveRoomSnapshot` applies the received participant projection t
 | Consumer / caller | Room capability consumed | How it communicates | What Room does not provide |
 |---|---|---|---|
 | Main | Composition/lifecycle of Room integration controllers; RoomChanged and MatchActive presentation notifications | Constructs, attaches and disposes controllers; retains the stable `RequestSpectatorTarget` RPC wrapper | MatchPlayerId, Avatar Node, score, wallet or Round phase |
-| NetworkConnection / Main | Peer connected/disconnected notification | Main calls `RoomLobby.RemovePeer(peerId)` after transport event | ENet peer lifecycle or reconnect transport retry |
+| NetworkConnection / Main / RoomPlayerIntegrationController | Peer connected/disconnected notification | Main forwards NetworkConnection's peer-disconnected event to RoomPlayerIntegrationController, which clears peer-scoped state and calls `RoomLobby.RemovePeer(peerId)` | ENet peer lifecycle or reconnect transport retry |
 | RoomLobbyView | Participant/configuration/lock state, local role, slot arrangement and UI actions | Receives `RoomLobbyViewState`; emits typed user-intent events to RoomLobby | Canonical Room state or authority |
 | RoomLobbyNetwork | Local/server/sender identity, outgoing Room requests and snapshots/messages/tokens | Calls the existing RPC endpoints on RoomLobby and serializes through RoomReplication | Membership rules or permission decisions |
 | RoomPlayerIntegrationController | Peer disconnect, Player resume and reservation-expiry workflows; elimination query used for presentation | Main forwards NetworkConnection peer-disconnected events; controller subscribes to RoomLobby resume/expiry events and calls MatchController, MatchAvatarManager, Combat/Bomb network, Host visibility and Round | Room membership, Match identity or Avatar state ownership |
