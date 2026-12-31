@@ -20,7 +20,7 @@ The integrated code is feature-oriented: each owner has a nearby adapter for the
 | Shot request and shot-result effects | `CombatNetwork` | Validate request cadence/sequence/sender and return accepted/rejected effects | `HitscanWeapon`, Player damage contract and target Player |
 | Melee request and melee-result effects (PR #111 candidate) | `CombatNetwork` | Validate session, sender ownership, monotonic attack ID and request cadence; send attack ID/aim and return Host result | Player facade resolves selected InstanceId/origin atomically; `MeleeWeaponRuntime` owns sweep, reach, blocking and damage resolution |
 | Inventory selection request | `CharacterInventoryNetwork` | Validate sender/Match epoch and submit InstanceId selection | `CharacterInventory` |
-| Bomb interaction/drop request and Bomb snapshot | `BombNetwork` | Validate input sender/epoch/Round and replicate Mode snapshot | `BombObjectiveRuntime` / `BombRoundRuntime` |
+| Bomb interaction/drop request and Bomb snapshot | `BombNetwork` | Validate sender/epoch/Round, forward input and replicate Mode snapshot through RoundController | `RoundController` / child `BombMode` / `BombEntity` |
 | Private wallet balance | `MatchEconomyNetwork` | Send a reliable balance only to its current owner PeerId | `MatchEconomyRuntime` |
 | Round phase | `RoundController` | Authority RPC of the phase projection | `GameState` / `RoundController` |
 | Player spawn, selected replicated fields and recipient visibility | `MatchCharacterManager`, Player `MultiplayerSynchronizer`, `HostPlayerVisibilityCoordinator` | Spawn/despawn, replicate selected fields and filter visibility by recipient | MatchCharacterManager owns Character lifetime; Player/Match/Round own underlying facts |
@@ -102,7 +102,7 @@ There is no one global snapshot containing the entire game. The integrated proje
 | Per-recipient Player visibility | HostPlayerVisibilityCoordinator + synchronizer visibility | Owner’s own Character, teammates, and opponents permitted by map Vision/occlusion policy | Filters Player spawn/transform replication only; not every RPC/snapshot/data channel |
 | Room view | Reliable RoomSnapshot RPC | Room phase, config, lock flags and participant PeerId/role/team/slot/connected plus Round-sourced IsEliminated projection | No ResumeToken, MatchPlayerId, wallet or authoritative Round state |
 | Round phase | Reliable Authority RPC | Inactive/Prepare/Combat/Result | No Match score or full Round participant snapshot |
-| Bomb Mode view | Reliable BombModeSnapshot RPC | Round index, objective phase, world position, carrier/interactor PeerIds, progress and clocks | No MatchPlayerId, objective rule object or client authority |
+| Bomb Mode view | Reliable BombModeSnapshot RPC | Round index, Entity phase, world position, carrier/interactor PeerIds, progress and clocks | No MatchPlayerId, objective rule object or client authority |
 | Shot feedback | CombatNetwork RPC | Accepted/rejected shot presentation information, hit position/normal/direction and weapon instance identity | Not the canonical target HP state; target HP is replicated separately |
 | Wallet | Reliable private owner RPC | The recipient’s own current balance with Match epoch | No broadcast wallet table, other players’ balances, Team loss streak or settlement breakdown |
 
