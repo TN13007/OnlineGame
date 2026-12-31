@@ -164,10 +164,14 @@ public sealed class PauseMenuController : IDisposable
         _menuOpen = isOpen;
         _backdrop.Visible = isOpen;
         _menuPanel.Visible = isOpen;
-        bool canChangeSpectatorTarget = _roomLobby.IsLocalSpectator()
-            || _roomLobby.IsLocalEliminatedPlayer();
-        bool showSpectatorControls =
-            isOpen && canChangeSpectatorTarget && _spectatorIntegration.HasAvailableTargets;
+        bool showSpectatorControls = false;
+        if (isOpen)
+        {
+            bool canChangeSpectatorTarget = _roomLobby.IsLocalSpectator()
+                || _roomLobby.IsLocalEliminatedPlayer();
+            showSpectatorControls =
+                canChangeSpectatorTarget && _spectatorIntegration.HasAvailableTargets;
+        }
         _spectatorControls.Visible = showSpectatorControls;
         float menuHalfHeight = showSpectatorControls ? 110.0f : 88.0f;
         _menuPanel.OffsetTop = -menuHalfHeight;
