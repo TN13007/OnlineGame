@@ -54,6 +54,15 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Cache NuGet packages
+        if: ${{ steps.select.outputs.mode != 'quick' }}
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/global.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
       - name: Set up Godot 4.7.2 .NET
         if: ${{ steps.select.outputs.mode != 'quick' }}
         uses: chickensoft-games/setup-godot@v2
@@ -68,12 +77,6 @@ jobs:
           python --version
           dotnet --version
           godot --version
-
-      - name: Install virtual display and software OpenGL
-        if: ${{ steps.select.outputs.mode == 'full' }}
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes xvfb libgl1-mesa-dri
 
       - name: Run selected verification suite
         env:
