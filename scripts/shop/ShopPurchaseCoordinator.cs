@@ -64,7 +64,7 @@ public sealed class ShopPurchaseCoordinator
     public IReadOnlyList<FirearmDefinition> PurchasableFirearms => _catalogItems;
 
     /// <summary>
-    /// Resolves the currently eligible local MatchPlayer for the Shop UI.
+    /// Resolves the local Player's current Character for the Shop UI.
     /// </summary>
     public bool TryGetLocalCharacter(out CharacterController? character)
     {
@@ -332,15 +332,14 @@ public sealed class ShopPurchaseCoordinator
     }
 
     /// <summary>
-    /// Applies an item identity committed by the Host to every receiving peer's Character projection.
-    /// This path intentionally does not require Prepare to still be active: the Host may commit just
-    /// before Combat and its reliable replication must still be applied afterward.
+    /// Reconciles one replicated Character's Shop-priced firearms against the latest Host snapshot.
+    /// Items outside the Shop catalog (pistol, dagger, objective and utilities) remain owned by their
+    /// existing Inventory lifecycle.
     /// </summary>
-    public bool ApplyReplicatedPurchase(int ownerPeerId, string itemId, string instanceId)
+    public bool ApplyPurchaseInventorySnapshot(int ownerPeerId, IReadOnlyCollection<ShopPurchasedItem> snapshot)
     {
         if (ownerPeerId <= 0
-            || !_purchasableFirearms.TryGetValue(itemId, out FirearmDefinition? definition)
-            || string.IsNullOrWhiteSpace(instanceId)
+            || snapshot is null
             || !_characterManager.TryGetCharacterByPeerId(ownerPeerId, out CharacterController? character)
             || character is null
             || !GodotObject.IsInstanceValid(character)
@@ -349,16 +348,93 @@ public sealed class ShopPurchaseCoordinator
             return false;
         }
 
-        if (character.Inventory.TryGetItemDefinition(instanceId, out InventoryItemDefinition? existing))
+        Dictionary<string, FirearmDefinition> expectedItems = new(StringComparer.Ordinal);
+        foreach (ShopPurchasedItem item in snapshot)
         {
-            return ReferenceEquals(existing, definition);
+            if (item.OwnerPeerId != ownerPeerId
+                || string.IsNullOrWhiteSpace(item.InstanceId)
+                || !_purchasableFirearms.TryGetValue(item.ItemId, out FirearmDefinition? definition)
+                || definition is null
+                || !expectedItems.TryAdd(item.InstanceId, definition))
+            {
+                return false;
+            }
         }
 
-        HitscanWeapon runtime = _firearmRuntimeScene.Instantiate<HitscanWeapon>();
-        runtime.Definition = definition;
-        runtime.InstanceId = instanceId;
-        runtime.Name = $"Purchased_{instanceId}";
-        return character.Inventory.TryAddRuntimeNode(runtime, notifyChanged: true);
+        CharacterInventory inventory = character.Inventory;
+        List<string> itemsToRemove = new();
+        HashSet<string> existingShopItems = new(StringComparer.Ordinal);
+        for (int slot = 0; slot < inventory.UsedSlots; slot++)
+        {
+            InventoryItemDefinition? currentDefinition = inventory.GetDefinitionAt(slot);
+            if (currentDefinition is not FirearmDefinition currentFirearm || currentFirearm.ShopPrice <= 0)
+            {
+                continue;
+            }
+
+            string currentInstanceId = inventory.GetInstanceIdAt(slot);
+            if (!expectedItems.TryGetValue(currentInstanceId, out FirearmDefinition? expectedDefinition))
+            {
+                itemsToRemove.Add(currentInstanceId);
+                continue;
+            }
+
+            if (!ReferenceEquals(currentDefinition, expectedDefinition))
+            {
+                return false;
+            }
+
+            existingShopItems.Add(currentInstanceId);
+        }
+
+        int additionsRequired = expectedItems.Count - existingShopItems.Count;
+        if (additionsRequired > inventory.FreeSlots + itemsToRemove.Count)
+        {
+            return false;
+        }
+
+        bool changed = false;
+        foreach (string instanceId in itemsToRemove)
+        {
+            inventory.TryGetRuntime(instanceId, out IInventoryItemRuntime? existingRuntime);
+            if (!inventory.RemoveItem(instanceId, notifyChanged: false))
+            {
+                return false;
+            }
+
+            if (existingRuntime is Node runtimeNode && GodotObject.IsInstanceValid(runtimeNode))
+            {
+                runtimeNode.QueueFree();
+            }
+
+            changed = true;
+        }
+
+        foreach (KeyValuePair<string, FirearmDefinition> item in expectedItems)
+        {
+            if (existingShopItems.Contains(item.Key))
+            {
+                continue;
+            }
+
+            HitscanWeapon runtime = _firearmRuntimeScene.Instantiate<HitscanWeapon>();
+            runtime.Definition = item.Value;
+            runtime.InstanceId = item.Key;
+            runtime.Name = $"Purchased_{item.Key}";
+            if (!inventory.TryAddRuntimeNode(runtime, notifyChanged: false))
+            {
+                return false;
+            }
+
+            changed = true;
+        }
+
+        if (changed)
+        {
+            inventory.NotifyInventoryChanged();
+        }
+
+        return true;
     }
 
     private bool TryResolveEligiblePlayer(

@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 /// <summary>
-/// Transports Shop purchase intent, Host results and Host-authored Inventory additions.
+/// Transports Shop purchase intent, Host results and Host-authored Shop firearm snapshots.
 /// It derives Player identity from the RPC sender and never accepts client-authored price or ownership.
 /// </summary>
 public partial class ShopNetwork : Node
@@ -17,6 +18,7 @@ public partial class ShopNetwork : Node
 
     private readonly Dictionary<PurchaseRequestKey, ShopPurchaseResult> _completedRequests = new();
     private readonly Dictionary<int, Dictionary<string, ShopPurchasedItem>> _receivedItemsByPeerId = new();
+    private readonly HashSet<int> _pendingSnapshotOwnerPeerIds = new();
     private ShopPurchaseCoordinator? _coordinator;
     private RoundController? _roundController;
     private NetworkConnection? _networkConnection;
@@ -50,6 +52,7 @@ public partial class ShopNetwork : Node
         _roundController.PhaseChanged += HandlePhaseChanged;
         _networkConnection.PeerConnected += HandlePeerConnected;
         _characterManager.CharacterChanged += HandleCharactersChanged;
+        _characterManager.CharacterInventoryChanged += HandleCharacterInventoryChanged;
         HandlePhaseChanged(_roundController.CurrentPhase);
     }
 
@@ -102,10 +105,12 @@ public partial class ShopNetwork : Node
         if (_characterManager is not null)
         {
             _characterManager.CharacterChanged -= HandleCharactersChanged;
+            _characterManager.CharacterInventoryChanged -= HandleCharacterInventoryChanged;
         }
 
         _completedRequests.Clear();
         _receivedItemsByPeerId.Clear();
+        _pendingSnapshotOwnerPeerIds.Clear();
         PurchaseResultReceived = null;
     }
 
@@ -135,6 +140,7 @@ public partial class ShopNetwork : Node
         }
 
         _receivedSnapshotId = snapshotId;
+        _pendingSnapshotOwnerPeerIds.UnionWith(_receivedItemsByPeerId.Keys);
         _receivedItemsByPeerId.Clear();
     }
 
@@ -142,9 +148,10 @@ public partial class ShopNetwork : Node
         MultiplayerApi.RpcMode.Authority,
         CallLocal = false,
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void ReceivePurchasedItem(int matchEpoch, int matchPlayerId, int ownerPeerId, string itemId, string instanceId)
+    private void ReceivePurchasedItem(int matchEpoch, int snapshotId, int matchPlayerId, int ownerPeerId, string itemId, string instanceId)
     {
         if (!_matchActive || matchEpoch <= 0 || matchEpoch != _matchEpoch
+            || snapshotId <= 0 || snapshotId != _receivedSnapshotId
             || matchPlayerId <= 0 || ownerPeerId <= 0
             || string.IsNullOrWhiteSpace(itemId) || string.IsNullOrWhiteSpace(instanceId))
         {
@@ -158,6 +165,22 @@ public partial class ShopNetwork : Node
         }
 
         items[instanceId] = new ShopPurchasedItem(matchPlayerId, ownerPeerId, itemId, instanceId);
+        _pendingSnapshotOwnerPeerIds.Add(ownerPeerId);
+    }
+
+    [Rpc(
+        MultiplayerApi.RpcMode.Authority,
+        CallLocal = false,
+        TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void ReceivePurchaseInventorySnapshotCompleted(int matchEpoch, int snapshotId)
+    {
+        if (!_matchActive || matchEpoch <= 0 || matchEpoch != _matchEpoch
+            || snapshotId <= 0 || snapshotId != _receivedSnapshotId)
+        {
+            return;
+        }
+
+        _pendingSnapshotOwnerPeerIds.UnionWith(_receivedItemsByPeerId.Keys);
         ApplyPendingPurchases();
     }
 
@@ -207,6 +230,7 @@ public partial class ShopNetwork : Node
             _matchEpoch = 0;
             _completedRequests.Clear();
             _receivedItemsByPeerId.Clear();
+            _pendingSnapshotOwnerPeerIds.Clear();
             _receivedSnapshotId = 0;
             return;
         }
@@ -220,6 +244,7 @@ public partial class ShopNetwork : Node
         _matchEpoch = matchEpoch;
         _completedRequests.Clear();
         _receivedItemsByPeerId.Clear();
+        _pendingSnapshotOwnerPeerIds.Clear();
         _receivedSnapshotId = 0;
     }
 
@@ -256,15 +281,6 @@ public partial class ShopNetwork : Node
             return;
         }
 
-        if (!_coordinator.TryGetCurrentPeerId(matchPlayerId, out int ownerPeerId))
-        {
-            SendResult(senderPeerId, requestEpoch, ShopPurchaseResult.Rejected(
-                requestId,
-                matchPlayerId,
-                ShopPurchaseFailure.PlayerNotEligible,
-                itemId));
-            return;
-        }
 
         PurchaseRequestKey key = new(requestEpoch, matchPlayerId, requestId);
         if (_completedRequests.TryGetValue(key, out ShopPurchaseResult cachedResult))
@@ -289,13 +305,7 @@ public partial class ShopNetwork : Node
         if (result.Success)
         {
             _economyNetwork?.PublishBalanceForMatchPlayer(matchPlayerId);
-            Rpc(
-                MethodName.ReceivePurchasedItem,
-                _matchEpoch,
-                matchPlayerId,
-                ownerPeerId,
-                result.ItemId,
-                result.InstanceId);
+            // CharacterInventoryChanged emits the complete Host snapshot after the transaction commits.
         }
 
         SendResult(senderPeerId, requestEpoch, result);
@@ -342,6 +352,7 @@ public partial class ShopNetwork : Node
             _matchEpoch = 0;
             _completedRequests.Clear();
             _receivedItemsByPeerId.Clear();
+            _pendingSnapshotOwnerPeerIds.Clear();
             _receivedSnapshotId = 0;
             if (wasActive && _networkConnection?.IsServer == true)
             {
@@ -385,6 +396,14 @@ public partial class ShopNetwork : Node
         }
     }
 
+    private void HandleCharacterInventoryChanged(CharacterController character)
+    {
+        if (_networkConnection?.IsServer == true && _matchActive)
+        {
+            BroadcastPurchaseInventorySnapshot();
+        }
+    }
+
     private void HandleCharactersChanged()
     {
         if (_networkConnection?.IsServer == true)
@@ -407,21 +426,16 @@ public partial class ShopNetwork : Node
             return;
         }
 
-        foreach (KeyValuePair<int, Dictionary<string, ShopPurchasedItem>> peerItems in _receivedItemsByPeerId)
+        foreach (int ownerPeerId in _pendingSnapshotOwnerPeerIds.ToArray())
         {
-            if (!_characterManager.TryGetCharacterByPeerId(peerItems.Key, out CharacterController? character)
-                || character is null)
-            {
-                continue;
-            }
+            IReadOnlyCollection<ShopPurchasedItem> snapshot =
+                _receivedItemsByPeerId.TryGetValue(ownerPeerId, out Dictionary<string, ShopPurchasedItem>? items)
+                    ? items.Values.ToArray()
+                    : Array.Empty<ShopPurchasedItem>();
 
-            foreach (ShopPurchasedItem item in peerItems.Value.Values)
+            if (_coordinator.ApplyPurchaseInventorySnapshot(ownerPeerId, snapshot))
             {
-                if (!_coordinator.ApplyReplicatedPurchase(item.OwnerPeerId, item.ItemId, item.InstanceId))
-                {
-                    GD.PushWarning(
-                        $"[Shop][Client] Could not apply item '{item.ItemId}' for MatchPlayerId {item.MatchPlayerId}.");
-                }
+                _pendingSnapshotOwnerPeerIds.Remove(ownerPeerId);
             }
         }
     }
@@ -455,16 +469,20 @@ public partial class ShopNetwork : Node
         }
 
         RpcId(peerId, MethodName.ReceiveInventorySnapshotStarted, _matchEpoch, _nextSnapshotId);
-        foreach (ShopPurchasedItem item in _coordinator.BuildPurchaseInventorySnapshot())
+        IReadOnlyList<ShopPurchasedItem> snapshot = _coordinator.BuildPurchaseInventorySnapshot();
+        foreach (ShopPurchasedItem item in snapshot)
         {
             RpcId(
                 peerId,
                 MethodName.ReceivePurchasedItem,
                 _matchEpoch,
+                _nextSnapshotId,
                 item.MatchPlayerId,
                 item.OwnerPeerId,
                 item.ItemId,
                 item.InstanceId);
         }
+
+        RpcId(peerId, MethodName.ReceivePurchaseInventorySnapshotCompleted, _matchEpoch, _nextSnapshotId);
     }
 }
