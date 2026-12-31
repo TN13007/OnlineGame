@@ -75,7 +75,7 @@ Do not expose Godot child Nodes, mutable collections, raw runtime objects or an 
 | Character body, Avatar health-label and collision projection | `CharacterController` / `CharacterAvatar` / `CharacterPhysicsAdapter` | Narrow projection commands only where another owner has a legitimate reason |
 | Match identity, Team/Slot policy, PeerId binding and Forfeit | MatchController / MatchRoster | Match owns stable Player identity and routing; resolve Characters through MatchCharacterManager |
 | Character creation, registration, reset, rebind and release | MatchCharacterManager | Lifecycle operations on the Character actor facade; never transfer node lifetime to Player |
-| Bomb carrier/objective state and objective rules | BombObjectiveRuntime | Bomb feature contract; Inventory only mirrors the carried objective |
+| Bomb carrier/objective state and objective rules | BombEntity | Bomb feature contract; Inventory only mirrors the carried objective |
 | Network sender authentication and RPC transport | Feature Network adapters | Authenticated commands enter the relevant flow/Player contract |
 | HUD formatting and local UI policy | UI/application presentation | Read-only Character HUD projection plus upward invalidation notification |
 
@@ -105,7 +105,7 @@ These are separate capabilities. A consumer receives only the one it needs; ther
 - `DamageApplicationResult` is returned synchronously to the damage source. It reports requested, absorbed and HP-applied damage, previous/current HP and depletion. It does not expose Armor component internals or become a network payload.
 - Inventory commands must distinguish all-or-nothing operations from partial stack acceptance. A purchase/transfer flow must not mistake partial `TryAddQuantity` acceptance for a successful full purchase.
 - Inventory snapshots contain stable IDs and values, not Godot Nodes or live item runtime references.
-- The Bomb entry is a projection of BombObjectiveRuntime's carrier state. Inventory membership must never grant or revoke objective ownership independently.
+- The Bomb entry is a projection of BombEntity's carrier state. Inventory membership must never grant or revoke objective ownership independently.
 - Player ports must not accept caller-supplied MatchPlayerId/PeerId as proof of identity. The caller/Host resolves and authenticates identity before invoking a command.
 - Replicated properties are projections, not public command APIs. In particular, setting `SelectedItemInstanceId` directly is not a substitute for validated selection.
 
@@ -116,7 +116,7 @@ These are separate capabilities. A consumer receives only the one it needs; ther
 | **CharacterMovementNetwork** | Movement command capability | Read InputMap, change CharacterRuntime state directly or inspect Player child Nodes | Network adapter authenticates sender; CharacterRuntime owns movement command semantics. A separate Flow Handler is unnecessary while this remains a single-Player command. |
 | **CombatNetwork** | Authenticated combat intents, narrow owner/life facts and immutable action results | Reach Inventory/Aim/Weapon child Nodes or decide Character HP rules | PR #111 melee path uses Player's narrow owner query and atomic `CharacterMeleeAttackResolution`; CombatNetwork owns RPC, sender validation, request sequencing and transport. The legacy firearm query remains a separate follow-up boundary. Weapon runtimes own hit mechanics and submit typed damage to `IDamageable`. |
 | **CharacterInventoryNetwork** | Inventory selection command | Mutate SelectedItemInstanceId directly or own slot/stack rules | Network adapter authenticates sender and epoch; CharacterInventory owns membership/selection invariant. A separate Handler is unnecessary for the current one-command flow. |
-| **BombModeController / Bomb flow** | Life and spatial facts; narrow Inventory query/command for projecting the Bomb entry | Own Character movement/HP/Inventory rules or infer Bomb carrier from Inventory | BombObjectiveRuntime owns objective truth. The Bomb integration flow owns objective transitions and projection into Inventory. BombModeController currently performs this coordination; do not add a second coordinator until responsibilities are separated by evidence. |
+| **RoundController / BombMode / Bomb flow** | Life and spatial facts; narrow Inventory query/command for projecting the Bomb entry | Own Character movement/HP/Inventory rules or infer Bomb carrier from Inventory | BombEntity owns objective truth. The Bomb integration flow owns objective transitions and projection into Inventory. RoundController / BombMode currently performs this coordination; do not add a second coordinator until responsibilities are separated by evidence. |
 | **MatchCharacterManager** | Actor lifecycle capability and actor registration facts | Own Character health/movement/Inventory rules | MatchCharacterManager remains the Character lifecycle/registry owner. It is already the explicit lifecycle coordinator; do not wrap it in another pass-through Handler. |
 | **MatchController / MatchRoster** | No direct Player component access | Store CharacterController as Match identity or depend on Character scene structure | Match owns MatchPlayerId, Team/Slot, PeerId binding and Forfeit. MatchCharacterManager bridges Match identity to the world Character. |
 | **RoomLobby** | No Player contract | Read or mutate Character actor state | Room owns Room membership, role, reservation and reconnect claim. It communicates Match participant facts, not Character scene references. |
@@ -133,7 +133,7 @@ A Handler is justified when a business operation coordinates multiple owners or 
 | Flow | Proposed owner | Reason |
 |---|---|---|
 | Authoritative shot | `CombatShotFlowHandler` | Combines authenticated shot intent, Player's selected weapon capability, shot result, target damage and result feedback. Keep weapon-specific cooldown/spread/raycast in the weapon runtime. |
-| Bomb pickup/drop/plant/defuse | Existing Bomb integration flow (currently `BombModeController`, with `BombObjectiveRuntime` as rule owner) | Coordinates map/actor facts, objective transitions, Round ordering, network snapshot and Character Inventory projection. |
+| Bomb pickup/drop/plant/defuse | RoundController (owns child BombMode and receives BombEntity events) | Round owns Mode lifecycle/outcome. BombMode validates map/actor facts and projects snapshots; BombEntity owns objective transitions and clocks; BombNetwork routes validated intent through RoundController. |
 | Character create/reset/rebind/release | `MatchCharacterManager` | One cohesive lifecycle/registry owner already exists. |
 | Purchase | Future `PurchaseFlowHandler` | Will coordinate Shop eligibility, Match wallet and Character Inventory atomically when Shop is implemented. |
 | Movement command | `CharacterRuntime` plus feature Network adapter | One Character-owned command, not a multi-owner business workflow. |
