@@ -127,8 +127,8 @@ The Host-side `CharacterInventoryNetwork` checks active Match epoch, authenticat
 
 ### Bomb projection
 
-1. `RoundController` owns the `BombMode` child and advances it during Combat.
-2. `BombEntity` owns the canonical carrier MatchPlayerId and objective transitions; it emits committed events directly to RoundController.
+1. `RoundController` owns the generic IRoundMode lifecycle and calls the selected BombMode during Combat.
+2. `BombEntity` owns the canonical carrier MatchPlayerId and objective transitions; it emits committed events to its owning BombMode.
 3. BombMode projects the Entity carrier into that Player's Inventory from Host snapshots.
 4. The entry consumes one of the four shared slots. Bomb pickup is rejected when the Player has no free slot.
 5. Dropping, planting, defusing or Round cleanup removes the virtual entry when the Entity no longer reports a carrier.
