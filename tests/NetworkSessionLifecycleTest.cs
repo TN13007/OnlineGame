@@ -2091,16 +2091,19 @@ public partial class NetworkSessionLifecycleTest : Node
         shotIds[disconnectedPeerId] = 42;
         requestTimes[disconnectedPeerId] = 123.0;
 
-        MethodInfo disconnectHandler = typeof(Main).GetMethod(
-            "OnPeerDisconnected",
+        FieldInfo lifecycleCoordinatorField = typeof(Main).GetField(
+            "_sessionLifecycleCoordinator",
             BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Could not locate Main's peer-disconnect handler.");
-        disconnectHandler.Invoke(main, new object[] { (long)disconnectedPeerId });
+            ?? throw new InvalidOperationException("Could not locate Main's SessionLifecycleCoordinator.");
+        SessionLifecycleCoordinator lifecycleCoordinator =
+            (SessionLifecycleCoordinator)(lifecycleCoordinatorField.GetValue(main)
+                ?? throw new InvalidOperationException("SessionLifecycleCoordinator was not initialized."));
+        lifecycleCoordinator.HandlePeerDisconnected(disconnectedPeerId);
 
         if (shotIds.ContainsKey(disconnectedPeerId) || requestTimes.ContainsKey(disconnectedPeerId))
         {
             throw new InvalidOperationException(
-                "Main did not clear CombatNetwork's per-peer anti-replay/rate-limit state on disconnect.");
+                "SessionLifecycleCoordinator did not clear CombatNetwork's per-peer anti-replay/rate-limit state on disconnect.");
         }
     }
 
