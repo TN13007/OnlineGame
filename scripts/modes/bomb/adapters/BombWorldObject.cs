@@ -114,6 +114,25 @@ public partial class BombWorldObject : Node2D
         }
     }
 
+    public IReadOnlyList<Node2D> GetBodiesInsideDefuseArea()
+    {
+        if (!_isAuthority || !_isPlanted || _defuseArea is null || !_defuseArea.Monitoring)
+        {
+            return Array.Empty<Node2D>();
+        }
+
+        List<Node2D> bodies = new();
+        foreach (Node2D body in _defuseArea.GetOverlappingBodies())
+        {
+            if (GodotObject.IsInstanceValid(body))
+            {
+                bodies.Add(body);
+            }
+        }
+
+        return bodies;
+    }
+
     public bool IsBodyInsideDefuseArea(Node2D body)
     {
         if (!_isAuthority || !_isPlanted || _defuseArea is null
