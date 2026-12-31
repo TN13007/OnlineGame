@@ -502,7 +502,7 @@ Automated coverage now includes BombEntity lifecycle, clocks, actor attribution 
 
 1. On a successful Combat shot, CombatNetwork resolves the sender's Player and MatchPlayerId on the Host. The selected authoritative item supplies its WeaponDefinition ItemId; DamageInfo carries both facts through CharacterController.
 2. On lethal damage, CharacterController emits the damage context before its normal elimination event. MatchCharacterManager resolves the victim MatchPlayerId and Main records a deduplicated kill reward against the active Economy Round.
-3. BombObjectiveRuntime captures the actor MatchPlayerId at the successful Plant/Defuse transition, before clearing carrier/interactor. BombModeController forwards the typed action and actor to Main.
+3. BombEntity emits the successful Plant/Defuse event with the actor MatchPlayerId before clearing carrier/interactor. RoundController receives the Entity event and forwards the trusted action fact to Main.
 4. RoundController commits its RoundResult. Main calls MatchController.RecordRoundResult first; only after acceptance does it pass the RoundController's non-Forfeited participant IDs to MatchEconomyRuntime.TrySettleRound.
 5. Economy calculates Team payouts and personal credits without changing Match score. A Round identity can settle once; stale action callbacks after settlement are rejected.
 6. After settlement, MatchEconomyNetwork sends each connected owner only their own current balance. Host reads its own authoritative wallet locally.
