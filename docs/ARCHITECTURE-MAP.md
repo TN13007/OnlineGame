@@ -33,10 +33,10 @@ This is **not ECS**. Character is a `CharacterBody2D` composed from child Nodes 
 | ENet peer, local connection state, retry/timeout timers | `NetworkConnection` | Notify Room/Main of connect, disconnect and recovery events |
 | Room participants, role, Team/Slot while in Room, ResumeToken and 30s reservation | `RoomLobby` via `RoomMembership`; configuration and lifecycle via their dedicated objects | Integration controllers translate Room events into Match/Character/Round/Spectator operations; snapshots project Room-owned state |
 | Match-local identity, frozen Team/Slot, current PeerId binding and permanent Forfeit | `MatchController` / `MatchRoster` | Room validates a resume claim; `RoomPlayerIntegrationController` requests a rebind after that claim succeeds |
-| Score, played-round count, role assignment and physical side rotation | `MatchRuntime` | Main reads results and asks Room to end the Match when the target score is reached |
-| Match-scoped wallets, personal reward accumulation, Team loss streaks and settlement records | `MatchEconomyRuntime`, owned by `MatchController` | Main supplies Host-confirmed action facts and settles only after MatchController accepts a RoundResult |
-| Owner-only wallet projection and local balance cache | `MatchEconomyNetwork` | Host sends the current balance only to the owning Player's current PeerId; no shared Room/Player snapshot carries wallet data |
-| Round phase/timer and MatchPlayerId-keyed elimination | `RoundController` / `RoundParticipantState` | Main asks for Character reset/release; Bomb mode can own ordered outcome calculation during an active Bomb Match |
+| Score, played-round count, role assignment and physical side rotation | `MatchRuntime` | `RoundResultHandler` applies accepted RoundResult data and asks Room to end the Match when the target score is reached |
+| Match-scoped wallets, personal reward accumulation, Team loss streaks and settlement records | `MatchEconomyRuntime`, owned by `MatchController` | `MatchKillRewardIntegration` and `BombEconomyIntegration` supply trusted action facts; `RoundResultHandler` settles only after Match accepts the RoundResult |
+| Owner-only wallet projection and local balance cache | `MatchEconomyNetwork` | `RoundResultHandler` asks the adapter to send the current balance only to the owning Player's current PeerId; no shared Room/Player snapshot carries wallet data |
+| Round phase/timer and MatchPlayerId-keyed elimination | `RoundController` / `RoundParticipantState` | `RoundIntegration` coordinates existing Character resets on Prepare; Room integration owns Character release; Bomb mode owns ordered objective outcome calculation during an active Bomb Match |
 | Character creation, registration, indexes, reset and release | `MatchCharacterManager` | `RoomMatchIntegrationController` requests Match start/end operations and `RoomPlayerIntegrationController` handles reconnect/Forfeit Character operations; other systems resolve Players through its Character indexes. On replicated OwnerPeerId rebind, it updates the PeerId index before emitting `CharacterChanged` so consumers can refresh against the new registry. |
 | Character HP/alive invariant | `CharacterState` | `CharacterHealthService` coordinates health use cases and projects through `CharacterHealth`; `CharacterRuntime` observes depletion to stop movement |
 | Character movement command buffering and stale-input timeout | `CharacterRuntime` | `CharacterSimulationAdapter` ticks it; `CharacterMovement` implements `ICharacterMotor` |
@@ -59,7 +59,15 @@ This is **not ECS**. Character is a `CharacterBody2D` composed from child Nodes 
 
 ### Composition and integration owners
 
-- **Main** is the application composition root. It resolves scene references, creates and disposes the Room integration controllers, routes unrelated Player intents and owns session/HUD workflows that still belong at the application level. It no longer implements Room-to-Match start/end, Player reconnect/Forfeit or spectator-target selection details.
+- **Main** is the application composition root and Node adapter. It resolves scene references, initializes scene-owned subsystems, constructs integration/UI controllers, wires direct event-to-owner connections, retains the stable spectator RPC endpoint and pairs _Ready with _ExitTree. Its direct wires include CharacterChanged → Room presentation/spectator refresh, PlayerCameraActiveChanged → LocalVisionAdapter.SetCameraObserver, and Character intents → their Movement/Combat/Inventory adapters. It does not own session lifecycle or Match/Bomb/UI workflows.
+- **SessionLifecycle** owns peer-disconnect, connection-loss and user-exit reactions, and executes Main's ordered reset action array with per-action failure isolation. Main explicitly supplies the 11-step order; only the RoomLobby action consumes the resume-token option.
+- **RoundIntegration** owns the Match-specific workflow around Round phases: begin the Economy Round on Host Combat, notify Bomb Mode of the phase, reset existing Characters on Prepare, then refresh elimination and spectator presentation.
+- **RoundResultHandler** owns the ordered workflow after RoundController commits a RoundResult: commit Match score, settle Economy exactly once, publish balances, log settlement/score and request Match end. It preserves fail-closed behavior if either commit or settlement fails.
+- **MatchEliminationIntegrationController** orders Bomb participant-unavailable notification before Round elimination, because Round elimination may synchronously resolve the Round.
+- **MatchKillRewardIntegration** maps authoritative Character-killed facts into the active Match Economy Round; Economy remains the balance/reward owner.
+- **BombComposition** initializes the scene-owned Bomb Mode and Bomb Network nodes, wires snapshot/Interact/drop events and owns `BombEconomyIntegration`. `BombEconomyIntegration` translates successful Plant/Defuse events into Economy actions.
+- **SessionUiController**, **MatchHudController** and **PauseMenuController** own Session controls, local HUD projection and local Escape-menu behavior respectively. They are C# helpers, not Godot Nodes; Main owns their lifetime.
+- **RoomPlayerIntegrationController**, **RoomMatchIntegrationController** and **RoomSpectatorIntegrationController** keep the existing Room boundary and continue to own reconnect/Forfeit, Match start/end and spectator workflows. Their public contracts are unchanged by the Main extraction.
 - **RoomLobby** is the Room scene facade and Host workflow coordinator. RoomMembership, RoomConfiguration and RoomLifecycle own canonical Room state/rules. RoomLobbyView owns the UI projection and user-intent subscriptions; RoomLobbyNetwork owns outgoing Room RPC dispatch and serialization. Inbound [Rpc] endpoint methods remain on RoomLobby to preserve the existing scene path and method names.
 - **RoomPlayerIntegrationController** owns Player peer-disconnect, resume and reservation-expiry workflows across Room membership, Match identity, Character, Combat/Bomb network state, Host visibility and Round owners.
 - **RoomMatchIntegrationController** bridges Room Match start/end/active lifecycle and Room resynchronization to Match, Character, Round, Bomb, Vision and feature-network owners.
@@ -95,30 +103,25 @@ The sketch is conceptual, not a universal runtime call graph. The specific subsy
 ### Cross-subsystem composition
 
 ```text
-Main (composition root)
-├── NetworkConnection
-├── RoomLobby : CanvasLayer
-│   ├── RoomLobbyView
-│   ├── RoomLobbyNetwork
-│   ├── RoomMembership
-│   ├── RoomConfiguration
-│   └── RoomLifecycle
-├── RoomPlayerIntegrationController
-├── RoomMatchIntegrationController
-├── RoomSpectatorIntegrationController
-├── MatchController
-│   ├── MatchRuntime + MatchRoster
-│   └── MatchEconomyRuntime
-├── RoundController
-│   └── GameState + RoundParticipantState + RoundTimer + ArenaState
-├── MatchCharacterManager
-├── CombatNetwork
-├── CharacterMovementNetwork
-├── CharacterInventoryNetwork
-├── MatchEconomyNetwork
-├── BombNetwork
-├── BombModeController
-└── LocalVisionAdapter + HostPlayerVisibilityCoordinator
+Main (application composition root)
+├── Scene-owned subsystem Nodes
+│   ├── NetworkConnection / RoomLobby
+│   ├── MatchController / RoundController / MatchCharacterManager
+│   ├── Combat / Movement / Inventory / Economy network adapters
+│   ├── BombModeController / BombNetwork
+│   └── LocalVisionAdapter / HostPlayerVisibilityCoordinator
+├── Room integration controllers (existing contracts)
+├── Match integration controllers
+│   ├── RoundIntegration
+│   ├── RoundResultHandler
+│   ├── MatchEliminationIntegrationController
+│   └── MatchKillRewardIntegration
+├── BombComposition
+│   └── BombEconomyIntegration
+└── UI controllers
+    ├── SessionUiController
+    ├── MatchHudController
+    └── PauseMenuController
 ```
 
 ### Character composition
@@ -161,9 +164,9 @@ MatchCharacterManager (Character lifetime and indexes)
 
 ### Player input, movement, Inventory and combat
 
-- Movement: PlayerInputAdapter → CharacterController event → MatchCharacterManager event forwarding → Main → CharacterMovementNetwork. Host validates sender/Character and sends a normalized command to CharacterRuntime; SimulationAdapter ticks the runtime and CharacterMovement applies the motor output. MultiplayerSynchronizer replicates authoritative transforms.
-- Inventory selection: local input produces a selected `InstanceId` intent. Main routes it to CharacterInventoryNetwork. Host validates match epoch, authenticated sender, alive/connected Player and current Inventory membership. `SelectedItemInstanceId` is replicated through the existing Player MultiplayerSynchronizer.
-- Combat: client sends shot ID and aim rotation, not a claimed weapon identity. CombatNetwork validates sender/request sequence/rate and asks the Host Player to resolve its currently selected Inventory firearm. `FirearmDefinition` supplies authored firing values; the selected `HitscanWeapon` instance owns runtime cooldown, spread RNG, raycast and hit resolution. Results/effects are replicated or presented.
+- Movement: PlayerInputAdapter → CharacterController event → MatchCharacterManager event forwarding → Main's direct method-group wiring → CharacterMovementNetwork. The adapter owns the connected-session guard and Host validates sender/Character before sending a normalized command to CharacterRuntime; SimulationAdapter ticks the runtime and CharacterMovement applies the motor output. MultiplayerSynchronizer replicates authoritative transforms.
+- Inventory selection: local input produces a selected `InstanceId` intent. Main wires the event directly to CharacterInventoryNetwork; the adapter owns connected-session/Match admission, and Host validates match epoch, authenticated sender, alive/connected Player and current Inventory membership. `SelectedItemInstanceId` is replicated through the existing Player MultiplayerSynchronizer.
+- Combat: Main wires local shot/melee intents directly to CombatNetwork's named local-request methods. CombatNetwork owns the connected-session/Match admission guard, request sequence/rate validation and RPC routing. Client sends shot ID and aim rotation, not a claimed weapon identity; Host resolves its currently selected Inventory firearm. `FirearmDefinition` supplies authored firing values; the selected `HitscanWeapon` instance owns runtime cooldown, spread RNG, raycast and hit resolution. Results/effects are replicated or presented.
 - Melee (stacked weapon-content candidate): Client sends attack ID and aim rotation only. CombatNetwork authenticates the peer; CharacterController returns selected melee InstanceId, Host origin and result together; `CharacterMeleeActions` resolves the selected `IMeleeAction`; `MeleeWeaponRuntime` sweeps `ShapeCast2D`, stops at the nearest collider and submits damage through `IDamageable`. Test-only E2E verifies hit attribution, wall blocking and out-of-range rejection; production Dagger uses a separately authored provisional profile.
 - CharacterState does not know PeerId, Room, Match, InputMap or Godot. Do not push those concerns inward to make an interaction shortcut.
 
@@ -200,7 +203,8 @@ These are complexity indicators, not automatic extraction requests:
 | Area | Current concentration | Safe next question |
 |---|---|---|
 | RoomLobby | Host request/validation workflows, pending reconnect handoff and snapshot coordination remain in the facade; UI and outgoing Network work are separated | Is any remaining workflow a distinct lifecycle/change reason, or is the facade now an acceptable Room coordinator? |
-| Main | Composition, unrelated Player routing, session lifecycle, HUD/menu and Vision wiring remain | Which remaining workflow has an independently verifiable owner, rather than just a long handler? |
+| Main | Scene composition, subsystem initialization, direct event-to-owner wiring, stable RPC endpoint and _ExitTree pairing | Does Main only compose/lifetime systems and adapt Node callbacks? |
+| SessionLifecycle | Ordered reset of the 11 session owners; peer disconnect, connection loss and user-requested exit | Are Main's action order, failure isolation and Room resume-token preservation explicit and tested? |
 | Room integration | Three explicit controllers bridge Player reconnect/Forfeit, Match lifecycle and Spectator camera/visibility | Keep their contracts narrow; do not merge them into a generic GameSession/EventBus or split them further without new evidence |
 | BombModeController | Host adapter, map/actor fact collection, objective/runtime tick and snapshot projection; `BombInteractionInputBuffer` owns held timestamps | Keep remaining integration cohesive; do not add another coordinator or split the adapter by line count. |
 | HostPlayerVisibilityCoordinator | Per-recipient visibility calculation and replication presentation | Profile only after realistic 2v2/four-player evidence; do not optimize from line count. |
@@ -211,7 +215,7 @@ The current Room refactor preserves:
 - RoomMembership, RoomConfiguration, RoomLifecycle, ResumeToken and reconnect behavior.
 - Existing UI behavior; it does not bundle the #60 redesign.
 
-Main remains the composition root. Do not split every Main event handler into a new orchestrator. The Interact heartbeat state seam is now extracted; keep remaining Bomb adapter responsibilities cohesive unless a separate lifecycle or acceptance need is evidenced.
+Main remains the composition root and Node adapter. Match phase/result/elimination/reward workflows have explicit owners; BombComposition owns Bomb wiring; SessionLifecycle owns ordered reset and session-exit workflows. The three Room integration APIs remain unchanged. Direct Character intent subscriptions stay one-hop to Movement, Combat, Inventory and LocalVision adapters. Do not add a generic session facade, registry, dependency bag or extra controller for a one-line forwarding call.
 
 ## 7. Known verification boundaries
 
@@ -232,7 +236,7 @@ Keep these acceptance gaps open in their relevant Issues. CI/build is not manual
 - `MatchController` creates `MatchEconomyRuntime` only when a candidate MatchRoster is successfully committed. Each MatchPlayerId receives an independent $800 wallet. The runtime is not attached to CharacterController or Character and is cleared by EndMatch/ResetSession.
 - `MatchEconomyRuntime` owns balances, pending personal rewards, Team loss streaks and settled Round identities. It does not own Match score, Round phase, Combat, Bomb, Inventory or UI.
 - `RoundController.GetPayoutEligibleMatchPlayerIds()` supplies the active Round's non-Forfeited participant identities. Economy does not blindly pay the full MatchRoster. A valid disconnected reservation remains a participant; terminal Forfeit removes payout eligibility.
-- `CombatNetwork` resolves the authenticated shooter to MatchPlayerId on the Host and passes that identity into the selected authoritative item. `HitscanWeapon` supplies its actual `FirearmDefinition.ItemId` in `DamageInfo`. `CharacterController` forwards lethal damage context before elimination; `MatchCharacterManager` maps the victim back to MatchPlayerId and Main records the reward against the active Round.
-- `BombObjectiveRuntime` captures the successful Plant/Defuse actor before clearing carrier/interactor state. `BombModeController` forwards that action identity; Main records the approved reward against the active Round.
-- Main calls `MatchController.RecordRoundResult(result)` first. Only an accepted result is passed with the RoundController participant list to Economy settlement. Duplicate result/action events and events after the active Round are rejected.
+- `CombatNetwork` resolves the authenticated shooter to MatchPlayerId on the Host and passes that identity into the selected authoritative item. `HitscanWeapon` supplies its actual `FirearmDefinition.ItemId` in `DamageInfo`. `CharacterController` forwards lethal damage context before elimination; `MatchCharacterManager` maps the victim back to MatchPlayerId and `MatchKillRewardIntegration` records the reward against the active Round.
+- `BombObjectiveRuntime` captures the successful Plant/Defuse actor before clearing carrier/interactor state. `BombModeController` forwards that action identity; `BombEconomyIntegration` maps it to the approved reward against the active Round. `BombComposition` owns the Snapshot, Interact, Drop and Bomb Economy event wiring.
+- Main begins the Economy Round and coordinates Bomb phase/Character Prepare through `RoundIntegration`. After `RoundController` commits a RoundResult, `RoundResultHandler` calls `MatchController.RecordRoundResult(result)` first. Only an accepted result is passed with the RoundController participant list to Economy settlement. Duplicate result/action events and events after the active Round are rejected.
 - `MatchEconomyNetwork` is a separate scene-level network adapter. It uses reliable Authority RPCs and `RpcId` to send each balance only to the owning current PeerId. Wallets are never placed in RoomSnapshot, Player MultiplayerSynchronizer state or a broadcast economy snapshot. A Match epoch rejects stale balance updates; reconnect republishes the same MatchPlayer wallet after PeerId rebinding.

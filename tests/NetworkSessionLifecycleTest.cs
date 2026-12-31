@@ -43,6 +43,7 @@ public partial class NetworkSessionLifecycleTest : Node
             AddChild(main);
             Main mainController = main as Main
                 ?? throw new InvalidOperationException("Main scene root is not a Main controller.");
+            AssertMainCompositionBoundary(mainController);
 
             NetworkConnection networkConnection = main.GetNode<NetworkConnection>("NetworkConnection");
             PanelContainer sessionPanel = main.GetNode<PanelContainer>("CanvasLayer/SessionPanel");
@@ -84,6 +85,9 @@ public partial class NetworkSessionLifecycleTest : Node
                 "CanvasLayer/SessionPanel/Layout/DisconnectButton");
             Label status = main.GetNode<Label>(
                 "CanvasLayer/SessionPanel/Layout/SessionStatus");
+            AssertSessionLifecycleMethods(mainController, status);
+            AssertSessionExitRequested(mainController, expectedPreserveResumeToken: false);
+
             Node spawnedCharacters = main.GetNode<Node>("TestArena/SpawnedCharacters");
             GameState gameState = main.GetNode<GameState>("GameState");
             RoundController roundController = main.GetNode<RoundController>("RoundController");
@@ -673,6 +677,10 @@ public partial class NetworkSessionLifecycleTest : Node
                 throw new InvalidOperationException(
                     "Could not start a Match before testing Main scene exit.");
             }
+
+            Main exitMainController = exitMain as Main
+                ?? throw new InvalidOperationException("Exit test scene root is not a Main controller.");
+            AssertSessionExitRequested(exitMainController, expectedPreserveResumeToken: true);
 
             RoomLobby exitRoomLobby = exitMain.GetNode<RoomLobby>("RoomLobby");
             int roomResetNotifications = 0;
@@ -2073,6 +2081,195 @@ public partial class NetworkSessionLifecycleTest : Node
         }
     }
 
+    private static void AssertMainCompositionBoundary(Main main)
+    {
+        HashSet<string> allowedMethods = new(StringComparer.Ordinal)
+        {
+            // Main-owned composition and required Node adapter methods.
+            "_Ready",
+            "_ExitTree",
+            "_UnhandledInput",
+            "RequestSpectatorTarget",
+
+            // Godot C# source-generated interop methods; these are not application workflows.
+            "GetGodotMethodList",
+            "InvokeGodotClassMethod",
+            "HasGodotClassMethod",
+            "SetGodotClassPropertyValue",
+            "GetGodotClassPropertyValue",
+            "GetGodotPropertyList",
+            "SaveGodotObjectData",
+            "RestoreGodotObjectData"
+        };
+
+        MethodInfo[] unexpectedMethods = typeof(Main)
+            .GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public
+                | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+            .Where(method => !method.IsSpecialName && !allowedMethods.Contains(method.Name))
+            .ToArray();
+
+        if (unexpectedMethods.Length > 0)
+        {
+            string names = string.Join(", ", unexpectedMethods.Select(method => method.Name));
+            throw new InvalidOperationException(
+                $"Main must remain a composition root and Node adapter; unexpected declared methods: {names}.");
+        }
+    }
+
+    private static void AssertSessionLifecycleMethods(Main main, Label status)
+    {
+        AssertProductionResetActionOrder(main);
+
+        List<(string Operation, bool PreserveResumeToken)> calls = new();
+        SessionLifecycle lifecycle = CreateSessionLifecycleProbe(main, calls);
+
+        lifecycle.Attach();
+        lifecycle.Attach();
+        lifecycle.Dispose();
+        lifecycle.Dispose();
+
+        lifecycle.ResetSession(preserveResumeToken: false);
+        AssertResetActionCalls(calls, preserveResumeToken: false);
+
+        calls.Clear();
+        string previousStatus = status.Text;
+        const string connectionLostReason = "Test connection lost.";
+        lifecycle.HandleConnectionLost(connectionLostReason);
+        AssertResetActionCalls(calls, preserveResumeToken: true);
+        if (status.Text != connectionLostReason)
+        {
+            throw new InvalidOperationException(
+                "HandleConnectionLost did not publish the connection-loss reason after reset.");
+        }
+
+        SessionUiController sessionUi = GetMainField<SessionUiController>(main, "_sessionUiController");
+        sessionUi.SetStatus(previousStatus);
+        lifecycle.Dispose();
+    }
+
+    private static void AssertProductionResetActionOrder(Main main)
+    {
+        SessionLifecycle lifecycle = GetMainField<SessionLifecycle>(main, "_sessionLifecycle");
+        FieldInfo resetActionsField = typeof(SessionLifecycle).GetField(
+            "_resetActions",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Could not inspect the Main session reset action array.");
+        (string Operation, Action<bool> Reset)[] resetActions =
+            ((string Operation, Action<bool> Reset)[])(resetActionsField.GetValue(lifecycle)
+                ?? throw new InvalidOperationException("Session reset action array was not initialized."));
+
+        string[] expectedOrder =
+        {
+            nameof(BombModeController),
+            nameof(BombNetwork),
+            nameof(CharacterInventoryNetwork),
+            nameof(MatchEconomyNetwork),
+            nameof(HostPlayerVisibilityCoordinator),
+            nameof(LocalVisionAdapter),
+            nameof(MatchCharacterManager),
+            nameof(RoomLobby),
+            nameof(RoundController),
+            nameof(CombatNetwork),
+            nameof(MatchController)
+        };
+        if (!resetActions.Select(action => action.Operation).SequenceEqual(expectedOrder))
+        {
+            throw new InvalidOperationException(
+                "Main's session reset action array changed its documented 11-owner teardown order.");
+        }
+    }
+
+    private static void AssertSessionExitRequested(
+        Main main,
+        bool expectedPreserveResumeToken)
+    {
+        List<(string Operation, bool PreserveResumeToken)> calls = new();
+        SessionLifecycle lifecycle = CreateSessionLifecycleProbe(main, calls);
+        RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
+        if (roomLobby.IsMatchActive != expectedPreserveResumeToken)
+        {
+            throw new InvalidOperationException(
+                $"Exit test expected IsMatchActive={expectedPreserveResumeToken}, got {roomLobby.IsMatchActive}.");
+        }
+
+        lifecycle.HandleExitRequested();
+        AssertResetActionCalls(calls, expectedPreserveResumeToken);
+
+        NetworkConnection network = main.GetNode<NetworkConnection>("NetworkConnection");
+        ColorRect backdrop = main.GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");
+        PanelContainer escapeMenu = main.GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
+        LineEdit addressInput = main.GetNode<LineEdit>("CanvasLayer/SessionPanel/Layout/AddressInput");
+        Label status = main.GetNode<Label>("CanvasLayer/SessionPanel/Layout/SessionStatus");
+        if (network.State != NetworkConnection.ConnectionState.Disconnected
+            || backdrop.Visible
+            || escapeMenu.Visible
+            || addressInput.Visible
+            || status.Text != "Disconnected.")
+        {
+            throw new InvalidOperationException(
+                "HandleExitRequested did not close the local UI, disconnect transport and publish Disconnected status.");
+        }
+
+        lifecycle.Dispose();
+    }
+
+    private static SessionLifecycle CreateSessionLifecycleProbe(
+        Main main,
+        List<(string Operation, bool PreserveResumeToken)> calls)
+    {
+        (string Operation, Action<bool> Reset)[] resetActions =
+        {
+            ("First reset", preserve => calls.Add(("First reset", preserve))),
+            ("Injected reset failure", preserve =>
+            {
+                calls.Add(("Injected reset failure", preserve));
+                throw new InvalidOperationException("Expected test-only reset failure.");
+            }),
+            ("Final reset", preserve => calls.Add(("Final reset", preserve)))
+        };
+
+        return new SessionLifecycle(
+            resetActions,
+            main.GetNode<NetworkConnection>("NetworkConnection"),
+            GetMainField<RoomPlayerIntegrationController>(main, "_roomPlayerIntegration"),
+            GetMainField<SessionUiController>(main, "_sessionUiController"),
+            GetMainField<PauseMenuController>(main, "_pauseMenuController"),
+            main.GetNode<RoomLobby>("RoomLobby"));
+    }
+
+    private static T GetMainField<T>(Main main, string fieldName)
+        where T : class
+    {
+        FieldInfo field = typeof(Main).GetField(
+            fieldName,
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException($"Could not locate Main field '{fieldName}'.");
+        return (T)(field.GetValue(main)
+            ?? throw new InvalidOperationException($"Main field '{fieldName}' was not initialized."));
+    }
+
+    private static void AssertResetActionCalls(
+        List<(string Operation, bool PreserveResumeToken)> calls,
+        bool preserveResumeToken)
+    {
+        string[] expectedOrder = { "First reset", "Injected reset failure", "Final reset" };
+        if (calls.Count != expectedOrder.Length)
+        {
+            throw new InvalidOperationException(
+                $"Expected all {expectedOrder.Length} reset actions to run despite failure, got {calls.Count}.");
+        }
+
+        for (int index = 0; index < expectedOrder.Length; index++)
+        {
+            if (calls[index].Operation != expectedOrder[index]
+                || calls[index].PreserveResumeToken != preserveResumeToken)
+            {
+                throw new InvalidOperationException(
+                    $"Reset action {index} had unexpected order or resume-token flag.");
+            }
+        }
+    }
+
     private static void AssertCombatPeerStateCleanup(Node main)
     {
         const int disconnectedPeerId = 900001;
@@ -2091,16 +2288,19 @@ public partial class NetworkSessionLifecycleTest : Node
         shotIds[disconnectedPeerId] = 42;
         requestTimes[disconnectedPeerId] = 123.0;
 
-        MethodInfo disconnectHandler = typeof(Main).GetMethod(
-            "OnPeerDisconnected",
+        FieldInfo lifecycleField = typeof(Main).GetField(
+            "_sessionLifecycle",
             BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Could not locate Main's peer-disconnect handler.");
-        disconnectHandler.Invoke(main, new object[] { (long)disconnectedPeerId });
+            ?? throw new InvalidOperationException("Could not locate Main's SessionLifecycle.");
+        SessionLifecycle lifecycle =
+            (SessionLifecycle)(lifecycleField.GetValue(main)
+                ?? throw new InvalidOperationException("SessionLifecycle was not initialized."));
+        lifecycle.HandlePeerDisconnected(disconnectedPeerId);
 
         if (shotIds.ContainsKey(disconnectedPeerId) || requestTimes.ContainsKey(disconnectedPeerId))
         {
             throw new InvalidOperationException(
-                "Main did not clear CombatNetwork's per-peer anti-replay/rate-limit state on disconnect.");
+                "SessionLifecycle did not clear CombatNetwork's per-peer anti-replay/rate-limit state on disconnect.");
         }
     }
 

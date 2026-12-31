@@ -100,6 +100,14 @@ public partial class LocalVisionAdapter : Node
     }
 
     /// <summary>
+    /// Resolves a Character camera-change event into the observer contract.
+    /// </summary>
+    public void SetCameraObserver(CharacterController character, bool isActive)
+    {
+        SetObserver(character.Aim, character, isActive);
+    }
+
+    /// <summary>
     /// Selects or releases the observer when a Player camera becomes active/inactive.
     /// A stale deactivation from another Player cannot clear the currently selected observer.
     /// </summary>

@@ -8,6 +8,7 @@ using Godot;
 public partial class CombatNetwork : Node
 {
     private const double MinimumRequestIntervalSeconds = 0.05;
+    private NetworkConnection? _networkConnection;
     private Func<int, CharacterController?>? _resolveCharacter;
     private Func<CharacterController, int?>? _resolveMatchPlayerId;
     private bool _sessionActive;
@@ -17,9 +18,11 @@ public partial class CombatNetwork : Node
 
 
     public void Initialize(
+        NetworkConnection networkConnection,
         Func<int, CharacterController?> resolvePlayer,
         Func<CharacterController, int?> resolveMatchPlayerId)
     {
+        _networkConnection = networkConnection ?? throw new ArgumentNullException(nameof(networkConnection));
         _resolveCharacter = resolvePlayer ?? throw new ArgumentNullException(nameof(resolvePlayer));
         _resolveMatchPlayerId = resolveMatchPlayerId ?? throw new ArgumentNullException(nameof(resolveMatchPlayerId));
     }
@@ -77,6 +80,40 @@ public partial class CombatNetwork : Node
 
         RpcId(1, MethodName.SubmitMeleeAttackRequest, attackId, aimRotation);
         return null;
+    }
+
+    /// <summary>
+    /// Handles a local shot request. Rejected local predictions are cleared here;
+    /// a null result from SubmitShot on Client is an accepted asynchronous submission.
+    /// </summary>
+    public void HandleLocalShotRequest(CharacterController character, long shotId, float aimRotation)
+    {
+        if (_networkConnection?.IsConnectionEstablished != true
+            || !_networkConnection.HasPeer
+            || !_sessionActive)
+        {
+            character.RejectShot(shotId);
+            return;
+        }
+
+        SubmitShot(character, shotId, aimRotation);
+    }
+
+    /// <summary>
+    /// Handles a local melee request. Rejected local predictions are cleared here;
+    /// a null result from SubmitMeleeAttack on Client is an accepted asynchronous submission.
+    /// </summary>
+    public void HandleLocalMeleeAttackRequest(CharacterController character, long attackId, float aimRotation)
+    {
+        if (_networkConnection?.IsConnectionEstablished != true
+            || !_networkConnection.HasPeer
+            || !_sessionActive)
+        {
+            character.RejectMeleeAttack(attackId);
+            return;
+        }
+
+        SubmitMeleeAttack(character, attackId, aimRotation);
     }
 
     public void SetSessionActive(bool active)
