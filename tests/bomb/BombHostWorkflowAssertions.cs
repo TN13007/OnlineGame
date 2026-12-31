@@ -190,7 +190,7 @@ public static class BombHostWorkflowAssertions
 
             Require(originalCarrier.Inventory.TrySelectItem(CharacterInventory.BombInstanceId),
                 "Host could not select the carried objective Bomb.");
-            Require(round.TryDropBomb(1),
+            Require(bomb.TryDropBomb(1),
                 "Host drop request was rejected for the valid carrier.");
             Require(!originalCarrier.Inventory.HasBombItem
                 && originalCarrier.Inventory.UsedSlots == 2
