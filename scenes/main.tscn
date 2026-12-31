@@ -83,7 +83,7 @@ script = ExtResource("9_match_controller")
 [node name="BombNetwork" type="Node" parent="."]
 script = ExtResource("12_bomb_network")
 
-[node name="BombMode" type="Node" parent="RoundController"]
+[node name="Mode" type="Node" parent="RoundController"]
 script = ExtResource("13_bomb_mode")
 
 [node name="CharacterInventoryNetwork" type="Node" parent="."]
