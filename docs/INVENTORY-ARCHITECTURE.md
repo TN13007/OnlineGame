@@ -18,7 +18,7 @@ Inventory does **not** define what an item does, own Match identity or money, de
 | Carried entry membership, quantity, selection and slot count | `CharacterInventory` | Canonical owner |
 | Stable Match participant identity and Team/Slot | `MatchRoster` / `MatchController` | Does not own or store it as Inventory identity |
 | Wallet and purchase eligibility | Match Economy + Shop use case (Shop planned) | Purchase caller must coordinate with Inventory; Inventory only enforces capacity/membership |
-| Objective Bomb carrier and objective state | `BombObjectiveRuntime` | Holds a virtual Bomb entry as a projection |
+| Objective Bomb carrier and objective state | `BombEntity` owned by the Round-owned `BombMode` | CharacterInventory holds a virtual Bomb entry as a one-way projection |
 | Firearm dropped/pickup world lifetime | Not integrated; planned in Issue #89 | Future transfer must update Inventory and world item state together |
 | Utility projectile/effect lifetime | Not integrated; planned in Issues #90–#93 | Consumes carried quantity after Host accepts use |
 | HUD text | `Main` displays; `CharacterInventory.GetHudText()` currently formats it | Current implementation leaks a view-formatting responsibility into Inventory |
@@ -65,9 +65,10 @@ CharacterController
 ├── Health / Movement / ControlBinding / Presentation / LocalView
 └── MultiplayerSynchronizer
 
-BombModeController
-├── BombObjectiveRuntime (canonical objective state)
-└── BombWorldObject (world collision and presentation)
+RoundController
+└── BombMode (Round-owned runtime)
+    ├── BombEntity (canonical objective state and clocks)
+    └── BombWorldObject (world collision and presentation)
 ```
 
 This tree exposes two structural qualifications:
@@ -86,7 +87,7 @@ The Player scene starts with Pistol and permanent Dagger. Firearm wrapper scenes
 | Melee action (PR #111 candidate) | `MeleeWeaponRuntime` plus `CharacterMeleeActions` | Runtime owns melee mechanics; CharacterMeleeActions owns selected-melee routing and attack correlation | Inventory membership or Match ownership |
 | Inventory scene/container | `CharacterInventory : Node2D` and its `ItemRuntimes` child | Node composition and the current parent path for carried runtime Nodes (currently firearm instances in the main baseline) | Generic world pickup/drop transfer |
 | Actor spatial capability | `CharacterAim` under `AimOrigin` | Shot origin/direction from the Player transform | Inventory membership, despite its current scene-tree parent |
-| Objective projection | `BombModeController` adds/removes a virtual Bomb entry from authoritative snapshots | Keeps the carried slot display aligned with the Bomb owner | Canonical Bomb carrier/phase/progress |
+| Objective projection | `BombMode` applies Round-owned BombEntity snapshots to CharacterInventory | Keeps the carried slot display aligned with the Entity carrier | Canonical Bomb carrier/phase/progress |
 | World object | `BombWorldObject` | Bomb Area2D interaction surface and visual/world projection | Inventory membership or objective eligibility rules |
 | HUD presentation | `CharacterInventory.GetHudText()` called by `Main` | Current formatted string for the local Inventory bar | A reusable structured Inventory snapshot or authoritative gameplay state |
 
@@ -126,12 +127,13 @@ The Host-side `CharacterInventoryNetwork` checks active Match epoch, authenticat
 
 ### Bomb projection
 
-1. `BombObjectiveRuntime` owns the canonical carrier MatchPlayerId and objective transitions.
-2. `BombModeController` resolves the carrier and projects the Bomb entry into that Player Inventory from Host snapshots.
-3. The entry consumes one of the four shared slots. Bomb pickup is rejected when the Player has no free slot.
-4. Dropping, planting, defusing or Round cleanup removes the virtual entry when the objective snapshot says the Player no longer carries it.
+1. `RoundController` owns the `BombMode` child and advances it during Combat.
+2. `BombEntity` owns the canonical carrier MatchPlayerId and objective transitions; it emits committed events directly to RoundController.
+3. BombMode projects the Entity carrier into that Player's Inventory from Host snapshots.
+4. The entry consumes one of the four shared slots. Bomb pickup is rejected when the Player has no free slot.
+5. Dropping, planting, defusing or Round cleanup removes the virtual entry when the Entity no longer reports a carrier.
 
-Inventory cannot independently grant or transfer Bomb ownership. `BombWorldObject` and `BombObjectiveRuntime` retain their separate world and rules responsibilities.
+Inventory cannot independently grant or transfer Bomb ownership. BombEntity owns objective state; BombWorldObject owns physical/presentation concerns; BombMode performs eligibility and projection.
 
 ### HUD
 
