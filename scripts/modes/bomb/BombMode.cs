@@ -316,6 +316,7 @@ public partial class BombMode : Node
 
     public void EndRound()
     {
+        bool hadActiveRound = _roundActive || _entity is not null;
         _roundActive = false;
         ClearInteractionStates();
         if (_entity is not null)
@@ -330,7 +331,10 @@ public partial class BombMode : Node
         BombModeSnapshot inactive = BombModeSnapshot.Inactive(_roundIndex);
         _worldObject?.ApplySnapshot(inactive);
         ClearAllBombItems();
-        SnapshotReady?.Invoke(inactive);
+        if (hadActiveRound)
+        {
+            SnapshotReady?.Invoke(inactive);
+        }
     }
 
     public void ResetSession()
