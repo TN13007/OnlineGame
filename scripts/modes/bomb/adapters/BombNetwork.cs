@@ -6,7 +6,7 @@ using Godot;
 /// Network boundary for Bomb input and presentation snapshots.
 /// Clients send only held/released intent; Host resolves Player identity and all world facts.
 /// </summary>
-public partial class BombNetwork : Node
+public partial class BombNetwork : Node, ISessionResettable
 {
     private const int ServerPeerId = 1;
     private const ulong MinimumInteractPacketIntervalMilliseconds = 15;

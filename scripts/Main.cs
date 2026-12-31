@@ -41,6 +41,7 @@ public partial class Main : Node2D
     private SessionUiController _sessionUiController = null!;
     private MatchHudController _matchHudController = null!;
     private PauseMenuController _pauseMenuController = null!;
+    private SessionLifecycleCoordinator _sessionLifecycleCoordinator = null!;
 
     public override void _Ready()
     {
@@ -266,8 +267,6 @@ public partial class Main : Node2D
             joinButton,
             disconnectButton,
             joinRoleOption);
-        _sessionUiController.DisconnectRequested += OnSessionExitRequested;
-
         _matchHudController = new MatchHudController(
             _roomLobby,
             _characterManager,
@@ -291,12 +290,31 @@ public partial class Main : Node2D
             nextSpectatorMenuButton,
             endMatchButton,
             leaveRoomButton);
-        _pauseMenuController.LeaveRoomRequested += OnSessionExitRequested;
+        _sessionLifecycleCoordinator = new SessionLifecycleCoordinator(
+            new ISessionResettable[]
+            {
+                _bombModeController,
+                _bombNetwork,
+                _inventoryNetwork,
+                _matchEconomyNetwork,
+                _hostPlayerVisibility,
+                _localVisionAdapter,
+                _characterManager,
+                _roomLobby,
+                _roundController,
+                _combatNetwork,
+                _matchController
+            },
+            _networkConnection,
+            _roomPlayerIntegration,
+            _sessionUiController,
+            _pauseMenuController,
+            _roomLobby);
 
         // Direct, one-hop composition wiring for requests handled by their owning adapters.
         _characterManager.CharacterChanged += _roomLobby.RefreshPresentation;
         _characterManager.CharacterChanged += _roomSpectatorIntegration.Refresh;
-        _characterManager.PlayerCameraActiveChanged += OnPlayerCameraActiveChanged;
+        _characterManager.PlayerCameraActiveChanged += _localVisionAdapter.SetObserverFromCameraChange;
         _characterManager.PlayerInputUpdated += _movementNetwork.SubmitInput;
         _characterManager.PlayerShotRequested += _combatNetwork.HandleLocalShotRequest;
         _characterManager.PlayerMeleeAttackRequested += _combatNetwork.HandleLocalMeleeAttackRequest;
@@ -305,8 +323,7 @@ public partial class Main : Node2D
         _roomLobby.MatchActiveChanged += _roomSpectatorIntegration.SetMatchActive;
         _roomLobby.RoomChanged += _roomMatchIntegration.HandleRoomChanged;
         _roomLobby.RoomChanged += _roomSpectatorIntegration.Refresh;
-        _networkConnection.PeerDisconnected += OnPeerDisconnected;
-        _networkConnection.ConnectionLost += OnConnectionLost;
+        _sessionLifecycleCoordinator.Attach();
 
         // Attach UI listeners after direct Character/Room wiring so event order matches
         // the former Main workflow: Room/spectator refresh, Session status, HUD, then pause input.
@@ -332,7 +349,7 @@ public partial class Main : Node2D
                 _characterManager.CharacterChanged -= _roomSpectatorIntegration.Refresh;
             }
 
-            _characterManager.PlayerCameraActiveChanged -= OnPlayerCameraActiveChanged;
+            _characterManager.PlayerCameraActiveChanged -= _localVisionAdapter.SetObserverFromCameraChange;
             if (_movementNetwork is not null)
             {
                 _characterManager.PlayerInputUpdated -= _movementNetwork.SubmitInput;
@@ -364,23 +381,9 @@ public partial class Main : Node2D
             }
         }
 
-        if (_networkConnection is not null)
-        {
-            _networkConnection.PeerDisconnected -= OnPeerDisconnected;
-            _networkConnection.ConnectionLost -= OnConnectionLost;
-        }
-
-        if (_sessionUiController is not null)
-        {
-            _sessionUiController.DisconnectRequested -= OnSessionExitRequested;
-            _sessionUiController.Dispose();
-        }
-
-        if (_pauseMenuController is not null)
-        {
-            _pauseMenuController.LeaveRoomRequested -= OnSessionExitRequested;
-            _pauseMenuController.Dispose();
-        }
+        _sessionLifecycleCoordinator?.Dispose();
+        _sessionUiController?.Dispose();
+        _pauseMenuController?.Dispose();
 
         _matchHudController?.Dispose();
         _matchKillRewardIntegration?.Dispose();
@@ -392,7 +395,7 @@ public partial class Main : Node2D
         _roomMatchIntegration?.Dispose();
         _roomPlayerIntegration?.Dispose();
 
-        ResetLocalSession();
+        _sessionLifecycleCoordinator?.ResetSession();
         _networkConnection?.Disconnect();
     }
 
@@ -415,63 +418,4 @@ public partial class Main : Node2D
             targetPeerId);
     }
 
-    private void OnPlayerCameraActiveChanged(CharacterController character, bool isActive)
-    {
-        _localVisionAdapter.SetObserver(character.Aim, character, isActive);
-    }
-
-    private void OnPeerDisconnected(long peerId)
-    {
-        _roomPlayerIntegration.HandlePeerDisconnected((int)peerId);
-        _sessionUiController.RefreshSessionStatus();
-    }
-
-    private void OnConnectionLost(string reason)
-    {
-        ResetLocalSession(preserveResumeToken: true);
-        _sessionUiController?.SetStatus(reason);
-    }
-
-    private void OnSessionExitRequested()
-    {
-        CloseSession("Disconnected.");
-    }
-
-    private void CloseSession(string status)
-    {
-        _pauseMenuController?.CloseMenu();
-        _sessionUiController?.CloseJoinForm();
-        ResetLocalSession(preserveResumeToken: _roomLobby.IsMatchActive);
-        _networkConnection.Disconnect();
-        _sessionUiController?.RefreshSessionControls();
-        _sessionUiController?.SetStatus(status);
-    }
-
-    private void ResetLocalSession(bool preserveResumeToken = false)
-    {
-        RunCleanupStep("BombModeController.ResetSession", () => _bombModeController?.ResetSession());
-        RunCleanupStep("BombNetwork.ResetSession", () => _bombNetwork?.ResetSession());
-        RunCleanupStep("CharacterInventoryNetwork.ResetSession", () => _inventoryNetwork?.ResetSession());
-        RunCleanupStep("MatchEconomyNetwork.ResetSession", () => _matchEconomyNetwork?.ResetSession());
-        RunCleanupStep("HostPlayerVisibilityCoordinator.Clear", () => _hostPlayerVisibility?.Clear());
-        RunCleanupStep("LocalVisionAdapter.ClearObserver", () => _localVisionAdapter?.ClearObserver());
-        RunCleanupStep("MatchCharacterManager.ReleaseAllCharacters", () => _characterManager?.ReleaseAllCharacters());
-        RunCleanupStep("RoomLobby.ResetSession", () => _roomLobby?.ResetSession(preserveResumeToken));
-        RunCleanupStep("RoundController.ResetSession", () => _roundController?.ResetSession());
-        RunCleanupStep("CombatNetwork.ResetSession", () => _combatNetwork?.ResetSession());
-        RunCleanupStep("MatchController.ResetSession", () => _matchController?.ResetSession());
-    }
-
-    private static void RunCleanupStep(string operation, Action cleanup)
-    {
-        try
-        {
-            cleanup();
-        }
-        catch (Exception exception)
-        {
-            GD.PushWarning(
-                $"Session cleanup step '{operation}' failed; continuing teardown. {exception}");
-        }
-    }
 }

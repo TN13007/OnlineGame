@@ -7,7 +7,7 @@ using Timer = Godot.Timer;
 /// Coordinates round phase, timers and its low-level outcome, reset and arena systems.
 /// GameState remains the shared read-only snapshot consumed by other systems.
 /// </summary>
-public partial class RoundController : Node
+public partial class RoundController : Node, ISessionResettable
 {
     [Export(PropertyHint.Range, "0.1,60,0.1")]
     public double PrepareDurationSeconds { get; set; } = 20.0;

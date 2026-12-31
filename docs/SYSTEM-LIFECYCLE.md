@@ -104,7 +104,8 @@ This section records the integrated ownership boundaries. Main composes feature 
 
 | Lifetime / responsibility | Owner | Created / registered | Released / unregistered |
 |---|---|---|---|
-| Main application composition | `Main` scene instance | Resolves scene references, constructs/attaches Room integration controllers, connects unrelated Player/UI/session events and supplies scene references | Disposes Room integration controllers before owner teardown, unsubscribes its own events and asks each owner to reset; does not free Character nodes directly |
+| Main application composition | `Main` scene instance | Resolves scene references, constructs/attaches subsystem and integration controllers, wires direct event-to-owner subscriptions and supplies scene references | Detaches direct wires, disposes coordinators/integrations and delegates session reset; does not own reset order or free Character nodes directly |
+| Session lifecycle | `SessionLifecycleCoordinator` | Attaches to peer-disconnect, connection-loss, Session exit and Pause leave events | Disposes those event subscriptions; resets the ordered 11 owners with per-owner failure isolation; applies the Room-only resume-token option |
 | Network connection | `NetworkConnection` child | ENet peer, MultiplayerAPI attachment, connection state, signal subscriptions and retry timers | Disconnect / `_ExitTree` stops timers, detaches and closes the peer |
 | Room membership and reservation | `RoomLobby` via `RoomMembership` | Room participants, ResumeToken, PeerId membership and 30-second reservation | Room leave, reservation expiry or session reset; never touches CharacterController |
 | Room Lobby presentation | `RoomLobbyView`, owned by `RoomLobby` | Binds the existing controls, creates LobbySlot widgets, subscribes button/drag handlers and renders RoomLobbyViewState | `RoomLobby._ExitTree` detaches facade events; View.Dispose unsubscribes controls/slots |
@@ -142,15 +143,15 @@ This section records the integrated ownership boundaries. Main composes feature 
 
 ### Disconnect scopes
 
-- **One remote peer disconnects on the Host:** NetworkConnection emits `PeerDisconnected`; Main forwards the PeerId to RoomPlayerIntegrationController. The controller clears peer-scoped Combat/Bomb/visibility state, asks RoomLobby to remove/reserve the participant, then suspends the same Character when a valid reservation exists or releases it otherwise. A later resume or reservation expiry is handled by the same controller. This does not close the Host ENet peer.
-- **A client loses its connection to the Host:** NetworkConnection enters Reconnecting and emits ConnectionLost. Main clears only that process's Room/Round/Combat/Match/Character state. NetworkConnection owns subsequent transport recovery.
-- **The local process explicitly disconnects or exits:** Main asks MatchCharacterManager to release all local Character replicas, resets feature owners and then closes the transport via NetworkConnection.
+- **One remote peer disconnects on the Host:** NetworkConnection emits `PeerDisconnected`; SessionLifecycleCoordinator forwards the PeerId to RoomPlayerIntegrationController, then refreshes Session status. RoomPlayerIntegrationController clears peer-scoped Combat/Bomb/visibility state, asks RoomLobby to remove/reserve the participant, then suspends the same Character when a valid reservation exists or releases it otherwise. A later resume or reservation expiry is handled by the same controller. This does not close the Host ENet peer.
+- **A client loses its connection to the Host:** NetworkConnection enters Reconnecting and emits ConnectionLost. SessionLifecycleCoordinator resets that process's session owners in the defined order while preserving Room's resume token. NetworkConnection owns subsequent transport recovery.
+- **The local process explicitly disconnects or exits:** SessionLifecycleCoordinator closes local Pause/Join UI state, runs the same isolated ordered reset and then closes the transport via NetworkConnection.
 
 ### Shutdown order
 
-1. Main detaches its direct Character/Room/Network event subscriptions, then disposes SessionUiController, PauseMenuController and MatchHudController so no UI event can enter a closing session.
+1. Main detaches its direct Character/Room event subscriptions and disposes SessionLifecycleCoordinator so no peer/connection/exit callback can re-enter teardown; it then disposes SessionUiController, PauseMenuController and MatchHudController.
 2. Main disposes MatchKillRewardIntegration, MatchEliminationIntegrationController, MatchRoundResultCoordinator and MatchRoundIntegrationController, followed by BombComposition, then the three Room integration controllers. Each stops observing owner events before state reset.
-3. Main runs isolated session-cleanup steps in the established order: BombModeController.ResetSession; BombNetwork.ResetSession; CharacterInventoryNetwork.ResetSession; MatchEconomyNetwork.ResetSession; HostPlayerVisibilityCoordinator.Clear; LocalVisionAdapter.ClearObserver; MatchCharacterManager.ReleaseAllCharacters; RoomLobby.ResetSession; RoundController.ResetSession; CombatNetwork.ResetSession; MatchController.ResetSession.
+3. SessionLifecycleCoordinator resets the ordered owners independently: BombModeController; BombNetwork; CharacterInventoryNetwork; MatchEconomyNetwork; HostPlayerVisibilityCoordinator; LocalVisionAdapter; MatchCharacterManager; RoomLobby; RoundController; CombatNetwork; MatchController. A failure in one owner is logged and does not prevent later reset steps. Only RoomLobby receives the preserve-resume-token option.
 4. NetworkConnection disconnects only after gameplay owners and their per-session state have been reset.
 5. MatchCharacterManager._ExitTree repeats ReleaseAll safely; repeated cleanup is tolerated by the owning subsystem lifecycles.
 6. CharacterController._ExitTree releases its health/runtime/input event subscriptions. Each adapter releases only its own subscriptions and resources; PlayerInputAdapter changes global mouse capture only when that adapter owned local input.

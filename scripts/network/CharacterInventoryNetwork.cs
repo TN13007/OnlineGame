@@ -5,7 +5,7 @@ using Godot;
 /// Host-authoritative inventory selection. The selected item itself is replicated
 /// through CharacterInventory.SelectedItemInstanceId; clients send only an instance-selection intent.
 /// </summary>
-public partial class CharacterInventoryNetwork : Node
+public partial class CharacterInventoryNetwork : Node, ISessionResettable
 {
     private const int ServerPeerId = 1;
 

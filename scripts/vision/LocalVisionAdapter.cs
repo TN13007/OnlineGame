@@ -4,7 +4,7 @@ using Godot;
 /// Owns the single Vision observer and renderer for this process's active game camera.
 /// It borrows the current CharacterAim/body and the map; it does not own any of them.
 /// </summary>
-public partial class LocalVisionAdapter : Node
+public partial class LocalVisionAdapter : Node, ISessionResettable
 {
     [Export]
     public NodePath VisionControllerPath { get; set; } = new("VisionController");
@@ -100,6 +100,14 @@ public partial class LocalVisionAdapter : Node
     }
 
     /// <summary>
+    /// Resolves a Character camera-change event into the observer contract.
+    /// </summary>
+    public void SetObserverFromCameraChange(CharacterController character, bool isActive)
+    {
+        SetObserver(character.Aim, character, isActive);
+    }
+
+    /// <summary>
     /// Selects or releases the observer when a Player camera becomes active/inactive.
     /// A stale deactivation from another Player cannot clear the currently selected observer.
     /// </summary>
@@ -133,6 +141,11 @@ public partial class LocalVisionAdapter : Node
     /// <summary>
     /// Clears the current camera observer without discarding the initialized map/profile.
     /// </summary>
+    public void ResetSession()
+    {
+        ClearObserver();
+    }
+
     public void ClearObserver()
     {
         _observerActive = false;
