@@ -13,7 +13,7 @@ public partial class BombNetwork : Node
 
     private MatchCharacterManager? _characterManager;
     private MatchController? _matchController;
-    private BombModeController? _bombModeController;
+    private RoundController? _roundController;
     private bool _sessionActive;
     private bool _matchActive;
     private int _matchEpoch;
@@ -24,11 +24,11 @@ public partial class BombNetwork : Node
     public void Initialize(
         MatchCharacterManager characterManager,
         MatchController matchController,
-        BombModeController bombModeController)
+        RoundController roundController)
     {
         _characterManager = characterManager ?? throw new ArgumentNullException(nameof(characterManager));
         _matchController = matchController ?? throw new ArgumentNullException(nameof(matchController));
-        _bombModeController = bombModeController ?? throw new ArgumentNullException(nameof(bombModeController));
+        _roundController = roundController ?? throw new ArgumentNullException(nameof(roundController));
     }
 
     public void SetSessionActive(bool active)
@@ -81,7 +81,7 @@ public partial class BombNetwork : Node
             ProcessInteractState(
                 peerId,
                 _matchEpoch,
-                _bombModeController?.CurrentRoundIndex ?? 0,
+                _roundController?.CurrentRoundIndex ?? 0,
                 isHoldingInteract);
             return;
         }
@@ -100,7 +100,7 @@ public partial class BombNetwork : Node
         int peerId = character.ControlBinding.OwnerPeerId;
         if (Multiplayer.IsServer())
         {
-            ProcessDropBomb(peerId, _matchEpoch, _bombModeController?.CurrentRoundIndex ?? 0);
+            ProcessDropBomb(peerId, _matchEpoch, _roundController?.CurrentRoundIndex ?? 0);
             return;
         }
         RpcId(ServerPeerId, MethodName.ReceiveDropBombRequest, _lastReceivedMatchEpoch, _lastReceivedRoundIndex);
@@ -113,12 +113,12 @@ public partial class BombNetwork : Node
 
     public void BroadcastCurrentSnapshot()
     {
-        if (!_sessionActive || !_matchActive || !IsServer() || _bombModeController is null)
+        if (!_sessionActive || !_matchActive || !IsServer() || _roundController is null)
         {
             return;
         }
 
-        BroadcastSnapshot(_bombModeController.CreateSnapshot());
+        BroadcastSnapshot(_roundController.CreateBombSnapshot());
     }
 
     public void BroadcastSnapshot(BombModeSnapshot snapshot)
@@ -183,10 +183,10 @@ public partial class BombNetwork : Node
             || senderPeerId <= 0
             || _characterManager is null
             || _matchController is null
-            || _bombModeController is null
+            || _roundController is null
             || matchEpoch != _matchEpoch
             || roundIndex <= 0
-            || roundIndex != _bombModeController.CurrentRoundIndex
+            || roundIndex != _roundController.CurrentRoundIndex
             || !_matchController.TryGetMatchPlayerId(senderPeerId, out int matchPlayerId))
         {
             return;
@@ -196,7 +196,7 @@ public partial class BombNetwork : Node
         // until heartbeat expiry, especially when a key is tapped quickly.
         if (!isHoldingInteract)
         {
-            _bombModeController.SetInteractionHeld(matchPlayerId, false);
+            _roundController.SetBombInteractionHeld(matchPlayerId, false);
             _lastInteractPacketTicks.Remove(senderPeerId);
             return;
         }
@@ -218,7 +218,7 @@ public partial class BombNetwork : Node
         }
 
         _lastInteractPacketTicks[senderPeerId] = now;
-        _bombModeController.SetInteractionHeld(matchPlayerId, true);
+        _roundController.SetBombInteractionHeld(matchPlayerId, true);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false,
@@ -235,16 +235,16 @@ public partial class BombNetwork : Node
         if (_characterManager!.ResolveCharacter(senderPeerId) is not CharacterController character
             || character.ControlBinding.OwnerPeerId != senderPeerId
             || !character.ControlBinding.IsOwnerConnected || !character.IsAlive) return;
-        _bombModeController!.TryDropBomb(matchPlayerId);
+        _roundController!.TryDropBomb(matchPlayerId);
     }
 
     private bool IsCurrentPlayerRequest(int senderPeerId, int matchEpoch, int roundIndex, out int matchPlayerId)
     {
         matchPlayerId = 0;
         return _sessionActive && _matchActive && IsServer() && senderPeerId > 0
-            && _characterManager is not null && _matchController is not null && _bombModeController is not null
+            && _characterManager is not null && _matchController is not null && _roundController is not null
             && matchEpoch == _matchEpoch && roundIndex > 0
-            && roundIndex == _bombModeController.CurrentRoundIndex
+            && roundIndex == _roundController.CurrentRoundIndex
             && _matchController.TryGetMatchPlayerId(senderPeerId, out matchPlayerId);
     }
 
@@ -273,7 +273,7 @@ public partial class BombNetwork : Node
     {
         if (!_sessionActive
             || !_matchActive
-            || _bombModeController is null
+            || _roundController is null
             || matchEpoch <= 0
             || roundIndex < 0
             || !Enum.IsDefined(typeof(BombObjectivePhase), phaseValue)
@@ -304,7 +304,7 @@ public partial class BombNetwork : Node
         }
 
         _lastReceivedRoundIndex = roundIndex;
-        _bombModeController.ApplyReplicatedSnapshot(new BombModeSnapshot(
+        _roundController.ApplyBombSnapshot(new BombModeSnapshot(
             roundIndex,
             (BombObjectivePhase)phaseValue,
             bombPosition,
