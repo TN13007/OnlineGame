@@ -25,7 +25,7 @@ public static class BombHostWorkflowAssertions
         MatchController match = main.GetNode<MatchController>("MatchController");
         MatchCharacterManager characters = main.GetNode<MatchCharacterManager>("MatchCharacterManager");
         RoundController round = main.GetNode<RoundController>("RoundController");
-        BombModeController bomb = main.GetNode<BombModeController>("BombModeController");
+        BombMode bomb = main.GetNode<BombMode>("BombMode");
         BombWorldObject worldObject = main.GetNode<BombWorldObject>("TestArena/BombWorldObject");
         BombSiteArea siteA = main.GetNode<BombSiteArea>("TestArena/BombSites/SiteA");
         Marker2D bombSpawn = main.GetNode<Marker2D>("TestArena/BombSpawnPoint");
@@ -43,7 +43,7 @@ public static class BombHostWorkflowAssertions
         double previousSnapshotInterval = bomb.SnapshotIntervalSeconds;
 
         List<BombModeSnapshot> snapshots = new();
-        List<(BombObjectiveEvent Event, int ActorMatchPlayerId)> successfulActions = new();
+        List<(BombEntityEvent Event, int ActorMatchPlayerId)> successfulActions = new();
         List<RoundResult> committedResults = new();
         Action<GameState.RoundPhase>? phaseHandler = null;
         string? phaseFailure = null;
@@ -90,7 +90,7 @@ public static class BombHostWorkflowAssertions
                 roomRoundTimeSeconds: 30,
                 prepareDurationSeconds: 0.1,
                 resultDurationSeconds: 5.0,
-                objectiveRules: new BombObjectiveRules(
+                entityRules: new BombEntityRules(
                     plantDurationSeconds: 0.2,
                     defuseDurationSeconds: 0.25,
                     fuseDurationSeconds: 10.0));
@@ -111,13 +111,12 @@ public static class BombHostWorkflowAssertions
                 prepareDurationSeconds: 0.1,
                 combatDurationSeconds: 30.0,
                 resultDurationSeconds: 5.0);
-            round.SetCombatResolutionOwnedExternally(true);
-            bomb.ConfigureMatchRules(rules);
+            round.ConfigureBombModeRules(rules);
             bomb.InteractionTimeoutSeconds = 2.0;
             bomb.SnapshotIntervalSeconds = 0.05;
 
             bomb.SnapshotReady += snapshots.Add;
-            bomb.SuccessfulActionCompleted += OnSuccessfulActionCompleted;
+            round.BombActionCompleted += OnSuccessfulActionCompleted;
             round.RoundResultCommitted += OnRoundResultCommitted;
 
             phaseHandler = phase =>
@@ -131,17 +130,15 @@ public static class BombHostWorkflowAssertions
                     }
                 }
 
-                bomb.OnRoundPhaseChanged(phase);
             };
             round.PhaseChanged += phaseHandler;
 
-            bomb.SetMatchActive(true);
             round.SetMatchActive(true, roster);
 
             await WaitUntil(
                 runner,
                 () => round.CurrentPhase == GameState.RoundPhase.Combat
-                    && bomb.CreateSnapshot().Phase == BombObjectivePhase.Dropped,
+                    && round.CreateBombSnapshot().Phase == BombEntityPhase.Dropped,
                 "Host Bomb objective spawning at Combat start");
 
             Require(phaseFailure is null, phaseFailure ?? string.Empty);
@@ -178,8 +175,8 @@ public static class BombHostWorkflowAssertions
 
             await WaitUntil(
                 runner,
-                () => bomb.CreateSnapshot().Phase == BombObjectivePhase.Carried
-                    && bomb.CreateSnapshot().CarrierPeerId == hostPeerId,
+                () => round.CreateBombSnapshot().Phase == BombEntityPhase.Carried
+                    && round.CreateBombSnapshot().CarrierPeerId == hostPeerId,
                 "Host pickup through the production BombWorldObject overlap");
             Require(originalCarrier.Inventory.HasBombItem
                 && originalCarrier.Inventory.UsedSlots == 3
@@ -193,12 +190,12 @@ public static class BombHostWorkflowAssertions
 
             Require(originalCarrier.Inventory.TrySelectItem(CharacterInventory.BombInstanceId),
                 "Host could not select the carried objective Bomb.");
-            Require(bomb.TryDropBomb(1),
+            Require(round.TryDropBomb(1),
                 "Host drop request was rejected for the valid carrier.");
             Require(!originalCarrier.Inventory.HasBombItem
                 && originalCarrier.Inventory.UsedSlots == 2
                 && originalCarrier.Inventory.SelectedItemInstanceId == "starting_pistol"
-                && bomb.CreateSnapshot().Phase == BombObjectivePhase.Dropped,
+                && round.CreateBombSnapshot().Phase == BombEntityPhase.Dropped,
                 "Dropping the Bomb did not remove its slot and restore a valid firearm selection.");
 
             originalCarrier.GlobalPosition = bombSpawn.GlobalPosition + new Vector2(150.0f, 150.0f);
@@ -208,8 +205,8 @@ public static class BombHostWorkflowAssertions
 
             await WaitUntil(
                 runner,
-                () => bomb.CreateSnapshot().Phase == BombObjectivePhase.Carried
-                    && bomb.CreateSnapshot().CarrierPeerId == secondAttackerPeerId,
+                () => round.CreateBombSnapshot().Phase == BombEntityPhase.Carried
+                    && round.CreateBombSnapshot().CarrierPeerId == secondAttackerPeerId,
                 "second Attacker picking up the dropped Bomb through the Host overlap");
             Require(nextCarrier.Inventory.HasBombItem
                 && nextCarrier.Inventory.UsedSlots == 3
@@ -219,13 +216,13 @@ public static class BombHostWorkflowAssertions
 
             Require(nextCarrier.Inventory.TrySelectItem(CharacterInventory.BombInstanceId),
                 "The replacement carrier could not select the objective Bomb.");
-            bomb.SetInteractionHeld(SecondAttackerMatchPlayerId, true);
+            round.SetBombInteractionHeld(SecondAttackerMatchPlayerId, true);
 
             await WaitUntil(
                 runner,
-                () => bomb.CreateSnapshot().Phase == BombObjectivePhase.Planted
+                () => round.CreateBombSnapshot().Phase == BombEntityPhase.Planted
                     && successfulActions.Exists(action =>
-                        action.Event == BombObjectiveEvent.BombPlanted
+                        action.Event == BombEntityEvent.BombPlanted
                         && action.ActorMatchPlayerId == SecondAttackerMatchPlayerId),
                 "Bomb plant completion and successful-action notification");
             Require(!nextCarrier.Inventory.HasBombItem
@@ -243,38 +240,38 @@ public static class BombHostWorkflowAssertions
                     && worldObject.IsBodyInsideDefuseArea(highDefender),
                 "live Defenders entering the production DefuseArea");
 
-            bomb.SetInteractionHeld(DeadDefenderMatchPlayerId, true);
-            bomb.SetInteractionHeld(MissingDefenderMatchPlayerId, true);
+            round.SetBombInteractionHeld(DeadDefenderMatchPlayerId, true);
+            round.SetBombInteractionHeld(MissingDefenderMatchPlayerId, true);
             await WaitFrames(runner, 4);
-            Require(bomb.CreateSnapshot().Phase == BombObjectivePhase.Planted
-                && bomb.CreateSnapshot().InteractorPeerId == 0,
+            Require(round.CreateBombSnapshot().Phase == BombEntityPhase.Planted
+                && round.CreateBombSnapshot().InteractorPeerId == 0,
                 "A dead or missing Character was selected as the active Defuser.");
 
-            bomb.SetInteractionHeld(HighDefenderMatchPlayerId, true);
+            round.SetBombInteractionHeld(HighDefenderMatchPlayerId, true);
             await WaitUntil(
                 runner,
-                () => bomb.CreateSnapshot().Phase == BombObjectivePhase.Defusing
-                    && bomb.CreateSnapshot().InteractorPeerId == highDefenderPeerId,
+                () => round.CreateBombSnapshot().Phase == BombEntityPhase.Defusing
+                    && round.CreateBombSnapshot().InteractorPeerId == highDefenderPeerId,
                 "higher MatchPlayerId becoming the first active Defuser");
 
-            bomb.SetInteractionHeld(LowDefenderMatchPlayerId, true);
-            bomb.SetInteractionHeld(MiddleDefenderMatchPlayerId, true);
-            bomb.SetInteractionHeld(DeadDefenderMatchPlayerId, true);
-            bomb.SetInteractionHeld(MissingDefenderMatchPlayerId, true);
+            round.SetBombInteractionHeld(LowDefenderMatchPlayerId, true);
+            round.SetBombInteractionHeld(MiddleDefenderMatchPlayerId, true);
+            round.SetBombInteractionHeld(DeadDefenderMatchPlayerId, true);
+            round.SetBombInteractionHeld(MissingDefenderMatchPlayerId, true);
             await WaitFrames(runner, 4);
-            Require(bomb.CreateSnapshot().InteractorPeerId == highDefenderPeerId,
+            Require(round.CreateBombSnapshot().InteractorPeerId == highDefenderPeerId,
                 "A valid active Defuser was replaced when lower-ID and ineligible Players also held Interact.");
 
             highDefender.ControlBinding.IsOwnerConnected = false;
-            bomb.SetInteractionHeld(HighDefenderMatchPlayerId, false);
+            round.SetBombInteractionHeld(HighDefenderMatchPlayerId, false);
             await WaitUntil(
                 runner,
-                () => bomb.CreateSnapshot().Phase == BombObjectivePhase.Defusing
-                    && bomb.CreateSnapshot().InteractorPeerId == lowDefenderPeerId,
+                () => round.CreateBombSnapshot().Phase == BombEntityPhase.Defusing
+                    && round.CreateBombSnapshot().InteractorPeerId == lowDefenderPeerId,
                 "lower MatchPlayerId taking over after the active Defuser disconnects");
 
             await WaitFrames(runner, 4);
-            Require(bomb.CreateSnapshot().InteractorPeerId == lowDefenderPeerId,
+            Require(round.CreateBombSnapshot().InteractorPeerId == lowDefenderPeerId,
                 "Defuser arbitration changed away from the still-valid active Defuser.");
 
             Require(characters.ReleaseCharacterForMatchPlayer(LowDefenderMatchPlayerId)
@@ -282,8 +279,8 @@ public static class BombHostWorkflowAssertions
                 "Could not remove the active Defuser Character for the missing-actor case.");
             await WaitUntil(
                 runner,
-                () => bomb.CreateSnapshot().Phase == BombObjectivePhase.Defusing
-                    && bomb.CreateSnapshot().InteractorPeerId == middleDefenderPeerId,
+                () => round.CreateBombSnapshot().Phase == BombEntityPhase.Defusing
+                    && round.CreateBombSnapshot().InteractorPeerId == middleDefenderPeerId,
                 "next valid Defender taking over after the active Character disappears");
 
             await WaitUntil(
@@ -301,21 +298,21 @@ public static class BombHostWorkflowAssertions
                 "Bomb Defuse did not hand one Defender-win result through the Round/Match boundary.");
 
             Require(successfulActions.Exists(action =>
-                    action.Event == BombObjectiveEvent.BombPlanted
+                    action.Event == BombEntityEvent.BombPlanted
                     && action.ActorMatchPlayerId == SecondAttackerMatchPlayerId)
                 && successfulActions.Exists(action =>
-                    action.Event == BombObjectiveEvent.BombDefused
+                    action.Event == BombEntityEvent.BombDefused
                     && action.ActorMatchPlayerId == MiddleDefenderMatchPlayerId),
                 "Successful Plant/Defuse notifications did not preserve their authoritative actor identities.");
 
-            Require(snapshots.Exists(snapshot => snapshot.Phase == BombObjectivePhase.Dropped)
-                && snapshots.Exists(snapshot => snapshot.Phase == BombObjectivePhase.Carried)
-                && snapshots.Exists(snapshot => snapshot.Phase == BombObjectivePhase.Planted)
-                && snapshots.Exists(snapshot => snapshot.Phase == BombObjectivePhase.Defusing)
-                && snapshots.Exists(snapshot => snapshot.Phase == BombObjectivePhase.Inactive),
+            Require(snapshots.Exists(snapshot => snapshot.Phase == BombEntityPhase.Dropped)
+                && snapshots.Exists(snapshot => snapshot.Phase == BombEntityPhase.Carried)
+                && snapshots.Exists(snapshot => snapshot.Phase == BombEntityPhase.Planted)
+                && snapshots.Exists(snapshot => snapshot.Phase == BombEntityPhase.Defusing)
+                && snapshots.Exists(snapshot => snapshot.Phase == BombEntityPhase.Inactive),
                 "Bomb snapshot notifications missed an expected objective/terminal phase.");
 
-            Require(bomb.CreateSnapshot().Phase == BombObjectivePhase.Inactive
+            Require(round.CreateBombSnapshot().Phase == BombEntityPhase.Inactive
                 && !worldObject.Visible
                 && characters.CharacterCount == 5
                 && !nextCarrier.Inventory.HasBombItem
@@ -332,10 +329,9 @@ public static class BombHostWorkflowAssertions
             }
 
             bomb.SnapshotReady -= snapshots.Add;
-            bomb.SuccessfulActionCompleted -= OnSuccessfulActionCompleted;
+            round.BombActionCompleted -= OnSuccessfulActionCompleted;
             round.RoundResultCommitted -= OnRoundResultCommitted;
 
-            bomb.SetMatchActive(false);
             round.SetMatchActive(false);
             if (matchPrepared)
             {
@@ -354,11 +350,11 @@ public static class BombHostWorkflowAssertions
                 && round.CurrentPhase == GameState.RoundPhase.Inactive
                 && match.Runtime is null
                 && match.Economy is null
-                && bomb.CreateSnapshot().Phase == BombObjectivePhase.Inactive,
+                && round.CreateBombSnapshot().Phase == BombEntityPhase.Inactive,
                 "Bomb Host workflow teardown left Match, Round, Character or objective state active.");
         }
 
-        void OnSuccessfulActionCompleted(BombObjectiveEvent objectiveEvent, int actorMatchPlayerId)
+        void OnSuccessfulActionCompleted(BombEntityEvent objectiveEvent, int actorMatchPlayerId)
         {
             successfulActions.Add((objectiveEvent, actorMatchPlayerId));
         }
