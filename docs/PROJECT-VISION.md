@@ -178,7 +178,7 @@ The owner approved the following core rules. Their implementation is tracked by 
 - Each Inventory entry consumes one of four shared slots. A utility stack consumes one slot up to its authored MaxStack. Exact MaxStack and grenade fuse, throw, range, radius, duration and effect tuning remain **TBD**.
 - The objective Bomb consumes one of the same four slots. If a Player's Inventory is full, Bomb pickup is rejected using the existing Bomb contract; the Player must intentionally free capacity. The system must not silently discard or replace another carried item.
 - Pistol and Dagger each occupy one slot. Firearms occupy one slot per instance. Light Armor occupies no Inventory slot.
-- BombObjectiveRuntime remains the only owner of objective Bomb carrier and state transitions. These economy/equipment rules do not change Bomb plant, defuse, fuse, Round outcome ordering or Match scoring.
+- BombEntity remains the only owner of objective Bomb carrier and state transitions; RoundController owns its child BombMode, Combat clock and Round outcome. These economy/equipment rules do not change Bomb plant, defuse, fuse, Round outcome ordering or Match scoring.
 
 ## Inspiration and boundaries
 
