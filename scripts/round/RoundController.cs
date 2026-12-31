@@ -277,7 +277,12 @@ public partial class RoundController : Node
 
     public void ResetSession()
     {
-        EndBombRound();
+        if (_activeBombEntity is not null)
+        {
+            _activeBombEntity.EventEmitted -= OnBombEntityEventEmitted;
+            _activeBombEntity = null;
+        }
+
         _bombMode?.SetMatchActive(false);
         _matchActive = false;
         _isServer = false;
