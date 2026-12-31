@@ -1,6 +1,6 @@
 # Mode Architecture — Bomb
 
-**Baseline at start of this refactor:** `main` at `7a9ef2a2e6d909cb3751fa8402e7154d4fc5e8ac` (2026-12-30; PRs #111 and #114 are integrated).
+**Baseline at start of this refactor:** `main` at `8d678ee55238b7f1ef0867c7eade4f70619049d6` (2026-12-31; PR #118 is integrated).
 **Status:** as-built analysis of the only integrated mode, Bomb. This is not a generic mode framework design and does not authorize gameplay, scene or network changes.
 **Related:** [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md), [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md), [CHARACTER-ARCHITECTURE.md](CHARACTER-ARCHITECTURE.md), [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md), [INVENTORY-ARCHITECTURE.md](INVENTORY-ARCHITECTURE.md), [ROUND lifecycle](SYSTEM-LIFECYCLE.md), [NETWORKING.md](NETWORKING.md).
 
@@ -12,7 +12,7 @@ In the integrated project, Bomb Mode is described through five responsibility la
 
 | Category | Current owner | Responsibility |
 |---|---|---|
-| Domain / rules | `BombModeRuleset`, `BombObjectiveRules`, `BombObjectiveState`, `BombRoundOutcomeEvaluator` | Authored objective policy, canonical objective state and deterministic terminal outcome evaluation |
+| Domain / rules | `BombModeRuleset`, `BombObjectiveRules`, `BombObjectiveState` / `BombObjectivePhase`, `BombObjectiveEvent`, `BombActorSnapshot`, `BombRoundOutcomeEvaluator` | Frozen policy, canonical objective state, actor input facts, objective transition facts and deterministic terminal outcome evaluation |
 | Application / Host orchestration | `BombObjectiveRuntime`, `BombRoundRuntime`, `BombModeController`, `BombInteractionInputBuffer` | Objective use cases, ordered Round workflow, trusted Host integration and held-input timestamp state; plain C# collaborators are not Godot Nodes |
 | World | `BombSiteArea`, `BombWorldObject`, map scene | Authored geometry, collision candidates, world position and presentation projection |
 | Network | `BombNetwork`, `BombModeSnapshot` | Sender/epoch/Round validation, packet rate limiting and Host-produced snapshot transport |
@@ -67,6 +67,13 @@ Current default objective tuning is:
 `BombModeRuleset.CreatePreset` currently creates the first Bomb preset: one life, no respawn/revive, first Team to 7 points, one point per win, zero per draw, role/side rotation every three played Rounds, 20-second Prepare, configured Combat duration and 2-second Result. The Room supplies Combat duration. `Main` currently supplies the literal `test_arena`, rather than resolving a dynamic map catalog.
 
 ### BombObjectiveState and BombObjectiveRuntime
+
+The leaf contracts are kept separate by the fact they represent:
+
+- `BombObjectiveState.cs` owns the canonical per-Round objective values and the `BombObjectivePhase` enum that defines its finite lifecycle. Progress/cancellation outcomes are not phases.
+- `BombObjectiveEvent.cs` defines the event/result facts returned by objective operations and emitted after completed transitions. It does not own objective state.
+- `BombActorSnapshot.cs` is the immutable, engine-independent input facts sampled by the Host for one objective step. It contains stable MatchPlayerId and trusted role/life/connection/spatial/input facts, not Character or transport references.
+- `BombModeSnapshot.cs` remains under `adapters/`: it is the Host-produced network/presentation projection and intentionally contains PeerIds and Godot Vector2 values.
 
 `BombObjectiveState` is plain C# and is the canonical objective state for the active Round. It owns:
 - `Phase`: Inactive → Dropped → Carried → Planting → Planted → Defusing → Defused/Detonated (with cancellation back to Carried or Planted);

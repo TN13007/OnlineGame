@@ -1,5 +1,9 @@
 using System.Numerics;
 
+/// <summary>
+/// Canonical mutable objective facts for one active Bomb Round.
+/// BombObjectiveRuntime owns every transition and is the only intended mutator.
+/// </summary>
 public sealed class BombObjectiveState
 {
     public BombObjectivePhase Phase { get; internal set; } = BombObjectivePhase.Inactive;
@@ -24,49 +28,12 @@ public sealed class BombObjectiveState
     }
 }
 
+/// <summary>
+/// Finite lifecycle phases owned by BombObjectiveState.
+/// Progress and cancellation results are not phases.
+/// </summary>
 public enum BombObjectivePhase
 {
     Inactive = 0, Carried = 1, Dropped = 2, Planting = 3,
     Planted = 4, Defusing = 5, Defused = 6, Detonated = 7
-}
-
-public enum BombObjectiveEvent
-{
-    None = 0, PlantProgressed = 1, PlantCancelled = 2, BombPlanted = 3,
-    DefuseProgressed = 4, DefuseCancelled = 5, BombDefused = 6,
-    BombDetonated = 7, BombDropped = 8, BombPickedUp = 9,
-    BombSpawned = 10, BombReset = 11
-}
-
-/// <summary>Source-neutral, Host-validated facts for one objective interaction participant.</summary>
-public readonly struct BombActorSnapshot
-{
-    public int MatchPlayerId { get; }
-    public CombatRole Role { get; }
-    public bool IsAlive { get; }
-    public bool IsConnected { get; }
-    public Vector2 Position { get; }
-    public bool IsStationary { get; }
-    public bool IsInsideBombSite { get; }
-    public bool IsNearBomb { get; }
-    public bool IsHoldingInteract { get; }
-
-    public BombActorSnapshot(
-        int matchPlayerId, CombatRole role, bool isAlive, bool isConnected,
-        Vector2 position, bool isStationary, bool isInsideBombSite,
-        bool isNearBomb, bool isHoldingInteract)
-    {
-        MatchPlayerId = matchPlayerId;
-        Role = role;
-        IsAlive = isAlive;
-        IsConnected = isConnected;
-        Position = position;
-        IsStationary = isStationary;
-        IsInsideBombSite = isInsideBombSite;
-        IsNearBomb = isNearBomb;
-        IsHoldingInteract = isHoldingInteract;
-    }
-
-    public bool HasValidIdentity => MatchPlayerId > 0;
-    public bool HasFinitePosition => float.IsFinite(Position.X) && float.IsFinite(Position.Y);
 }
