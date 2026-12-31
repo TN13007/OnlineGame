@@ -23,7 +23,7 @@ public partial class Main : Node2D
     private CharacterMovementNetwork _movementNetwork = null!;
     private BombNetwork _bombNetwork = null!;
     private CharacterInventoryNetwork _inventoryNetwork = null!;
-    private BombModeController _bombModeController = null!;
+    private BombMode _bombMode = null!;
     private Node2D _arenaRoot = null!;
     private VisionMapSettings? _visionMapSettings;
     private LocalVisionAdapter _localVisionAdapter = null!;
@@ -117,7 +117,7 @@ public partial class Main : Node2D
         _movementNetwork = GetNode<CharacterMovementNetwork>("CharacterMovementNetwork");
         _bombNetwork = GetNode<BombNetwork>("BombNetwork");
         _inventoryNetwork = GetNode<CharacterInventoryNetwork>("CharacterInventoryNetwork");
-        _bombModeController = GetNode<BombModeController>("BombModeController");
+        _bombMode = GetNode<BombMode>("RoundController/BombMode");
         _roundController.Initialize(
             _gameState,
             GetNode<StaticBody2D>("TestArena/TeamABarrier"),
@@ -163,9 +163,8 @@ public partial class Main : Node2D
             }
         }
 
-        bool bombMapValid = _bombModeController.Initialize(
+        bool bombMapValid = _bombMode.Initialize(
             _matchController,
-            _roundController,
             _characterManager,
             bombSites,
             GetNodeOrNull<Marker2D>("TestArena/BombSpawnPoint"),
@@ -175,7 +174,7 @@ public partial class Main : Node2D
             GD.PushError("[Bomb] TestArena has invalid Bomb Sites or is missing BombSpawnPoint; Match start will be rejected.");
         }
 
-        _bombNetwork.Initialize(_characterManager, _matchController, _bombModeController);
+        _bombNetwork.Initialize(_characterManager, _matchController, _roundController);
 
         _roomPlayerIntegration = new RoomPlayerIntegrationController(
             _roomLobby,
@@ -183,14 +182,13 @@ public partial class Main : Node2D
             _matchController,
             _roundController,
             _characterManager,
-            _bombModeController,
             _bombNetwork,
             _matchEconomyNetwork,
             _combatNetwork,
             _hostPlayerVisibility);
         _roomMatchIntegration = new RoomMatchIntegrationController(
             _roomLobby, _networkConnection, _matchController, _roundController, _characterManager,
-            _bombModeController, _bombNetwork, _inventoryNetwork, _matchEconomyNetwork, _combatNetwork,
+            _bombNetwork, _inventoryNetwork, _matchEconomyNetwork, _combatNetwork,
             _localVisionAdapter, _hostPlayerVisibility, _arenaRoot, _visionMapSettings,
             (team, slot) => GetSpawnPoint(team, slot).Position,
             _roomPlayerIntegration.IsCharacterEliminatedForPresentation);
@@ -202,8 +200,8 @@ public partial class Main : Node2D
         _roomMatchIntegration.Attach();
         _roomSpectatorIntegration.Attach();
 
-        _bombModeController.SnapshotReady += _bombNetwork.BroadcastSnapshot;
-        _bombModeController.SuccessfulActionCompleted += OnBombActionCompleted;
+        _bombMode.SnapshotReady += _bombNetwork.BroadcastSnapshot;
+        _roundController.BombActionCompleted += OnBombActionCompleted;
         _matchEconomyNetwork.LocalBalanceChanged += OnLocalBalanceChanged;
 
         _hostButton.Pressed += OnHostPressed;
@@ -292,10 +290,10 @@ public partial class Main : Node2D
             _roomLobby.RoomChanged -= OnRoomChanged;
         }
 
-        if (_bombModeController is not null)
+        if (_bombMode is not null)
         {
-            _bombModeController.SnapshotReady -= _bombNetwork.BroadcastSnapshot;
-            _bombModeController.SuccessfulActionCompleted -= OnBombActionCompleted;
+            _bombMode.SnapshotReady -= _bombNetwork.BroadcastSnapshot;
+            _roundController.BombActionCompleted -= OnBombActionCompleted;
         }
 
         if (_matchEconomyNetwork is not null)
@@ -462,7 +460,7 @@ public partial class Main : Node2D
             return;
         }
 
-        _bombModeController.NotifyParticipantUnavailable(matchPlayerId, character.GlobalPosition);
+        _roundController.NotifyBombParticipantUnavailable(matchPlayerId, character.GlobalPosition);
         if (_roundController.TryMarkEliminated(matchPlayerId))
         {
             _roomLobby.RefreshEliminationPresentation();
@@ -547,11 +545,6 @@ public partial class Main : Node2D
                     $"[Economy][Host] Could not begin rewards for Round {roundIndex}; aborting Match to prevent an unsettled Round.");
                 return;
             }
-        }
-
-        if (_roomLobby.IsMatchActive)
-        {
-            _bombModeController.OnRoundPhaseChanged(phase);
         }
 
         if (!_networkConnection.IsServer
@@ -727,7 +720,6 @@ public partial class Main : Node2D
     private void ResetLocalSession(bool preserveResumeToken = false)
     {
 
-        RunCleanupStep("BombModeController.ResetSession", () => _bombModeController?.ResetSession());
         RunCleanupStep("BombNetwork.ResetSession", () => _bombNetwork?.ResetSession());
         RunCleanupStep("CharacterInventoryNetwork.ResetSession", () => _inventoryNetwork?.ResetSession());
         RunCleanupStep("MatchEconomyNetwork.ResetSession", () => _matchEconomyNetwork?.ResetSession());
@@ -828,7 +820,7 @@ public partial class Main : Node2D
         UpdateMatchHud();
     }
 
-    private void OnBombActionCompleted(BombObjectiveEvent objectiveEvent, int actorMatchPlayerId)
+    private void OnBombActionCompleted(BombEntityEvent objectiveEvent, int actorMatchPlayerId)
     {
         if (!_networkConnection.IsServer
             || !_roomLobby.IsMatchActive
@@ -841,8 +833,8 @@ public partial class Main : Node2D
 
         MatchEconomyAction action = objectiveEvent switch
         {
-            BombObjectiveEvent.BombPlanted => MatchEconomyAction.BombPlant,
-            BombObjectiveEvent.BombDefused => MatchEconomyAction.BombDefuse,
+            BombEntityEvent.BombPlanted => MatchEconomyAction.BombPlant,
+            BombEntityEvent.BombDefused => MatchEconomyAction.BombDefuse,
             _ => (MatchEconomyAction)(-1)
         };
 
