@@ -358,92 +358,85 @@ RoundParticipantState contains domain state only. It does not retain an Characte
 Automated lifecycle tests and separate-process E2E exercise these ownership and event paths. Loopback Host/Client CI does not establish Radmin/two-machine networking, packet-loss behavior, full room capacity or human game feel. These remain separate manual acceptance gates.
 
 
-## Bomb Mode, Entity and Round lifecycle
+## Game Mode and Round lifecycle
 
-Bomb is a Round-owned Mode runtime. RoundController owns the Combat phase, shared Combat clock and Round result. Its child BombMode applies Bomb-specific eligibility rules and advances one BombEntity. The Entity owns the objective state and its own plant/defuse/fuse clocks, then emits committed events upward to Round.
+Every round-based Game Mode implements `IRoundMode`. RoundController owns Round phase, shared participant/elimination state and one sequential RoundResult commit. It locates one child Node named `Mode` and knows only the shared lifecycle/result contract; the concrete Mode owns its gameplay rules, entities, clocks and terminal conditions.
+
+### Shared contract
+
+| Type | Responsibility | Owner / consumer |
+|---|---|---|
+| `IRoundMode` | Match activation, Round begin/tick/end and completed result notification | Defined by the Round boundary; implemented by the selected Mode |
+| `RoundModeStartContext` | Round index, played-Round count before start and time limit | Created by Round; read by Mode |
+| `RoundModeTickContext` | Delta and Team A/Team B continuation facts | Created by Round each Host physics step; read by Mode |
+| `RoundResult` | Immutable terminal result | Created by Mode; validated/committed only by Round; consumed by Match |
+
+Round calls `SetMatchActive`, `BeginRound`, `Tick` and `EndRound` directly. Mode emits `RoundResultReady` only after deciding a terminal outcome. Round rejects results unless it is the active Host Combat Round and the result index is the next sequential Round. Duplicate/stale results cannot overwrite an accepted result.
+
+Mode-specific commands and notifications are not part of `IRoundMode`. For example, Bomb Interact/drop requests and Bomb action/snapshot events remain in BombMode/BombNetwork; a Payload Mode may have cart/push commands; a ControlPoint Mode may have capture progress. Round does not route those feature-specific APIs.
 
 ### Responsibility and ownership
 
 | Responsibility | Owner | Boundary |
 |---|---|---|
-| Round phase, team viability, shared Combat clock and RoundResult commitment | `RoundController` | Owns the BombMode child and directly subscribes to the active BombEntity events. |
-| Bomb-specific eligibility and world integration | `BombMode` | Resolves registered Match Characters and Host map/input facts; submits small commands to BombEntity. |
-| Bomb phase, carrier MatchPlayerId, interactor, position and progress | `BombEntity` / `BombEntityState` | One Entity per active Bomb Round; no Godot, Match, Character, Inventory, Network or Round dependency. |
-| Plant/defuse/fuse timing policy | `BombEntityRules` | Immutable Entity configuration; defaults 3s / 5s / 40s. |
-| Bomb-specific outcome policy | `BombRoundOutcomeEvaluator` under `scripts/round/` | Round-owned helper; resolves viability, planted state and terminal Bomb/clock events into shared RoundResult. It owns no timer or Round lifecycle. |
-| Authored spawn and site geometry | Map `BombSpawnPoint` + `BombSiteArea` | Map owns placement/shape; site adapter reports physics overlap only. |
-| Pickup/defuse overlap and world presentation | `BombWorldObject` | Emits raw body candidates and renders snapshots; no objective state or Round decision. |
-| Host-accepted Interact heartbeat timestamps | `BombInteractionInputBuffer`, lifetime controlled by `BombMode` | Stores per-MatchPlayerId timestamps only; BombMode performs authorization/expiry and clears it at lifecycle boundaries. |
-| Input RPC validation and snapshot transport | `BombNetwork` | Validates sender PeerId, Match epoch and Round index; routes intent/snapshots through RoundController. |
-| Composition and cross-system setup | `Main` / Room integration | Initializes map references and frozen rules; does not drive Bomb phase/tick or resolve Bomb outcomes. |
+| Round phase, participant elimination, Team continuation, lifecycle and shared result commitment | `RoundController` | Knows `IRoundMode` only; begins/ticks/ends the selected Mode and accepts its completed RoundResult |
+| Mode rules, objective state, Mode-owned clocks and terminal outcome | Concrete Mode | Implements `IRoundMode`; may call the shared owners it needs, but cannot mutate Round participant state or commit RoundResult |
+| Gameplay entity state and transitions | Entity owned by its Mode | Owns one cohesive gameplay concept; emits committed transition facts to its Mode |
+| World collision/spatial facts and presentation | Feature world adapters | Reports physics facts and displays projections; does not become canonical gameplay state |
+| Feature RPC/input | Feature Network adapters | Authenticates/validates transport intent, then calls the specific Mode; does not depend on Round internals |
+| Composition/configuration | Main / Room integration | Selects/initializes concrete Mode and connects its feature-specific adapters/events; does not absorb gameplay rules |
 
-### Dependency direction
+### Current Bomb implementation
 
 ```text
-Main / Room integration
-   │ configures shared Match and activates Round
-   v
 RoundController
-   ├── owns Round phase, elimination, Combat clock and RoundResult
-   ├── owns child BombMode and its lifecycle/tick
-   └── subscribes directly to BombEntity.EventEmitted
-          │
-          v
-       BombMode
-          ├── validates Host Match/Character/map/input facts
-          ├── sends minimal commands to BombEntity
-          ├── owns held-Interact timestamp buffer
-          └── projects state to BombWorldObject / CharacterInventory
-                  │
-                  v
-              BombEntity
-              ├── canonical state
-              ├── plant / defuse / fuse clocks
-              └── committed transition events ──> RoundController
+   │ IRoundMode
+   v
+BombMode
+   ├── BombEntity (canonical objective state + plant/defuse/fuse clocks)
+   ├── BombRoundOutcomeEvaluator (Bomb-specific win/timeout policy)
+   ├── BombSiteArea (authored site geometry / overlap)
+   ├── BombWorldObject (pickup/defuse overlaps and presentation)
+   ├── BombInteractionInputBuffer (Host-accepted held timestamps)
+   └── BombModeSnapshot / ActionCompleted
+         ▲                     ▲
+         │                     │
+    BombWorldObject       BombNetwork
+                              ▲
+                              │ validated Interact/drop RPCs
+                          Main / Room integration
 
-BombNetwork ── validated request/snapshot ──> RoundController
+BombMode ── RoundResultReady(RoundResult) ──> RoundController
 RoundController ── accepted RoundResult ──> Main ──> Match / Economy
 ```
 
-BombMode has no RoundController reference. It cannot commit a RoundResult. RoundController locates and owns BombMode as a child, creates the Entity at Combat start, advances the Mode in its Host simulation step, and ends the Mode/Entity on Prepare, Result or Inactive.
+- `BombEntity` owns Bomb phase, carrier MatchPlayerId, active interactor, position, progress and plant/defuse/fuse clocks. It is plain C# and has no Godot, Match, Character, Inventory, Network or Round dependency.
+- `BombMode` validates Host Match/Character/map/input conditions, commands BombEntity, owns Bomb outcome ordering and its Combat time limit, and projects carrier state into BombWorldObject and CharacterInventory.
+- `BombRoundOutcomeEvaluator` is Bomb-specific policy under `scripts/modes/bomb/domain/`. It consumes Round context and Bomb terminal events to produce a shared RoundResult; it is not a second Round controller.
+- `BombWorldObject` owns physical Area2D overlaps and presentation. `BombSiteArea` reports authored site geometry/overlap. Neither decides a Round result.
+- `BombNetwork` validates sender PeerId, Match epoch and Bomb Round index, then calls BombMode directly. It transports Bomb-specific intent/snapshots and does not know RoundController APIs.
+- Main composes BombMode, BombNetwork and Room integration; it connects Bomb action events to MatchEconomy. This is a feature composition path, not a dependency from RoundController to Bomb.
 
-### Entity and actor boundary
+### Bomb outcome order
 
-- `BombWorldObject.PickupCandidateDetected` emits a raw `Node2D` candidate. BombMode resolves it through MatchCharacterManager and checks current Match identity, Forfeit, role, alive/connected state and Inventory capacity before calling Entity.TryPickup.
-- `BombSiteArea.ContainsBody` and BombWorldObject defuse-area overlap provide raw spatial facts. BombMode interprets those facts against Bomb rules.
-- BombEntity accepts only the minimal values needed for state transitions: stable MatchPlayerId, authoritative position and Mode-approved eligibility (such as `canPlant` or an eligible defuser ID). It never receives a CharacterController, CombatRole, PeerId, Area2D or input object.
-- BombEntity emits `BombEntityEvent` after committing a transition. The actor MatchPlayerId is carried in the event before carrier/interactor fields are cleared. RoundController consumes those events directly; there is no BombMode event relay for Round outcomes.
-- `BombInteractionInputBuffer` stores only the last Host-accepted held timestamp per MatchPlayerId. BombNetwork validates the sender/epoch/Round before routing held/released intent through RoundController; BombMode rechecks active Match/Forfeit/peer binding before accepting a held timestamp.
-- `CharacterInventory` owns four shared carried-item slots and selection. BombMode projects the Entity's carrier into a virtual non-stackable Bomb entry; Inventory cannot grant or drop objective ownership independently.
-
-### Outcome order
-
-1. RoundController captures whether the Bomb was planted at the start of the simulation step and checks whether each Team can continue.
-2. Before plant, Draw/team-elimination outcomes take priority over objective progress in the same step.
-3. RoundController advances BombMode. Mode evaluates Host actor/map/input conditions; BombEntity advances its own interaction/fuse clocks and emits events for completed transitions.
-4. After plant, if no Defender can continue, RoundController awards Attackers before the next fuse/defuse update. Attacker survival is no longer required.
+1. At the start of a Mode tick, Bomb captures whether the objective was already planted and checks Team continuation from `RoundModeTickContext`.
+2. Before plant, Draw/team-elimination outcomes take priority over a plant completing during the same simulation step.
+3. BombMode validates Host actor/map/input conditions and advances BombEntity's plant/defuse/fuse clocks.
+4. After plant, if no Defender can continue, Attackers win before the next fuse/defuse update. Attacker survival is no longer required.
 5. Defuse completion wins for Defenders if they can continue; detonation wins for Attackers if Defenders can continue.
-6. If the Bomb remains unplanted, RoundController decrements its own Combat clock and awards Defenders on timeout. Plant completion on the clock boundary stops the Round clock before it is decremented; Entity checks Defuse completion before same-step fuse expiry.
+6. If the Bomb remains unplanted, BombMode decrements its own Combat time limit and awards Defenders on timeout. Plant completion on the time-limit boundary stops the clock before decrement; Entity checks Defuse completion before same-step fuse expiry.
 
-The accepted RoundResult is committed by RoundController. Main then commits Match score; Economy settles only after Match accepts the result and supplies payout-eligible MatchPlayerIds. Bomb Entity/Mode do not mutate Match score or wallet state.
-
-### Network, world and authority
-
-- BombNetwork validates authenticated sender, Match epoch, current Round index, connected/alive state and per-PeerId packet cadence. It forwards accepted Interact/drop requests through RoundController and applies received snapshots through RoundController.
-- Clients send intent only. They do not send authoritative position, role, site/range facts, carrier identity, progress, fuse state or RoundResult.
-- BombMode creates BombModeSnapshot projections from Entity state and the Round clock supplied by RoundController. PeerIds are derived for presentation/network; stable MatchPlayerId remains Host-internal.
-- BombWorldObject uses Host-only pickup/defuse monitoring, suppresses immediate same-body repickup until exit and renders snapshots. Client Areas are not an independent authority.
-- Character lifetime remains exclusively owned by MatchCharacterManager. BombMode never creates, releases or frees Characters.
+BombMode emits one `RoundResultReady`; RoundController owns validation/commit. Main then commits Match score; Economy settles only after Match accepts the result and supplies payout-eligible MatchPlayerIds.
 
 ### Lifecycle and verification
 
-1. Main resolves BombWorldObject, Bomb Sites and BombSpawnPoint and initializes the child BombMode with MatchCharacterManager and MatchController.
-2. RoomMatchIntegrationController validates the map and configures frozen BombModeRuleset through RoundController before the Match starts.
-3. On Match activation RoundController activates BombMode. Prepare ends/reset the previous Entity; Combat creates one Entity, subscribes to its events and starts the shared Round clock.
-4. On Result/Inactive or Match teardown RoundController unsubscribes, ends the Entity and clears Mode interaction/pickup state and Inventory projection.
-5. Disconnect/Forfeit/elimination is forwarded through RoundController to BombMode. An unavailable carrier drops at its last Host-authoritative position; an unavailable active defuser cancels and resets defuse progress.
+1. Main resolves BombWorldObject, Bomb Sites and BombSpawnPoint and initializes BombMode with MatchController and MatchCharacterManager.
+2. RoomMatchIntegrationController validates the map and configures frozen BombModeRuleset before Match activation.
+3. RoundController activates its `IRoundMode` child. Prepare ends Mode Round state; Combat calls `BeginRound`; each Host physics step calls `Tick`; Result/Inactive and Match teardown call `EndRound`.
+4. BombNetwork routes authenticated Interact/drop requests directly to BombMode and applies Host snapshots. Disconnect/Forfeit/elimination is reported to BombMode by the relevant Room/Main integration owner.
+5. BombMode resets held-input state, objective state, pickup restrictions and the Inventory projection when its Round ends.
 
-Automated coverage now includes BombEntity lifecycle, clocks, actor attribution and signals; Host pickup/drop/re-pick/plant/defuse and defuser arbitration; Round-result handoff; world/site overlap; and the Match session lifecycle. A dedicated separate-process Bomb RPC journey (remote pickup/drop/plant/defuse and snapshot acceptance) remains a known gap. Host one-process tests and pure Entity tests do not establish physical two-machine/Radmin acceptance.
+Automated coverage includes a Passive test Mode proving the generic IRoundMode lifecycle/result boundary, Bomb Entity transitions/timers/actor attribution, and the Host Bomb workflow through real Character/Area2D nodes. Host workflow uses synthetic PeerIds in one process. A dedicated separate-process Bomb RPC journey and physical two-machine/Radmin acceptance remain open.
  
 ## Vision module — ownership and data contracts
 
