@@ -27,7 +27,8 @@ Project layout:
   - arena/: arena-specific helpers.
   - combat/: damage contracts, shot results and weapon behavior.
   - network/: ENet connection lifecycle and feature-specific network adapters.
-  - player/: player controller and player components.
+  - character/: Character actor composition and Character-owned gameplay components.
+  - player/: Player participant identity and control/view adapters that remain distinct from the Character actor.
 - resources/: authored .tres and reusable resources.
 - assets/: source/imported art, audio, fonts and other game assets.
 - tests/: automated tests when deterministic rules or integration boundaries exist.
@@ -46,6 +47,35 @@ This is a starting point, not mandatory architecture. Organize by feature when i
 
 ## C# conventions
 Use explicit access modifiers. Prefer small cohesive scripts with one clear ownership responsibility. Use XML documentation for public APIs where it improves IntelliSense. Enable nullable reference types and treat compiler warnings as errors unless a documented exception is necessary. Avoid managers, interfaces, factories, service locators and event buses without a concrete use case.
+
+### Class responsibility, encapsulation and naming
+
+Class role is not the same as runtime form. A Godot Node may also be an Adapter, View, actor facade or Coordinator. Classify the primary responsibility first; record the Godot/network/presentation boundary separately.
+
+| Role | Responsibility | Naming rule |
+|---|---|---|
+| Domain object / state owner | Owns coherent state and its invariants | Use the domain name (Inventory, Health, MatchRoster) |
+| Service / operation | Performs one cohesive operation not naturally owned by a single state owner | Prefer a concrete name (DamageCalculator, ItemUseService); never use Service as a catch-all |
+| Coordinator | Drives a multi-step workflow across owners, with explicit order and failure handling | ...Coordinator |
+| Manager | Owns a collection's lifecycle and registry operations (create/register/lookup/release) | ...Manager; not a generic workflow owner |
+| Adapter | Translates between a feature and an external boundary such as Godot, ENet or RPC | Name the boundary/capability (CharacterPhysicsAdapter, CombatNetwork) |
+| View | Displays or projects state without deciding gameplay rules | ...View, MatchHud |
+| Actor/subsystem facade | Stable entry point and composition boundary for one cohesive actor/subsystem | Existing ...Controller names are valid here; do not use Controller as a synonym for every coordinator |
+| Composition root | Creates objects and wires dependencies/lifetimes | Main or the owning scene root |
+
+Definition, Runtime, Command, Result, Event and Snapshot are semantic data/contract roles, not mandatory suffixes. Use them only when the type actually represents authored configuration, live instance state, request data, operation outcome, a completed fact or a read/transport projection respectively. A Snapshot/projection must not become a second source of truth.
+
+- Use Action and Service only when they mean distinct roles. For new code, do not use Action as an interchangeable synonym for Service; prefer a concrete operation name, and use Service only when it adds clarity. Do not rename existing types only to normalize suffixes.
+- Each mutable fact has exactly one authoritative owner. Protect it behind narrow commands/queries; do not expose mutable collections or concrete child objects for callers to reach through.
+- Consumers depend on the capability they need, not the entire implementation of another subsystem. Add interfaces only for a real substitution, testing or dependency boundary.
+- Use direct calls when a known caller requests an operation from its owner. Use events/signals to notify observers after a state change; do not chain event relays to route a request to a known destination.
+- Identify the source of truth for every UI/network/cache projection. If copies are necessary, define who refreshes them and how stale data is invalidated.
+- Group files by feature and ownership. Add domain/, application/ or other subfolders only when they represent real boundaries, not to fill a theoretical layer. Do not create empty folders.
+- Avoid redundant name stacking and generic names such as Helper, Utils, Common, Data or System when they hide responsibility. Shorten names by removing duplicated context, not meaningful distinctions. Do not impose an arbitrary character limit.
+- Keep namespaces and feature paths in mind: do not repeat scope in every class name when the containing namespace already supplies it, unless the qualifier is needed to avoid ambiguity across consumers.
+
+Before adding, splitting or moving a class, identify its primary responsibility, authoritative state, allowed dependencies, public contract, lifecycle owner, file path and validation. The detailed design process and required class map are defined in [WORKFLOW.md](WORKFLOW.md#5-detailed-design-and-class-boundaries).
+
 
 ## Scene ownership and dependencies
 
