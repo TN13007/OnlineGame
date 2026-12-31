@@ -2085,10 +2085,21 @@ public partial class NetworkSessionLifecycleTest : Node
     {
         HashSet<string> allowedMethods = new(StringComparer.Ordinal)
         {
+            // Main-owned composition and required Node adapter methods.
             "_Ready",
             "_ExitTree",
             "_UnhandledInput",
-            "RequestSpectatorTarget"
+            "RequestSpectatorTarget",
+
+            // Godot C# source-generated interop methods; these are not application workflows.
+            "GetGodotMethodList",
+            "InvokeGodotClassMethod",
+            "HasGodotClassMethod",
+            "SetGodotClassPropertyValue",
+            "GetGodotClassPropertyValue",
+            "GetGodotPropertyList",
+            "SaveGodotObjectData",
+            "RestoreGodotObjectData"
         };
 
         MethodInfo[] unexpectedMethods = typeof(Main)
