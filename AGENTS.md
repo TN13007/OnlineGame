@@ -41,6 +41,16 @@ Chọn dòng khớp trực tiếp với câu hỏi/task. Đọc tài liệu đ�
 | Branch, commit, PR | [CONTRIBUTING](CONTRIBUTING.md) | Chỉ đọc khi tạo branch/commit/PR hoặc cần quy tắc review. |
 | Baseline, blocker, trạng thái bàn giao | [PROJECT-STATUS](docs/PROJECT-STATUS.md) | Chỉ mở khi task phụ thuộc trạng thái hiện tại hoặc cần cập nhật handoff. |
 | Product intent, feature ID hoặc feature status | [PROJECT-VISION](docs/PROJECT-VISION.md) hoặc [FEATURE-CATALOG](docs/FEATURE-CATALOG.md) | Chỉ mở file tương ứng với điều chưa rõ; không đọc cả hai mặc định. |
+| Project planning, Issue/Epic, priority và backlog | [PROJECT-MANAGEMENT](docs/PROJECT-MANAGEMENT.md) | Vision/Catalog khi cần xác định intent hoặc feature state. |
+| Audit architecture hoặc ưu tiên refactor | [ARCHITECTURE-AUDIT-MATRIX](docs/ARCHITECTURE-AUDIT-MATRIX.md) | [SUBSYSTEM-ARCHITECTURE-REVIEW](docs/SUBSYSTEM-ARCHITECTURE-REVIEW.md) và domain docs liên quan. Audit/review là đánh giá baseline, không tự động là target architecture. |
+| Tạo product brief hoặc implementation brief | [PRODUCT-BRIEF-TEMPLATE](docs/PRODUCT-BRIEF-TEMPLATE.md) hoặc [IMPLEMENTATION-BRIEF-TEMPLATE](docs/IMPLEMENTATION-BRIEF-TEMPLATE.md) | WORKFLOW §4/§5 và domain docs; chỉ dùng template tương ứng, không tạo cả hai mặc định. |
+| Map authoring, Bomb Site, spawn marker hoặc map Vision setup | [MAP-AUTHORING](docs/MAP-AUTHORING.md) | [MODE-ARCHITECTURE](docs/MODE-ARCHITECTURE.md) khi thay runtime behavior/ownership. |
+| Thêm/sửa asset, import, provenance hoặc license | [ASSET-PIPELINE](docs/ASSET-PIPELINE.md) | [RELEASE](docs/RELEASE.md) khi đóng gói/phát hành. |
+| Export, versioning, packaging hoặc release | [RELEASE](docs/RELEASE.md) | [VALIDATION](docs/VALIDATION.md) cho command và [QUALITY-GATES](docs/QUALITY-GATES.md) cho evidence/Done. |
+| Weapon/economy balance simulation | [BALANCE-SIMULATION](docs/BALANCE-SIMULATION.md) | Domain docs tương ứng để xác nhận implementation; simulation không thay gameplay acceptance. |
+| Vision prototype cụ thể | [VISION-PROTOTYPE](docs/VISION-PROTOTYPE.md) | [CHARACTER-ARCHITECTURE](docs/CHARACTER-ARCHITECTURE.md) hoặc [NETWORK-ARCHITECTURE](docs/NETWORK-ARCHITECTURE.md) nếu đụng production boundary. |
+| Tạo/cập nhật ADR | [Decision Records](docs/decisions/README.md) và đúng ADR liên quan | Chỉ tạo ADR cho quyết định dài hạn; không đọc mọi ADR mặc định. |
+| Hướng dẫn AI dùng chung ngoài quy tắc riêng của repo | [docs/ai/README](docs/ai/README.md) | Chỉ mở một topic page trong `docs/ai/` khi cần; docs/ai là workflow kit tham khảo, không phải entry point hay nguồn canonical thứ hai.
 | Finding hiện tại hoặc quyết định cũ | [SESSION-LOG](docs/SESSION-LOG.md) | Archive [docs/history](docs/history/) chỉ đọc theo Issue, subsystem, commit hoặc lỗi cụ thể. |
 
 ### Quy tắc đọc
