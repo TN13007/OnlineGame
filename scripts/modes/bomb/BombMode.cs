@@ -201,7 +201,7 @@ public partial class BombMode : Node, IRoundMode
         _pendingTerminalEvent = BombRoundTerminalEvent.None;
         ExpireStaleInteractionInputs();
 
-        IIBombEntityState state = entity.State;
+        IBombEntityState state = entity.State;
         if (state.Phase is BombEntityPhase.Carried or BombEntityPhase.Planting)
         {
             AdvanceCarrier(state, deltaSeconds);
@@ -388,7 +388,7 @@ public partial class BombMode : Node, IRoundMode
             return BombModeSnapshot.Inactive(_roundIndex);
         }
 
-        IIBombEntityState state = _entity.State;
+        IBombEntityState state = _entity.State;
         Vector2 position = new(state.BombPosition.X, state.BombPosition.Y);
         return new BombModeSnapshot(
             _roundIndex,
@@ -444,7 +444,7 @@ public partial class BombMode : Node, IRoundMode
         _worldObject?.ConfigureAuthority(false);
     }
 
-    private void AdvanceCarrier(IIBombEntityState state, double deltaSeconds)
+    private void AdvanceCarrier(IBombEntityState state, double deltaSeconds)
     {
         if (state.CarrierMatchPlayerId is not int carrierId)
         {
