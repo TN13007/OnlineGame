@@ -12,7 +12,7 @@
 [ext_resource type="Script" path="res://scripts/round/ArenaState.cs" id="10_arena_state"]
 [ext_resource type="Script" path="res://scripts/match/MatchCharacterManager.cs" id="11_match_character_manager"]
 [ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombNetwork.cs" id="12_bomb_network"]
-[ext_resource type="Script" path="res://scripts/modes/bomb/adapters/BombModeController.cs" id="13_bomb_mode"]
+[ext_resource type="Script" path="res://scripts/modes/bomb/BombMode.cs" id="13_bomb_mode"]
 [ext_resource type="Script" path="res://scripts/network/CharacterInventoryNetwork.cs" id="14_character_inventory_network"]
 [ext_resource type="Script" path="res://scripts/network/MatchEconomyNetwork.cs" id="20_economy_network"]
 [ext_resource type="Script" path="res://scripts/vision/LocalVisionAdapter.cs" id="15_local_vision"]
@@ -83,7 +83,7 @@ script = ExtResource("9_match_controller")
 [node name="BombNetwork" type="Node" parent="."]
 script = ExtResource("12_bomb_network")
 
-[node name="BombModeController" type="Node" parent="."]
+[node name="BombMode" type="Node" parent="RoundController"]
 script = ExtResource("13_bomb_mode")
 
 [node name="CharacterInventoryNetwork" type="Node" parent="."]
