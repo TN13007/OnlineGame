@@ -34,7 +34,6 @@ public partial class BombMode : Node
     private int _roundIndex;
     private double _roundRemainingSeconds;
 
-    public event Action<BombEntityEvent, int>? SuccessfulActionCompleted;
     public event Action<BombModeSnapshot>? SnapshotReady;
 
     public BombEntity? ActiveEntity => _entity;
@@ -557,14 +556,9 @@ public partial class BombMode : Node
 
     private void OnEntityEventEmitted(BombEntityEvent entityEvent, int actorMatchPlayerId)
     {
-        if (!_matchActive || !IsServer() || entityEvent == BombEntityEvent.None)
+        if (!_matchActive || !IsServer())
         {
             return;
-        }
-
-        if (entityEvent is BombEntityEvent.BombPlanted or BombEntityEvent.BombDefused)
-        {
-            SuccessfulActionCompleted?.Invoke(entityEvent, actorMatchPlayerId);
         }
 
         PublishSnapshot();
