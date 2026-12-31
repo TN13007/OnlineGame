@@ -36,7 +36,7 @@ This is **not ECS**. Character is a `CharacterBody2D` composed from child Nodes 
 | Score, played-round count, role assignment and physical side rotation | `MatchRuntime` | Main reads results and asks Room to end the Match when the target score is reached |
 | Match-scoped wallets, personal reward accumulation, Team loss streaks and settlement records | `MatchEconomyRuntime`, owned by `MatchController` | Main supplies Host-confirmed action facts and settles only after MatchController accepts a RoundResult |
 | Owner-only wallet projection and local balance cache | `MatchEconomyNetwork` | Host sends the current balance only to the owning Player's current PeerId; no shared Room/Player snapshot carries wallet data |
-| Round phase, shared Combat clock, MatchPlayerId-keyed elimination and sequential result commitment | `RoundController` / `RoundParticipantState` | Main requests Character reset/release; Round owns and advances the active Mode runtime and consumes its Entity events |
+| Round phase, shared Combat clock, MatchPlayerId-keyed elimination and sequential result commitment | `RoundController` / `RoundParticipantState` | Main requests Character reset/release; Round owns and advances the active Mode runtime and consumes its completed result event |
 | Character creation, registration, indexes, reset and release | `MatchCharacterManager` | `RoomMatchIntegrationController` requests Match start/end operations and `RoomPlayerIntegrationController` handles reconnect/Forfeit Character operations; other systems resolve Players through its Character indexes. On replicated OwnerPeerId rebind, it updates the PeerId index before emitting `CharacterChanged` so consumers can refresh against the new registry. |
 | Character HP/alive invariant | `CharacterState` | `CharacterHealthService` coordinates health use cases and projects through `CharacterHealth`; `CharacterRuntime` observes depletion to stop movement |
 | Character movement command buffering and stale-input timeout | `CharacterRuntime` | `CharacterSimulationAdapter` ticks it; `CharacterMovement` implements `ICharacterMotor` |
@@ -49,7 +49,7 @@ This is **not ECS**. Character is a `CharacterBody2D` composed from child Nodes 
 | Firearm runtime cooldown, spread RNG, raycast and hit resolution | Selected `HitscanWeapon` instance | Reads its `FirearmDefinition`; it does not own Inventory membership or selection |
 | Melee cooldown, ShapeCast2D sweep and hit resolution | Selected `MeleeWeaponRuntime` instance | Reads its `MeleeWeaponDefinition`; nearest collision blocks anything behind it; Host submits damage through `IDamageable` |
 | Player-local pending melee correlation | `CharacterMeleeActions` | Resolves the selected `IMeleeAction`; does not own Inventory membership or network sender validation |
-| Bomb state, carrier and plant/defuse/fuse clocks | `BombEntity` / `BombEntityState` | BombMode submits accepted actor/world facts; Entity emits committed transitions to its owning BombMode |
+| Bomb state, carrier and plant/defuse/fuse clocks | `BombEntity` / private mutable state exposed through `IBombEntityState` | BombMode submits accepted actor/world facts; Entity emits committed transitions to its owning BombMode |
 | Bomb-specific eligibility and world/Inventory projection | `BombMode` (implements `IRoundMode`) | Reads Host Match/Character/map/input facts; submits small commands to BombEntity; mirrors carrier state into Inventory and presentation |
 | Bomb Round outcome policy and Bomb Combat clock | `BombMode` / `BombRoundOutcomeEvaluator` | BombMode resolves terminal objective/team/time facts and emits one shared RoundResult through IRoundMode |
 | Host-accepted Interact held timestamps | `BombInteractionInputBuffer` (lifetime controlled by `BombMode`) | Stores per-MatchPlayerId timestamps only; BombMode validates requests and clears/expires the buffer on its lifecycle |
@@ -62,11 +62,11 @@ This is **not ECS**. Character is a `CharacterBody2D` composed from child Nodes 
 
 - **Main** is the application composition root. It resolves scene references, creates and disposes the Room integration controllers, routes unrelated Player intents and owns session/HUD workflows that still belong at the application level. It no longer implements Room-to-Match start/end, Player reconnect/Forfeit or spectator-target selection details.
 - **RoomLobby** is the Room scene facade and Host workflow coordinator. RoomMembership, RoomConfiguration and RoomLifecycle own canonical Room state/rules. RoomLobbyView owns the UI projection and user-intent subscriptions; RoomLobbyNetwork owns outgoing Room RPC dispatch and serialization. Inbound [Rpc] endpoint methods remain on RoomLobby to preserve the existing scene path and method names.
-- **RoomPlayerIntegrationController** owns Player peer-disconnect, resume and reservation-expiry workflows across Room membership, Match identity, Character, Combat/Bomb network state, Host visibility and Round owners.
-- **RoomMatchIntegrationController** bridges Room Match start/end/active lifecycle and Room resynchronization to Match, Character, Round, Bomb, Vision and feature-network owners.
+- **RoomPlayerIntegrationController** owns Player peer-disconnect, resume and reservation-expiry workflows across Room membership, Match identity, Character, Combat, the selected Mode via `IRoomModeIntegration`, Host visibility and Round owners.
+- **RoomMatchIntegrationController** bridges Room Match start/end/active lifecycle and Room resynchronization to Match, Character, Round, Vision and the selected Mode through `IRoomModeIntegration`.
 - **RoomSpectatorIntegrationController** owns Room-driven spectator target selection, eligibility checks, camera activation and Host visibility target updates. Main retains the stable RPC endpoint wrapper and composes this controller.
 - **CharacterController** is the Character scene composition root and actor facade. It wires Player domain/application objects to input, simulation, physics, health, presentation, camera and Inventory child nodes. It does not own Match identity or Character lifetime.
-- **RoundController** owns Round phase, participant state and the generic `IRoundMode` lifecycle/result boundary. It has no concrete Mode dependency. The selected Mode owns its rules, Entities, clocks and terminal outcome; it emits `RoundResultReady(RoundResult)` for Round to validate/commit. BombMode is the current implementation; BombNetwork and Room/Main integrations connect to it directly for Bomb-specific operations.
+- **RoundController** owns Round phase, participant state and the generic `IRoundMode` lifecycle/result boundary. It has no concrete Mode dependency. The selected Mode owns its rules, Entities, clocks and terminal outcome; it emits `RoundResultReady(RoundResult)` for Round to validate/commit. BombMode is the current implementation. Room controllers use `IRoomModeIntegration`; Main composes `BombRoomIntegrationAdapter` with BombMode and BombNetwork.
 
 RoomLobbyView, RoomLobbyNetwork and the integration controllers are plain C# helpers; they do not need independent Godot scene nodes or a generic event bus. The four Room groups (UI, Network, Logic, Integration) are responsibility boundaries, not a mandatory four-class template.
 
@@ -104,8 +104,10 @@ Main (composition root)
 │   ├── RoomMembership
 │   ├── RoomConfiguration
 │   └── RoomLifecycle
-├── RoomPlayerIntegrationController
-├── RoomMatchIntegrationController
+├── RoomPlayerIntegrationController ── IRoomModeIntegration ─┐
+├── RoomMatchIntegrationController ── IRoomModeIntegration ──┤
+│                                                           ▼
+│                                              BombRoomIntegrationAdapter
 ├── RoomSpectatorIntegrationController
 ├── MatchController
 │   ├── MatchRuntime + MatchRoster
@@ -146,7 +148,7 @@ MatchCharacterManager (Character lifetime and indexes)
 
 ### Room join, reconnect and reservation expiry
 
-1. NetworkConnection owns the ENet transport and reports the peer event. Main forwards peer-disconnected events to RoomPlayerIntegrationController, which clears peer-scoped Combat/Bomb/visibility state and asks RoomLobby to remove/reserve the participant; it then suspends or releases the existing Character.
+1. NetworkConnection owns the ENet transport and reports the peer event. Main forwards peer-disconnected events to RoomPlayerIntegrationController, which clears Combat/visibility caches, sends participant-unavailable and peer-cleanup facts through `IRoomModeIntegration`, then asks RoomLobby to remove/reserve the participant; it suspends or releases the existing Character.
 2. RoomLobby validates join/role requests. A valid Player reconnect must claim the Room-owned ResumeToken and unexpired reservation; Room emits `PlayerResumed(oldPeerId, newPeerId)`.
 3. RoomPlayerIntegrationController resolves the existing MatchPlayerId, rebinds MatchController's PeerId index, then asks MatchCharacterManager to rebind the same Character. A new Character/MatchPlayer identity is not created.
 4. On reservation expiry, Room removes its reservation and emits the expired PeerId. RoomPlayerIntegrationController marks the MatchPlayer permanently Forfeited, clears dependent Bomb/visibility peer state, releases the Character through MatchCharacterManager, then marks Round elimination. Round only resolves immediately in Combat when its own outcome owner is active.
@@ -155,10 +157,10 @@ MatchCharacterManager (Character lifetime and indexes)
 ### Match start, Round and Match end
 
 1. RoomLobby validates the lineup and emits `MatchStartRequested`.
-2. RoomMatchIntegrationController creates an uncommitted MatchRoster candidate, validates map-owned Bomb/Vision settings, and asks MatchCharacterManager to create all Characters.
+2. RoomMatchIntegrationController creates the MatchRoster candidate and asks `IRoomModeIntegration.TryPrepareMatch` to validate the selected Mode's setup and return shared Match rules before Match preparation. It validates Vision settings and asks MatchCharacterManager to create all Characters.
 3. The controller commits the candidate roster only after Character creation succeeds; failure releases the partial Character set and resets Match state.
 4. RoundController activates with the committed roster. Prepare/Combat/Result phase and Round-scoped elimination remain Round-owned.
-5. RoundController begins/ticks/ends the selected `IRoundMode`. BombMode owns BombEntity, Bomb-specific outcome policy and its Combat time limit; it emits one RoundResult. Round validates/commits it, then MatchRuntime scores it.
+5. The Room integration commits the prepared Mode configuration before Match activation. RoundController begins/ticks/ends the selected `IRoundMode`. BombMode owns BombEntity, Bomb-specific outcome policy and its Combat time limit; it emits one RoundResult. Round validates/commits it, then MatchRuntime scores it.
 6. Match completion is requested through RoomLobby. RoomMatchIntegrationController asks MatchCharacterManager to release all Characters, ends Match state and completes Room lifecycle. Session teardown resets each owner and closes NetworkConnection separately.
 
 ### Player input, movement, Inventory and combat
