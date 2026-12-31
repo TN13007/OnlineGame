@@ -82,9 +82,9 @@ Shop is a feature-local network boundary rather than a new global Network manage
 
 - `ShopNetwork` accepts only `MatchEpoch`, request ID and ItemId from a Client. It derives the sender PeerId from RPC context and asks `ShopPurchaseCoordinator` to resolve the current MatchPlayer.
 - The Host caches completed requests by Match epoch, MatchPlayerId and request ID for the whole Match. Replays return the cached result without a second wallet debit or Inventory addition.
-- After a successful transaction, the Host sends the private wallet update via `MatchEconomyNetwork`, broadcasts the purchased ItemId/InstanceId/current owner PeerId to all peers, and sends the result only to the buyer.
+- After a successful transaction, the Host sends the private wallet update via `MatchEconomyNetwork` and sends the result only to the buyer. The committed `CharacterInventoryChanged` event triggers a complete Shop-firearm snapshot for each peer. Snapshots include start/item/completed RPCs; Clients reconcile only Shop-priced firearm entries, removing stale entries and adding missing ones. Snapshots are also sent after Match start, peer reconnect, Character changes and later Inventory changes.
 - Client MatchController does not own the authoritative MatchRoster. The Shop UI therefore resolves only its local Character by local PeerId and reads its private wallet projection. It does not infer MatchPlayerId locally.
-- The Host's MatchPlayerId remains the transaction identity; the owner PeerId in the item delta is only the current route used by clients to locate the replicated Character.
+- The Host's MatchPlayerId remains the transaction identity; the owner PeerId in a snapshot is only the current route used by Clients to locate the replicated Character.
 
 The current replication is deliberately limited to Shop firearm purchases. It does not claim to be a generic Inventory snapshot or pickup/stack replication protocol.
 

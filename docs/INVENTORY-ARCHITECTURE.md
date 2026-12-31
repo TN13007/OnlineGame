@@ -193,7 +193,7 @@ Issue [#87](https://github.com/TN13007/OnlineGame/issues/87) is implemented as a
 | Wallet balance and debit | `MatchEconomyRuntime` | Owns the balance and exposes `TrySpend`. It does not know about Inventory or Shop UI. |
 | Item membership and slot capacity | `CharacterInventory` | Owns the four shared slots. `TryAddRuntimeNode` registers a runtime-backed item and can defer `InventoryChanged` until the coordinating operation commits. |
 | Purchase workflow | `ShopPurchaseCoordinator` | Validates sender-derived MatchPlayer, current Character, Prepare deadline, trusted definition, funds and free slot; then adds the Host-created runtime and debits the wallet synchronously. |
-| RPC and replication | `ShopNetwork` | Derives remote sender from RPC context, scopes request IDs by Match epoch/Round/MatchPlayer, returns the result privately and broadcasts the Host-created item identity to peers. |
+| RPC and replication | `ShopNetwork` | Derives remote sender from RPC context, scopes request IDs by Match epoch/MatchPlayer for the entire Match, returns the result privately and sends Host-authored Shop firearm snapshots to peers. |
 | Local presentation | `ShopViewController` | Displays cash, the current Prepare countdown, four-slot contents and authored items. It sends intent only; it has no gameplay authority. |
 | Composition | `ShopCompositionRoot` | Resolves sibling owners and creates the three Shop objects. It is a scene child under `CanvasLayer`; `Main.cs` does not call or wire Shop methods. |
 
@@ -202,9 +202,9 @@ Transaction order is synchronous on the Host:
 2. Validate the existing `RoundController` Prepare phase and elapsed Prepare deadline, the catalog definition, wallet and one free Inventory slot.
 3. Create the runtime using the shared hitscan scene and add its Inventory entry without publishing a change.
 4. Debit the exact `ShopPrice` through `MatchEconomyRuntime.TrySpend`. If that unexpectedly fails, remove the unannounced entry and free the runtime; no success projection is emitted.
-5. Publish `InventoryChanged`, send the private wallet balance through `MatchEconomyNetwork`, broadcast the Host-authored item identity and return the purchase result.
+5. Publish `InventoryChanged`; `ShopNetwork` observes the committed Inventory change and sends the current Shop-firearm snapshot to peers. Publish the buyer's private wallet balance through `MatchEconomyNetwork` and return the purchase result privately.
 
-The Inventory add and wallet debit occur in one synchronous Host call with no await or externally visible Inventory notification between them. A request replay within the same Match epoch, Round and MatchPlayer returns the cached result rather than performing the transaction again.
+The Inventory add and wallet debit occur in one synchronous Host call with no await or externally visible Inventory notification between them. A request replay within the same Match epoch and MatchPlayer returns the cached result rather than performing the transaction again.
 
 The current v1 catalog intentionally exposes only Light Rifle ($2,700), Heavy Rifle ($3,300) and Sniper ($4,500). Pistol and Dagger remain free-issued; HE, Flashbang, Smoke and Armor remain unavailable until their definitions, runtime behavior or approved price rules exist. No Shop placeholder entries are created for unfinished items.
 
