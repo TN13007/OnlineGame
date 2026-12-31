@@ -2,7 +2,7 @@ using System;
 
 /// <summary>
 /// Frozen Bomb Mode configuration composed from shared Match rules and Bomb-only objective rules.
-/// The shared Match runtime receives only MatchRules; Bomb receives ObjectiveRules.
+/// The shared Match runtime receives only MatchRules; Bomb receives EntityRules.
 /// </summary>
 public sealed class BombModeRuleset
 {
