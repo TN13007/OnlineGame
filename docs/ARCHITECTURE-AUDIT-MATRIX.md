@@ -74,14 +74,14 @@ Do not turn a maintainability concern or coverage gap into a bug without reprodu
 | Performance and scalability | **Evidence-bounded** | Loopback profiling exists; configured capacity is not physical-network proof |
 | Reliability and resilience | **Good baseline, not complete** | Reconnect and teardown are tested; peer-specific stale state and retry manual paths remain |
 | Security | **Good authority model, incomplete channel proof** | Host authenticates gameplay intent; visibility filtering does not cover every future data channel |
-| Maintainability and evolvability | **Good foundation, incrementally reduced hotspots** | Epic #68 remains open for the remaining Main/Room responsibilities and conditional BombModeController review |
+| Maintainability and evolvability | **Good foundation, incrementally reduced hotspots** | Epic #68 remains open for the remaining Main/Room responsibilities; Bomb Mode's Round/Entity ownership is now explicitly decomposed |
 | Testability and operability | **Structured but incomplete** | Tiered CI, deterministic/integration/multi-process tests; missing feature-specific E2E and manual evidence remain visible |
 
 ## 5. Recommended order
 
 1. **AA-01, AA-02 and AA-09:** resolved by the network lifecycle cleanup; retain their regression assertions in the existing Godot lifecycle harness.
 2. **AA-03:** preserve the documented fail-closed Match/Economy settlement behavior unless the owner requires a stronger payout guarantee. Do not add rollback or a transaction abstraction by default.
-3. Continue only the remaining cohesive work under Epic #68: Main's non-Room UI/HUD concentration and the conditional BombModeController review. Do not split by line count or duplicate the Room adapters and Integration controllers already merged.
+3. Continue only the remaining cohesive work under Epic #68: Main's non-Room UI/HUD concentration. The Bomb ownership refactor now has one Round owner, one Mode runtime and one Entity state owner; do not reintroduce a sibling coordinator or split by line count.
 4. Add Bomb RPC, Item transfer and physical-network acceptance as focused QA work when the corresponding gameplay increment is ready.
 
 ## 6. Boundaries and non-goals
