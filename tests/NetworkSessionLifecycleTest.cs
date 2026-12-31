@@ -171,6 +171,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 {
                     AssertCombatPeerStateCleanup(main);
                     MatchForfeitPhaseAssertions.Run(this);
+                    await BombHostWorkflowAssertions.RunAsync(this, main);
                 }
 
                 Button lineupLockButton = main.GetNode<Button>(
