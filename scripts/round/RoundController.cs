@@ -24,8 +24,6 @@ public partial class RoundController : Node
     public event Action<GameState.RoundPhase>? PhaseChanged;
     public event Action<int>? RoundResolved;
     public event Action<RoundResult>? RoundResultCommitted;
-    public event Action<BombEntityEvent, int>? BombActionCompleted;
-    public event Action<BombModeSnapshot>? BombSnapshotReady;
 
     private GameState? _gameState;
     private RoundPhase? _roundPhase;
@@ -34,15 +32,9 @@ public partial class RoundController : Node
     private readonly RoundOutcome _roundOutcome = new();
     private readonly Dictionary<int, RoundParticipantState> _participantStates = new();
     private MatchRoster? _matchRoster;
-    private BombMode? _bombMode;
-    private BombEntity? _activeBombEntity;
-    private BombRoundOutcomeEvaluator _bombOutcomeEvaluator = new();
-    private RoleAssignmentRules? _bombRoleAssignment;
-    private BombRoundTerminalEvent _pendingBombTerminalEvent;
-    private double _bombCombatRemainingSeconds;
+    private IRoundMode? _roundMode;
     private bool _matchActive;
     private bool _isServer;
-    private bool _combatResolutionOwnedExternally;
     private int _completedRounds;
 
     public int CompletedRounds => _completedRounds;
@@ -52,92 +44,58 @@ public partial class RoundController : Node
             ? _completedRounds
             : _completedRounds + 1;
 
-    public double RemainingCombatSeconds =>
-        _bombMode is not null ? _bombCombatRemainingSeconds : _roundTimer?.RemainingSeconds ?? 0.0;
-
-    public bool InitializeBombMode(
-        MatchController matchController,
-        MatchCharacterManager characterManager,
-        IEnumerable<BombSiteArea> bombSites,
-        Marker2D? bombSpawnPoint,
-        BombWorldObject worldObject)
+    private void AttachRoundMode()
     {
-        if (_bombMode is null)
+        Node? modeNode = GetNodeOrNull<Node>("Mode");
+        if (modeNode is null)
         {
-            throw new InvalidOperationException("RoundController has no child BombMode runtime.");
+            return;
         }
 
-        _bombMode.SnapshotReady += OnBombModeSnapshotReady;
-        return _bombMode.Initialize(
-            matchController,
-            characterManager,
-            bombSites,
-            bombSpawnPoint,
-            worldObject);
-    }
-
-    private void OnBombModeSnapshotReady(BombModeSnapshot snapshot)
-    {
-        BombSnapshotReady?.Invoke(snapshot);
-    }
-
-    public bool ValidateBombMapSites(out string error)
-    {
-        if (_bombMode is null)
+        if (modeNode is not IRoundMode roundMode)
         {
-            error = "RoundController has no child BombMode runtime.";
-            return false;
+            GD.PushError("[Round] Child node 'Mode' must implement IRoundMode.");
+            return;
         }
 
-        return _bombMode.ValidateMapSites(out error);
+        _roundMode = roundMode;
+        _roundMode.RoundResultReady += OnModeRoundResultReady;
     }
 
-    public void ConfigureBombModeRules(BombModeRuleset ruleset)
+    private void DetachRoundMode()
     {
-        if (_matchActive)
+        if (_roundMode is not null)
         {
-            throw new InvalidOperationException("Bomb Mode rules cannot change during an active Match.");
-        }
-
-        ArgumentNullException.ThrowIfNull(ruleset);
-        if (_bombMode is null)
-        {
-            throw new InvalidOperationException("RoundController has no child BombMode runtime.");
-        }
-
-        _bombMode.ConfigureMatchRules(ruleset);
-        _bombRoleAssignment = ruleset.MatchRules.RoleAssignment;
-    }
-
-    public void NotifyBombParticipantUnavailable(int matchPlayerId, Vector2 lastAuthoritativePosition)
-    {
-        _bombMode?.NotifyParticipantUnavailable(matchPlayerId, lastAuthoritativePosition);
-    }
-
-    public void SetBombInteractionHeld(int matchPlayerId, bool isHeld)
-    {
-        if (HasServerAuthority() && CurrentPhase == GameState.RoundPhase.Combat)
-        {
-            _bombMode?.SetInteractionHeld(matchPlayerId, isHeld);
+            _roundMode.RoundResultReady -= OnModeRoundResultReady;
+            _roundMode = null;
         }
     }
 
-    public bool TryDropBomb(int matchPlayerId)
+    private void OnModeRoundResultReady(RoundResult result)
     {
-        return HasServerAuthority()
-            && CurrentPhase == GameState.RoundPhase.Combat
-            && _bombMode?.TryDropBomb(matchPlayerId) == true;
+        if (!HasServerAuthority() || CurrentPhase != GameState.RoundPhase.Combat)
+        {
+            return;
+        }
+
+        if (!TryCommitRoundResult(result))
+        {
+            GD.PushWarning(
+                $"[Round][Host] Rejected Mode result for Round {result.RoundIndex}; current Round is {CurrentRoundIndex} in {CurrentPhase}.");
+        }
     }
 
-    public BombModeSnapshot CreateBombSnapshot()
+    private void BeginModeRound()
     {
-        return _bombMode?.CreateSnapshot(CurrentRoundIndex, _bombCombatRemainingSeconds)
-            ?? BombModeSnapshot.Inactive(CurrentRoundIndex);
+        _roundMode?.BeginRound(new RoundModeStartContext(
+            CurrentRoundIndex,
+            _completedRounds,
+            CombatDurationSeconds));
     }
 
-    public void ApplyBombSnapshot(BombModeSnapshot snapshot)
+    private void EndModeRound()
     {
-        _bombMode?.ApplyReplicatedSnapshot(snapshot);
+        _roundMode?.EndRound();
     }
 
     public override void _Ready()
@@ -151,17 +109,13 @@ public partial class RoundController : Node
         _roundTimer = new RoundTimer(timer);
         _roundTimer.TimedOut += OnRoundTimerTimeout;
         _arenaState = GetNode<ArenaState>("ArenaState");
-        _bombMode = GetNodeOrNull<BombMode>("BombMode");
+        AttachRoundMode();
     }
 
     public override void _ExitTree()
     {
-        if (_bombMode is not null)
-        {
-            _bombMode.SnapshotReady -= OnBombModeSnapshotReady;
-        }
-
-        EndBombRound();
+        EndModeRound();
+        DetachRoundMode();
         if (_roundPhase is not null)
         {
             _roundPhase.Changed -= OnGameStatePhaseChanged;
@@ -230,7 +184,7 @@ public partial class RoundController : Node
         }
 
         _matchActive = true;
-        _bombMode?.SetMatchActive(true);
+        _roundMode?.SetMatchActive(true);
         if (_isServer)
         {
             StartPrepare();
@@ -266,31 +220,13 @@ public partial class RoundController : Node
         return value;
     }
 
-    public void SetCombatResolutionOwnedExternally(bool enabled)
-    {
-        _combatResolutionOwnedExternally = enabled;
-        if (enabled && CurrentPhase == GameState.RoundPhase.Combat)
-        {
-            _roundTimer?.Stop();
-        }
-    }
-
     public void ResetSession()
     {
-        if (_activeBombEntity is not null)
-        {
-            _activeBombEntity.EventEmitted -= OnBombEntityEventEmitted;
-            _activeBombEntity = null;
-        }
-
-        _bombMode?.SetMatchActive(false);
+        EndModeRound();
+        _roundMode?.SetMatchActive(false);
         _matchActive = false;
         _isServer = false;
-        _combatResolutionOwnedExternally = false;
         _completedRounds = 0;
-        _bombCombatRemainingSeconds = 0.0;
-        _pendingBombTerminalEvent = BombRoundTerminalEvent.None;
-        _bombRoleAssignment = null;
         _matchRoster = null;
         _participantStates.Clear();
         _roundTimer?.Stop();
@@ -336,8 +272,7 @@ public partial class RoundController : Node
 
         // Preserve elimination throughout every active Match phase. Only Combat may
         // immediately resolve an outcome; Prepare/Result deaths are still Round state.
-        if (_bombMode is null
-            && !_combatResolutionOwnedExternally
+        if (_roundMode is null
             && CurrentPhase == GameState.RoundPhase.Combat
             && HasTeamWithoutLivingPlayers())
         {
@@ -349,8 +284,7 @@ public partial class RoundController : Node
 
     public bool ResolveCurrentRound()
     {
-        if (_bombMode is not null
-            || _combatResolutionOwnedExternally
+        if (_roundMode is not null
             || !HasServerAuthority()
             || CurrentPhase != GameState.RoundPhase.Combat
             || _matchRoster is null)
@@ -480,8 +414,7 @@ public partial class RoundController : Node
 
     public override void _PhysicsProcess(double delta)
     {
-        if (_bombMode is null
-            || _activeBombEntity is null
+        if (_roundMode is null
             || !HasServerAuthority()
             || CurrentPhase != GameState.RoundPhase.Combat
             || !double.IsFinite(delta)
@@ -490,120 +423,10 @@ public partial class RoundController : Node
             return;
         }
 
-        bool bombWasPlantedAtStepStart = _activeBombEntity.IsPlanted;
-        RoundResult? viabilityResult = ResolveBombOutcome(
-            bombWasPlantedAtStepStart,
-            BombRoundTerminalEvent.None);
-        if (viabilityResult is not null)
-        {
-            TryCommitRoundResult(viabilityResult);
-            return;
-        }
-
-        _pendingBombTerminalEvent = BombRoundTerminalEvent.None;
-        _bombMode.Tick(delta, CurrentRoundIndex, _bombCombatRemainingSeconds);
-
-        if (_pendingBombTerminalEvent != BombRoundTerminalEvent.None)
-        {
-            RoundResult? objectiveResult = ResolveBombOutcome(
-                bombIsPlanted: true,
-                _pendingBombTerminalEvent);
-            if (objectiveResult is not null)
-            {
-                TryCommitRoundResult(objectiveResult);
-                return;
-            }
-        }
-
-        // The Round clock stops on the same simulation step that planting completes.
-        if (!_bombMode.IsBombPlanted)
-        {
-            _bombCombatRemainingSeconds = Math.Max(0.0, _bombCombatRemainingSeconds - delta);
-            if (_bombCombatRemainingSeconds <= 0.0)
-            {
-                RoundResult? timeoutResult = ResolveBombOutcome(
-                    bombIsPlanted: false,
-                    BombRoundTerminalEvent.RoundClockExpired);
-                if (timeoutResult is not null)
-                {
-                    TryCommitRoundResult(timeoutResult);
-                }
-            }
-        }
-    }
-
-    private RoundResult? ResolveBombOutcome(
-        bool bombIsPlanted,
-        BombRoundTerminalEvent terminalEvent)
-    {
-        if (_bombRoleAssignment is null)
-        {
-            GD.PushError("[Round][Host] Bomb Mode is active without frozen RoleAssignmentRules.");
-            return null;
-        }
-
-        return _bombOutcomeEvaluator.Resolve(
-            CurrentRoundIndex,
-            _completedRounds,
-            _bombRoleAssignment,
-            bombIsPlanted,
+        _roundMode.Tick(new RoundModeTickContext(
+            delta,
             CanTeamContinue(0),
-            CanTeamContinue(1),
-            terminalEvent);
-    }
-
-    private void StartBombRound()
-    {
-        if (_bombMode is null)
-        {
-            return;
-        }
-
-        _bombCombatRemainingSeconds = CombatDurationSeconds;
-        _pendingBombTerminalEvent = BombRoundTerminalEvent.None;
-        _activeBombEntity = _bombMode.BeginRound(CurrentRoundIndex, _bombCombatRemainingSeconds);
-        if (_activeBombEntity is null)
-        {
-            GD.PushError("[Round][Host] Bomb Mode failed to create its Bomb entity for this Round.");
-            return;
-        }
-
-        _activeBombEntity.EventEmitted += OnBombEntityEventEmitted;
-    }
-
-    private void EndBombRound()
-    {
-        if (_activeBombEntity is not null)
-        {
-            _activeBombEntity.EventEmitted -= OnBombEntityEventEmitted;
-            _activeBombEntity = null;
-        }
-
-        _bombMode?.EndRound();
-        _pendingBombTerminalEvent = BombRoundTerminalEvent.None;
-        _bombCombatRemainingSeconds = 0.0;
-    }
-
-    private void OnBombEntityEventEmitted(BombEntityEvent entityEvent, int actorMatchPlayerId)
-    {
-        if (!HasServerAuthority() || CurrentPhase != GameState.RoundPhase.Combat)
-        {
-            return;
-        }
-
-        if (entityEvent is BombEntityEvent.BombPlanted or BombEntityEvent.BombDefused)
-        {
-            BombActionCompleted?.Invoke(entityEvent, actorMatchPlayerId);
-        }
-
-        if (entityEvent == BombEntityEvent.BombDefused)
-        {
-            _pendingBombTerminalEvent = BombRoundTerminalEvent.BombDefused;
-        }
-        else if (entityEvent == BombEntityEvent.BombExploded)
-        {
-            _pendingBombTerminalEvent = BombRoundTerminalEvent.BombExploded;
-        }
+            CanTeamContinue(1)));
     }
 
     private bool HasServerAuthority()
@@ -634,7 +457,7 @@ public partial class RoundController : Node
         }
         else if (CurrentPhase == GameState.RoundPhase.Combat)
         {
-            if (_bombMode is null && !_combatResolutionOwnedExternally)
+            if (_roundMode is null)
             {
                 ResolveCurrentRound();
             }
@@ -696,18 +519,21 @@ public partial class RoundController : Node
             _arenaState?.SetPrepare();
         }
 
-        if (currentPhase == GameState.RoundPhase.Prepare && HasServerAuthority())
+        if (currentPhase == GameState.RoundPhase.Prepare)
         {
-            EndBombRound();
-            ResetRoundParticipantStates();
+            EndModeRound();
+            if (HasServerAuthority())
+            {
+                ResetRoundParticipantStates();
+            }
         }
-        else if (currentPhase == GameState.RoundPhase.Combat && HasServerAuthority() && _bombMode is not null)
+        else if (currentPhase == GameState.RoundPhase.Combat && HasServerAuthority() && _roundMode is not null)
         {
-            StartBombRound();
+            BeginModeRound();
         }
         else if (currentPhase is GameState.RoundPhase.Result or GameState.RoundPhase.Inactive)
         {
-            EndBombRound();
+            EndModeRound();
         }
 
         if (!HasServerAuthority())
@@ -719,7 +545,7 @@ public partial class RoundController : Node
         double duration = currentPhase switch
         {
             GameState.RoundPhase.Prepare => PrepareDurationSeconds,
-            GameState.RoundPhase.Combat => (_combatResolutionOwnedExternally || _bombMode is not null) ? 0.0 : CombatDurationSeconds,
+            GameState.RoundPhase.Combat => _roundMode is not null ? 0.0 : CombatDurationSeconds,
             GameState.RoundPhase.Result => ResultDurationSeconds,
             _ => 0.0
         };
@@ -730,8 +556,7 @@ public partial class RoundController : Node
         // Notify after local phase effects and timer setup. A listener may immediately
         // resolve Combat and transition to Result; nothing from this phase may run afterward.
         PhaseChanged?.Invoke(currentPhase);
-        if (_bombMode is null
-            && !_combatResolutionOwnedExternally
+        if (_roundMode is null
             && currentPhase == GameState.RoundPhase.Combat
             && CurrentPhase == GameState.RoundPhase.Combat
             && HasTeamWithoutLivingPlayers())
