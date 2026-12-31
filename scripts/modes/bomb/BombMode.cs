@@ -180,13 +180,14 @@ public partial class BombMode : Node, IRoundMode
     public void Tick(RoundModeTickContext context)
     {
         double deltaSeconds = context.DeltaSeconds;
-        if (!_matchActive || !_roundActive || !IsServer() || _entity is null
+        if (!_matchActive || !_roundActive || !IsServer()
+            || _entity is not BombEntity entity
             || !double.IsFinite(deltaSeconds) || deltaSeconds <= 0.0)
         {
             return;
         }
 
-        bool bombWasPlantedAtStepStart = _entity.IsPlanted;
+        bool bombWasPlantedAtStepStart = entity.IsPlanted;
         RoundResult? viabilityResult = ResolveOutcome(
             bombWasPlantedAtStepStart,
             BombRoundTerminalEvent.None,
@@ -200,7 +201,7 @@ public partial class BombMode : Node, IRoundMode
         _pendingTerminalEvent = BombRoundTerminalEvent.None;
         ExpireStaleInteractionInputs();
 
-        BombEntityState state = _entity.State;
+        BombEntityState state = entity.State;
         if (state.Phase is BombEntityPhase.Carried or BombEntityPhase.Planting)
         {
             AdvanceCarrier(state, deltaSeconds);
@@ -208,12 +209,18 @@ public partial class BombMode : Node, IRoundMode
         else if (state.Phase is BombEntityPhase.Planted or BombEntityPhase.Defusing)
         {
             int? defuserId = SelectEligibleDefuser(state.ActiveInteractorMatchPlayerId);
-            _entity.TickDefuse(defuserId, deltaSeconds);
+            entity.TickDefuse(defuserId, deltaSeconds);
         }
 
-        if (_entity is not null && _worldObject is not null)
+        // Entity callbacks can synchronously trigger Mode teardown through feature events.
+        if (_entity != entity || !_roundActive)
         {
-            Vector2 position = new(_entity.State.BombPosition.X, _entity.State.BombPosition.Y);
+            return;
+        }
+
+        if (_worldObject is not null)
+        {
+            Vector2 position = new(entity.State.BombPosition.X, entity.State.BombPosition.Y);
             _worldObject.GlobalPosition = position;
         }
 
@@ -231,7 +238,7 @@ public partial class BombMode : Node, IRoundMode
         }
 
         // Planting pauses this Mode's shared Round clock while the Entity fuse continues.
-        if (!_entity.IsPlanted)
+        if (!entity.IsPlanted)
         {
             _roundRemainingSeconds = Math.Max(0.0, _roundRemainingSeconds - deltaSeconds);
             if (_roundRemainingSeconds <= 0.0)
