@@ -8,6 +8,7 @@ script = ExtResource("1_definition")
 ItemId = "heavy_rifle"
 DisplayName = "Heavy Rifle"
 MaxStack = 1
+ShopPrice = 3300
 IsAutomatic = false
 Damage = 30
 Range = 700.0

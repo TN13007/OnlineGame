@@ -144,7 +144,38 @@ public static class MatchEconomyAssertions
         AssertBalance(nextMatchEconomy, 1, MatchEconomyRules.StartingBalance);
         AssertBalance(nextMatchEconomy, 2, MatchEconomyRules.StartingBalance);
 
+        AssertWalletSpending();
         AssertBombActionAttribution();
+    }
+
+    private static void AssertWalletSpending()
+    {
+        MatchRoster roster = MatchRoster.CreateCandidate(new[]
+        {
+            new MatchPlayerSeed(31, 0, 0),
+            new MatchPlayerSeed(32, 1, 0)
+        });
+        MatchEconomyRuntime economy = new(roster);
+
+        if (!economy.TrySpend(1, 300)
+            || !economy.TryGetBalance(1, out long balance)
+            || balance != 500
+            || economy.TrySpend(1, 501)
+            || economy.TrySpend(1, 0)
+            || economy.TrySpend(1, -1)
+            || !economy.TryGetBalance(1, out balance)
+            || balance != 500)
+        {
+            throw new InvalidOperationException("Wallet spending did not enforce positive, affordable, all-or-nothing debits.");
+        }
+
+        if (!roster.TryMarkForfeited(1)
+            || economy.TrySpend(1, 100)
+            || !economy.TryGetBalance(1, out balance)
+            || balance != 500)
+        {
+            throw new InvalidOperationException("A forfeited MatchPlayer was able to spend or had its balance changed.");
+        }
     }
 
     private static void AssertRewardTable()

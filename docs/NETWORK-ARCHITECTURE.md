@@ -22,6 +22,7 @@ The integrated code is feature-oriented: each owner has a nearby adapter for the
 | Inventory selection request | `CharacterInventoryNetwork` | Validate sender/Match epoch and submit InstanceId selection | `CharacterInventory` |
 | Bomb interaction/drop request and Bomb snapshot | `BombNetwork` | Validate input sender/epoch/Round and replicate Mode snapshot | `BombObjectiveRuntime` / `BombRoundRuntime` |
 | Private wallet balance | `MatchEconomyNetwork` | Send a reliable balance only to its current owner PeerId | `MatchEconomyRuntime` |
+| Shop purchase intent/result and purchased firearm membership | `ShopNetwork` + `ShopPurchaseCoordinator` | Derive sender PeerId from RPC context; send purchase result only to buyer; broadcast Host-authored firearm InstanceId/ItemId/current owner PeerId so every peer can build the same runtime membership | `MatchEconomyRuntime` owns the debit; `CharacterInventory` owns each local Character's Inventory entry |
 | Round phase | `RoundController` | Authority RPC of the phase projection | `GameState` / `RoundController` |
 | Player spawn, selected replicated fields and recipient visibility | `MatchCharacterManager`, Player `MultiplayerSynchronizer`, `HostPlayerVisibilityCoordinator` | Spawn/despawn, replicate selected fields and filter visibility by recipient | MatchCharacterManager owns Character lifetime; Player/Match/Round own underlying facts |
 
@@ -74,6 +75,18 @@ PeerId is a transport route and can change on reconnect. MatchPlayerId is the st
 For inbound `AnyPeer` requests, the Host uses `Multiplayer.GetRemoteSenderId()` and resolves that sender through the authoritative owner. The request then checks the current PeerId binding and the feature-specific conditions before mutating state. Reliable or Unreliable delivery does not replace these checks.
 
 The server is the authoritative owner of Player/Match/Round/Bomb/Economy gameplay. Client-side predicted firing effects are presentation only; accepted damage, health and objective transitions are resolved by Host state.
+
+## Shop purchase boundary
+
+Shop is a feature-local network boundary rather than a new global Network manager.
+
+- `ShopNetwork` accepts only `MatchEpoch`, request ID and ItemId from a Client. It derives the sender PeerId from RPC context and asks `ShopPurchaseCoordinator` to resolve the current MatchPlayer.
+- The Host caches completed requests by Match epoch, MatchPlayerId and request ID for the whole Match. Replays return the cached result without a second wallet debit or Inventory addition.
+- After a successful transaction, the Host sends the private wallet update via `MatchEconomyNetwork`, broadcasts the purchased ItemId/InstanceId/current owner PeerId to all peers, and sends the result only to the buyer.
+- Client MatchController does not own the authoritative MatchRoster. The Shop UI therefore resolves only its local Character by local PeerId and reads its private wallet projection. It does not infer MatchPlayerId locally.
+- The Host's MatchPlayerId remains the transaction identity; the owner PeerId in the item delta is only the current route used by clients to locate the replicated Character.
+
+The current replication is deliberately limited to Shop firearm purchases. It does not claim to be a generic Inventory snapshot or pickup/stack replication protocol.
 
 ## 4. Feature request contracts
 

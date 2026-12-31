@@ -18,6 +18,12 @@ public partial class InventoryItemDefinition : Resource
     public int MaxStack { get; set; } = 1;
 
     /// <summary>
+    /// Authoritative Match purchase price. Zero means this definition is not sold by Shop.
+    /// </summary>
+    [Export(PropertyHint.Range, "0, 100000, 1, or_greater")]
+    public long ShopPrice { get; set; }
+
+    /// <summary>
     /// Validates authored identity and stack configuration.
     /// </summary>
     public virtual bool TryValidate(out string error)
@@ -31,6 +37,12 @@ public partial class InventoryItemDefinition : Resource
         if (string.IsNullOrWhiteSpace(DisplayName))
         {
             error = "DisplayName must not be empty.";
+            return false;
+        }
+
+        if (ShopPrice < 0)
+        {
+            error = "ShopPrice must not be negative.";
             return false;
         }
 

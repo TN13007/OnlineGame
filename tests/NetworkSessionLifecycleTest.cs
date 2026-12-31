@@ -463,6 +463,88 @@ public partial class NetworkSessionLifecycleTest : Node
                     throw new InvalidOperationException("Prepare did not close the Team A barrier.");
                 }
 
+
+                ShopNetwork shopNetwork = main.GetNode<ShopNetwork>(
+                    "CanvasLayer/ShopCompositionRoot/ShopNetwork");
+                if (!shopNetwork.IsReady
+                    || matchController.Economy is not MatchEconomyRuntime shopEconomy
+                    || !matchController.TryGetMatchPlayerId(main.Multiplayer.GetUniqueId(), out int shopMatchPlayerId)
+                    || !shopEconomy.TryGetBalance(shopMatchPlayerId, out long startingCash)
+                    || startingCash != MatchEconomyRules.StartingBalance + MatchEconomyRules.TeamWinPayout
+                    || resetPlayer.Inventory.UsedSlots != 2)
+                {
+                    throw new InvalidOperationException(
+                        "Shop was not ready with the settled Host wallet and expected starting Inventory.");
+                }
+
+                ShopPurchaseResult? lastShopResult = null;
+                void CaptureShopResult(ShopPurchaseResult result) => lastShopResult = result;
+                shopNetwork.PurchaseResultReceived += CaptureShopResult;
+
+                const string shopRequestId = "lifecycle-shop-buy-light-rifle";
+                if (!shopNetwork.SubmitPurchase(shopRequestId, "light_rifle"))
+                {
+                    shopNetwork.PurchaseResultReceived -= CaptureShopResult;
+                    throw new InvalidOperationException("Host-local Shop request was not submitted.");
+                }
+
+                ShopPurchaseResult purchased = lastShopResult
+                    ?? throw new InvalidOperationException("Host-local Shop request returned no result.");
+                if (!purchased.Success
+                    || purchased.ItemId != "light_rifle"
+                    || purchased.Price != 2700
+                    || resetPlayer.Inventory.UsedSlots != 3
+                    || !resetPlayer.Inventory.TryGetItemDefinition(purchased.InstanceId, out InventoryItemDefinition? purchasedDefinition)
+                    || purchasedDefinition?.ItemId != "light_rifle"
+                    || !shopEconomy.TryGetBalance(shopMatchPlayerId, out long balanceAfterPurchase)
+                    || balanceAfterPurchase != startingCash - purchased.Price)
+                {
+                    shopNetwork.PurchaseResultReceived -= CaptureShopResult;
+                    throw new InvalidOperationException(
+                        "Host-local Shop purchase did not add the Light Rifle and debit its authored price.");
+                }
+
+                lastShopResult = null;
+                if (!shopNetwork.SubmitPurchase(shopRequestId, "heavy_rifle"))
+                {
+                    shopNetwork.PurchaseResultReceived -= CaptureShopResult;
+                    throw new InvalidOperationException("Duplicate Shop request was not processed.");
+                }
+
+                ShopPurchaseResult replayed = lastShopResult
+                    ?? throw new InvalidOperationException("Duplicate Shop request returned no cached result.");
+                if (!replayed.Success
+                    || replayed.ItemId != "light_rifle"
+                    || resetPlayer.Inventory.UsedSlots != 3
+                    || !shopEconomy.TryGetBalance(shopMatchPlayerId, out long balanceAfterReplay)
+                    || balanceAfterReplay != balanceAfterPurchase)
+                {
+                    shopNetwork.PurchaseResultReceived -= CaptureShopResult;
+                    throw new InvalidOperationException(
+                        "Replaying one Match-scoped request ID charged or added a second firearm.");
+                }
+
+                lastShopResult = null;
+                if (!shopNetwork.SubmitPurchase("lifecycle-shop-insufficient-sniper", "sniper"))
+                {
+                    shopNetwork.PurchaseResultReceived -= CaptureShopResult;
+                    throw new InvalidOperationException("Unaffordable Shop request was not submitted.");
+                }
+
+                ShopPurchaseResult rejected = lastShopResult
+                    ?? throw new InvalidOperationException("Unaffordable Shop request returned no result.");
+                if (rejected.Success
+                    || rejected.Failure != ShopPurchaseFailure.InsufficientFunds
+                    || resetPlayer.Inventory.UsedSlots != 3
+                    || !shopEconomy.TryGetBalance(shopMatchPlayerId, out long balanceAfterRejection)
+                    || balanceAfterRejection != balanceAfterPurchase)
+                {
+                    shopNetwork.PurchaseResultReceived -= CaptureShopResult;
+                    throw new InvalidOperationException(
+                        "An unaffordable Shop purchase changed the Host wallet or Inventory.");
+                }
+
+                shopNetwork.PurchaseResultReceived -= CaptureShopResult;
                 for (int frame = 0;
                      frame < 120 && roundController.CurrentPhase != GameState.RoundPhase.Result;
                      frame++)
