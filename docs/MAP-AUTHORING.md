@@ -44,7 +44,7 @@ These radii are authored on the CollisionShape2D resources in `bomb_world_object
 - A living, connected Defender inside DefuseArea holds E for **5 seconds** by default. Only one Defender can own progress at a time. Releasing E, leaving range, death or disconnect cancels and resets progress to zero; another Defender starts from zero.
 - After a successful plant, the **40-second** default fuse runs and the Round clock stops. Defuse wins if it completes on the same simulation step as the fuse deadline.
 
-The default unplanted Round clock is **100 seconds**, unless the Room supplies an override. Plant, defuse and fuse durations are configurable in `BombObjectiveRules`; defaults are not hard-coded into the transition algorithm. BombMode clears a stale held-Interact state after `InteractionTimeoutSeconds` (default **0.35 seconds**) if client heartbeats stop arriving.
+The default unplanted Round clock is **100 seconds**, unless the Room supplies an override. Plant, defuse and fuse durations are configurable in `BombEntityRules`; defaults are not hard-coded into the transition algorithm. BombMode clears a stale held-Interact state after `InteractionTimeoutSeconds` (default **0.35 seconds**) if client heartbeats stop arriving.
 
 Weapon drop/throw, buy-economy implementation, final audio playback and visual polish are outside the current Bomb gameplay refactor.
 
