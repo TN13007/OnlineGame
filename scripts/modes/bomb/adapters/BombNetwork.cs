@@ -24,11 +24,11 @@ public partial class BombNetwork : Node
     public void Initialize(
         MatchCharacterManager characterManager,
         MatchController matchController,
-        BombMode roundController)
+        BombMode bombMode)
     {
         _characterManager = characterManager ?? throw new ArgumentNullException(nameof(characterManager));
         _matchController = matchController ?? throw new ArgumentNullException(nameof(matchController));
-        _bombMode = roundController ?? throw new ArgumentNullException(nameof(roundController));
+        _bombMode = bombMode ?? throw new ArgumentNullException(nameof(bombMode));
     }
 
     public void SetSessionActive(bool active)
