@@ -1,6 +1,7 @@
 /// <summary>
-/// Fact/result emitted by BombObjectiveRuntime after an objective operation or simulation step.
-/// This is distinct from BombObjectivePhase: progress/cancellation can occur without a phase change.
+/// Identifies the outcome of an objective operation or simulation step.
+/// The runtime returns it to its caller and publishes selected committed transitions through EventEmitted.
+/// Progress/cancellation outcomes are operation facts, not lifecycle phases.
 /// </summary>
 public enum BombObjectiveEvent
 {
