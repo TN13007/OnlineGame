@@ -7,7 +7,7 @@ using Godot;
 public sealed class BombModeSnapshot
 {
     public int RoundIndex { get; }
-    public BombObjectivePhase Phase { get; }
+    public BombEntityPhase Phase { get; }
     public Vector2 BombPosition { get; }
     public int CarrierPeerId { get; }
     public int InteractorPeerId { get; }
