@@ -86,7 +86,6 @@ public partial class NetworkSessionLifecycleTest : Node
                 "CanvasLayer/SessionPanel/Layout/SessionStatus");
             Node spawnedCharacters = main.GetNode<Node>("TestArena/SpawnedCharacters");
             GameState gameState = main.GetNode<GameState>("GameState");
-            RoundController roundController = main.GetNode<RoundController>("RoundController");
             RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
             roundController.PrepareDurationSeconds = 0.1;
             roundController.ResultDurationSeconds = 0.1;
