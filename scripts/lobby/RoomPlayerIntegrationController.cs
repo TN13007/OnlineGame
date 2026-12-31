@@ -12,6 +12,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
     private MatchController _matchController;
     private RoundController _roundController;
     private MatchCharacterManager _characterManager;
+    private BombMode _bombMode;
     private BombNetwork _bombNetwork;
     private MatchEconomyNetwork _matchEconomyNetwork;
     private CombatNetwork _combatNetwork;
@@ -24,6 +25,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         MatchController matchController,
         RoundController roundController,
         MatchCharacterManager characterManager,
+        BombMode bombMode,
         BombNetwork bombNetwork,
         MatchEconomyNetwork matchEconomyNetwork,
         CombatNetwork combatNetwork,
@@ -34,6 +36,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         _matchController = matchController;
         _roundController = roundController;
         _characterManager = characterManager;
+        _bombMode = bombMode;
         _bombNetwork = bombNetwork;
         _matchEconomyNetwork = matchEconomyNetwork;
         _combatNetwork = combatNetwork;
@@ -84,7 +87,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
                 lastPosition = character.GlobalPosition;
             }
 
-            _roundController.NotifyBombParticipantUnavailable(matchPlayerId, lastPosition);
+            _bombMode.NotifyParticipantUnavailable(matchPlayerId, lastPosition);
         }
 
         _bombNetwork.ForgetPeer(peerId);
@@ -156,7 +159,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         if (_characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? character)
             && character is not null)
         {
-            _roundController.NotifyBombParticipantUnavailable(matchPlayerId, character.GlobalPosition);
+            _bombMode.NotifyParticipantUnavailable(matchPlayerId, character.GlobalPosition);
         }
 
         _bombNetwork.ForgetPeer(peerId);
