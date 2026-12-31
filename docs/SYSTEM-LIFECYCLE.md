@@ -110,6 +110,9 @@ This section records the integrated ownership boundaries. Main composes feature 
 | Room Lobby presentation | `RoomLobbyView`, owned by `RoomLobby` | Binds the existing controls, creates LobbySlot widgets, subscribes button/drag handlers and renders RoomLobbyViewState | `RoomLobby._ExitTree` detaches facade events; View.Dispose unsubscribes controls/slots |
 | Room Lobby network adapter | `RoomLobbyNetwork`, owned by `RoomLobby` | Holds the existing RoomLobby RPC Node reference, RoomReplication and outgoing RPC/session identity methods | No independent subscriptions/timers; released with RoomLobby. Inbound RPC endpoints remain on RoomLobby to preserve NodePath |
 | Room integration controllers | `Main` | Constructs controllers after dependencies exist; RoomPlayerIntegrationController receives peer-disconnect from Main and subscribes to Room resume/expiry events; Match/Spectator controllers subscribe to their own Room events | Main calls Dispose before owner teardown; controllers hold no canonical Room/Match/Character/Round state |
+| Match integration controllers | `Main` | MatchRoundIntegrationController subscribes to PhaseChanged; MatchRoundResultCoordinator subscribes to RoundResultCommitted; elimination and kill reward integrations subscribe to MatchCharacterManager facts | Main disposes them before subsystem/session reset; controllers own workflow order but not canonical state |
+| Bomb feature composition | `Main` via `BombComposition` | Initializes the scene-owned BombModeController/BombNetwork and attaches Snapshot, Interact, Drop and BombEconomy connections | BombComposition detaches all event wires before Bomb/session teardown; it does not own the Godot Nodes |
+| Local UI controllers | `Main` | SessionUiController, MatchHudController and PauseMenuController receive their exact scene Controls and subscribe to owner state/events on Attach | Main unsubscribes outbound request events and calls Dispose before session teardown |
 | Match identity | `MatchController` / `MatchRoster` | Frozen Team/Slot, match-local MatchPlayerId and current PeerId indexes | Forfeit releases the PeerId binding; Match end clears the roster |
 | Match economy | `MatchController` owns `MatchEconomyRuntime` | Created after successful MatchRoster commit; initializes one $800 wallet per MatchPlayerId | Match end/session reset clears balances, pending rewards, loss streaks and settlement records |
 | Private balance projection | `MatchEconomyNetwork` child | Main initializes it with MatchController; Host projects a balance to the owning current PeerId | Match end/session reset clears the local cache; no wallet data is placed in shared snapshots |
@@ -145,11 +148,11 @@ This section records the integrated ownership boundaries. Main composes feature 
 
 ### Shutdown order
 
-1. Main disposes `RoomSpectatorIntegrationController`, `RoomMatchIntegrationController` and `RoomPlayerIntegrationController` so no Room events can enter cross-system workflows during teardown.
-2. Main calls MatchCharacterManager.ReleaseAll. The manager unregisters lookups and actor signals, stops each Player and queues its node for deletion.
-3. Main resets RoomLobby, RoundController, CombatNetwork and MatchController in isolated cleanup steps. Each feature owner clears only its own state.
-4. NetworkConnection detaches and closes the local ENet peer after gameplay state has been released.
-5. MatchCharacterManager._ExitTree repeats ReleaseAll safely; Room/Match/Round callbacks after reset are rejected by their inactive-session guards.
+1. Main detaches its direct Character/Room/Network event subscriptions, then disposes SessionUiController, PauseMenuController and MatchHudController so no UI event can enter a closing session.
+2. Main disposes MatchKillRewardIntegration, MatchEliminationIntegrationController, MatchRoundResultCoordinator and MatchRoundIntegrationController, followed by BombComposition, then the three Room integration controllers. Each stops observing owner events before state reset.
+3. Main runs isolated session-cleanup steps in the established order: BombModeController.ResetSession; BombNetwork.ResetSession; CharacterInventoryNetwork.ResetSession; MatchEconomyNetwork.ResetSession; HostPlayerVisibilityCoordinator.Clear; LocalVisionAdapter.ClearObserver; MatchCharacterManager.ReleaseAllCharacters; RoomLobby.ResetSession; RoundController.ResetSession; CombatNetwork.ResetSession; MatchController.ResetSession.
+4. NetworkConnection disconnects only after gameplay owners and their per-session state have been reset.
+5. MatchCharacterManager._ExitTree repeats ReleaseAll safely; repeated cleanup is tolerated by the owning subsystem lifecycles.
 6. CharacterController._ExitTree releases its health/runtime/input event subscriptions. Each adapter releases only its own subscriptions and resources; PlayerInputAdapter changes global mouse capture only when that adapter owned local input.
 
 NetworkConnection retains its established ENet teardown contract described below in the existing networking notes. Do not query an inactive ENet peer during teardown.
@@ -491,16 +494,17 @@ The concrete Match/Round/Character references in `BombModeController` and `BombN
 - `MatchController.CommitMatchStart` creates `MatchEconomyRuntime` from the exact committed `MatchRoster`. Each MatchPlayerId receives $800. Failed/uncommitted Match starts do not create wallets.
 - `MatchEconomyRuntime` owns wallet balances, pending personal reward totals, per-Team loss streaks, active Round identity and settled Round identities. It borrows the MatchRoster for stable identity and Forfeit eligibility; it does not own the roster or Match score.
 - `MatchEconomyNetwork` is a scene child initialized by Main with MatchController. It owns only the local projected balance cache and the RPC/epoch boundary, not wallet state.
-- Main starts the Economy Round when the Host enters Combat. It forwards Host-resolved kill and successful Bomb action facts; it does not calculate reward values or mutate wallet balances directly.
+- MatchRoundIntegrationController begins the Economy Round when the Host enters Combat, then notifies Bomb Mode of the phase. On Prepare it resets existing Characters from the committed MatchRoster and Room connection snapshot before refreshing elimination/spectator presentation.
+- MatchKillRewardIntegration forwards Host-resolved lethal Character facts to MatchEconomyRuntime. BombEconomyIntegration maps successful Plant/Defuse events to Economy actions. Neither feature owner depends on wallet implementation.
 
 ### Reward and settlement order
 
 1. On a successful Combat shot, CombatNetwork resolves the sender's Player and MatchPlayerId on the Host. The selected authoritative item supplies its WeaponDefinition ItemId; DamageInfo carries both facts through CharacterController.
-2. On lethal damage, CharacterController emits the damage context before its normal elimination event. MatchCharacterManager resolves the victim MatchPlayerId and Main records a deduplicated kill reward against the active Economy Round.
-3. BombObjectiveRuntime captures the actor MatchPlayerId at the successful Plant/Defuse transition, before clearing carrier/interactor. BombModeController forwards the typed action and actor to Main.
-4. RoundController commits its RoundResult. Main calls MatchController.RecordRoundResult first; only after acceptance does it pass the RoundController's non-Forfeited participant IDs to MatchEconomyRuntime.TrySettleRound.
+2. On lethal damage, CharacterController emits the damage context before its normal elimination event. MatchCharacterManager resolves the MatchPlayerId and MatchKillRewardIntegration records the deduplicated reward against the active Economy Round.
+3. BombObjectiveRuntime captures the actor MatchPlayerId at the successful Plant/Defuse transition, before clearing carrier/interactor. BombEconomyIntegration maps that completed fact to the corresponding MatchEconomyAction.
+4. RoundController commits its RoundResult and emits RoundResultCommitted. MatchRoundResultCoordinator calls MatchController.RecordRoundResult first; only after acceptance does it pass the RoundController's non-Forfeited participant IDs to MatchEconomyRuntime.TrySettleRound.
 5. Economy calculates Team payouts and personal credits without changing Match score. A Round identity can settle once; stale action callbacks after settlement are rejected.
-6. After settlement, MatchEconomyNetwork sends each connected owner only their own current balance. Host reads its own authoritative wallet locally.
+6. After settlement, MatchRoundResultCoordinator asks MatchEconomyNetwork to send each connected owner only their own current balance, then logs settlement/score and requests Match end when complete. Host reads its own authoritative wallet locally.
 
 ### Disconnect, Forfeit and cleanup
 
@@ -513,6 +517,6 @@ The concrete Match/Round/Character references in `BombModeController` and `BombN
 ### Match economy settlement failure and traceability
 
 - `MatchEconomyRuntime.TrySettleRound` validates participants and prepares every resulting balance before mutating any wallet. A rejected settlement leaves balances, loss streaks and the active Round unchanged.
-- `Main` invokes settlement only after `MatchController.RecordRoundResult` accepts the result. If a Round cannot begin its economy window, the Match rejects the result, or settlement fails, the Host ends the active Match rather than allowing another Round to continue with score/wallet divergence.
-- A successful settlement returns a per-Player breakdown (previous balance, Team payout, personal reward and resulting balance) plus the Team loss-streak transition. Main logs this once after the authoritative mutation and then publishes owner-only balances.
+- `MatchRoundResultCoordinator` invokes settlement only after `MatchController.RecordRoundResult` accepts the result. If a Round cannot begin its Economy window, the Match rejects the result, or settlement fails, the Host ends the active Match rather than allowing another Round to continue with score/wallet divergence.
+- A successful settlement returns a per-Player breakdown (previous balance, Team payout, personal reward and resulting balance) plus the Team loss-streak transition. The coordinator logs this once after the authoritative mutation and publishes owner-only balances before requesting Match end.
 - This is a fail-closed invariant path, not a retry queue or persistent transaction system. A failure ends the current Match and is visible in the Host log; no automatic replay is attempted.

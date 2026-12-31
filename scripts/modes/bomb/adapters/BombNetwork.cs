@@ -11,6 +11,7 @@ public partial class BombNetwork : Node
     private const int ServerPeerId = 1;
     private const ulong MinimumInteractPacketIntervalMilliseconds = 15;
 
+    private NetworkConnection? _networkConnection;
     private MatchCharacterManager? _characterManager;
     private MatchController? _matchController;
     private BombModeController? _bombModeController;
@@ -22,10 +23,12 @@ public partial class BombNetwork : Node
     private readonly Dictionary<int, ulong> _lastInteractPacketTicks = new();
 
     public void Initialize(
+        NetworkConnection networkConnection,
         MatchCharacterManager characterManager,
         MatchController matchController,
         BombModeController bombModeController)
     {
+        _networkConnection = networkConnection ?? throw new ArgumentNullException(nameof(networkConnection));
         _characterManager = characterManager ?? throw new ArgumentNullException(nameof(characterManager));
         _matchController = matchController ?? throw new ArgumentNullException(nameof(matchController));
         _bombModeController = bombModeController ?? throw new ArgumentNullException(nameof(bombModeController));
@@ -66,6 +69,8 @@ public partial class BombNetwork : Node
     {
         if (!_sessionActive
             || !_matchActive
+            || _networkConnection?.IsConnectionEstablished != true
+            || !_networkConnection.HasPeer
             || !Multiplayer.HasMultiplayerPeer()
             || !GodotObject.IsInstanceValid(character)
             || !character.ControlBinding.IsLocalOwner
@@ -250,7 +255,9 @@ public partial class BombNetwork : Node
 
     private bool CanSubmitPlayerIntent(CharacterController character)
     {
-        return _sessionActive && _matchActive && Multiplayer.HasMultiplayerPeer()
+        return _sessionActive && _matchActive
+            && _networkConnection?.IsConnectionEstablished == true && _networkConnection.HasPeer
+            && Multiplayer.HasMultiplayerPeer()
             && GodotObject.IsInstanceValid(character) && character.ControlBinding.IsLocalOwner
             && character.ControlBinding.IsOwnerConnected && character.IsAlive;
     }

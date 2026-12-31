@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 /// <summary>
@@ -8,13 +9,15 @@ public partial class CharacterInventoryNetwork : Node
 {
     private const int ServerPeerId = 1;
 
+    private NetworkConnection? _networkConnection;
     private MatchCharacterManager? _characterManager;
     private bool _matchActive;
     private int _matchEpoch;
 
-    public void Initialize(MatchCharacterManager characterManager)
+    public void Initialize(NetworkConnection networkConnection, MatchCharacterManager characterManager)
     {
-        _characterManager = characterManager;
+        _networkConnection = networkConnection ?? throw new ArgumentNullException(nameof(networkConnection));
+        _characterManager = characterManager ?? throw new ArgumentNullException(nameof(characterManager));
     }
 
     public void SetMatchActive(bool active)
@@ -45,6 +48,8 @@ public partial class CharacterInventoryNetwork : Node
     public void SubmitSelection(CharacterController character, string instanceId)
     {
         if (!_matchActive
+            || _networkConnection?.IsConnectionEstablished != true
+            || !_networkConnection.HasPeer
             || _characterManager is null
             || !Multiplayer.HasMultiplayerPeer()
             || character is null

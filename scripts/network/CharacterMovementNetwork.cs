@@ -6,10 +6,14 @@ using Godot;
 /// </summary>
 public partial class CharacterMovementNetwork : Node
 {
+    private NetworkConnection? _networkConnection;
     private Func<int, CharacterController?>? _resolveCharacter;
 
-    public void Initialize(Func<int, CharacterController?> resolveCharacter)
+    public void Initialize(
+        NetworkConnection networkConnection,
+        Func<int, CharacterController?> resolveCharacter)
     {
+        _networkConnection = networkConnection ?? throw new ArgumentNullException(nameof(networkConnection));
         _resolveCharacter = resolveCharacter ?? throw new ArgumentNullException(nameof(resolveCharacter));
     }
 
@@ -18,7 +22,9 @@ public partial class CharacterMovementNetwork : Node
         Vector2 localDirection,
         float targetRotation)
     {
-        if (_resolveCharacter is null
+        if (_networkConnection?.IsConnectionEstablished != true
+            || !_networkConnection.HasPeer
+            || _resolveCharacter is null
             || !Multiplayer.HasMultiplayerPeer()
             || !character.ControlBinding.IsLocalOwner
             || !character.ControlBinding.IsOwnerConnected
