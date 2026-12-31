@@ -4,8 +4,8 @@ using Godot;
 using Timer = Godot.Timer;
 
 /// <summary>
-/// Coordinates round phase, timers and its low-level outcome, reset and arena systems.
-/// GameState remains the shared read-only snapshot consumed by other systems.
+/// Coordinates shared Round phase, participant lifecycle and sequential RoundResult commitment.
+/// Concrete gameplay rules and terminal outcome evaluation belong to the selected IRoundMode.
 /// </summary>
 public partial class RoundController : Node
 {
