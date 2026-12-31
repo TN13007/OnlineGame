@@ -18,7 +18,7 @@ public sealed class BombModeSnapshot
 
     public BombModeSnapshot(
         int roundIndex,
-        BombObjectivePhase phase,
+        BombEntityPhase phase,
         Vector2 bombPosition,
         int carrierPeerId,
         int interactorPeerId,
@@ -42,7 +42,7 @@ public sealed class BombModeSnapshot
     {
         return new BombModeSnapshot(
             roundIndex,
-            BombObjectivePhase.Inactive,
+            BombEntityPhase.Inactive,
             Vector2.Zero,
             0,
             0,
