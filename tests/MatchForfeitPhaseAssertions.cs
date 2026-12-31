@@ -22,7 +22,8 @@ public static class MatchForfeitPhaseAssertions
             AssertForfeitDuringPrepare(fixture);
             AssertForfeitDuringCombat(fixture);
             AssertForfeitDuringResult(fixture);
-            AssertBombOwnsCombatResolution(fixture);
+            fixture.Dispose();
+            AssertModeOwnsRoundResolution(runner);
         }
         finally
         {
@@ -96,10 +97,10 @@ public static class MatchForfeitPhaseAssertions
         }
     }
 
-    private static void AssertBombOwnsCombatResolution(Fixture fixture)
+    private static void AssertModeOwnsRoundResolution(Node runner)
     {
+        using Fixture fixture = new(runner, attachMode: true);
         fixture.StartMatch();
-        fixture.Round.SetCombatResolutionOwnedExternally(true);
         fixture.SetPhase(GameState.RoundPhase.Combat);
         fixture.ForfeitAndEliminate(1);
         fixture.ForfeitAndEliminate(2);
@@ -107,10 +108,24 @@ public static class MatchForfeitPhaseAssertions
         if (fixture.Round.CurrentPhase != GameState.RoundPhase.Combat
             || fixture.Round.CanTeamContinue(0)
             || fixture.Round.CanTeamContinue(1)
-            || fixture.CommittedResultCount != 0)
+            || fixture.CommittedResultCount != 0
+            || fixture.Mode is null
+            || !fixture.Mode.MatchIsActive
+            || !fixture.Mode.HasBegunRound)
         {
             throw new InvalidOperationException(
-                "RoundController resolved Combat while the Bomb mode had explicit ownership of ordered Round outcomes.");
+                "RoundController resolved Combat itself or failed to start the attached IRoundMode.");
+        }
+
+        fixture.Mode.ReportResult(
+            RoundResult.Draw(1, RoundOutcomeReason.BothTeamsCannotContinue));
+
+        if (fixture.Round.CurrentPhase != GameState.RoundPhase.Result
+            || fixture.CommittedResultCount != 1
+            || fixture.LastResult is not { IsDraw: true })
+        {
+            throw new InvalidOperationException(
+                "RoundController did not accept and commit the one sequential result emitted by IRoundMode.");
         }
     }
 
@@ -139,19 +154,25 @@ public static class MatchForfeitPhaseAssertions
         private readonly RoundController _round;
         private readonly StaticBody2D _teamABarrier;
         private readonly StaticBody2D _teamBBarrier;
+        public PassiveRoundMode? Mode { get; }
 
         public MatchRoster Roster { get; private set; } = null!;
         public int CommittedResultCount { get; private set; }
         public RoundResult? LastResult { get; private set; }
         public RoundController Round => _round;
 
-        public Fixture(Node runner)
+        public Fixture(Node runner, bool attachMode = false)
         {
             _gameState = new GameState { Name = "ForfeitTestGameState" };
             _teamABarrier = CreateBarrier("ForfeitTestTeamABarrier");
             _teamBBarrier = CreateBarrier("ForfeitTestTeamBBarrier");
             _round = new RoundController { Name = "ForfeitTestRoundController" };
             _round.AddChild(new ArenaState { Name = "ArenaState" });
+            if (attachMode)
+            {
+                Mode = new PassiveRoundMode { Name = "Mode" };
+                _round.AddChild(Mode);
+            }
 
             runner.AddChild(_gameState);
             runner.AddChild(_teamABarrier);
@@ -229,5 +250,42 @@ public static class MatchForfeitPhaseAssertions
             barrier.AddChild(new Polygon2D { Name = "Visual" });
             return barrier;
         }
+    }
+}
+
+/// <summary>Passive test Mode used to verify the generic Round-to-Mode contract.</summary>
+public partial class PassiveRoundMode : Node, IRoundMode
+{
+    public event Action<RoundResult>? RoundResultReady;
+
+    public bool MatchIsActive { get; private set; }
+    public bool HasBegunRound { get; private set; }
+
+    public void SetMatchActive(bool active)
+    {
+        MatchIsActive = active;
+        if (!active)
+        {
+            EndRound();
+        }
+    }
+
+    public void BeginRound(RoundModeStartContext context)
+    {
+        HasBegunRound = context.RoundIndex > 0;
+    }
+
+    public void Tick(RoundModeTickContext context)
+    {
+    }
+
+    public void EndRound()
+    {
+        HasBegunRound = false;
+    }
+
+    public void ReportResult(RoundResult result)
+    {
+        RoundResultReady?.Invoke(result);
     }
 }
