@@ -4,16 +4,13 @@
 /// </summary>
 public enum BombEntityEvent
 {
-    None = 0,
-    BombSpawned = 1,
-    BombPickedUp = 2,
-    BombDropped = 3,
-    PlantProgressed = 4,
-    PlantCancelled = 5,
-    BombPlanted = 6,
-    DefuseProgressed = 7,
-    DefuseCancelled = 8,
-    BombDefused = 9,
-    BombExploded = 10,
-    BombReset = 11
+    BombSpawned = 0,
+    BombPickedUp = 1,
+    BombDropped = 2,
+    PlantCancelled = 3,
+    BombPlanted = 4,
+    DefuseCancelled = 5,
+    BombDefused = 6,
+    BombExploded = 7,
+    BombReset = 8
 }
