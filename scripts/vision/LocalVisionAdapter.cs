@@ -2,7 +2,7 @@ using Godot;
 
 /// <summary>
 /// Owns the single Vision observer and renderer for this process's active game camera.
-/// It borrows the current PlayerAim/body and the map; it does not own any of them.
+/// It borrows the current CharacterAim/body and the map; it does not own any of them.
 /// </summary>
 public partial class LocalVisionAdapter : Node
 {
@@ -14,7 +14,7 @@ public partial class LocalVisionAdapter : Node
 
     private VisionController? _visionController;
     private VisibilityRenderer? _visibilityRenderer;
-    private PlayerAim? _observerAim;
+    private CharacterAim? _observerAim;
     private CollisionObject2D? _excludedBody;
     private Node2D? _mapRoot;
     private bool _observerActive;
@@ -103,7 +103,7 @@ public partial class LocalVisionAdapter : Node
     /// Selects or releases the observer when a Player camera becomes active/inactive.
     /// A stale deactivation from another Player cannot clear the currently selected observer.
     /// </summary>
-    public void SetObserver(PlayerAim aim, CollisionObject2D excludedBody, bool active)
+    public void SetObserver(CharacterAim aim, CollisionObject2D excludedBody, bool active)
     {
         if (active)
         {

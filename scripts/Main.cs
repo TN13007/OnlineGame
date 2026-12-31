@@ -10,9 +10,9 @@ public partial class Main : Node2D
     private const int ServerPort = 7000;
     private const int MaxRemoteClients = 17;
     private const int MaximumPlayersPerTeam = 6;
-    private const string PlayerScenePath = "res://scenes/player/player.tscn";
+    private const string CharacterScenePath = "res://scenes/character/character.tscn";
 
-    private MatchAvatarManager _avatarManager = null!;
+    private MatchCharacterManager _characterManager = null!;
     private CombatNetwork _combatNetwork = null!;
     private MatchEconomyNetwork _matchEconomyNetwork = null!;
     private RoomLobby _roomLobby = null!;
@@ -20,9 +20,9 @@ public partial class Main : Node2D
     private RoundController _roundController = null!;
     private MatchController _matchController = null!;
     private NetworkConnection _networkConnection = null!;
-    private PlayerMovementNetwork _movementNetwork = null!;
+    private CharacterMovementNetwork _movementNetwork = null!;
     private BombNetwork _bombNetwork = null!;
-    private PlayerInventoryNetwork _inventoryNetwork = null!;
+    private CharacterInventoryNetwork _inventoryNetwork = null!;
     private BombModeController _bombModeController = null!;
     private Node2D _arenaRoot = null!;
     private VisionMapSettings? _visionMapSettings;
@@ -54,8 +54,8 @@ public partial class Main : Node2D
     private Button _nextSpectatorMenuButton = null!;
     private Button _endMatchButton = null!;
     private Button _leaveRoomButton = null!;
-    private PlayerController? _localHudPlayer;
-    private PlayerHealth? _localHudHealth;
+    private CharacterController? _localHudCharacter;
+    private CharacterHealth? _localCharacterHealth;
     private bool _isJoinFormOpen;
     private bool _escapeMenuOpen;
 
@@ -86,26 +86,26 @@ public partial class Main : Node2D
         _escapeBackdrop.Visible = false;
         _escapeMenuPanel.Visible = false;
 
-        PackedScene? playerScene = GD.Load<PackedScene>(PlayerScenePath);
-        if (playerScene is null)
+        PackedScene? characterScene = GD.Load<PackedScene>(CharacterScenePath);
+        if (characterScene is null)
         {
             _hostButton.Disabled = true;
             _joinButton.Disabled = true;
             _joinRoleOption.Disabled = true;
             _addressInput.Editable = false;
             _disconnectButton.Disabled = true;
-            SetStatus($"Unavailable: could not load player scene {PlayerScenePath}.");
-            GD.PushError($"Could not load player scene: {PlayerScenePath}");
+            SetStatus($"Unavailable: could not load Character scene {CharacterScenePath}.");
+            GD.PushError($"Could not load Character scene: {CharacterScenePath}");
             return;
         }
 
-        MultiplayerSpawner playerSpawner = GetNode<MultiplayerSpawner>("PlayerSpawner");
+        MultiplayerSpawner characterSpawner = GetNode<MultiplayerSpawner>("CharacterSpawner");
         _arenaRoot = GetNode<Node2D>("TestArena");
         _visionMapSettings = _arenaRoot.GetNodeOrNull<VisionMapSettings>("VisionSettings");
         _localVisionAdapter = GetNode<LocalVisionAdapter>("LocalVision");
         _hostPlayerVisibility = GetNode<HostPlayerVisibilityCoordinator>("HostPlayerVisibility");
-        Node2D spawnedPlayers = GetNode<Node2D>("TestArena/SpawnedPlayers");
-        _avatarManager = GetNode<MatchAvatarManager>("MatchAvatarManager");
+        Node2D spawnedCharacters = GetNode<Node2D>("TestArena/SpawnedCharacters");
+        _characterManager = GetNode<MatchCharacterManager>("MatchCharacterManager");
         _combatNetwork = GetNode<CombatNetwork>("CombatNetwork");
         _matchEconomyNetwork = GetNode<MatchEconomyNetwork>("MatchEconomyNetwork");
         _roomLobby = GetNode<RoomLobby>("RoomLobby");
@@ -114,9 +114,9 @@ public partial class Main : Node2D
         _matchController = GetNode<MatchController>("MatchController");
         _matchEconomyNetwork.Initialize(_matchController);
         _networkConnection = GetNode<NetworkConnection>("NetworkConnection");
-        _movementNetwork = GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
+        _movementNetwork = GetNode<CharacterMovementNetwork>("CharacterMovementNetwork");
         _bombNetwork = GetNode<BombNetwork>("BombNetwork");
-        _inventoryNetwork = GetNode<PlayerInventoryNetwork>("PlayerInventoryNetwork");
+        _inventoryNetwork = GetNode<CharacterInventoryNetwork>("CharacterInventoryNetwork");
         _bombModeController = GetNode<BombModeController>("BombModeController");
         _roundController.Initialize(
             _gameState,
@@ -134,25 +134,25 @@ public partial class Main : Node2D
                 $"TestArena/SpawnPoints/TeamB/Spawn{slot + 1}");
         }
 
-        _avatarManager.Initialize(playerScene, playerSpawner, spawnedPlayers, MaximumPlayersPerTeam);
-        _avatarManager.AvatarChanged += OnAvatarChanged;
-        _avatarManager.PlayerCameraActiveChanged += OnPlayerCameraActiveChanged;
-        _avatarManager.PlayerInputUpdated += OnPlayerInputUpdated;
-        _avatarManager.PlayerShotRequested += OnPlayerShotRequested;
-        _avatarManager.PlayerMeleeAttackRequested += OnPlayerMeleeAttackRequested;
-        _avatarManager.PlayerInteractUpdated += OnPlayerInteractUpdated;
-        _avatarManager.PlayerInventoryItemSelectionRequested += OnPlayerInventoryItemSelectionRequested;
-        _avatarManager.PlayerInventoryChanged += OnPlayerInventoryChanged;
-        _avatarManager.PlayerDropItemRequested += OnPlayerDropItemRequested;
-        _avatarManager.PlayerEliminated += OnPlayerEliminated;
-        _avatarManager.PlayerKilled += OnPlayerKilled;
+        _characterManager.Initialize(characterScene, characterSpawner, spawnedCharacters, MaximumPlayersPerTeam);
+        _characterManager.CharacterChanged += OnCharacterChanged;
+        _characterManager.PlayerCameraActiveChanged += OnPlayerCameraActiveChanged;
+        _characterManager.PlayerInputUpdated += OnPlayerInputUpdated;
+        _characterManager.PlayerShotRequested += OnPlayerShotRequested;
+        _characterManager.PlayerMeleeAttackRequested += OnPlayerMeleeAttackRequested;
+        _characterManager.PlayerInteractUpdated += OnPlayerInteractUpdated;
+        _characterManager.CharacterInventoryItemSelectionRequested += OnCharacterInventoryItemSelectionRequested;
+        _characterManager.CharacterInventoryChanged += OnCharacterInventoryChanged;
+        _characterManager.PlayerDropItemRequested += OnPlayerDropItemRequested;
+        _characterManager.CharacterEliminated += OnCharacterEliminated;
+        _characterManager.CharacterKilled += OnCharacterKilled;
         _combatNetwork.Initialize(
-            _avatarManager.ResolvePlayer,
-            player => _avatarManager.TryGetMatchPlayerId(player, out int matchPlayerId)
+            _characterManager.ResolveCharacter,
+            character => _characterManager.TryGetMatchPlayerId(character, out int matchPlayerId)
                 ? matchPlayerId
                 : null);
-        _inventoryNetwork.Initialize(_avatarManager);
-        _movementNetwork.Initialize(_avatarManager.ResolvePlayer);
+        _inventoryNetwork.Initialize(_characterManager);
+        _movementNetwork.Initialize(_characterManager.ResolveCharacter);
 
         List<BombSiteArea> bombSites = new();
         foreach (Node child in GetNode<Node2D>("TestArena/BombSites").GetChildren())
@@ -166,7 +166,7 @@ public partial class Main : Node2D
         bool bombMapValid = _bombModeController.Initialize(
             _matchController,
             _roundController,
-            _avatarManager,
+            _characterManager,
             bombSites,
             GetNodeOrNull<Marker2D>("TestArena/BombSpawnPoint"),
             GetNode<BombWorldObject>("TestArena/BombWorldObject"));
@@ -175,29 +175,29 @@ public partial class Main : Node2D
             GD.PushError("[Bomb] TestArena has invalid Bomb Sites or is missing BombSpawnPoint; Match start will be rejected.");
         }
 
-        _bombNetwork.Initialize(_avatarManager, _matchController, _bombModeController);
+        _bombNetwork.Initialize(_characterManager, _matchController, _bombModeController);
 
         _roomPlayerIntegration = new RoomPlayerIntegrationController(
             _roomLobby,
             _networkConnection,
             _matchController,
             _roundController,
-            _avatarManager,
+            _characterManager,
             _bombModeController,
             _bombNetwork,
             _matchEconomyNetwork,
             _combatNetwork,
             _hostPlayerVisibility);
         _roomMatchIntegration = new RoomMatchIntegrationController(
-            _roomLobby, _networkConnection, _matchController, _roundController, _avatarManager,
+            _roomLobby, _networkConnection, _matchController, _roundController, _characterManager,
             _bombModeController, _bombNetwork, _inventoryNetwork, _matchEconomyNetwork, _combatNetwork,
             _localVisionAdapter, _hostPlayerVisibility, _arenaRoot, _visionMapSettings,
             (team, slot) => GetSpawnPoint(team, slot).Position,
-            _roomPlayerIntegration.IsPlayerEliminatedForPresentation);
+            _roomPlayerIntegration.IsCharacterEliminatedForPresentation);
         _roomSpectatorIntegration = new RoomSpectatorIntegrationController(
-            this, _roomLobby, _networkConnection, _avatarManager, _hostPlayerVisibility,
-            _roomPlayerIntegration.IsPlayerEliminatedForPresentation);
-        _roomLobby.SetEliminationPresentationResolver(_roomPlayerIntegration.IsPlayerEliminatedForPresentation);
+            this, _roomLobby, _networkConnection, _characterManager, _hostPlayerVisibility,
+            _roomPlayerIntegration.IsCharacterEliminatedForPresentation);
+        _roomLobby.SetEliminationPresentationResolver(_roomPlayerIntegration.IsCharacterEliminatedForPresentation);
         _roomPlayerIntegration.Attach();
         _roomMatchIntegration.Attach();
         _roomSpectatorIntegration.Attach();
@@ -260,9 +260,9 @@ public partial class Main : Node2D
             _leaveRoomButton.Pressed -= OnLeaveRoomPressed;
         }
 
-        if (_localHudHealth is not null && GodotObject.IsInstanceValid(_localHudHealth))
+        if (_localCharacterHealth is not null && GodotObject.IsInstanceValid(_localCharacterHealth))
         {
-            _localHudHealth.HealthValueChanged -= OnLocalHudHealthChanged;
+            _localCharacterHealth.HealthValueChanged -= OnLocalHudHealthChanged;
         }
 
         if (_roundController is not null)
@@ -271,19 +271,19 @@ public partial class Main : Node2D
             _roundController.RoundResultCommitted -= OnRoundResolved;
         }
 
-        if (_avatarManager is not null)
+        if (_characterManager is not null)
         {
-            _avatarManager.AvatarChanged -= OnAvatarChanged;
-            _avatarManager.PlayerCameraActiveChanged -= OnPlayerCameraActiveChanged;
-            _avatarManager.PlayerInputUpdated -= OnPlayerInputUpdated;
-            _avatarManager.PlayerShotRequested -= OnPlayerShotRequested;
-            _avatarManager.PlayerMeleeAttackRequested -= OnPlayerMeleeAttackRequested;
-            _avatarManager.PlayerInteractUpdated -= OnPlayerInteractUpdated;
-            _avatarManager.PlayerInventoryItemSelectionRequested -= OnPlayerInventoryItemSelectionRequested;
-            _avatarManager.PlayerInventoryChanged -= OnPlayerInventoryChanged;
-            _avatarManager.PlayerDropItemRequested -= OnPlayerDropItemRequested;
-            _avatarManager.PlayerEliminated -= OnPlayerEliminated;
-            _avatarManager.PlayerKilled -= OnPlayerKilled;
+            _characterManager.CharacterChanged -= OnCharacterChanged;
+            _characterManager.PlayerCameraActiveChanged -= OnPlayerCameraActiveChanged;
+            _characterManager.PlayerInputUpdated -= OnPlayerInputUpdated;
+            _characterManager.PlayerShotRequested -= OnPlayerShotRequested;
+            _characterManager.PlayerMeleeAttackRequested -= OnPlayerMeleeAttackRequested;
+            _characterManager.PlayerInteractUpdated -= OnPlayerInteractUpdated;
+            _characterManager.CharacterInventoryItemSelectionRequested -= OnCharacterInventoryItemSelectionRequested;
+            _characterManager.CharacterInventoryChanged -= OnCharacterInventoryChanged;
+            _characterManager.PlayerDropItemRequested -= OnPlayerDropItemRequested;
+            _characterManager.CharacterEliminated -= OnCharacterEliminated;
+            _characterManager.CharacterKilled -= OnCharacterKilled;
         }
 
         if (_roomLobby is not null)
@@ -424,7 +424,7 @@ public partial class Main : Node2D
         SetStatus(message);
     }
 
-    private void OnAvatarChanged()
+    private void OnCharacterChanged()
     {
         _roomLobby?.RefreshPresentation();
         RefreshSpectatorCamera();
@@ -437,7 +437,7 @@ public partial class Main : Node2D
         }
     }
 
-    private void OnPlayerKilled(int victimMatchPlayerId, DamageInfo damageInfo)
+    private void OnCharacterKilled(int victimMatchPlayerId, DamageInfo damageInfo)
     {
         if (!_networkConnection.IsServer
             || !_roomLobby.IsMatchActive
@@ -455,14 +455,14 @@ public partial class Main : Node2D
             damageInfo.SourceItemId);
     }
 
-    private void OnPlayerEliminated(int matchPlayerId, PlayerController player)
+    private void OnCharacterEliminated(int matchPlayerId, CharacterController character)
     {
         if (!_networkConnection.IsServer || !_roomLobby.IsMatchActive)
         {
             return;
         }
 
-        _bombModeController.NotifyParticipantUnavailable(matchPlayerId, player.GlobalPosition);
+        _bombModeController.NotifyParticipantUnavailable(matchPlayerId, character.GlobalPosition);
         if (_roundController.TryMarkEliminated(matchPlayerId))
         {
             _roomLobby.RefreshEliminationPresentation();
@@ -470,61 +470,61 @@ public partial class Main : Node2D
     }
 
     private void OnPlayerInputUpdated(
-        PlayerController player,
+        CharacterController character,
         Vector2 localDirection,
         float targetRotation)
     {
-        if (!_networkConnection.IsConnectionEstablished || !player.ControlBinding.IsLocalOwner)
+        if (!_networkConnection.IsConnectionEstablished || !character.ControlBinding.IsLocalOwner)
         {
             return;
         }
 
-        _movementNetwork.SubmitInput(player, localDirection, targetRotation);
+        _movementNetwork.SubmitInput(character, localDirection, targetRotation);
     }
 
-    private void OnPlayerInteractUpdated(PlayerController player, bool isHoldingInteract)
+    private void OnPlayerInteractUpdated(CharacterController character, bool isHoldingInteract)
     {
         if (!_networkConnection.IsConnectionEstablished
             || !_roomLobby.IsMatchActive
-            || !player.ControlBinding.IsLocalOwner)
+            || !character.ControlBinding.IsLocalOwner)
         {
             return;
         }
 
-        _bombNetwork.SubmitInteractState(player, isHoldingInteract);
+        _bombNetwork.SubmitInteractState(character, isHoldingInteract);
     }
 
-    private void OnPlayerInventoryItemSelectionRequested(PlayerController player, string instanceId)
+    private void OnCharacterInventoryItemSelectionRequested(CharacterController character, string instanceId)
     {
         if (!_networkConnection.IsConnectionEstablished
             || !_roomLobby.IsMatchActive
-            || !player.ControlBinding.IsLocalOwner)
+            || !character.ControlBinding.IsLocalOwner)
         {
             return;
         }
 
-        _inventoryNetwork.SubmitSelection(player, instanceId);
+        _inventoryNetwork.SubmitSelection(character, instanceId);
     }
 
-    private void OnPlayerInventoryChanged(PlayerController player)
+    private void OnCharacterInventoryChanged(CharacterController character)
     {
-        if (player == _localHudPlayer)
+        if (character == _localHudCharacter)
         {
             UpdateMatchHud();
         }
     }
 
-    private void OnPlayerDropItemRequested(PlayerController player)
+    private void OnPlayerDropItemRequested(CharacterController character)
     {
         if (!_networkConnection.IsConnectionEstablished
             || !_roomLobby.IsMatchActive
-            || !player.ControlBinding.IsLocalOwner) return;
-        _bombNetwork.SubmitDropBomb(player);
+            || !character.ControlBinding.IsLocalOwner) return;
+        _bombNetwork.SubmitDropBomb(character);
     }
 
-    private void OnPlayerCameraActiveChanged(PlayerController player, bool active)
+    private void OnPlayerCameraActiveChanged(CharacterController character, bool active)
     {
-        _localVisionAdapter.SetObserver(player.Aim, player, active);
+        _localVisionAdapter.SetObserver(character.Aim, character, active);
     }
 
     private Marker2D GetSpawnPoint(int teamId, int slot)
@@ -584,14 +584,14 @@ public partial class Main : Node2D
             }
 
             Vector2 spawnPosition = GetSpawnPoint(matchPlayer.Team, matchPlayer.Slot).Position;
-            if (!_avatarManager.ResetForRound(
+            if (!_characterManager.ResetCharacterForRound(
                 matchPlayer.MatchPlayerId,
                 matchPlayer.Team,
                 spawnPosition,
                 participant.IsConnected))
             {
                 GD.PushError(
-                    $"[Round][Host] Prepare could not reset the existing Avatar for MatchPlayerId {matchPlayer.MatchPlayerId}.");
+                    $"[Round][Host] Prepare could not reset the existing Character for MatchPlayerId {matchPlayer.MatchPlayerId}.");
             }
         }
 
@@ -653,11 +653,11 @@ public partial class Main : Node2D
     private static void LogEconomySettlement(MatchEconomySettlement settlement)
     {
         List<string> playerEntries = new();
-        foreach (MatchEconomyPlayerSettlement player in settlement.Players)
+        foreach (MatchEconomyPlayerSettlement playerSettlement in settlement.Players)
         {
             playerEntries.Add(
-                $"P{player.MatchPlayerId}/T{player.TeamId}: ${player.BalanceBefore} -> ${player.BalanceAfter} " +
-                $"(team +${player.TeamPayout}, personal +${player.PersonalReward})");
+                $"P{playerSettlement.MatchPlayerId}/T{playerSettlement.TeamId}: ${playerSettlement.BalanceBefore} -> ${playerSettlement.BalanceAfter} " +
+                $"(team +${playerSettlement.TeamPayout}, personal +${playerSettlement.PersonalReward})");
         }
 
         string winner = settlement.WinningTeamId is int winnerTeam
@@ -729,11 +729,11 @@ public partial class Main : Node2D
 
         RunCleanupStep("BombModeController.ResetSession", () => _bombModeController?.ResetSession());
         RunCleanupStep("BombNetwork.ResetSession", () => _bombNetwork?.ResetSession());
-        RunCleanupStep("PlayerInventoryNetwork.ResetSession", () => _inventoryNetwork?.ResetSession());
+        RunCleanupStep("CharacterInventoryNetwork.ResetSession", () => _inventoryNetwork?.ResetSession());
         RunCleanupStep("MatchEconomyNetwork.ResetSession", () => _matchEconomyNetwork?.ResetSession());
         RunCleanupStep("HostPlayerVisibilityCoordinator.Clear", () => _hostPlayerVisibility?.Clear());
         RunCleanupStep("LocalVisionAdapter.ClearObserver", () => _localVisionAdapter?.ClearObserver());
-        RunCleanupStep("MatchAvatarManager.ReleaseAll", () => _avatarManager?.ReleaseAll());
+        RunCleanupStep("MatchCharacterManager.ReleaseAllCharacters", () => _characterManager?.ReleaseAllCharacters());
 
         RunCleanupStep(
             "RoomLobby.ResetSession",
@@ -756,62 +756,62 @@ public partial class Main : Node2D
         }
     }
 
-    private void OnPlayerShotRequested(PlayerController player, long shotId, float aimRotation)
+    private void OnPlayerShotRequested(CharacterController character, long shotId, float aimRotation)
     {
         if (!_networkConnection.IsConnectionEstablished
             || !_networkConnection.HasPeer
             || !_roomLobby.IsMatchActive)
         {
-            player.RejectShot(shotId);
+            character.RejectShot(shotId);
             return;
         }
 
-        _combatNetwork.SubmitShot(player, shotId, aimRotation);
+        _combatNetwork.SubmitShot(character, shotId, aimRotation);
     }
 
-    private void OnPlayerMeleeAttackRequested(PlayerController player, long attackId, float aimRotation)
+    private void OnPlayerMeleeAttackRequested(CharacterController character, long attackId, float aimRotation)
     {
         if (!_networkConnection.IsConnectionEstablished
             || !_networkConnection.HasPeer
             || !_roomLobby.IsMatchActive)
         {
-            player.RejectMeleeAttack(attackId);
+            character.RejectMeleeAttack(attackId);
             return;
         }
 
-        _combatNetwork.SubmitMeleeAttack(player, attackId, aimRotation);
+        _combatNetwork.SubmitMeleeAttack(character, attackId, aimRotation);
     }
 
     private void RefreshMatchHud()
     {
-        PlayerController? localPlayer = null;
-        foreach (PlayerController avatar in _avatarManager.Avatars)
+        CharacterController? localCharacter = null;
+        foreach (CharacterController character in _characterManager.Characters)
         {
-            if (avatar.ControlBinding.IsLocalOwner)
+            if (character.ControlBinding.IsLocalOwner)
             {
-                localPlayer = avatar;
+                localCharacter = character;
                 break;
             }
         }
 
-        if (_localHudPlayer != localPlayer)
+        if (_localHudCharacter != localCharacter)
         {
-            if (_localHudPlayer is not null && GodotObject.IsInstanceValid(_localHudPlayer))
+            if (_localHudCharacter is not null && GodotObject.IsInstanceValid(_localHudCharacter))
             {
-                _localHudPlayer.SetHealthLabelVisible(true);
+                _localHudCharacter.SetAvatarHealthLabelVisible(true);
             }
 
-            if (_localHudHealth is not null && GodotObject.IsInstanceValid(_localHudHealth))
+            if (_localCharacterHealth is not null && GodotObject.IsInstanceValid(_localCharacterHealth))
             {
-                _localHudHealth.HealthValueChanged -= OnLocalHudHealthChanged;
+                _localCharacterHealth.HealthValueChanged -= OnLocalHudHealthChanged;
             }
 
-            _localHudPlayer = localPlayer;
-            _localHudPlayer?.SetHealthLabelVisible(false);
-            _localHudHealth = localPlayer?.GetNodeOrNull<PlayerHealth>("Health");
-            if (_localHudHealth is not null)
+            _localHudCharacter = localCharacter;
+            _localHudCharacter?.SetAvatarHealthLabelVisible(false);
+            _localCharacterHealth = localCharacter?.GetNodeOrNull<CharacterHealth>("Health");
+            if (_localCharacterHealth is not null)
             {
-                _localHudHealth.HealthValueChanged += OnLocalHudHealthChanged;
+                _localCharacterHealth.HealthValueChanged += OnLocalHudHealthChanged;
             }
         }
 
@@ -857,12 +857,12 @@ public partial class Main : Node2D
     private void UpdateMatchHud()
     {
         bool showPlayerHud = _roomLobby.IsMatchActive
-            && _localHudPlayer is not null
-            && GodotObject.IsInstanceValid(_localHudPlayer);
+            && _localHudCharacter is not null
+            && GodotObject.IsInstanceValid(_localHudCharacter);
         bool showHealth = showPlayerHud
-            && _localHudPlayer!.IsAlive
-            && _localHudHealth is not null
-            && GodotObject.IsInstanceValid(_localHudHealth);
+            && _localHudCharacter!.IsAlive
+            && _localCharacterHealth is not null
+            && GodotObject.IsInstanceValid(_localCharacterHealth);
 
         _matchHudPanel.Visible = showPlayerHud;
         _matchHealthLabel.Visible = showHealth;
@@ -873,8 +873,8 @@ public partial class Main : Node2D
             if (showHealth)
             {
                 _matchHealthLabel.Text =
-                    $"HP {_localHudHealth!.CurrentHealth}/{_localHudHealth.MaximumHealth}";
-                _inventoryLabel.Text = _localHudPlayer!.Inventory.GetHudText();
+                    $"HP {_localCharacterHealth!.CurrentHealth}/{_localCharacterHealth.MaximumHealth}";
+                _inventoryLabel.Text = _localHudCharacter!.Inventory.GetHudText();
             }
 
             _matchMoneyLabel.Text = _matchEconomyNetwork.TryGetLocalBalance(out long balance)
@@ -913,9 +913,9 @@ public partial class Main : Node2D
 
     private void SetLocalGameplayInputSuspended(bool suspended)
     {
-        foreach (PlayerController avatar in _avatarManager.Avatars)
+        foreach (CharacterController character in _characterManager.Characters)
         {
-            avatar.SetLocalInputSuspended(suspended);
+            character.SetLocalInputSuspended(suspended);
         }
     }
 

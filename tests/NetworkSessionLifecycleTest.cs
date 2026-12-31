@@ -17,11 +17,11 @@ public partial class NetworkSessionLifecycleTest : Node
         try
         {
             AssertPlayerDomain();
-            AssertPlayerDamageServices();
-            AssertPlayerRuntime();
+            AssertCharacterDamageServices();
+            AssertCharacterRuntime();
             AssertInventorySupportsNonFirearmRuntimes();
-            AssertPlayerWeaponActionsPrunesRemovedRuntime();
-            AssertPlayerMeleeActionsPrunesRemovedRuntime();
+            AssertCharacterWeaponActionsPrunesRemovedRuntime();
+            AssertCharacterMeleeActionsPrunesRemovedRuntime();
             AssertWeaponCatalogAndDefinitionValidation();
             AssertRoomSubsystems();
             AssertEliminatedSpectatingEligibility();
@@ -33,7 +33,7 @@ public partial class NetworkSessionLifecycleTest : Node
             await BombGameplayAssertions.RunAsync(this);
             AssertRoundParticipantState();
             AssertMatchRosterIdentity();
-            AssertPlayerInventoryEpochReset();
+            AssertCharacterInventoryEpochReset();
             AssertBombMatchStateIsIdempotent();
 
             PackedScene mainScene = GD.Load<PackedScene>("res://scenes/main.tscn")
@@ -50,7 +50,7 @@ public partial class NetworkSessionLifecycleTest : Node
             Label matchHealth = main.GetNode<Label>("CanvasLayer/MatchHud/Layout/HealthLabel");
             ColorRect escapeBackdrop = main.GetNode<ColorRect>("CanvasLayer/EscapeBackdrop");
             PanelContainer escapeMenu = main.GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
-            main.GetNode<PlayerMovementNetwork>("PlayerMovementNetwork");
+            main.GetNode<CharacterMovementNetwork>("CharacterMovementNetwork");
             main.GetNode<BombNetwork>("BombNetwork");
             BombModeController bombModeController = main.GetNode<BombModeController>("BombModeController");
             if (!InputMap.HasAction("interact")
@@ -84,7 +84,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 "CanvasLayer/SessionPanel/Layout/DisconnectButton");
             Label status = main.GetNode<Label>(
                 "CanvasLayer/SessionPanel/Layout/SessionStatus");
-            Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
+            Node spawnedCharacters = main.GetNode<Node>("TestArena/SpawnedCharacters");
             GameState gameState = main.GetNode<GameState>("GameState");
             RoundController roundController = main.GetNode<RoundController>("RoundController");
             RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
@@ -112,7 +112,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
             disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
+            AssertSessionDestroyed(main, spawnedCharacters, status, roundController);
 
             // Let a failed connection callback close an already-inactive ENet peer.
             joinButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -138,11 +138,11 @@ public partial class NetworkSessionLifecycleTest : Node
 
             disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
+            AssertSessionDestroyed(main, spawnedCharacters, status, roundController);
 
             // Cancel immediately after Host, before the Lobby has started a match.
             hostButton.EmitSignal(BaseButton.SignalName.Pressed);
-            if (spawnedPlayers.GetChildCount() != 0)
+            if (spawnedCharacters.GetChildCount() != 0)
             {
                 throw new InvalidOperationException("Host created a Player character before the match started.");
             }
@@ -150,7 +150,7 @@ public partial class NetworkSessionLifecycleTest : Node
             disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
+            AssertSessionDestroyed(main, spawnedCharacters, status, roundController);
 
             for (int attempt = 1; attempt <= 3; attempt++)
             {
@@ -217,7 +217,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
                     MatchController failedStartMatch = main.GetNode<MatchController>("MatchController");
-                    if (spawnedPlayers.GetChildCount() != 0
+                    if (spawnedCharacters.GetChildCount() != 0
                         || failedStartMatch.HasRoster
                         || failedStartMatch.MatchPlayerCount != 0
                         || roomLobby.IsMatchActive
@@ -230,7 +230,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
                 startMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                if (spawnedPlayers.GetChildCount() != 0)
+                if (spawnedCharacters.GetChildCount() != 0)
                 {
                     throw new InvalidOperationException("An unlocked lineup started a match.");
                 }
@@ -245,7 +245,7 @@ public partial class NetworkSessionLifecycleTest : Node
                         $"Expected Prepare immediately after Match start, got {roundController.CurrentPhase}.");
                 }
 
-                PlayerController localPlayer = GetOnlyPlayer(spawnedPlayers);
+                CharacterController localPlayer = GetOnlyPlayer(spawnedCharacters);
                 HitscanWeapon pistol = localPlayer.GetNode<HitscanWeapon>("Inventory/ItemRuntimes/Pistol");
                 MeleeWeaponRuntime dagger = localPlayer.GetNode<MeleeWeaponRuntime>("Inventory/ItemRuntimes/Dagger");
                 FirearmDefinition pistolDefinition = pistol.Definition
@@ -281,7 +281,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     || localPlayer.IsSelectedWeaponFirearm
                     || !localPlayer.Inventory.TrySelectItem("starting_pistol")
                     || !localPlayer.IsSelectedWeaponFirearm
-                    || localPlayer.Inventory.TrySelectItem(PlayerInventory.BombInstanceId))
+                    || localPlayer.Inventory.TrySelectItem(CharacterInventory.BombInstanceId))
                 {
                     throw new InvalidOperationException(
                         "The initial Inventory must contain Pistol + permanent Dagger, with the approved 100 HP baseline and separate firearm/melee selection.");
@@ -300,7 +300,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     100.0f));
                 if (!localPlayer.Inventory.HasBombItem
                     || localPlayer.Inventory.UsedSlots != 3
-                    || !localPlayer.Inventory.TrySelectItem(PlayerInventory.BombInstanceId))
+                    || !localPlayer.Inventory.TrySelectItem(CharacterInventory.BombInstanceId))
                 {
                     throw new InvalidOperationException("The Host Bomb snapshot did not add a selectable Bomb entry to the carrier Inventory.");
                 }
@@ -428,9 +428,9 @@ public partial class NetworkSessionLifecycleTest : Node
                     throw new InvalidOperationException("Prepare did not close both waiting-room barriers.");
                 }
 
-                PlayerController playerBeforeReset = GetOnlyPlayer(spawnedPlayers);
+                CharacterController playerBeforeReset = GetOnlyPlayer(spawnedCharacters);
                 AssertPlayerRegistryReindexesOnOwnerPeerIdChanged(main, playerBeforeReset);
-                playerBeforeReset.GetNode<PlayerHealth>("Health").CurrentHealth = 1;
+                playerBeforeReset.GetNode<CharacterHealth>("Health").CurrentHealth = 1;
                 playerBeforeReset.Position = new Vector2(123.0f, 456.0f);
                 ulong firstPrepareStartedAt = gameState.PhaseStartedAtTicks;
 
@@ -446,8 +446,8 @@ public partial class NetworkSessionLifecycleTest : Node
                         "Result did not transition into a new Prepare phase.");
                 }
 
-                PlayerController resetPlayer = GetOnlyPlayer(spawnedPlayers);
-                if (resetPlayer.GetNode<PlayerHealth>("Health").CurrentHealth != 100
+                CharacterController resetPlayer = GetOnlyPlayer(spawnedCharacters);
+                if (resetPlayer.GetNode<CharacterHealth>("Health").CurrentHealth != 100
                     || resetPlayer.Position != main.GetNode<Marker2D>("TestArena/SpawnPoints/TeamA/Spawn1").Position)
                 {
                     throw new InvalidOperationException(
@@ -472,12 +472,12 @@ public partial class NetworkSessionLifecycleTest : Node
                         "The next Combat did not resolve with an empty Team B.");
                 }
 
-                PlayerController hostedPlayer = GetOnlyPlayer(spawnedPlayers);
+                CharacterController hostedCharacter = GetOnlyPlayer(spawnedCharacters);
 
                 if (attempt == 2)
                 {
                     MatchController match = main.GetNode<MatchController>("MatchController");
-                    MatchAvatarManager avatarManager = main.GetNode<MatchAvatarManager>("MatchAvatarManager");
+                    MatchCharacterManager characterManager = main.GetNode<MatchCharacterManager>("MatchCharacterManager");
                     int expiredPeerId = main.Multiplayer.GetUniqueId();
                     if (!match.TryGetMatchPlayerId(expiredPeerId, out int forfeitedMatchPlayerId))
                     {
@@ -495,16 +495,16 @@ public partial class NetworkSessionLifecycleTest : Node
 
                     if (!match.IsForfeited(forfeitedMatchPlayerId)
                         || match.TryGetPeerId(forfeitedMatchPlayerId, out _)
-                        || avatarManager.AvatarCount != 0
-                        || avatarManager.TryGetByMatchPlayerId(forfeitedMatchPlayerId, out _)
+                        || characterManager.CharacterCount != 0
+                        || characterManager.TryGetCharacterByMatchPlayerId(forfeitedMatchPlayerId, out _)
                         || !roundController.IsEliminated(forfeitedMatchPlayerId))
                     {
                         throw new InvalidOperationException(
-                            "Expiry did not forfeit the MatchPlayer, release its PeerId and Avatar, and record Round elimination.");
+                            "Expiry did not forfeit the MatchPlayer, release its PeerId and Character, and record Round elimination.");
                     }
 
                     roomPlayerIntegration.HandlePlayerReservationExpired(expiredPeerId);
-                    if (avatarManager.AvatarCount != 0 || !match.IsForfeited(forfeitedMatchPlayerId))
+                    if (characterManager.CharacterCount != 0 || !match.IsForfeited(forfeitedMatchPlayerId))
                     {
                         throw new InvalidOperationException("A duplicate expiry callback mutated an already-forfeited MatchPlayer.");
                     }
@@ -530,7 +530,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
                     if (roundController.CurrentPhase != GameState.RoundPhase.Inactive
-                        || spawnedPlayers.GetChildCount() != 0
+                        || spawnedCharacters.GetChildCount() != 0
                         || match.HasRoster
                         || match.Runtime is not null
                         || match.TeamAScore != finalTeamAScore
@@ -538,28 +538,28 @@ public partial class NetworkSessionLifecycleTest : Node
                         || match.PlayedRounds != finalPlayedRounds)
                     {
                         throw new InvalidOperationException(
-                            "Ending Match did not release active runtime/Avatar state while preserving the final scoreboard.");
+                            "Ending Match did not release active runtime/Character state while preserving the final scoreboard.");
                     }
                 }
 
                 if (attempt == 1)
                 {
-                    ShotResult wallShot = hostedPlayer.ResolveAuthoritativeShot(hostedPlayer.Rotation);
+                    ShotResult wallShot = hostedCharacter.ResolveAuthoritativeShot(hostedCharacter.Rotation);
                     if (!wallShot.WasFired || !wallShot.Hit || wallShot.DamagedTarget)
                     {
                         throw new InvalidOperationException(
                             "Authoritative pistol shot did not resolve against the arena boundary.");
                     }
 
-                    ShotResult cooldownShot = hostedPlayer.ResolveAuthoritativeShot(hostedPlayer.Rotation);
+                    ShotResult cooldownShot = hostedCharacter.ResolveAuthoritativeShot(hostedCharacter.Rotation);
                     if (cooldownShot.WasFired)
                     {
                         throw new InvalidOperationException(
                             "Authoritative pistol accepted a second shot inside its cooldown.");
                     }
 
-                    PlayerHealth health = hostedPlayer.GetNode<PlayerHealth>("Health");
-                    ulong avatarInstanceId = hostedPlayer.GetInstanceId();
+                    CharacterHealth health = hostedCharacter.GetNode<CharacterHealth>("Health");
+                    ulong characterInstanceId = hostedCharacter.GetInstanceId();
                     // Keep this focused decrement/depletion check on a three-HP fixture;
                     // the production Player baseline is 100 HP.
                     health.CurrentHealth = 3;
@@ -574,41 +574,41 @@ public partial class NetworkSessionLifecycleTest : Node
                     health.TakeDamage(new DamageInfo(1, null, Vector2.Zero, Vector2.Up));
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
-                    MatchAvatarManager avatarManager = main.GetNode<MatchAvatarManager>("MatchAvatarManager");
-                    if (spawnedPlayers.GetChildCount() != 1
-                        || !GodotObject.IsInstanceValid(hostedPlayer)
-                        || hostedPlayer.GetInstanceId() != avatarInstanceId
-                        || hostedPlayer.IsAlive
-                        || !hostedPlayer.ControlBinding.IsOwnerConnected
-                        || hostedPlayer.GetNode<Polygon2D>("Presentation/Body").Visible
-                        || !hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
-                        || !avatarManager.TryGetMatchPlayerId(hostedPlayer, out int eliminatedMatchPlayerId)
+                    MatchCharacterManager characterManager = main.GetNode<MatchCharacterManager>("MatchCharacterManager");
+                    if (spawnedCharacters.GetChildCount() != 1
+                        || !GodotObject.IsInstanceValid(hostedCharacter)
+                        || hostedCharacter.GetInstanceId() != characterInstanceId
+                        || hostedCharacter.IsAlive
+                        || !hostedCharacter.ControlBinding.IsOwnerConnected
+                        || hostedCharacter.GetNode<Polygon2D>("Avatar/Body").Visible
+                        || !hostedCharacter.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
+                        || !characterManager.TryGetMatchPlayerId(hostedCharacter, out int eliminatedMatchPlayerId)
                         || !roundController.IsEliminated(eliminatedMatchPlayerId))
                     {
                         throw new InvalidOperationException(
-                            "Health depletion did not leave the same inactive Avatar owned by MatchAvatarManager.");
+                            "Health depletion did not leave the same inactive Character owned by MatchCharacterManager.");
                     }
 
                     for (int frame = 0; frame < 60
                         && (roundController.CurrentPhase == GameState.RoundPhase.Result
-                            || hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
-                            || !hostedPlayer.GetNode<Polygon2D>("Presentation/Body").Visible);
+                            || hostedCharacter.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
+                            || !hostedCharacter.GetNode<Polygon2D>("Avatar/Body").Visible);
                         frame++)
                     {
                         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     }
 
                     if (roundController.CurrentPhase != GameState.RoundPhase.Prepare
-                        || !GodotObject.IsInstanceValid(hostedPlayer)
-                        || hostedPlayer.GetInstanceId() != avatarInstanceId
-                        || !hostedPlayer.IsAlive
-                        || !hostedPlayer.ControlBinding.IsOwnerConnected
-                        || !hostedPlayer.GetNode<Polygon2D>("Presentation/Body").Visible
-                        || hostedPlayer.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
+                        || !GodotObject.IsInstanceValid(hostedCharacter)
+                        || hostedCharacter.GetInstanceId() != characterInstanceId
+                        || !hostedCharacter.IsAlive
+                        || !hostedCharacter.ControlBinding.IsOwnerConnected
+                        || !hostedCharacter.GetNode<Polygon2D>("Avatar/Body").Visible
+                        || hostedCharacter.GetNode<CollisionShape2D>("CollisionShape2D").Disabled
                         || roundController.IsEliminated(eliminatedMatchPlayerId))
                     {
                         throw new InvalidOperationException(
-                            "Prepare did not restore the same eliminated Avatar's health, collision and presentation.");
+                            "Prepare did not restore the same eliminated Character's health, collision and presentation.");
                     }
                 }
 
@@ -631,8 +631,8 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
-                PlayerController? queuedPlayer = spawnedPlayers.GetChildCount() > 0
-                    ? spawnedPlayers.GetChild(0) as PlayerController
+                CharacterController? queuedPlayer = spawnedCharacters.GetChildCount() > 0
+                    ? spawnedCharacters.GetChild(0) as CharacterController
                     : null;
 
                 if (queuedPlayer is not null)
@@ -641,7 +641,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
+                AssertSessionDestroyed(main, spawnedCharacters, status, roundController);
                 if (attempt == 3 && !injectedCleanupFailure)
                 {
                     throw new InvalidOperationException(
@@ -651,7 +651,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 // A second Disconnect after cleanup must remain harmless.
                 disconnectButton.EmitSignal(BaseButton.SignalName.Pressed);
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                AssertSessionDestroyed(main, spawnedPlayers, status, roundController);
+                AssertSessionDestroyed(main, spawnedCharacters, status, roundController);
             }
 
             main.QueueFree();
@@ -709,7 +709,7 @@ public partial class NetworkSessionLifecycleTest : Node
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             AssertSessionDestroyed(
                 replacementMain,
-                replacementMain.GetNode<Node>("TestArena/SpawnedPlayers"),
+                replacementMain.GetNode<Node>("TestArena/SpawnedCharacters"),
                 replacementStatus,
                 replacementMain.GetNode<RoundController>("RoundController"));
 
@@ -1358,10 +1358,10 @@ public partial class NetworkSessionLifecycleTest : Node
 
     private void AssertEliminatedSpectatorCamera()
     {
-        PackedScene playerScene = GD.Load<PackedScene>("res://scenes/player/player.tscn")
+        PackedScene characterScene = GD.Load<PackedScene>("res://scenes/character/character.tscn")
             ?? throw new InvalidOperationException("Could not load the Player scene for spectating tests.");
 
-        PlayerController player = playerScene.Instantiate<PlayerController>();
+        CharacterController player = characterScene.Instantiate<CharacterController>();
         AddChild(player);
         player.TakeDamage(new DamageInfo(player.MaximumHealth, player, player.GlobalPosition, Vector2.Zero));
 
@@ -1532,24 +1532,24 @@ public partial class NetworkSessionLifecycleTest : Node
 
     private static void AssertPlayerRegistryReindexesOnOwnerPeerIdChanged(
         Node mainNode,
-        PlayerController player)
+        CharacterController player)
     {
-        MatchAvatarManager manager = mainNode.GetNode<MatchAvatarManager>("MatchAvatarManager");
+        MatchCharacterManager manager = mainNode.GetNode<MatchCharacterManager>("MatchCharacterManager");
         int originalPeerId = player.ControlBinding.OwnerPeerId;
         int reboundPeerId = originalPeerId + 1_000;
 
         try
         {
-            if (!manager.TryGetByPeerId(originalPeerId, out PlayerController? initial)
+            if (!manager.TryGetCharacterByPeerId(originalPeerId, out CharacterController? initial)
                 || initial != player)
             {
-                throw new InvalidOperationException("MatchAvatarManager did not index the initial PeerId.");
+                throw new InvalidOperationException("MatchCharacterManager did not index the initial PeerId.");
             }
 
             player.ControlBinding.IsOwnerConnected = false;
-            if (!manager.TryGetByPeerId(originalPeerId, out PlayerController? reserved)
+            if (!manager.TryGetCharacterByPeerId(originalPeerId, out CharacterController? reserved)
                 || reserved != player
-                || manager.ResolvePlayer(originalPeerId) is not null)
+                || manager.ResolveCharacter(originalPeerId) is not null)
             {
                 throw new InvalidOperationException(
                     "Disconnecting a Player must retain its identity lookup but reject active-peer gameplay routing.");
@@ -1557,21 +1557,21 @@ public partial class NetworkSessionLifecycleTest : Node
             player.ControlBinding.IsOwnerConnected = true;
 
             player.ControlBinding.OwnerPeerId = reboundPeerId;
-            if (manager.TryGetByPeerId(originalPeerId, out _)
-                || !manager.TryGetByPeerId(reboundPeerId, out PlayerController? rebound)
+            if (manager.TryGetCharacterByPeerId(originalPeerId, out _)
+                || !manager.TryGetCharacterByPeerId(reboundPeerId, out CharacterController? rebound)
                 || rebound != player)
             {
                 throw new InvalidOperationException("OwnerPeerId change did not update the manager's derived PeerId index.");
             }
 
             player.ControlBinding.OwnerPeerId = 0;
-            if (manager.TryGetByPeerId(reboundPeerId, out _))
+            if (manager.TryGetCharacterByPeerId(reboundPeerId, out _))
             {
-                throw new InvalidOperationException("An unowned Avatar remained addressable by PeerId.");
+                throw new InvalidOperationException("An unowned Character remained addressable by PeerId.");
             }
 
             player.ControlBinding.OwnerPeerId = originalPeerId;
-            if (!manager.TryGetByPeerId(originalPeerId, out PlayerController? restored)
+            if (!manager.TryGetCharacterByPeerId(originalPeerId, out CharacterController? restored)
                 || restored != player)
             {
                 throw new InvalidOperationException("Restoring a positive PeerId did not restore the derived index.");
@@ -1586,22 +1586,22 @@ public partial class NetworkSessionLifecycleTest : Node
         }
     }
 
-    private static PlayerController GetOnlyPlayer(Node spawnedPlayers)
+    private static CharacterController GetOnlyPlayer(Node spawnedCharacters)
     {
-        if (spawnedPlayers.GetChildCount() != 1
-            || spawnedPlayers.GetChild(0) is not PlayerController player)
+        if (spawnedCharacters.GetChildCount() != 1
+            || spawnedCharacters.GetChild(0) is not CharacterController player)
         {
             throw new InvalidOperationException(
-                $"Expected exactly one Player, found {spawnedPlayers.GetChildCount()}.");
+                $"Expected exactly one Player, found {spawnedCharacters.GetChildCount()}.");
         }
 
         return player;
     }
 
-    private static void AssertPlayerProcessingStopped(PlayerController player)
+    private static void AssertPlayerProcessingStopped(CharacterController player)
     {
         PlayerInputAdapter input = player.GetNode<PlayerInputAdapter>("PlayerInput");
-        PlayerSimulationAdapter simulation = player.GetNode<PlayerSimulationAdapter>("Simulation");
+        CharacterSimulationAdapter simulation = player.GetNode<CharacterSimulationAdapter>("Simulation");
         if (input.IsPhysicsProcessing() || input.IsProcessingUnhandledInput()
             || simulation.IsPhysicsProcessing())
         {
@@ -1615,7 +1615,7 @@ public partial class NetworkSessionLifecycleTest : Node
         bool rejectedInvalidConfiguration = false;
         try
         {
-            _ = new PlayerConfiguration(0);
+            _ = new CharacterConfiguration(0);
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -1625,7 +1625,7 @@ public partial class NetworkSessionLifecycleTest : Node
         bool rejectedInvalidMoveSpeed = false;
         try
         {
-            _ = new PlayerConfiguration(3, float.NaN);
+            _ = new CharacterConfiguration(3, float.NaN);
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -1634,7 +1634,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
         if (!rejectedInvalidConfiguration || !rejectedInvalidMoveSpeed)
         {
-            throw new InvalidOperationException("PlayerConfiguration accepted invalid health or movement configuration.");
+            throw new InvalidOperationException("CharacterConfiguration accepted invalid health or movement configuration.");
         }
 
         FirearmDefinition pistolDefinition = GD.Load<FirearmDefinition>("res://resources/weapons/pistol.tres")
@@ -1646,7 +1646,7 @@ public partial class NetworkSessionLifecycleTest : Node
         InventoryItemDefinition bombDefinition = GD.Load<InventoryItemDefinition>("res://resources/items/bomb.tres")
             ?? throw new InvalidOperationException("Could not load the Bomb definition for Inventory tests.");
 
-        PlayerInventory inventory = new()
+        CharacterInventory inventory = new()
         {
             BombDefinition = bombDefinition
         };
@@ -1662,7 +1662,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
         if (!inventory.TryAddInstance(lightRifleDefinition, "test_light_rifle")
             || !inventory.TryAddInstance(sniperDefinition, "test_sniper")
-            || inventory.UsedSlots != PlayerInventory.SlotCapacity
+            || inventory.UsedSlots != CharacterInventory.SlotCapacity
             || inventory.HasFreeSlot
             || inventory.AddBombItem())
         {
@@ -1672,8 +1672,8 @@ public partial class NetworkSessionLifecycleTest : Node
         if (!inventory.RemoveItem("test_pistol_copy")
             || !inventory.AddBombItem()
             || !inventory.AddBombItem()
-            || inventory.UsedSlots != PlayerInventory.SlotCapacity
-            || !inventory.TrySelectItem(PlayerInventory.BombInstanceId)
+            || inventory.UsedSlots != CharacterInventory.SlotCapacity
+            || !inventory.TrySelectItem(CharacterInventory.BombInstanceId)
             || !inventory.IsBombSelected)
         {
             throw new InvalidOperationException("Removing one instance must free one shared slot and the Bomb projection must be idempotent.");
@@ -1693,12 +1693,12 @@ public partial class NetworkSessionLifecycleTest : Node
             DisplayName = "Test Flash",
             MaxStack = 2
         };
-        PlayerInventory stackInventory = new();
+        CharacterInventory stackInventory = new();
         if (stackInventory.TryAddQuantity(pistolDefinition, 2, out int rejectedWeaponQuantity)
             || rejectedWeaponQuantity != 0
             || !stackInventory.TryAddQuantity(stackDefinition, 9, out int acceptedQuantity)
             || acceptedQuantity != 8
-            || stackInventory.UsedSlots != PlayerInventory.SlotCapacity
+            || stackInventory.UsedSlots != CharacterInventory.SlotCapacity
             || stackInventory.FreeSlots != 0)
         {
             throw new InvalidOperationException("Stack limits and the shared four-slot capacity were not enforced.");
@@ -1719,16 +1719,16 @@ public partial class NetworkSessionLifecycleTest : Node
         }
 
         if (!stackInventory.TryRemoveQuantity(firstStackId, 1)
-            || stackInventory.UsedSlots != PlayerInventory.SlotCapacity
+            || stackInventory.UsedSlots != CharacterInventory.SlotCapacity
             || stackInventory.GetQuantity(firstStackId) != 1
             || !stackInventory.TryAddQuantity(stackDefinition, 1, out acceptedQuantity)
             || acceptedQuantity != 1
             || stackInventory.GetQuantity(firstStackId) != 2
             || !stackInventory.TryRemoveQuantity(firstStackId, 2)
-            || stackInventory.UsedSlots != PlayerInventory.SlotCapacity - 1
+            || stackInventory.UsedSlots != CharacterInventory.SlotCapacity - 1
             || !stackInventory.TryAddQuantity(stackDefinition, 1, out acceptedQuantity)
             || acceptedQuantity != 1
-            || stackInventory.UsedSlots != PlayerInventory.SlotCapacity
+            || stackInventory.UsedSlots != CharacterInventory.SlotCapacity
             || !stackInventory.TryAddQuantity(stackDefinition, 1, out acceptedQuantity)
             || acceptedQuantity != 1
             || stackInventory.TryAddQuantity(stackDefinition, 1, out acceptedQuantity)
@@ -1738,49 +1738,49 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("Stack quantity removal, slot reuse or full-capacity rejection failed.");
         }
 
-        PlayerState state = new(new PlayerConfiguration(3, 180.0f));
+        CharacterState state = new(new CharacterConfiguration(3, 180.0f));
         if (state.CurrentHealth != 3 || state.MaximumHealth != 3 || !state.IsAlive)
         {
-            throw new InvalidOperationException("PlayerState did not initialize from its configuration.");
+            throw new InvalidOperationException("CharacterState did not initialize from its configuration.");
         }
 
-        PlayerDamageResult partialDamage = state.ApplyDamage(2);
+        CharacterDamageResult partialDamage = state.ApplyDamage(2);
         if (partialDamage.PreviousHealth != 3
             || partialDamage.CurrentHealth != 1
             || partialDamage.DamageApplied != 2
             || partialDamage.WasDepleted
             || !state.IsAlive)
         {
-            throw new InvalidOperationException("PlayerState did not apply valid non-lethal damage.");
+            throw new InvalidOperationException("CharacterState did not apply valid non-lethal damage.");
         }
 
-        PlayerDamageResult ignoredDamage = state.ApplyDamage(0);
+        CharacterDamageResult ignoredDamage = state.ApplyDamage(0);
         if (ignoredDamage.Changed || state.CurrentHealth != 1)
         {
-            throw new InvalidOperationException("PlayerState mutated for non-positive damage.");
+            throw new InvalidOperationException("CharacterState mutated for non-positive damage.");
         }
 
-        PlayerDamageResult lethalDamage = state.ApplyDamage(10);
+        CharacterDamageResult lethalDamage = state.ApplyDamage(10);
         if (lethalDamage.PreviousHealth != 1
             || lethalDamage.CurrentHealth != 0
             || lethalDamage.DamageApplied != 1
             || !lethalDamage.WasDepleted
             || state.IsAlive)
         {
-            throw new InvalidOperationException("PlayerState did not clamp lethal/overkill damage to zero.");
+            throw new InvalidOperationException("CharacterState did not clamp lethal/overkill damage to zero.");
         }
 
-        PlayerDamageResult afterDeath = state.ApplyDamage(1);
+        CharacterDamageResult afterDeath = state.ApplyDamage(1);
         if (afterDeath.Changed || afterDeath.WasDepleted || state.CurrentHealth != 0)
         {
-            throw new InvalidOperationException("PlayerState accepted damage after depletion.");
+            throw new InvalidOperationException("CharacterState accepted damage after depletion.");
         }
 
         state.Restore();
         state.Restore();
         if (state.CurrentHealth != state.MaximumHealth || !state.IsAlive)
         {
-            throw new InvalidOperationException("PlayerState Restore was not idempotent.");
+            throw new InvalidOperationException("CharacterState Restore was not idempotent.");
         }
 
         state.ApplyDamage(1);
@@ -1789,17 +1789,17 @@ public partial class NetworkSessionLifecycleTest : Node
             || !state.SetCurrentHealth(-5)
             || state.CurrentHealth != 0)
         {
-            throw new InvalidOperationException("PlayerState did not clamp replicated health snapshots.");
+            throw new InvalidOperationException("CharacterState did not clamp replicated health snapshots.");
         }
     }
 
-    private static void AssertPlayerDamageServices()
+    private static void AssertCharacterDamageServices()
     {
-        PlayerHealthService health = new(new PlayerState(new PlayerConfiguration(100)));
+        CharacterHealthService health = new(new CharacterState(new CharacterConfiguration(100)));
         ArmorService armor = new(initialDurabilityPerDirection: 40);
-        PlayerDamageService damage = new(armor, health);
+        CharacterDamageService damage = new(armor, health);
 
-        DamageApplicationResult first = damage.ApplyDamage(new PlayerDamageCommand(30, 0.0f, -1.0f));
+        DamageApplicationResult first = damage.ApplyDamage(new CharacterDamageCommand(30, 0.0f, -1.0f));
         if (first.RequestedDamage != 30
             || first.AbsorbedDamage != 15
             || first.HealthDamageApplied != 15
@@ -1808,12 +1808,12 @@ public partial class NetworkSessionLifecycleTest : Node
             || !first.WasApplied
             || armor.GetDurability(ArmorDirection.Front) != 25)
         {
-            throw new InvalidOperationException("PlayerDamageService did not coordinate the first 30-damage Front hit.");
+            throw new InvalidOperationException("CharacterDamageService did not coordinate the first 30-damage Front hit.");
         }
 
-        DamageApplicationResult second = damage.ApplyDamage(new PlayerDamageCommand(30, 0.0f, -1.0f));
-        DamageApplicationResult third = damage.ApplyDamage(new PlayerDamageCommand(30, 0.0f, -1.0f));
-        DamageApplicationResult fourth = damage.ApplyDamage(new PlayerDamageCommand(30, 0.0f, -1.0f));
+        DamageApplicationResult second = damage.ApplyDamage(new CharacterDamageCommand(30, 0.0f, -1.0f));
+        DamageApplicationResult third = damage.ApplyDamage(new CharacterDamageCommand(30, 0.0f, -1.0f));
+        DamageApplicationResult fourth = damage.ApplyDamage(new CharacterDamageCommand(30, 0.0f, -1.0f));
         if (second.AbsorbedDamage != 15
             || second.CurrentHealth != 70
             || third.AbsorbedDamage != 10
@@ -1835,10 +1835,10 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("Damage to one Armor direction changed another direction's durability.");
         }
 
-        PlayerHealthService oddHealth = new(new PlayerState(new PlayerConfiguration(100)));
+        CharacterHealthService oddHealth = new(new CharacterState(new CharacterConfiguration(100)));
         ArmorService oddArmor = new(initialDurabilityPerDirection: 40);
-        PlayerDamageService oddDamage = new(oddArmor, oddHealth);
-        DamageApplicationResult odd = oddDamage.ApplyDamage(new PlayerDamageCommand(15, 0.0f, -1.0f));
+        CharacterDamageService oddDamage = new(oddArmor, oddHealth);
+        DamageApplicationResult odd = oddDamage.ApplyDamage(new CharacterDamageCommand(15, 0.0f, -1.0f));
         if (odd.AbsorbedDamage != 7
             || odd.HealthDamageApplied != 8
             || odd.CurrentHealth != 92
@@ -1847,10 +1847,10 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("Odd damage must preserve the full amount; the temporary baseline rounds Armor absorption down.");
         }
 
-        PlayerHealthService noArmorHealth = new(new PlayerState(new PlayerConfiguration(100)));
-        PlayerDamageService noArmorDamage = new(new ArmorService(), noArmorHealth);
+        CharacterHealthService noArmorHealth = new(new CharacterState(new CharacterConfiguration(100)));
+        CharacterDamageService noArmorDamage = new(new ArmorService(), noArmorHealth);
         DamageApplicationResult noArmor = noArmorDamage.ApplyDamage(
-            new PlayerDamageCommand(15, 0.0f, -1.0f));
+            new CharacterDamageCommand(15, 0.0f, -1.0f));
         if (noArmor.AbsorbedDamage != 0
             || noArmor.HealthDamageApplied != 15
             || noArmor.CurrentHealth != 85)
@@ -1878,12 +1878,12 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("Armor breakage must affect only the hit direction and report the transition.");
         }
 
-        PlayerHealthService deadHealth = new(new PlayerState(new PlayerConfiguration(100)));
+        CharacterHealthService deadHealth = new(new CharacterState(new CharacterConfiguration(100)));
         deadHealth.ApplyDamage(100);
         ArmorService untouchedArmor = new(initialDurabilityPerDirection: 40);
-        PlayerDamageService deadDamage = new(untouchedArmor, deadHealth);
+        CharacterDamageService deadDamage = new(untouchedArmor, deadHealth);
         DamageApplicationResult afterDeath = deadDamage.ApplyDamage(
-            new PlayerDamageCommand(30, 0.0f, -1.0f));
+            new CharacterDamageCommand(30, 0.0f, -1.0f));
         if (afterDeath.WasApplied
             || afterDeath.AbsorbedDamage != 0
             || untouchedArmor.GetDurability(ArmorDirection.Front) != 40
@@ -1892,14 +1892,14 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("A dead Player must not consume Armor durability or receive damage.");
         }
 
-        PlayerHealthService lethalHealth = new(new PlayerState(new PlayerConfiguration(10)));
-        PlayerDamageService lethalDamage = new(new ArmorService(), lethalHealth);
+        CharacterHealthService lethalHealth = new(new CharacterState(new CharacterConfiguration(10)));
+        CharacterDamageService lethalDamage = new(new ArmorService(), lethalHealth);
         int depletedEvents = 0;
         lethalHealth.Depleted += () => depletedEvents++;
         DamageApplicationResult lethal = lethalDamage.ApplyDamage(
-            new PlayerDamageCommand(10, 0.0f, 0.0f));
+            new CharacterDamageCommand(10, 0.0f, 0.0f));
         DamageApplicationResult duplicate = lethalDamage.ApplyDamage(
-            new PlayerDamageCommand(10, 0.0f, 0.0f));
+            new CharacterDamageCommand(10, 0.0f, 0.0f));
         if (!lethal.WasDepleted
             || !lethal.WasApplied
             || duplicate.WasDepleted
@@ -1910,15 +1910,15 @@ public partial class NetworkSessionLifecycleTest : Node
         }
     }
 
-    private static void AssertPlayerRuntime()
+    private static void AssertCharacterRuntime()
     {
-        PlayerHealthService health = new(new PlayerState(new PlayerConfiguration(3, 180.0f)));
+        CharacterHealthService health = new(new CharacterState(new CharacterConfiguration(3, 180.0f)));
         FakePlayerMotor motor = new();
-        PlayerRuntime runtime = new(health, motor);
+        CharacterRuntime runtime = new(health, motor);
 
-        if (!runtime.ReceiveMovement(new PlayerMovementCommand(2.0f, 0.0f, MathF.PI / 2.0f)))
+        if (!runtime.ReceiveMovement(new CharacterMovementCommand(2.0f, 0.0f, MathF.PI / 2.0f)))
         {
-            throw new InvalidOperationException("PlayerRuntime rejected a finite movement command.");
+            throw new InvalidOperationException("CharacterRuntime rejected a finite movement command.");
         }
 
         runtime.Tick(0.016f);
@@ -1927,13 +1927,13 @@ public partial class NetworkSessionLifecycleTest : Node
             || MathF.Abs(motor.TargetRotation - MathF.PI / 2.0f) > 0.001f
             || MathF.Abs(motor.MoveSpeed - 180.0f) > 0.001f)
         {
-            throw new InvalidOperationException("PlayerRuntime did not normalize and forward movement intent.");
+            throw new InvalidOperationException("CharacterRuntime did not normalize and forward movement intent.");
         }
 
         runtime.Tick(0.31f);
         if (MathF.Abs(motor.DirectionX) > 0.001f || MathF.Abs(motor.DirectionY) > 0.001f)
         {
-            throw new InvalidOperationException("PlayerRuntime did not neutralize stale movement input.");
+            throw new InvalidOperationException("CharacterRuntime did not neutralize stale movement input.");
         }
 
         motor.SetCurrentRotationForTest(MathF.PI / 3.0f);
@@ -1946,15 +1946,15 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("Clearing Player movement did not preserve the current facing.");
         }
 
-        if (runtime.ReceiveMovement(new PlayerMovementCommand(float.NaN, 0.0f, 0.0f)))
+        if (runtime.ReceiveMovement(new CharacterMovementCommand(float.NaN, 0.0f, 0.0f)))
         {
-            throw new InvalidOperationException("PlayerRuntime accepted a non-finite movement command.");
+            throw new InvalidOperationException("CharacterRuntime accepted a non-finite movement command.");
         }
 
         health.ApplyDamage(3);
-        if (runtime.ReceiveMovement(new PlayerMovementCommand(1.0f, 0.0f, 0.0f)))
+        if (runtime.ReceiveMovement(new CharacterMovementCommand(1.0f, 0.0f, 0.0f)))
         {
-            throw new InvalidOperationException("PlayerRuntime accepted movement after Player depletion.");
+            throw new InvalidOperationException("CharacterRuntime accepted movement after Player depletion.");
         }
 
         int movementCountBeforeDeathTick = motor.MoveCount;
@@ -1963,11 +1963,11 @@ public partial class NetworkSessionLifecycleTest : Node
             || MathF.Abs(motor.DirectionX) > 0.001f
             || MathF.Abs(motor.DirectionY) > 0.001f)
         {
-            throw new InvalidOperationException("PlayerRuntime continued simulating movement while depleted.");
+            throw new InvalidOperationException("CharacterRuntime continued simulating movement while depleted.");
         }
 
-        runtime.ReceiveMovement(new PlayerMovementCommand(0.0f, 1.0f, MathF.PI / 2.0f));
-        // PlayerController resets CharacterBody2D.Rotation before resetting PlayerRuntime.
+        runtime.ReceiveMovement(new CharacterMovementCommand(0.0f, 1.0f, MathF.PI / 2.0f));
+        // CharacterController resets CharacterBody2D.Rotation before resetting CharacterRuntime.
         motor.SetCurrentRotationForTest(0.0f);
         runtime.ResetMovement(0.0f);
         health.Restore();
@@ -1979,11 +1979,11 @@ public partial class NetworkSessionLifecycleTest : Node
             || MathF.Abs(motor.TargetRotation) > 0.001f)
         {
             throw new InvalidOperationException(
-                "PlayerRuntime did not restore health and reset movement/rotation state for a new Round.");
+                "CharacterRuntime did not restore health and reset movement/rotation state for a new Round.");
         }
     }
 
-    private sealed class FakePlayerMotor : IPlayerMotor
+    private sealed class FakePlayerMotor : ICharacterMotor
     {
         public float DirectionX { get; private set; }
         public float DirectionY { get; private set; }
@@ -2017,7 +2017,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
     private static void AssertSessionDestroyed(
         Node main,
-        Node spawnedPlayers,
+        Node spawnedCharacters,
         Label status,
         RoundController roundController)
     {
@@ -2040,11 +2040,11 @@ public partial class NetworkSessionLifecycleTest : Node
                 $"Expected NetworkConnection to be Disconnected, got {networkConnection.State}.");
         }
 
-        if (spawnedPlayers.GetChildCount() != 0)
+        if (spawnedCharacters.GetChildCount() != 0)
         {
             throw new InvalidOperationException(
                 $"Expected no spawned Players after teardown, " +
-                $"found {spawnedPlayers.GetChildCount()}.");
+                $"found {spawnedCharacters.GetChildCount()}.");
         }
 
         if (roundController.CurrentPhase != GameState.RoundPhase.Inactive)
@@ -2053,11 +2053,11 @@ public partial class NetworkSessionLifecycleTest : Node
                 $"Expected Inactive after session teardown, got {roundController.CurrentPhase}.");
         }
 
-        MatchAvatarManager avatarManager = main.GetNode<MatchAvatarManager>("MatchAvatarManager");
-        if (avatarManager.AvatarCount != 0)
+        MatchCharacterManager characterManager = main.GetNode<MatchCharacterManager>("MatchCharacterManager");
+        if (characterManager.CharacterCount != 0)
         {
             throw new InvalidOperationException(
-                $"Expected an empty Avatar registry after teardown, found {avatarManager.AvatarCount}.");
+                $"Expected an empty Character registry after teardown, found {characterManager.CharacterCount}.");
         }
 
         MatchController matchController = main.GetNode<MatchController>("MatchController");
@@ -2186,7 +2186,7 @@ public partial class NetworkSessionLifecycleTest : Node
 
     private static void AssertInventorySupportsNonFirearmRuntimes()
     {
-        PlayerInventory inventory = new();
+        CharacterInventory inventory = new();
         InventoryItemDefinition deployableDefinition = new()
         {
             ItemId = "test_deployable",
@@ -2250,9 +2250,9 @@ public partial class NetworkSessionLifecycleTest : Node
         }
     }
 
-    private static void AssertPlayerWeaponActionsPrunesRemovedRuntime()
+    private static void AssertCharacterWeaponActionsPrunesRemovedRuntime()
     {
-        PlayerInventory inventory = new();
+        CharacterInventory inventory = new();
         InventoryItemDefinition definition = new()
         {
             ItemId = "test_firearm_action",
@@ -2265,13 +2265,13 @@ public partial class NetworkSessionLifecycleTest : Node
             throw new InvalidOperationException("Could not add test firearm runtime to Inventory.");
         }
 
-        PlayerWeaponActions actions = new(inventory);
+        CharacterWeaponActions actions = new(inventory);
         inventory.InventoryChanged += actions.HandleInventoryChanged;
 
         if (!actions.PredictShot(1, Vector2.Zero, Vector2.Up)
             || firearm.PredictedShotCount != 1)
         {
-            throw new InvalidOperationException("PlayerWeaponActions did not route prediction to the selected firearm.");
+            throw new InvalidOperationException("CharacterWeaponActions did not route prediction to the selected firearm.");
         }
 
         if (!inventory.RemoveItem(firearm.InstanceId))
@@ -2289,7 +2289,7 @@ public partial class NetworkSessionLifecycleTest : Node
         inventory.InventoryChanged -= actions.HandleInventoryChanged;
     }
 
-    private static void AssertPlayerMeleeActionsPrunesRemovedRuntime()
+    private static void AssertCharacterMeleeActionsPrunesRemovedRuntime()
     {
         MeleeWeaponDefinition definition = new()
         {
@@ -2301,19 +2301,19 @@ public partial class NetworkSessionLifecycleTest : Node
             HitRadius = 8.0f,
             Cooldown = 0.25f
         };
-        PlayerInventory inventory = new();
+        CharacterInventory inventory = new();
         TestMeleeActionRuntime melee = new(definition, "test_melee_instance");
         if (!inventory.TryAddInstance(definition, melee.InstanceId, melee))
         {
             throw new InvalidOperationException("Could not add test melee runtime to Inventory.");
         }
 
-        PlayerMeleeActions actions = new(inventory);
+        CharacterMeleeActions actions = new(inventory);
         inventory.InventoryChanged += actions.HandleInventoryChanged;
         if (!actions.PredictAttack(1, Vector2.Zero, Vector2.Right)
             || melee.PredictedAttackCount != 1)
         {
-            throw new InvalidOperationException("PlayerMeleeActions did not route prediction to the selected melee runtime.");
+            throw new InvalidOperationException("CharacterMeleeActions did not route prediction to the selected melee runtime.");
         }
 
         if (!inventory.RemoveItem(melee.InstanceId))
@@ -2412,19 +2412,19 @@ public partial class NetworkSessionLifecycleTest : Node
         }
     }
 
-    private static void AssertPlayerInventoryEpochReset()
+    private static void AssertCharacterInventoryEpochReset()
     {
-        PlayerInventoryNetwork network = new();
+        CharacterInventoryNetwork network = new();
         try
         {
-            FieldInfo epochField = typeof(PlayerInventoryNetwork).GetField(
+            FieldInfo epochField = typeof(CharacterInventoryNetwork).GetField(
                 "_matchEpoch",
                 BindingFlags.Instance | BindingFlags.NonPublic)
-                ?? throw new InvalidOperationException("Could not access PlayerInventoryNetwork Match epoch.");
-            FieldInfo activeField = typeof(PlayerInventoryNetwork).GetField(
+                ?? throw new InvalidOperationException("Could not access CharacterInventoryNetwork Match epoch.");
+            FieldInfo activeField = typeof(CharacterInventoryNetwork).GetField(
                 "_matchActive",
                 BindingFlags.Instance | BindingFlags.NonPublic)
-                ?? throw new InvalidOperationException("Could not access PlayerInventoryNetwork Match state.");
+                ?? throw new InvalidOperationException("Could not access CharacterInventoryNetwork Match state.");
 
             epochField.SetValue(network, 12);
             activeField.SetValue(network, true);
@@ -2432,19 +2432,19 @@ public partial class NetworkSessionLifecycleTest : Node
 
             if ((int)epochField.GetValue(network)! != 0 || (bool)activeField.GetValue(network)!)
             {
-                throw new InvalidOperationException("PlayerInventoryNetwork did not clear its epoch at session reset.");
+                throw new InvalidOperationException("CharacterInventoryNetwork did not clear its epoch at session reset.");
             }
 
-            MethodInfo receiveEpoch = typeof(PlayerInventoryNetwork).GetMethod(
+            MethodInfo receiveEpoch = typeof(CharacterInventoryNetwork).GetMethod(
                 "ReceiveMatchEpoch",
                 BindingFlags.Instance | BindingFlags.NonPublic)
-                ?? throw new InvalidOperationException("Could not locate PlayerInventoryNetwork epoch receiver.");
+                ?? throw new InvalidOperationException("Could not locate CharacterInventoryNetwork epoch receiver.");
             receiveEpoch.Invoke(network, new object[] { 1 });
 
             if ((int)epochField.GetValue(network)! != 1)
             {
                 throw new InvalidOperationException(
-                    "PlayerInventoryNetwork rejected a lower epoch from a new Host session.");
+                    "CharacterInventoryNetwork rejected a lower epoch from a new Host session.");
             }
         }
         finally

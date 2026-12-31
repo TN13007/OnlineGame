@@ -4,7 +4,7 @@ using Godot;
 /// Host-authoritative close-range melee runtime. Definition owns tuning; this Node owns
 /// per-instance cooldown and the shape-cast query.
 /// </summary>
-public partial class MeleeWeaponRuntime : Node2D, IInventoryItemRuntime, IPlayerOwnedItemRuntime, IMeleeAction
+public partial class MeleeWeaponRuntime : Node2D, IInventoryItemRuntime, ICharacterOwnedItemRuntime, IMeleeAction
 {
     [Export]
     public MeleeWeaponDefinition? Definition { get; set; }
@@ -58,7 +58,7 @@ public partial class MeleeWeaponRuntime : Node2D, IInventoryItemRuntime, IPlayer
     {
         if (owner is null || !GodotObject.IsInstanceValid(owner))
         {
-            GD.PushError("MeleeWeaponRuntime.Initialize requires a valid Player owner.");
+            GD.PushError("MeleeWeaponRuntime.Initialize requires a valid Character owner.");
             return;
         }
 

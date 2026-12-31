@@ -43,7 +43,7 @@ public partial class VisualSmokeTest : Node
             Button endMatchButton = main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/EndMatchButton");
             Control spectatorMenuControls = main.GetNode<Control>(
                 "CanvasLayer/EscapeMenu/Layout/SpectatorControls");
-            Node spawnedPlayers = main.GetNode<Node>("TestArena/SpawnedPlayers");
+            Node spawnedCharacters = main.GetNode<Node>("TestArena/SpawnedCharacters");
             Button leaveRoomButton = main.GetNode<Button>("CanvasLayer/EscapeMenu/Layout/LeaveRoomButton");
             RoomLobby roomLobby = main.GetNode<RoomLobby>("RoomLobby");
             PanelContainer lobbyPanel = main.GetNode<PanelContainer>(
@@ -184,15 +184,15 @@ public partial class VisualSmokeTest : Node
 
             startMatchButton.EmitSignal(BaseButton.SignalName.Pressed);
             await WaitForFrames(2);
-            PlayerController localPlayer = spawnedPlayers.GetChild(0) as PlayerController
+            CharacterController localCharacter = spawnedCharacters.GetChild(0) as CharacterController
                 ?? throw new InvalidOperationException("Visual Match did not spawn its local Player.");
-            Label overheadHealth = localPlayer.GetNode<Label>("Presentation/HealthLabel");
+            Label overheadHealth = localCharacter.GetNode<Label>("Avatar/HealthLabel");
             if (!roomLobby.IsMatchActive || sessionPanel.Visible || lobbyPanel.Visible
                 || !matchHud.Visible
-                || matchHealth.Text != $"HP {localPlayer.MaximumHealth}/{localPlayer.MaximumHealth}"
-                || localPlayer.MaximumHealth != 100
+                || matchHealth.Text != $"HP {localCharacter.MaximumHealth}/{localCharacter.MaximumHealth}"
+                || localCharacter.MaximumHealth != 100
                 || !inventoryBar.Visible
-                || localPlayer.Inventory.UsedSlots != 2
+                || localCharacter.Inventory.UsedSlots != 2
                 || !inventoryLabel.Text.Contains("[1] Pistol", StringComparison.Ordinal)
                 || !inventoryLabel.Text.Contains("[2] Dagger", StringComparison.Ordinal)
                 || overheadHealth.Visible || escapeBackdrop.Visible || escapeMenu.Visible)
@@ -204,12 +204,12 @@ public partial class VisualSmokeTest : Node
             await WaitForFrames(ScreenshotSettleFrames);
             CaptureScreenshot("06-match-minimal-hud");
 
-            main.GetNode<PlayerInventoryNetwork>("PlayerInventoryNetwork")
-                .SubmitSelection(localPlayer, "starting_dagger");
+            main.GetNode<CharacterInventoryNetwork>("CharacterInventoryNetwork")
+                .SubmitSelection(localCharacter, "starting_dagger");
             await WaitForFrames(2);
-            if (localPlayer.Inventory.SelectedItemInstanceId != "starting_dagger"
+            if (localCharacter.Inventory.SelectedItemInstanceId != "starting_dagger"
                 || !inventoryLabel.Text.Contains("▶ [2] Dagger", StringComparison.Ordinal)
-                || !localPlayer.IsSelectedWeaponMelee)
+                || !localCharacter.IsSelectedWeaponMelee)
             {
                 throw new InvalidOperationException("Selecting Dagger did not activate the melee action and update the HUD.");
             }

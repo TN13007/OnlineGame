@@ -1,12 +1,12 @@
 [gd_scene load_steps=9 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
-[ext_resource type="Script" path="res://scripts/vision/VisionPrototypePlayer.cs" id="2_player"]
+[ext_resource type="Script" path="res://scripts/vision/VisionPrototypeCharacter.cs" id="2_character"]
 [ext_resource type="Script" path="res://scripts/vision/VisionPrototypeComposition.cs" id="3_composition"]
 [ext_resource type="Script" path="res://scripts/vision/VisionController.cs" id="4_controller"]
 [ext_resource type="Script" path="res://scripts/vision/VisibilityRenderer.cs" id="5_renderer"]
 [ext_resource type="Resource" path="res://resources/vision/default.tres" id="6_profile"]
-[ext_resource type="Script" path="res://scripts/player/PlayerAim.cs" id="7_player_aim"]
+[ext_resource type="Script" path="res://scripts/character/CharacterAim.cs" id="7_character_aim"]
 
 [sub_resource type="CircleShape2D" id="ObserverCollision"]
 radius = 14.0
@@ -24,7 +24,7 @@ rotation = 1.570796
 z_index = 81
 collision_layer = 1
 collision_mask = 1
-script = ExtResource("2_player")
+script = ExtResource("2_character")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Observer"]
 shape = SubResource("ObserverCollision")
@@ -33,7 +33,7 @@ shape = SubResource("ObserverCollision")
 
 [node name="AimOrigin" type="Marker2D" parent="Observer/Equipment"]
 position = Vector2(0, -10)
-script = ExtResource("7_player_aim")
+script = ExtResource("7_character_aim")
 
 [node name="Body" type="Polygon2D" parent="Observer"]
 polygon = PackedVector2Array(0, -15, 10, -4, 5, -4, 5, 12, -5, 12, -5, -4, -10, -4)

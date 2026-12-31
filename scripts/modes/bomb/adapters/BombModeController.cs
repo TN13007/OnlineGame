@@ -5,8 +5,8 @@ using Godot;
 using NumericsVector2 = System.Numerics.Vector2;
 
 /// <summary>
-/// Host-side Godot adapter that feeds trusted Player and Arena facts into the engine-independent
-/// Bomb/Round runtimes. It owns no Avatar or network identity; stable MatchPlayerIds stay internal.
+/// Host-side Godot adapter that feeds trusted Player identity, Character state and Arena facts into the engine-independent
+/// Bomb/Round runtimes. It owns no Character or network identity; stable MatchPlayerIds stay internal.
 /// </summary>
 public partial class BombModeController : Node
 {
@@ -21,7 +21,7 @@ public partial class BombModeController : Node
 
     private MatchController? _matchController;
     private RoundController? _roundController;
-    private MatchAvatarManager? _avatarManager;
+    private MatchCharacterManager? _characterManager;
     private BombSiteArea[] _bombSites = Array.Empty<BombSiteArea>();
     private Marker2D? _bombSpawnPoint;
     private BombWorldObject? _worldObject;
@@ -42,7 +42,7 @@ public partial class BombModeController : Node
     public bool Initialize(
         MatchController matchController,
         RoundController roundController,
-        MatchAvatarManager avatarManager,
+        MatchCharacterManager characterManager,
         IEnumerable<BombSiteArea> bombSites,
         Marker2D? bombSpawnPoint,
         BombWorldObject worldObject)
@@ -54,7 +54,7 @@ public partial class BombModeController : Node
 
         _matchController = matchController ?? throw new ArgumentNullException(nameof(matchController));
         _roundController = roundController ?? throw new ArgumentNullException(nameof(roundController));
-        _avatarManager = avatarManager ?? throw new ArgumentNullException(nameof(avatarManager));
+        _characterManager = characterManager ?? throw new ArgumentNullException(nameof(characterManager));
         _bombSpawnPoint = bombSpawnPoint;
         _worldObject = worldObject ?? throw new ArgumentNullException(nameof(worldObject));
         _worldObject.PickupCandidateDetected += OnPickupCandidateDetected;
@@ -184,7 +184,7 @@ public partial class BombModeController : Node
 
     /// <summary>
     /// Clears an actor's input and immediately cancels their active objective interaction.
-    /// Call before releasing a forfeited Avatar; normal disconnects keep the Avatar alive.
+    /// Call before releasing a forfeited Character; normal disconnects keep the Character alive.
     /// </summary>
     public void NotifyParticipantUnavailable(int matchPlayerId, Vector2 lastAuthoritativePosition)
     {
@@ -195,8 +195,8 @@ public partial class BombModeController : Node
         }
 
         if (_objective.State.CarrierMatchPlayerId == matchPlayerId
-            && _avatarManager is not null
-            && _avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? carrier)
+            && _characterManager is not null
+            && _characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? carrier)
             && carrier is not null)
         {
             _worldObject?.SuppressPickupUntilExit(carrier);
@@ -397,38 +397,38 @@ public partial class BombModeController : Node
     {
         List<BombActorSnapshot> actors = new();
         MatchController? matchController = _matchController;
-        MatchAvatarManager? avatarManager = _avatarManager;
+        MatchCharacterManager? characterManager = _characterManager;
         MatchRoster? roster = matchController?.Roster;
         MatchRuntime? matchRuntime = matchController?.Runtime;
         if (matchController is null
-            || avatarManager is null
+            || characterManager is null
             || roster is null
             || matchRuntime is null)
         {
             return actors;
         }
 
-        foreach (MatchPlayer matchPlayer in roster.Players.OrderBy(player => player.MatchPlayerId))
+        foreach (MatchPlayer matchPlayer in roster.Players.OrderBy(matchPlayer => matchPlayer.MatchPlayerId))
         {
             int matchPlayerId = matchPlayer.MatchPlayerId;
             if (roster.IsForfeited(matchPlayerId)
-                || !avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
-                || player is null)
+                || !characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? character)
+                || character is null)
             {
                 continue;
             }
 
-            Vector2 worldPosition = player.GlobalPosition;
-            bool nearBomb = _worldObject?.IsBodyInsideDefuseArea(player) == true;
-            bool insideSite = _bombSites.Any(site => site.ContainsBody(player));
-            bool stationary = player.Velocity.LengthSquared()
+            Vector2 worldPosition = character.GlobalPosition;
+            bool nearBomb = _worldObject?.IsBodyInsideDefuseArea(character) == true;
+            bool insideSite = _bombSites.Any(site => site.ContainsBody(character));
+            bool stationary = character.Velocity.LengthSquared()
                 <= StationarySpeedThreshold * StationarySpeedThreshold;
 
             actors.Add(new BombActorSnapshot(
                 matchPlayerId,
                 matchController.GetCombatRole(matchPlayer.Team),
-                player.IsAlive,
-                player.ControlBinding.IsOwnerConnected,
+                character.IsAlive,
+                character.ControlBinding.IsOwnerConnected,
                 new NumericsVector2(worldPosition.X, worldPosition.Y),
                 stationary,
                 insideSite,
@@ -486,15 +486,15 @@ public partial class BombModeController : Node
 
     private void OnPickupCandidateDetected(Node2D body)
     {
-        if (body is not PlayerController player
+        if (body is not CharacterController character
             || !_matchActive
             || !IsServer()
             || _roundController?.CurrentPhase != GameState.RoundPhase.Combat
             || _objective?.State.Phase != BombObjectivePhase.Dropped
-            || _avatarManager is null
-            || !_avatarManager.TryGetMatchPlayerId(player, out int matchPlayerId)
-            || !_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? registered)
-            || registered != player)
+            || _characterManager is null
+            || !_characterManager.TryGetMatchPlayerId(character, out int matchPlayerId)
+            || !_characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? registered)
+            || registered != character)
         {
             return;
         }
@@ -502,7 +502,7 @@ public partial class BombModeController : Node
         foreach (BombActorSnapshot actor in BuildActorSnapshots())
         {
             if (actor.MatchPlayerId == matchPlayerId
-                && player.Inventory.HasFreeSlot
+                && character.Inventory.HasFreeSlot
                 && _objective.TryPickup(actor))
             {
                 return;
@@ -516,19 +516,19 @@ public partial class BombModeController : Node
             || !IsServer()
             || _roundController?.CurrentPhase != GameState.RoundPhase.Combat
             || _objective is null
-            || _avatarManager is null
+            || _characterManager is null
             || _objective.State.CarrierMatchPlayerId != matchPlayerId
-            || !_avatarManager.TryGetByMatchPlayerId(matchPlayerId, out PlayerController? player)
-            || player is null
-            || !player.IsAlive
-            || !player.ControlBinding.IsOwnerConnected
-            || !player.Inventory.HasBombItem
-            || !player.Inventory.IsBombSelected)
+            || !_characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? character)
+            || character is null
+            || !character.IsAlive
+            || !character.ControlBinding.IsOwnerConnected
+            || !character.Inventory.HasBombItem
+            || !character.Inventory.IsBombSelected)
         {
             return false;
         }
 
-        Vector2 position = player.GlobalPosition;
+        Vector2 position = character.GlobalPosition;
         if (_objective.TryDrop(matchPlayerId, new NumericsVector2(position.X, position.Y))
             != BombObjectiveEvent.BombDropped)
         {
@@ -536,35 +536,35 @@ public partial class BombModeController : Node
         }
 
         // TryDrop emits synchronously; its snapshot projects the updated Inventory.
-        _worldObject?.SuppressPickupUntilExit(player);
+        _worldObject?.SuppressPickupUntilExit(character);
         return true;
     }
 
     private void ApplySnapshot(BombModeSnapshot snapshot)
     {
         _worldObject?.ApplySnapshot(snapshot);
-        if (_avatarManager is null)
+        if (_characterManager is null)
         {
             return;
         }
 
-        foreach (PlayerController player in _avatarManager.Avatars)
+        foreach (CharacterController character in _characterManager.Characters)
         {
-            if (GodotObject.IsInstanceValid(player))
+            if (GodotObject.IsInstanceValid(character))
             {
                 bool carriesBomb = (snapshot.Phase is BombObjectivePhase.Carried or BombObjectivePhase.Planting)
                     && snapshot.CarrierPeerId > 0
-                    && player.ControlBinding.OwnerPeerId == snapshot.CarrierPeerId;
+                    && character.ControlBinding.OwnerPeerId == snapshot.CarrierPeerId;
                 if (carriesBomb)
                 {
-                    if (!player.Inventory.AddBombItem())
+                    if (!character.Inventory.AddBombItem())
                     {
-                        GD.PushError($"[Bomb] Snapshot assigns the Bomb to Player {player.GetPath()}, but its Inventory has no free slot.");
+                        GD.PushError($"[Bomb] Snapshot assigns the Bomb to Character {character.GetPath()}, but its Inventory has no free slot.");
                     }
                 }
                 else
                 {
-                    player.Inventory.RemoveBombItem();
+                    character.Inventory.RemoveBombItem();
                 }
             }
         }
@@ -572,16 +572,16 @@ public partial class BombModeController : Node
 
     private void ClearAllBombItems()
     {
-        if (_avatarManager is null)
+        if (_characterManager is null)
         {
             return;
         }
 
-        foreach (PlayerController player in _avatarManager.Avatars)
+        foreach (CharacterController character in _characterManager.Characters)
         {
-            if (GodotObject.IsInstanceValid(player))
+            if (GodotObject.IsInstanceValid(character))
             {
-                player.Inventory.RemoveBombItem();
+                character.Inventory.RemoveBombItem();
             }
         }
     }

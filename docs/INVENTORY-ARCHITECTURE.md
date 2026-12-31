@@ -1,8 +1,8 @@
 # Inventory Architecture
 
-**Integrated baseline reviewed:** `main` at `da6a9b287e42810361041b6d0c51e5e637debcdd` (2026-12-30).
-**Status:** main remains the integrated baseline. Draft PR #111 separates generic runtime identity from firearm and melee action capabilities while retaining Inventory's membership/quantity/selection ownership; none of that candidate code is integrated until the PR is reviewed and merged.
-**Related:** [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md), [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md), [SUBSYSTEM-ARCHITECTURE-REVIEW.md](SUBSYSTEM-ARCHITECTURE-REVIEW.md).
+**Integrated baseline before the Player/Character rename:** `main` at `d4312128e8a52b0effa3ed1eba1b8fdee6681e1b` (2026-12-30).
+**Status:** as-built reference. The generic runtime identity and firearm/melee action capability split was integrated by PR #111; CharacterInventory remains the owner of carried membership, quantity, slots and selection.
+**Related:** [CHARACTER-ARCHITECTURE.md](CHARACTER-ARCHITECTURE.md), [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md), [SUBSYSTEM-ARCHITECTURE-REVIEW.md](SUBSYSTEM-ARCHITECTURE-REVIEW.md).
 
 ## 1. Inventory boundary
 
@@ -13,19 +13,19 @@ Inventory does **not** define what an item does, own Match identity or money, de
 | Responsibility | Current owner | Inventory relationship |
 |---|---|---|
 | Authored item identity, display name and MaxStack | `InventoryItemDefinition` Resource | Reads definition data |
-| Firearm behavior/cooldown/hit resolution | `HitscanWeapon` | Inventory stores an optional `IInventoryItemRuntime` identity reference; `PlayerWeaponActions` invokes firearm actions separately |
-| Melee behavior/cooldown/hit resolution (PR #111 candidate) | `MeleeWeaponRuntime` plus `PlayerMeleeActions` | Inventory stores only the runtime identity; the melee capability and Player-local coordinator own behavior and attack correlation |
-| Carried entry membership, quantity, selection and slot count | `PlayerInventory` | Canonical owner |
+| Firearm behavior/cooldown/hit resolution | `HitscanWeapon` | Inventory stores an optional `IInventoryItemRuntime` identity reference; `CharacterWeaponActions` invokes firearm actions separately |
+| Melee behavior/cooldown/hit resolution (PR #111 candidate) | `MeleeWeaponRuntime` plus `CharacterMeleeActions` | Inventory stores only the runtime identity; the melee capability and Player-local coordinator own behavior and attack correlation |
+| Carried entry membership, quantity, selection and slot count | `CharacterInventory` | Canonical owner |
 | Stable Match participant identity and Team/Slot | `MatchRoster` / `MatchController` | Does not own or store it as Inventory identity |
 | Wallet and purchase eligibility | Match Economy + Shop use case (Shop planned) | Purchase caller must coordinate with Inventory; Inventory only enforces capacity/membership |
 | Objective Bomb carrier and objective state | `BombObjectiveRuntime` | Holds a virtual Bomb entry as a projection |
 | Firearm dropped/pickup world lifetime | Not integrated; planned in Issue #89 | Future transfer must update Inventory and world item state together |
 | Utility projectile/effect lifetime | Not integrated; planned in Issues #90–#93 | Consumes carried quantity after Host accepts use |
-| HUD text | `Main` displays; `PlayerInventory.GetHudText()` currently formats it | Current implementation leaks a view-formatting responsibility into Inventory |
+| HUD text | `Main` displays; `CharacterInventory.GetHudText()` currently formats it | Current implementation leaks a view-formatting responsibility into Inventory |
 
 ## 2. Current data model and slot rules
 
-`PlayerInventory` stores a private `Entry` for each occupied slot:
+`CharacterInventory` stores a private `Entry` for each occupied slot:
 
 | Field | Meaning |
 |---|---|
@@ -38,7 +38,7 @@ Identity rules:
 - `ItemId` identifies a type. Multiple entries may have the same `ItemId`.
 - `InstanceId` identifies one concrete entry. Two firearms of the same type are valid if their `InstanceId` values differ.
 - A stack has one `InstanceId` for that stack entry; its quantity is held by that entry.
-- A Bomb Inventory entry uses the fixed `PlayerInventory.BombInstanceId` and has no per-instance runtime. It is not a second objective state.
+- A Bomb Inventory entry uses the fixed `CharacterInventory.BombInstanceId` and has no per-instance runtime. It is not a second objective state.
 
 Capacity rules:
 - Capacity is exactly four shared slots across all carried entry types.
@@ -54,14 +54,14 @@ Capacity rules:
 ## 3. Current scene composition: state plus runtime nodes
 
 ```text
-PlayerController : CharacterBody2D
-└── Inventory : PlayerInventory (Node2D)
-    ├── AimOrigin : PlayerAim (Marker2D)
+CharacterController : CharacterBody2D
+└── Inventory : CharacterInventory (Node2D)
+    ├── AimOrigin : CharacterAim (Marker2D)
     └── ItemRuntimes : Node2D
         ├── Pistol : HitscanWeapon scene
         └── Dagger : MeleeWeaponRuntime scene
 
-PlayerController
+CharacterController
 ├── Health / Movement / ControlBinding / Presentation / LocalView
 └── MultiplayerSynchronizer
 
@@ -72,8 +72,8 @@ BombModeController
 
 This tree exposes two structural qualifications:
 
-1. `PlayerInventory` is a `Node2D`, not a plain data object. It both owns the Inventory collection and acts as a scene container for item runtime Nodes.
-2. `AimOrigin` is nested under `Inventory`, but aiming/facing is an actor capability rather than carried-item membership. The current path works; it couples PlayerAim lookup to the Inventory scene structure (`PlayerController.Aim` resolves `Inventory/AimOrigin`). Do not move it without a scoped scene/API proposal.
+1. `CharacterInventory` is a `Node2D`, not a plain data object. It both owns the Inventory collection and acts as a scene container for item runtime Nodes.
+2. `AimOrigin` is nested under `Inventory`, but aiming/facing is an actor capability rather than carried-item membership. The current path works; it couples CharacterAim lookup to the Inventory scene structure (`CharacterController.Aim` resolves `Inventory/AimOrigin`). Do not move it without a scoped scene/API proposal.
 
 The Player scene starts with Pistol and permanent Dagger. Firearm wrapper scenes instance the shared `scenes/items/hitscan_weapon.tscn`; the Dagger wrapper instances `scenes/items/melee_weapon.tscn`. All supply a specialized definition and stable `InstanceId`. Non-default firearms remain catalog content/test fixtures; they are not free-issued by the Player scene.
 
@@ -81,14 +81,14 @@ The Player scene starts with Pistol and permanent Dagger. Firearm wrapper scenes
 
 | Layer | Current implementation | What it owns | What it does not prove/own |
 |---|---|---|---|
-| Inventory state | Private `Entry` list and InstanceId dictionary in `PlayerInventory` | Carried membership, quantity, order and selection | Item use rules, world transforms or network permission |
-| Firearm action | `HitscanWeapon` plus `PlayerWeaponActions` | Runtime owns firearm mechanics; PlayerWeaponActions owns selected-firearm routing and shot correlation | Inventory membership or Match ownership |
-| Melee action (PR #111 candidate) | `MeleeWeaponRuntime` plus `PlayerMeleeActions` | Runtime owns melee mechanics; PlayerMeleeActions owns selected-melee routing and attack correlation | Inventory membership or Match ownership |
-| Inventory scene/container | `PlayerInventory : Node2D` and its `ItemRuntimes` child | Node composition and the current parent path for carried runtime Nodes (currently firearm instances in the main baseline) | Generic world pickup/drop transfer |
-| Actor spatial capability | `PlayerAim` under `AimOrigin` | Shot origin/direction from the Player transform | Inventory membership, despite its current scene-tree parent |
+| Inventory state | Private `Entry` list and InstanceId dictionary in `CharacterInventory` | Carried membership, quantity, order and selection | Item use rules, world transforms or network permission |
+| Firearm action | `HitscanWeapon` plus `CharacterWeaponActions` | Runtime owns firearm mechanics; CharacterWeaponActions owns selected-firearm routing and shot correlation | Inventory membership or Match ownership |
+| Melee action (PR #111 candidate) | `MeleeWeaponRuntime` plus `CharacterMeleeActions` | Runtime owns melee mechanics; CharacterMeleeActions owns selected-melee routing and attack correlation | Inventory membership or Match ownership |
+| Inventory scene/container | `CharacterInventory : Node2D` and its `ItemRuntimes` child | Node composition and the current parent path for carried runtime Nodes (currently firearm instances in the main baseline) | Generic world pickup/drop transfer |
+| Actor spatial capability | `CharacterAim` under `AimOrigin` | Shot origin/direction from the Player transform | Inventory membership, despite its current scene-tree parent |
 | Objective projection | `BombModeController` adds/removes a virtual Bomb entry from authoritative snapshots | Keeps the carried slot display aligned with the Bomb owner | Canonical Bomb carrier/phase/progress |
 | World object | `BombWorldObject` | Bomb Area2D interaction surface and visual/world projection | Inventory membership or objective eligibility rules |
-| HUD presentation | `PlayerInventory.GetHudText()` called by `Main` | Current formatted string for the local Inventory bar | A reusable structured Inventory snapshot or authoritative gameplay state |
+| HUD presentation | `CharacterInventory.GetHudText()` called by `Main` | Current formatted string for the local Inventory bar | A reusable structured Inventory snapshot or authoritative gameplay state |
 
 ### Important transition limitation
 
@@ -101,9 +101,9 @@ For Issue #89, the exact firearm InstanceId must move between a Host-owned world
 ### Player scene initialization
 
 1. Godot instantiates the Player scene and its Pistol and Dagger runtime child scenes.
-2. `PlayerController._Ready()` resolves `PlayerInventory` and calls `Initialize(this)`.
-3. `PlayerInventory.Initialize` scans children of `Inventory/ItemRuntimes`, validates each `IInventoryItemRuntime` and its Definition/InstanceId, then invokes the optional `IPlayerOwnedItemRuntime` initialization capability.
-4. Each valid runtime is added as one carried entry. The first runtime-backed entry is selected; PlayerWeaponActions resolves `IFirearmAction` for firearm input, while the PR #111 candidate's PlayerMeleeActions resolves `IMeleeAction` for melee input.
+2. `CharacterController._Ready()` resolves `CharacterInventory` and calls `Initialize(this)`.
+3. `CharacterInventory.Initialize` scans children of `Inventory/ItemRuntimes`, validates each `IInventoryItemRuntime` and its Definition/InstanceId, then invokes the optional `ICharacterOwnedItemRuntime` initialization capability.
+4. Each valid runtime is added as one carried entry. The first runtime-backed entry is selected; CharacterWeaponActions resolves `IFirearmAction` for firearm input, while the PR #111 candidate's CharacterMeleeActions resolves `IMeleeAction` for melee input.
 
 The stacked Player scene starts with Pistol and permanent Dagger. `NetworkSessionLifecycleTest` asserts these two ordered runtime InstanceIds, Pistol selected and `UsedSlots == 2`; the multiplayer Inventory RPC test adds Light Rifle and Sniper only as synthetic test fixtures.
 
@@ -111,18 +111,18 @@ The stacked Player scene starts with Pistol and permanent Dagger. `NetworkSessio
 
 ```text
 PlayerInputAdapter
-  -> PlayerController.InventoryItemSelectionRequested
-  -> MatchAvatarManager event relay
+  -> CharacterController.InventoryItemSelectionRequested
+  -> MatchCharacterManager event relay
   -> Main
-  -> PlayerInventoryNetwork.SubmitSelection
+  -> CharacterInventoryNetwork.SubmitSelection
   -> Host ProcessSelection
-  -> PlayerInventory.TrySelectItem
+  -> CharacterInventory.TrySelectItem
   -> SelectedItemInstanceId replication
 ```
 
-The Host-side `PlayerInventoryNetwork` checks active Match epoch, authenticated remote sender, current Avatar binding, connected state and alive state before calling `TrySelectItem`. Inventory validates that the requested InstanceId is currently carried.
+The Host-side `CharacterInventoryNetwork` checks active Match epoch, authenticated remote sender, current Character binding, connected state and alive state before calling `TrySelectItem`. Inventory validates that the requested InstanceId is currently carried.
 
-`Player.tscn` replicates `Inventory.SelectedItemInstanceId`. This is a selection projection, not a full membership/quantity snapshot.
+`character.tscn` replicates `Inventory.SelectedItemInstanceId`. This is a selection projection, not a full membership/quantity snapshot.
 
 ### Bomb projection
 
@@ -135,12 +135,12 @@ Inventory cannot independently grant or transfer Bomb ownership. `BombWorldObjec
 
 ### HUD
 
-`Main` calls `PlayerInventory.GetHudText()` and assigns the returned string to the local Inventory label. This means display formatting is currently implemented in the Inventory owner rather than a dedicated read-only presentation projection.
+`Main` calls `CharacterInventory.GetHudText()` and assigns the returned string to the local Inventory label. This means display formatting is currently implemented in the Inventory owner rather than a dedicated read-only presentation projection.
 
 ## 6. Authority and replication boundary
 
-- `PlayerInventory` methods do not authenticate a peer or check Host authority. They are state operations, not a network security boundary.
-- `PlayerInventoryNetwork` currently handles **selection only**. It does not add/remove arbitrary item entries, transfer firearms, consume utility, purchase items or spawn world objects.
+- `CharacterInventory` methods do not authenticate a peer or check Host authority. They are state operations, not a network security boundary.
+- `CharacterInventoryNetwork` currently handles **selection only**. It does not add/remove arbitrary item entries, transfer firearms, consume utility, purchase items or spawn world objects.
 - The Player MultiplayerSynchronizer includes `SelectedItemInstanceId`; the whole entry collection and stack quantities are not currently replicated as a generic Inventory snapshot.
 - Initial firearm membership is reproduced from the same Player scene on each process. The Bomb entry is projected by the specialized Bomb snapshot flow.
 - Dynamic purchased/picked-up/stacked items will need an authoritative replication path for membership and quantity. Do not assume selection replication automatically provides it.
@@ -151,13 +151,13 @@ Inventory cannot independently grant or transfer Bomb ownership. `BombWorldObjec
 | Kind | Current surface | Semantics / boundary |
 |---|---|---|
 | Mutations | `TryAddInstance`, `TryAddQuantity`, `TryRemoveQuantity`, `RemoveItem`, `AddBombItem`, `RemoveBombItem`, `ResetForRound`, `TrySelectItem` | Public state operations; none authenticates a peer or independently proves Host authority |
-| Queries | `UsedSlots`, `FreeSlots`, `HasFreeSlot`, `HasBombItem`, `IsBombSelected`, `GetInstanceIdAt`, `GetQuantity`, `GetCycledInstanceId` | Read the local collection; internal runtime lookup is used by PlayerWeaponActions and (in PR #111 candidate) PlayerMeleeActions. No public immutable full-membership/quantity snapshot exists |
+| Queries | `UsedSlots`, `FreeSlots`, `HasFreeSlot`, `HasBombItem`, `IsBombSelected`, `GetInstanceIdAt`, `GetQuantity`, `GetCycledInstanceId` | Read the local collection; internal runtime lookup is used by CharacterWeaponActions and (in PR #111 candidate) CharacterMeleeActions. No public immutable full-membership/quantity snapshot exists |
 | Notification | `InventoryChanged` | Payload-free invalidation signal, not a typed delta or transaction result |
-| Selection intent | Player input → `InventoryItemSelectionRequested` → `PlayerInventoryNetwork` | Separate from the collection notification; Host validates participant and then calls `TrySelectItem` |
+| Selection intent | Player input → `InventoryItemSelectionRequested` → `CharacterInventoryNetwork` | Separate from the collection notification; Host validates participant and then calls `TrySelectItem` |
 
-`InventoryChanged` is emitted for more than membership changes: changing `SelectedItemInstanceId` also emits it. PlayerController forwards it without additional data, MatchAvatarManager relays it, and Main uses it to refresh the local HUD. Consumers must therefore re-query the Inventory; they cannot infer whether a slot, quantity or selection changed from the event itself.
+`InventoryChanged` is emitted for more than membership changes: changing `SelectedItemInstanceId` also emits it. CharacterController forwards it without additional data, MatchCharacterManager relays it, and Main uses it to refresh the local HUD. Consumers must therefore re-query the Inventory; they cannot infer whether a slot, quantity or selection changed from the event itself.
 
-The exported `SelectedItemInstanceId` setter is also the property replicated by Godot. It accepts any string and does not enforce membership. The current network request path does not use that setter: `PlayerInventoryNetwork.ProcessSelection` calls `TrySelectItem`, which checks membership. Treat the exported property as a replication-facing state field, not as the public selection command API. This is a local API/invariant risk for direct callers, not evidence that a remote client can write the Host's authoritative property.
+The exported `SelectedItemInstanceId` setter is also the property replicated by Godot. It accepts any string and does not enforce membership. The current network request path does not use that setter: `CharacterInventoryNetwork.ProcessSelection` calls `TrySelectItem`, which checks membership. Treat the exported property as a replication-facing state field, not as the public selection command API. This is a local API/invariant risk for direct callers, not evidence that a remote client can write the Host's authoritative property.
 
 ### Dynamic stack identity and replication
 
@@ -167,11 +167,11 @@ When `TryAddQuantity` creates a new stack entry, it generates its `InstanceId` w
 
 ### As-built behavior
 
-- `PlayerController.ResetForRound` calls `PlayerInventory.ResetForRound` on the existing Avatar.
-- `ResetForRound` removes the virtual Bomb entry and selects the first runtime-backed entry (or first remaining entry). PlayerWeaponActions clears pending shot correlations; PlayerMeleeActions also clears pending predicted attacks in PR #111.
+- `CharacterController.ResetForRound` calls `CharacterInventory.ResetForRound` on the existing Character.
+- `ResetForRound` removes the virtual Bomb entry and selects the first runtime-backed entry (or first remaining entry). CharacterWeaponActions clears pending shot correlations; CharacterMeleeActions also clears pending predicted attacks in PR #111.
 - It does not perform firearm death-drop, preserve-vs-drop decisions, free Pistol reissue, Dagger protection or utility retention logic.
-- `RemoveItem` removes carried membership but does not release or transfer the runtime Node. PlayerController forwards InventoryChanged to PlayerWeaponActions, which rejects pending shots, and to PlayerMeleeActions (PR #111), which rejects pending melee predictions when their runtime is removed.
-- The Inventory remains attached to the Player Avatar. Reconnect reuses the Avatar and therefore the same Inventory object; Match/Avatar release ends its lifetime.
+- `RemoveItem` removes carried membership but does not release or transfer the runtime Node. CharacterController forwards InventoryChanged to CharacterWeaponActions, which rejects pending shots, and to CharacterMeleeActions (PR #111), which rejects pending melee predictions when their runtime is removed.
+- The Inventory remains attached to the Player Character. Reconnect reuses the Character and therefore the same Inventory object; Match/Character release ends its lifetime.
 
 ### Approved product contract and remaining Inventory integration
 
@@ -192,16 +192,16 @@ Current Inventory APIs are immediate mutations:
 - `TryAddQuantity` can partially accept and reports the accepted amount; it does not promise all-or-nothing behavior.
 - There is no current preflight/transaction API that coordinates Inventory mutation with a Wallet mutation.
 
-The future Shop owner should coordinate the transaction with Match Economy and use Inventory as the capacity/membership authority. Do not move wallet, catalog, Prepare eligibility or purchase rules into PlayerInventory. If existing APIs cannot provide the required all-or-nothing operation, define the smallest Inventory API change as part of the approved Shop design rather than adding a generic transaction framework now.
+The future Shop owner should coordinate the transaction with Match Economy and use Inventory as the capacity/membership authority. Do not move wallet, catalog, Prepare eligibility or purchase rules into CharacterInventory. If existing APIs cannot provide the required all-or-nothing operation, define the smallest Inventory API change as part of the approved Shop design rather than adding a generic transaction framework now.
 
 ## 9. Verified findings and risks
 
 | Finding | Evidence | Consequence | Direction to consider |
 |---|---|---|---|
-| Inventory combines collection state with Godot scene composition | `PlayerInventory : Node2D` owns entries and scans `ItemRuntimes` children | Pure Inventory rules are harder to run independently of the Player scene; item Node lifetime is coupled to the subtree | Keep current composition until a concrete consumer needs an engine-independent state boundary; then separate collection rules from Node hosting without moving item behavior into Inventory |
-| Aim is structurally nested under Inventory | `Player.tscn` path `Inventory/AimOrigin`; `PlayerController.Aim` resolves that path | An actor capability is coupled to a carried-item container path | Consider a sibling actor capability only when an approved scene/API change touches this boundary |
+| Inventory combines collection state with Godot scene composition | `CharacterInventory : Node2D` owns entries and scans `ItemRuntimes` children | Pure Inventory rules are harder to run independently of the Player scene; item Node lifetime is coupled to the subtree | Keep current composition until a concrete consumer needs an engine-independent state boundary; then separate collection rules from Node hosting without moving item behavior into Inventory |
+| Aim is structurally nested under Inventory | `character.tscn` path `Inventory/AimOrigin`; `CharacterController.Aim` resolves that path | An actor capability is coupled to a carried-item container path | Consider a sibling actor capability only when an approved scene/API change touches this boundary |
 | HUD formatting lives in Inventory | `GetHudText()` builds labels and selection glyph; `Main` assigns it to a Label | Inventory owns a presentation string rather than exposing a structured read-only view | Move formatting to a view/projection only when Inventory HUD changes or a second consumer needs structured data |
-| Firearm shot correlation lives in PlayerWeaponActions | PlayerWeaponActions stores shotId → IFirearmAction and prunes removed runtimes on InventoryChanged | Inventory remains membership/quantity/selection only | Keep other mechanism correlation in its own action owner, not PlayerInventory |
+| Firearm shot correlation lives in CharacterWeaponActions | CharacterWeaponActions stores shotId → IFirearmAction and prunes removed runtimes on InventoryChanged | Inventory remains membership/quantity/selection only | Keep other mechanism correlation in its own action owner, not CharacterInventory |
 | Entry membership does not own Node lifecycle | Add/remove methods update collections but do not reparent/free usable Nodes | Future pickup/death-drop cannot be implemented by calling these APIs alone | Define one Host-side transfer owner for world Node and carried entry lifecycle in #89 |
 | Dynamic membership is not a replication contract yet | Player synchronizer replicates selection; no generic entry/quantity snapshot exists | Future purchase, pickup and utility stack updates need explicit authoritative replication | Define membership/quantity replication with the concrete feature; do not broadcast client-authored Inventory state |
 | Public selection property can bypass membership validation | Exported `SelectedItemInstanceId` setter stores arbitrary strings; safe operation is `TrySelectItem` | Callers can create an invalid selected ID if they bypass the validated method | Keep authoritative mutation behind `TrySelectItem`; review setter scope if the replication contract is changed |
@@ -226,7 +226,7 @@ CI and these tests do not prove the approved Pistol + Dagger starting loadout, d
 
 - It does not change the four-slot capacity, stack semantics, ItemId/InstanceId rules or Bomb ownership.
 - It does not introduce an InventoryManager, ItemManager, global registry, generic transaction framework or universal item API.
-- It does not move AimOrigin, rewrite the Player scene, or make PlayerInventory a plain C# object.
+- It does not move AimOrigin, rewrite the Player scene, or make CharacterInventory a plain C# object.
 - It does not add dynamic Inventory replication, Shop transactions, firearm transfer, throwable use or death-drop code.
 - It does not approve voluntary/manual firearm dropping or unresolved utility MaxStack/effect values.
 

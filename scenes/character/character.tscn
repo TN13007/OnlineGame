@@ -1,0 +1,113 @@
+[gd_scene load_steps=17 format=3]
+
+[ext_resource type="Script" path="res://scripts/character/CharacterController.cs" id="1_controller"]
+[ext_resource type="Script" path="res://scripts/character/CharacterMovement.cs" id="2_character_movement"]
+[ext_resource type="Script" path="res://scripts/character/CharacterInventory.cs" id="3_character_inventory"]
+[ext_resource type="Script" path="res://scripts/character/CharacterAim.cs" id="4_character_aim"]
+[ext_resource type="Script" path="res://scripts/character/CharacterHealth.cs" id="5_character_health"]
+[ext_resource type="PackedScene" path="res://scenes/items/pistol.tscn" id="7_pistol"]
+[ext_resource type="PackedScene" path="res://scenes/items/dagger.tscn" id="17_dagger"]
+[ext_resource type="Resource" path="res://resources/items/bomb.tres" id="16_bomb_definition"]
+[ext_resource type="Script" path="res://scripts/player/adapters/PlayerControlBinding.cs" id="8_binding"]
+[ext_resource type="Script" path="res://scripts/player/adapters/PlayerInputAdapter.cs" id="9_input"]
+[ext_resource type="Script" path="res://scripts/player/adapters/PlayerLocalViewAdapter.cs" id="10_local_view"]
+[ext_resource type="Script" path="res://scripts/avatar/CharacterAvatar.cs" id="11_avatar"]
+[ext_resource type="Script" path="res://scripts/character/adapters/CharacterSimulationAdapter.cs" id="12_character_simulation"]
+[ext_resource type="Script" path="res://scripts/character/adapters/CharacterPhysicsAdapter.cs" id="13_character_physics"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_character"]
+radius = 16.0
+
+[sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_character"]
+properties/0/path = NodePath(".:position")
+properties/0/spawn = true
+properties/0/replication_mode = 1
+properties/1/path = NodePath(".:rotation")
+properties/1/spawn = true
+properties/1/replication_mode = 1
+properties/2/path = NodePath("ControlBinding:OwnerPeerId")
+properties/2/spawn = true
+properties/2/replication_mode = 2
+properties/3/path = NodePath(".:BodyColor")
+properties/3/spawn = true
+properties/3/replication_mode = 2
+properties/4/path = NodePath("Health:CurrentHealth")
+properties/4/spawn = true
+properties/4/replication_mode = 2
+properties/5/path = NodePath(".:TeamId")
+properties/5/spawn = true
+properties/5/replication_mode = 2
+properties/6/path = NodePath("ControlBinding:IsOwnerConnected")
+properties/6/spawn = true
+properties/6/replication_mode = 2
+properties/7/path = NodePath("Inventory:SelectedItemInstanceId")
+properties/7/spawn = true
+properties/7/replication_mode = 2
+
+[node name="Character" type="CharacterBody2D"]
+motion_mode = 1
+script = ExtResource("1_controller")
+
+[node name="ControlBinding" type="Node" parent="."]
+script = ExtResource("8_binding")
+
+[node name="LocalView" type="Node2D" parent="."]
+script = ExtResource("10_local_view")
+
+[node name="PlayerCamera" type="Camera2D" parent="LocalView"]
+enabled = false
+position = Vector2(0, -180)
+ignore_rotation = false
+position_smoothing_enabled = false
+
+[node name="PlayerInput" type="Node" parent="."]
+script = ExtResource("9_input")
+
+[node name="Simulation" type="Node" parent="."]
+script = ExtResource("12_character_simulation")
+
+[node name="Physics" type="Node" parent="."]
+script = ExtResource("13_character_physics")
+
+[node name="Movement" type="Node" parent="."]
+script = ExtResource("2_character_movement")
+
+[node name="Inventory" type="Node2D" parent="."]
+script = ExtResource("3_character_inventory")
+BombDefinition = ExtResource("16_bomb_definition")
+
+[node name="AimOrigin" type="Marker2D" parent="Inventory"]
+script = ExtResource("4_character_aim")
+
+[node name="ItemRuntimes" type="Node2D" parent="Inventory"]
+
+[node name="Pistol" parent="Inventory/ItemRuntimes" instance=ExtResource("7_pistol")]
+
+[node name="Dagger" parent="Inventory/ItemRuntimes" instance=ExtResource("17_dagger")]
+
+[node name="Health" type="Node" parent="."]
+script = ExtResource("5_character_health")
+
+[node name="Avatar" type="Node2D" parent="."]
+script = ExtResource("11_avatar")
+
+[node name="HealthLabel" type="Label" parent="Avatar"]
+offset_left = -28.0
+offset_top = -42.0
+offset_right = 28.0
+offset_bottom = -22.0
+z_index = 2
+horizontal_alignment = 1
+text = "HP 100"
+
+[node name="Body" type="Polygon2D" parent="Avatar"]
+polygon = PackedVector2Array(0, -16, 6.1, -14.8, 11.3, -11.3, 14.8, -6.1, 16, 0, 14.8, 6.1, 11.3, 11.3, 6.1, 14.8, 0, 16, -6.1, 14.8, -11.3, 11.3, -14.8, 6.1, -16, 0, -14.8, -6.1, -11.3, -11.3, -6.1, -14.8)
+z_index = 1
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_character")
+
+[node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="."]
+root_path = NodePath("..")
+public_visibility = false
+replication_config = SubResource("SceneReplicationConfig_character")

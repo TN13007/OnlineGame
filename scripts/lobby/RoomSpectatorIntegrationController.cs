@@ -4,7 +4,7 @@ using System.Linq;
 using Godot;
 
 /// <summary>
-/// Coordinates Room role/eligibility with Avatar cameras and Host visibility targets.
+/// Coordinates Room role/eligibility with Character cameras and Host visibility targets.
 /// Main keeps only the stable RPC endpoint wrapper for the existing Main node path.
 /// </summary>
 public sealed class RoomSpectatorIntegrationController : IDisposable
@@ -12,9 +12,9 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
     private Node _rpcNode;
     private RoomLobby _roomLobby;
     private NetworkConnection _networkConnection;
-    private MatchAvatarManager _avatarManager;
+    private MatchCharacterManager _characterManager;
     private HostPlayerVisibilityCoordinator _hostPlayerVisibility;
-    private Func<int, bool> _isPlayerEliminated;
+    private Func<int, bool> _isCharacterEliminated;
 
     private int _spectatorTargetPeerId;
     private int _lastSubmittedSpectatorTargetPeerId;
@@ -25,16 +25,16 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
         Node rpcNode,
         RoomLobby roomLobby,
         NetworkConnection networkConnection,
-        MatchAvatarManager avatarManager,
+        MatchCharacterManager characterManager,
         HostPlayerVisibilityCoordinator hostPlayerVisibility,
-        Func<int, bool> isPlayerEliminated)
+        Func<int, bool> isCharacterEliminated)
     {
         _rpcNode = rpcNode;
         _roomLobby = roomLobby;
         _networkConnection = networkConnection;
-        _avatarManager = avatarManager;
+        _characterManager = characterManager;
         _hostPlayerVisibility = hostPlayerVisibility;
-        _isPlayerEliminated = isPlayerEliminated;
+        _isCharacterEliminated = isCharacterEliminated;
     }
 
     public void Attach()
@@ -53,9 +53,9 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
         _rpcNode = null!;
         _roomLobby = null!;
         _networkConnection = null!;
-        _avatarManager = null!;
+        _characterManager = null!;
         _hostPlayerVisibility = null!;
-        _isPlayerEliminated = null!;
+        _isCharacterEliminated = null!;
     }
 
     public void Refresh()
@@ -81,11 +81,11 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
             _spectatorTargetPeerId = availableTargets[0];
         }
 
-        foreach (PlayerController player in _avatarManager.Avatars)
+        foreach (CharacterController character in _characterManager.Characters)
         {
-            if (GodotObject.IsInstanceValid(player))
+            if (GodotObject.IsInstanceValid(character))
             {
-                player.SetSpectatorCameraActive(player.ControlBinding.OwnerPeerId == _spectatorTargetPeerId);
+                character.SetSpectatorCameraActive(character.ControlBinding.OwnerPeerId == _spectatorTargetPeerId);
             }
         }
 
@@ -158,11 +158,11 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
 
     private void DisableSpectatorCameras()
     {
-        foreach (PlayerController player in _avatarManager.Avatars)
+        foreach (CharacterController character in _characterManager.Characters)
         {
-            if (GodotObject.IsInstanceValid(player))
+            if (GodotObject.IsInstanceValid(character))
             {
-                player.SetSpectatorCameraActive(false);
+                character.SetSpectatorCameraActive(false);
             }
         }
     }
@@ -206,7 +206,7 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
         }
 
         bool canSpectate = observer.Role == RoomRoles.Spectator
-            || (observer.Role == RoomRoles.Player && _isPlayerEliminated(observerPeerId));
+            || (observer.Role == RoomRoles.Player && _isCharacterEliminated(observerPeerId));
         if (!canSpectate)
         {
             return false;
@@ -221,6 +221,6 @@ public sealed class RoomSpectatorIntegrationController : IDisposable
             ? _roomLobby.GetPlayerPeerIds().Contains(targetPeerId)
             : _roomLobby.GetLivingTeammatePeerIds(observerPeerId).Contains(targetPeerId);
 
-        return targetAllowed && _avatarManager.ResolvePlayer(targetPeerId) is not null;
+        return targetAllowed && _characterManager.ResolveCharacter(targetPeerId) is not null;
     }
 }

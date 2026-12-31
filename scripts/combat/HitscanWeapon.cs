@@ -4,9 +4,9 @@ using Godot;
 /// Host-authoritative hitscan runtime. Authored firing values come from
 /// FirearmDefinition; presentation remains a separate child component.
 /// </summary>
-public partial class HitscanWeapon : Node2D, IInventoryItemRuntime, IPlayerOwnedItemRuntime, IFirearmAction
+public partial class HitscanWeapon : Node2D, IInventoryItemRuntime, ICharacterOwnedItemRuntime, IFirearmAction
 {
-    // Keep aligned with PlayerConfiguration.DefaultMoveSpeed; full-speed movement applies the authored maximum penalty.
+    // Keep aligned with CharacterConfiguration.DefaultMoveSpeed; full-speed movement applies the authored maximum penalty.
     private const float MovementReferenceSpeed = 240.0f;
     [Export]
     public FirearmDefinition? Definition { get; set; }

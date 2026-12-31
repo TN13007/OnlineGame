@@ -3,7 +3,7 @@
 **Purpose:** shared method and index for the subsystem-by-subsystem architecture review. This is a review framework, not a target architecture or an authorization to refactor code. The cross-system findings and priority register are tracked in [ARCHITECTURE-AUDIT-MATRIX.md](ARCHITECTURE-AUDIT-MATRIX.md).
 **Baseline at start of current refactor:** `main` at `7a9ef2a2e6d909cb3751fa8402e7154d4fc5e8ac` (2026-12-30, PRs #111 and #114 merged).
 **Room implementation:** PR #110 integrates the Room UI/Network split and explicit Player/Match/Spectator integration controllers.
-**Detailed current Player analysis:** [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md).
+**Detailed current Player analysis:** [CHARACTER-ARCHITECTURE.md](CHARACTER-ARCHITECTURE.md).
 
 ## 1. What this review is trying to separate
 
@@ -85,10 +85,10 @@ The order below is the requested review sequence. It is an analysis order, not a
 
 | Order | Subsystem | Main boundary to inspect | Status |
 |---:|---|---|---|
-| 1 | Player | Logical Player state/runtime vs in-world Avatar, movement/damage capabilities, identity boundary and visual/physics adapters | Documented in [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md); findings remain proposals unless separately approved |
+| 1 | Player | Logical Player state/runtime vs in-world Character, movement/damage capabilities, identity boundary and visual/physics adapters | Documented in [CHARACTER-ARCHITECTURE.md](CHARACTER-ARCHITECTURE.md); findings remain proposals unless separately approved |
 | 2 | Item | Definition/content data vs per-instance runtime behavior vs world pickup/drop representation and presentation | Documented in [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md); detailed Inventory boundary cross-linked below |
 | 3 | Inventory | Carried instance membership, shared capacity, stacks, selection and transitions between carried/world states | Documented in [INVENTORY-ARCHITECTURE.md](INVENTORY-ARCHITECTURE.md); future transfer/replication features remain unimplemented |
-| 4 | Match | Stable Match identity, roster, result/score, economy and relationship to Avatar/Room/Round | Documented in [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md); client score projection, Avatar event-relay coupling and the legacy result-overload contract remain noted |
+| 4 | Match | Stable Match identity, roster, result/score, economy and relationship to Character/Room/Round | Documented in [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md); client score projection, Character event-relay coupling and the legacy result-overload contract remain noted |
 | 5 | Room | Participant admission, role/slot configuration, reservation/reconnect and Room snapshot/UI projection | [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md) documents the integrated RoomLobbyView/RoomLobbyNetwork adapters and Player/Match/Spectator integration controllers; RoundCount remains unused by Match runtime; Client membership is a snapshot read model, not reservation authority |
 | 6 | Mode (including Bomb) | Mode-specific objectives, world objects, rule runtimes and ordered Round-result integration | Documented in [MODE-ARCHITECTURE.md](MODE-ARCHITECTURE.md); duplicate Match-active notifications no longer clear Bomb snapshot watermarks after PR #109; dedicated two-process Bomb RPC acceptance remains open |
 | 7 | Network | Transport/session lifecycle vs feature RPC boundaries, authentication, replication and recipient projections | Documented in [NETWORK-ARCHITECTURE.md](NETWORK-ARCHITECTURE.md); Inventory epoch reset and Combat per-PeerId cleanup were resolved by PR #109; Client-originated Combat and full Bomb RPC process coverage remain open |
@@ -97,10 +97,10 @@ RoundController and Round state will be traced where Match and Mode cross them. 
 
 ### Cross-subsystem pattern confirmed
 
-- **Logical state/rules:** PlayerState/Runtime, RoomMembership/Configuration/Lifecycle, MatchRoster/Runtime/Economy and BombObjective/Round runtimes own their respective facts. A UI or world Node is not their canonical owner merely because it displays them.
-- **World actors:** PlayerController is the Player actor facade; MatchAvatarManager owns its SceneTree lifetime. BombWorldObject and BombSiteArea report world facts and render projections; BombObjectiveRuntime owns the objective. Room has no world actor.
+- **Logical state/rules:** CharacterState/Runtime, RoomMembership/Configuration/Lifecycle, MatchRoster/Runtime/Economy and BombObjective/Round runtimes own their respective facts. A UI or world Node is not their canonical owner merely because it displays them.
+- **World actors:** CharacterController is the Character actor facade; MatchCharacterManager owns its SceneTree lifetime. BombWorldObject and BombSiteArea report world facts and render projections; BombObjectiveRuntime owns the objective. Room has no world actor.
 - **Presentation and replication:** RoomSnapshot, Player MultiplayerSynchronizer fields, Round phase, Bomb snapshot and private wallet updates are different projections with different authority/recipient rules. None is a complete replicated game state.
-- **Composition:** Main is the application composition/routing root. The integrated Room refactor gives UI, outgoing Network work and Room-to-feature integration explicit owners while retaining RoomLobby's facade and existing RPC endpoints. These controllers do not own canonical Room/Match/Avatar/Round state. No global EventBus, generic NetworkManager or universal coordinator is needed.
+- **Composition:** Main is the application composition/routing root. The integrated Room refactor gives UI, outgoing Network work and Room-to-feature integration explicit owners while retaining RoomLobby's facade and existing RPC endpoints. These controllers do not own canonical Room/Match/Character/Round state. No global EventBus, generic NetworkManager or universal coordinator is needed.
 - **Current highest-value follow-up:** Main UI/HUD responsibility cleanup (Phase 4) remains the next scoped review. Bomb's held-Interact timestamp state has a narrow Application owner in `BombInteractionInputBuffer`; keep the remaining BombModeController integration cohesive unless new evidence demonstrates another independent lifecycle. Preserve the current logic/world/presentation and authority boundaries.
 
 ## 6. Scope and change control
@@ -114,7 +114,7 @@ RoundController and Round state will be traced where Match and Mode cross them. 
 ## 7. Related references
 
 - [ARCHITECTURE-MAP.md](ARCHITECTURE-MAP.md): current cross-subsystem ownership and runtime flows.
-- [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md): Player Domain/Application, world Avatar and actor contracts.
+- [CHARACTER-ARCHITECTURE.md](CHARACTER-ARCHITECTURE.md): Character Domain/Application, world Character and actor contracts.
 - [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md): definitions, item runtime, presentation and world representation.
 - [INVENTORY-ARCHITECTURE.md](INVENTORY-ARCHITECTURE.md): carried entries, shared capacity, stacks, selection and transfer boundary.
 - [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md): Match identity, roster, scoring, Economy and Match lifecycle.

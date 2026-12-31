@@ -2,13 +2,13 @@
 
 **Integrated baseline reviewed:** `main` at `3a371db7c20b1b6ff0b4c103cb728dd3d1c05acc` (2026-12-30).
 **Status:** as-built analysis. The proposals below do not authorize code, scene, network or gameplay changes.
-**Related:** [SUBSYSTEM-ARCHITECTURE-REVIEW.md](SUBSYSTEM-ARCHITECTURE-REVIEW.md), [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md), [INVENTORY-ARCHITECTURE.md](INVENTORY-ARCHITECTURE.md), [DEPENDENCY-MATRIX.md](DEPENDENCY-MATRIX.md).
+**Related:** [SUBSYSTEM-ARCHITECTURE-REVIEW.md](SUBSYSTEM-ARCHITECTURE-REVIEW.md), [CHARACTER-ARCHITECTURE.md](CHARACTER-ARCHITECTURE.md), [INVENTORY-ARCHITECTURE.md](INVENTORY-ARCHITECTURE.md), [DEPENDENCY-MATRIX.md](DEPENDENCY-MATRIX.md).
 
 ## 1. Match is a logical lifetime, not a world object
 
 A Match is the bounded logical competition between the Player participants accepted from a Room. It owns Match-scoped identity, frozen lineup assignments, accumulated score/played-Round count, win completion and Match-scoped Economy.
 
-There is no `MatchWorldObject`, physical Match actor or Match sprite in the integrated scene. `MatchController : Node` is a scene-level facade/composition owner, not an entity moving or colliding in the map. The visible Player Avatars are world actors created by `MatchAvatarManager`; they represent Match participants but are not the Match state itself.
+There is no `MatchWorldObject`, physical Match actor or Match sprite in the integrated scene. `MatchController : Node` is a scene-level facade/composition owner, not an entity moving or colliding in the map. The visible Player Characters are world actors created by `MatchCharacterManager`; they represent Match participants but are not the Match state itself.
 
 | Concern | Current owner | Kind |
 |---|---|---|
@@ -18,13 +18,13 @@ There is no `MatchWorldObject`, physical Match actor or Match sprite in the inte
 | Score, completed Rounds, winning Team, role and physical side | `MatchRuntime` | Engine-independent Match runtime |
 | Wallets, personal rewards, Team loss streaks and settlement | `MatchEconomyRuntime` | Engine-independent Match runtime |
 | Composition of Roster, Runtime and Economy lifetime | `MatchController` | Godot scene facade / lifecycle owner |
-| World Player nodes and ID-to-Avatar lookup | `MatchAvatarManager` | Godot world-spawn/registry adapter adjacent to Match |
+| World Player nodes and ID-to-Character lookup | `MatchCharacterManager` | Godot world-spawn/registry adapter adjacent to Match |
 | Round phase, timer, elimination and result acceptance | `RoundController` | Separate Round subsystem |
 | Mode-specific objective and ordered outcome | Mode runtime, currently Bomb | Separate mode subsystem |
 | Private wallet transport | `MatchEconomyNetwork` | Network projection adapter |
 | UI/log output | `Main` and its Control nodes | Presentation/composition |
 
-## 2. Identity: MatchPlayerId is not PeerId or Avatar identity
+## 2. Identity: MatchPlayerId is not PeerId or Character identity
 
 `MatchRoster.CreateCandidate` consumes validated Room Player participants as `MatchPlayerSeed(PeerId, Team, Slot)`. It sorts seeds by Team, Slot and PeerId, validates unique positive PeerIds and unique Team/Slot assignments, then assigns positive Match-local IDs.
 
@@ -33,12 +33,12 @@ There is no `MatchWorldObject`, physical Match actor or Match sprite in the inte
 | `PeerId` | Current ENet peer route; may change after a valid reconnect | Network/Room; MatchRoster keeps a current binding index |
 | `MatchPlayerId` | Stable identity for one participant during one Match | MatchRoster |
 | `Team` / `Slot` | Frozen lineup assignment copied from Room when Match starts | MatchPlayer in MatchRoster |
-| `PlayerController` instance | One world Avatar Node representing a MatchPlayer in a process | MatchAvatarManager |
+| `CharacterController` instance | One world Character Node representing a MatchPlayer in a process | MatchCharacterManager |
 | `ResumeToken` / Room reservation | Proof and time window for reclaiming a Room participant | RoomLobby |
 
 The stable key for score-independent Match state and wallet balances is `MatchPlayerId`, not PeerId or the Player Node reference.
 
-Reconnect flow is deliberately split: Room validates the token/reservation and emits the successful resume; Main resolves the existing MatchPlayerId; MatchRoster rebinds the current PeerId; MatchAvatarManager rebinds the same Avatar. No new MatchPlayerId or Avatar is created for a valid resume.
+Reconnect flow is deliberately split: Room validates the token/reservation and emits the successful resume; Main resolves the existing MatchPlayerId; MatchRoster rebinds the current PeerId; MatchCharacterManager rebinds the same Character. No new MatchPlayerId or Character is created for a valid resume.
 
 Forfeit is terminal within the Match. MatchRoster keeps the MatchPlayer record and its Forfeit marker, but removes its current PeerId index. Round and Economy consult that marker to exclude future eligibility. Forfeit does not delete Match history or reassign the frozen Team/Slot.
 
@@ -80,10 +80,10 @@ Role and physical spawn side are derived from completed Rounds, not stored in Pl
 - Team payouts and personal rewards are calculated into temporary credit/balance collections before applying a settlement. Overflow or invalid participant data rejects the settlement without partially changing that Economy settlement.
 - Each Round can begin and settle once, in order. Duplicate or late events are rejected. Only the participant IDs supplied by RoundController and not marked Forfeit receive Team Round payout.
 - As-built edge case: a personal reward recorded before a participant becomes Forfeited remains in `_pendingPersonalRewards` and is included in settlement even if that participant is absent from Round's Team-payout participant list. #85 explicitly excludes later Team Round payouts for Forfeit, but does not separately state whether an already-earned pending personal reward should be withheld. Treat this as an open product-policy edge, not an assumed bug.
-- Wallets remain keyed to MatchPlayerId, so death, Avatar reset and PeerId rebind do not create a new wallet. EndMatch/ResetSession disposes the runtime and all wallets.
+- Wallets remain keyed to MatchPlayerId, so death, Character reset and PeerId rebind do not create a new wallet. EndMatch/ResetSession disposes the runtime and all wallets.
 - The maximum wallet balance is still an open decision in #85; current runtime uses `long` and checked overflow but does not enforce a product wallet cap.
 
-Approved prices/reward tables and gameplay rules remain in [Issue #85](https://github.com/TN13007/OnlineGame/issues/85). The code implementation is separate from the future Shop use case: MatchEconomy owns balances/reward settlement; Shop must coordinate purchases and PlayerInventory without moving either ownership into MatchController or Inventory.
+Approved prices/reward tables and gameplay rules remain in [Issue #85](https://github.com/TN13007/OnlineGame/issues/85). The code implementation is separate from the future Shop use case: MatchEconomy owns balances/reward settlement; Shop must coordinate purchases and CharacterInventory without moving either ownership into MatchController or Inventory.
 
 ## 5. Round and Mode are collaborators, not sub-objects of Match
 
@@ -95,7 +95,7 @@ RoomLobby
 
 Main / MatchController
   ├─ MatchRuleset -> MatchRuntime
-  ├─ MatchAvatarManager creates world Player Avatars
+  ├─ MatchCharacterManager creates world Player Characters
   └─ CommitMatchStart -> MatchRoster + MatchEconomyRuntime
 
 RoundController
@@ -127,17 +127,17 @@ Current Host start flow in Main:
 2. Validate active map Vision settings and Bomb site authoring.
 3. Build a candidate MatchRoster from Room Player participants; Spectators are not seeded into the Match roster.
 4. Build the current BombModeRuleset/MatchRuleset snapshot and call `MatchController.PrepareMatchStart` to create MatchRuntime.
-5. Initialize Host visibility and ask MatchAvatarManager to create all Avatars from the uncommitted roster. Partial creation failure releases created Avatars and resets Match state.
-6. Commit the candidate roster; this creates MatchEconomyRuntime. If commit fails, release Avatars and reset Match.
+5. Initialize Host visibility and ask MatchCharacterManager to create all Characters from the uncommitted roster. Partial creation failure releases created Characters and resets Match state.
+6. Commit the candidate roster; this creates MatchEconomyRuntime. If commit fails, release Characters and reset Match.
 7. Configure Round timing and Bomb mode rules, then tell RoomLobby Match start succeeded. Room lifecycle subsequently activates Round and related network/mode adapters.
 
 This is a staged transaction across multiple owners coordinated by Main. It has rollback paths for failures before commit; it is not a single atomic constructor call.
 
 ### During Match
 
-- A valid reconnect rebinds PeerId on the existing MatchPlayer and same Avatar. Team, Slot, MatchPlayerId and wallet remain stable.
-- Reservation expiry makes Forfeit terminal, releases the PeerId mapping, removes future payout eligibility and releases the Avatar through MatchAvatarManager. Round records elimination so the team-continuation decision can resolve when the current outcome owner permits it.
-- Round Prepare resets existing Avatars through MatchAvatarManager; it does not allocate new MatchPlayer identities or a new wallet.
+- A valid reconnect rebinds PeerId on the existing MatchPlayer and same Character. Team, Slot, MatchPlayerId and wallet remain stable.
+- Reservation expiry makes Forfeit terminal, releases the PeerId mapping, removes future payout eligibility and releases the Character through MatchCharacterManager. Round records elimination so the team-continuation decision can resolve when the current outcome owner permits it.
+- Round Prepare resets existing Characters through MatchCharacterManager; it does not allocate new MatchPlayer identities or a new wallet.
 
 ### Round result and settlement
 
@@ -151,7 +151,7 @@ The score commit and Economy settlement are two sequential owner mutations, not 
 
 ### End
 
-- Main asks MatchAvatarManager to release all Avatar Nodes and clears Host/local Vision state.
+- Main asks MatchCharacterManager to release all Character Nodes and clears Host/local Vision state.
 - `MatchController.EndMatch` copies final score, played-Round count and winner into cached post-Match values, then clears active Roster, MatchRuntime and Economy.
 - `MatchController.ResetSession` additionally clears the cached post-Match scoreboard. Thus an ended Match has no active participants or wallets even though read-only score properties can retain the final result until the next session reset.
 - RoomLobby owns the surrounding Room/MatchActive lifecycle and completes the end request separately.
@@ -161,11 +161,11 @@ The score commit and Economy settlement are two sequential owner mutations, not 
 | Layer | Current implementation | Boundary |
 |---|---|---|
 | Logical Match rules/config | `MatchRuleset`, `MatchScoringRules`, `RoleAssignmentRules`, `MatchRuntime` | No Node, world transform or transport dependency |
-| Match identity/state | `MatchRoster`, `MatchPlayer` | No Avatar Node ownership; holds Match-local identity and PeerId lookup |
-| Match Economy rules/state | `MatchEconomyRules`, `MatchEconomyRuntime` | No PlayerInventory or UI ownership; wallets keyed by MatchPlayerId |
+| Match identity/state | `MatchRoster`, `MatchPlayer` | No Character Node ownership; holds Match-local identity and PeerId lookup |
+| Match Economy rules/state | `MatchEconomyRules`, `MatchEconomyRuntime` | No CharacterInventory or UI ownership; wallets keyed by MatchPlayerId |
 | Scene facade/lifecycle | `MatchController : Node` | Composes Runtime, Roster and Economy lifetimes; exposes current values and runtime references |
-| World actor bridge | `MatchAvatarManager : Node` | Creates/indexes/resets/releases PlayerController world Avatars; it does not own Match score or wallet |
-| Avatar lookup semantics | `MatchAvatarManager` per process | Host keeps MatchPlayerId and PeerId indexes; remote Clients register replicated Avatars by PeerId because MatchPlayerId is not part of the Player replication contract |
+| World actor bridge | `MatchCharacterManager : Node` | Creates/indexes/resets/releases CharacterController world Characters; it does not own Match score or wallet |
+| Character lookup semantics | `MatchCharacterManager` per process | Host keeps MatchPlayerId and PeerId indexes; remote Clients register replicated Characters by PeerId because MatchPlayerId is not part of the Player replication contract |
 | Round/mode world behavior | RoundController and Mode adapters | Consume Match identity/config facts; own their distinct phase/objective responsibilities |
 | Personal wallet projection | `MatchEconomyNetwork : Node` | Reliable Authority RPC to only the current PeerId for that MatchPlayer; Match epoch rejects stale balance messages |
 | UI/log projection | `Main` | Local HUD shows HP, Inventory and own cash; Match result/score is currently written to Host log |
@@ -174,18 +174,18 @@ As inspected at this baseline, there is no Match-score RPC or Match-score snapsh
 
 `MatchEconomyNetwork` does not transport the entire Economy state. It sends only each Player their own balance. Team loss streaks, reward breakdown and settlement records remain Host-side state/log output.
 
-`MatchAvatarManager` has two adjacent responsibilities in the current implementation: it owns Avatar creation/registration/rebind/reset/release and also subscribes to each PlayerController's camera, input, shot, Interact, Inventory, drop and elimination events before forwarding them to Main. This makes it both a world-lifecycle registry and an actor-event relay. The event forwarding is local C# composition, not a global event bus or a network protocol. Keep this distinction explicit: Main currently receives many Player intents through the manager, while the manager remains the only Avatar lifetime/registry owner. On remote Clients, replicated Avatars are indexed by their current `OwnerPeerId`; the Host-only `MatchPlayerId` lookup must not be assumed to exist on every process.
+`MatchCharacterManager` has two adjacent responsibilities in the current implementation: it owns Character creation/registration/rebind/reset/release and also subscribes to each CharacterController's camera, input, shot, Interact, Inventory, drop and elimination events before forwarding them to Main. This makes it both a world-lifecycle registry and an actor-event relay. The event forwarding is local C# composition, not a global event bus or a network protocol. Keep this distinction explicit: Main currently receives many Player intents through the manager, while the manager remains the only Character lifetime/registry owner. On remote Clients, replicated Characters are indexed by their current `OwnerPeerId`; the Host-only `MatchPlayerId` lookup must not be assumed to exist on every process.
 
 ## 8. Current findings and risks
 
 | Finding | Evidence | Consequence | Direction to consider |
 |---|---|---|---|
-| MatchController exposes concrete mutable internals | Public `Roster`, `Runtime` and `Economy` getters return concrete runtime objects | Main, Round, MatchAvatarManager, Mode and network adapters can reach into Match internals instead of using only the facade | Keep current API while documenting; if coupling grows, add only the narrow query/command seam required by an actual consumer |
-| Main coordinates several Match workflows | Main builds the roster/ruleset, rolls back Avatar creation, commits Match, configures Round/Mode, rebinds Forfeit/reconnect and sequences score/Economy settlement | Cross-system orchestration is concentrated in Main; this is a maintainability concern, not proof of an incorrect Match rule | Later evaluate a focused GameSession/application coordinator after Room and Mode contracts are documented; do not create a generic EventBus |
+| MatchController exposes concrete mutable internals | Public `Roster`, `Runtime` and `Economy` getters return concrete runtime objects | Main, Round, MatchCharacterManager, Mode and network adapters can reach into Match internals instead of using only the facade | Keep current API while documenting; if coupling grows, add only the narrow query/command seam required by an actual consumer |
+| Main coordinates several Match workflows | Main builds the roster/ruleset, rolls back Character creation, commits Match, configures Round/Mode, rebinds Forfeit/reconnect and sequences score/Economy settlement | Cross-system orchestration is concentrated in Main; this is a maintainability concern, not proof of an incorrect Match rule | Later evaluate a focused GameSession/application coordinator after Room and Mode contracts are documented; do not create a generic EventBus |
 | RoundResult scoring and Economy settlement are sequential | Main commits MatchRuntime first, then calls Economy settlement | A failed settlement cannot roll the score back; current response ends the Match | Preserve fail-stop behavior unless a real recovery requirement justifies an approved cross-owner transaction contract |
 | Match score has no network projection | No Match score RPC/snapshot consumer found; client HUD path renders health, Inventory and local balance | Remote clients do not receive a Match score view from this Match subsystem at this baseline | Add a dedicated read-only Match scoreboard projection only when the product/UI requires it |
 | MatchRuleset contains policies not yet enforced by runtime | `Life` and `Abilities` are constructed and tested, but no production enforcement consumer was found | The snapshot schema is broader than current behavior | Wire each policy to a real owner/consumer before claiming it changes gameplay; otherwise mark it as reserved configuration |
-| MatchAvatarManager combines lifecycle and actor-event forwarding | It owns Avatar registry/lifetime and forwards multiple PlayerController events to Main | Lifecycle changes and input-routing changes meet in one class; this is a coupling hotspot, not evidence that the registry is incorrect | If this becomes difficult to maintain, separate the event-routing seam without creating a second Avatar registry or moving Avatar lifetime out of the manager |
+| MatchCharacterManager combines lifecycle and actor-event forwarding | It owns Character registry/lifetime and forwards multiple CharacterController events to Main | Lifecycle changes and input-routing changes meet in one class; this is a coupling hotspot, not evidence that the registry is incorrect | If this becomes difficult to maintain, separate the event-routing seam without creating a second Character registry or moving Character lifetime out of the manager |
 | Legacy `RecordRoundResult(int)` has different return semantics | The typed `RoundResult` overload returns acceptance; the integer compatibility overload returns true only when the accepted result also completes the Match | A caller may interpret `false` as a rejected Round even though a non-final Round was committed | Prefer the typed `RoundResult` contract for new callers; remove the compatibility overload only after references/tests are migrated |
 | Legacy score/rotation helper types remain | `MatchScore`, `MatchResult` and `SideRotation` are still present and referenced by deterministic tests/docs, while production MatchController composes MatchRuntime | Two representations of similar concepts can confuse future readers | Audit/migrate their tests and references before deleting; no cleanup is included here |
 
@@ -197,7 +197,7 @@ Current deterministic/integration evidence includes:
 - `NetworkSessionLifecycleTest`: MatchRuleset validation, sequential MatchRuntime scoring/first-to-seven completion, side/role rotation, MatchController lifecycle reset and Forfeit interaction.
 - `MatchEconomyAssertions`: $800 starting balances, approved personal reward mapping, Team payout/loss-streak progression, Draw behavior, exactly-once settlement, rejected duplicate/late actions, Forfeit payout exclusion and Bomb actor attribution.
 - `MatchForfeitPhaseAssertions`: Forfeit/elimination during Prepare, Combat and Result; Round preserves permanent Forfeit across Prepare; Bomb external outcome ownership prevents RoundController from resolving Combat independently.
-- `NetworkPeerIntegrationTest`: two separate Godot processes over loopback ENet; Host/Client Match flow, reconnect to same MatchPlayer/Avatar, owner-private wallet, Host-confirmed rewards and first-to-seven Match completion.
+- `NetworkPeerIntegrationTest`: two separate Godot processes over loopback ENet; Host/Client Match flow, reconnect to same MatchPlayer/Character, owner-private wallet, Host-confirmed rewards and first-to-seven Match completion.
 - `GODOT-TESTING.md` and `NETWORKING.md`: clarify that current separate-process automated coverage is a 1v1 loopback scenario, not four-human or physical Radmin/two-machine acceptance.
 
 The automated tests prove the listed paths only. They do not establish full-room capacity, four-player gameplay, physical-network stability, a client-visible Match scoreboard or a UI/game-feel acceptance for post-Match presentation.
@@ -206,7 +206,7 @@ The automated tests prove the listed paths only. They do not establish full-room
 
 - No changes to Match scoring, side/role rotation, starting wallet, rewards, Forfeit policy or Room/Match lifecycle.
 - No moving Round phase/elimination or Bomb objective/outcome state into Match.
-- No `MatchWorldObject`, Match avatar/presentation object, GameSession facade, global event bus or generic Match manager.
+- No `MatchWorldObject`, Match character/presentation object, GameSession facade, global event bus or generic Match manager.
 - No Match score RPC, scoreboard UI, wallet cap or persistence added.
 - No deletion of legacy MatchScore/MatchResult/SideRotation types.
 - No widening Match identity into account/player identity across multiple Matches.

@@ -28,7 +28,7 @@ The current visible Room interface is `RoomLobby : CanvasLayer`, authored in `sc
 | Room-driven Match lifecycle and resync integration | `RoomMatchIntegrationController` | Explicit cross-system integration coordinator |
 | Spectator targeting, camera and visibility integration | `RoomSpectatorIntegrationController` | Explicit cross-system integration coordinator |
 | MatchPlayerId, frozen Match identity, score and wallet | `MatchController` / `MatchRoster` / Match runtimes | Separate Match subsystem; Room does not own these |
-| Player Avatar creation and lifecycle | `MatchAvatarManager` | Separate world-spawn/registry owner |
+| Player Character creation and lifecycle | `MatchCharacterManager` | Separate world-spawn/registry owner |
 | Round elimination and phase | `RoundController` | Separate Round subsystem; Room receives only a presentation projection where needed |
 
 ## 2. Room state model
@@ -43,7 +43,7 @@ The current visible Room interface is `RoomLobby : CanvasLayer`, authored in `sc
 
 RoomParticipant is a mutable data object internally. `RoomMembership.TryGetParticipant`, `GetPlayerSnapshot` and `GetSnapshot` return cloned participant objects/collections so callers cannot mutate the canonical membership by editing a returned object. The deterministic tests cover this copy boundary.
 
-Room role is not Match identity. A Lobby Player receives a MatchPlayerId only when the Match roster is created. A Room Spectator is not included in that roster. A Spectator who joins after Match start remains a Room participant but does not gain a MatchPlayerId or Player Avatar merely by joining the Room.
+Room role is not Match identity. A Lobby Player receives a MatchPlayerId only when the Match roster is created. A Room Spectator is not included in that roster. A Spectator who joins after Match start remains a Room participant but does not gain a MatchPlayerId or Player Character merely by joining the Room.
 
 ### RoomMembership
 
@@ -55,7 +55,7 @@ Room role is not Match identity. A Lobby Player receives a MatchPlayerId only wh
 
 Its operations cover adding/removing Player or Spectator participants, balancing new Players into the currently less-populated Team, validating/moving Team/Slot assignments, changing role, locking a valid lineup, issuing/claiming ResumeTokens, reserving disconnected Players, expiring reservations and returning copied snapshots.
 
-When a Player successfully resumes with a valid unexpired token, RoomMembership moves the same RoomParticipant record from its old PeerId key to the new PeerId key. It preserves Role, Team and Slot, marks the participant connected and rekeys the token index. That operation changes Room routing identity; RoomPlayerIntegrationController then asks MatchController and MatchAvatarManager to rebind the existing Match identity and Avatar.
+When a Player successfully resumes with a valid unexpired token, RoomMembership moves the same RoomParticipant record from its old PeerId key to the new PeerId key. It preserves Role, Team and Slot, marks the participant connected and rekeys the token index. That operation changes Room routing identity; RoomPlayerIntegrationController then asks MatchController and MatchCharacterManager to rebind the existing Match identity and Character.
 
 ### RoomConfiguration
 
@@ -108,7 +108,7 @@ Main (composition root)
 
 **Logic:** `RoomMembership`, `RoomConfiguration` and `RoomLifecycle` remain the canonical state/rule owners. `RoomLobby` coordinates Host-validated workflows, including admission, role/slot changes, locks, pending old-connection handoff and Room snapshot composition. Client membership remains a snapshot read model.
 
-**Integration:** Main constructs and disposes three explicit controllers. `RoomPlayerIntegrationController` receives the peer-disconnected callback from Main and bridges disconnect, reconnect and reservation-expiry events to Match identity, Avatar, Combat/Bomb network state, Host visibility and Round owners. `RoomMatchIntegrationController` handles Match start/end/active transitions and resynchronizes active Match projections after Room changes. `RoomSpectatorIntegrationController` handles spectator target selection, eligibility and camera/visibility integration. Main retains the existing `RequestSpectatorTarget` RPC endpoint wrapper to keep its node path unchanged.
+**Integration:** Main constructs and disposes three explicit controllers. `RoomPlayerIntegrationController` receives the peer-disconnected callback from Main and bridges disconnect, reconnect and reservation-expiry events to Match identity, Character, Combat/Bomb network state, Host visibility and Round owners. `RoomMatchIntegrationController` handles Match start/end/active transitions and resynchronizes active Match projections after Room changes. `RoomSpectatorIntegrationController` handles spectator target selection, eligibility and camera/visibility integration. Main retains the existing `RequestSpectatorTarget` RPC endpoint wrapper to keep its node path unchanged.
 
 The existing `room_lobby.tscn` hierarchy, public RoomLobby methods/events, RPC method names/payloads, sender authority checks and Room/Match lifecycle rules are preserved. Helpers are plain C# objects owned by their parent/composition root; they do not need additional SceneTree Nodes. The extraction intentionally stops short of adding a generic Room manager, EventBus, persistence layer or a framework of tiny handlers.
 
@@ -148,12 +148,12 @@ The current flow has two distinct 30-second windows:
 
 1. **Pending old-connection handoff:** if a reconnect request presents a valid token while the previous PeerId is still connected in RoomMembership, RoomLobby stores a pending request keyed by that previous PeerId. It waits for that old connection to close. This pending request expires after 30 seconds; it is not yet the disconnected Player reservation.
 2. **Disconnected Player reservation:** when Host receives the old peer disconnect, RoomLobby calls `TryReserveDisconnectedPlayer`. The Player remains in RoomMembership with `IsConnected = false` and its original role/team/slot; the reservation expires 30 seconds after this disconnect.
-3. **Successful claim:** `TryResumePlayer` checks token, Player role, disconnected state, expiry and that the new PeerId is not already occupied. It moves the same participant record to the new PeerId and returns the old PeerId. RoomLobby emits `PlayerResumed(oldPeerId,newPeerId)`; `RoomPlayerIntegrationController` rebinds MatchController and the same Avatar through MatchAvatarManager.
-4. **Expiry:** RoomMembership removes the reserved participant and token at or after the expiry boundary. RoomLobby emits `PlayerReservationExpired(oldPeerId)`; `RoomPlayerIntegrationController` applies terminal Match Forfeit, clears dependent Bomb/visibility peer state, releases the same Avatar through MatchAvatarManager and informs Round.
+3. **Successful claim:** `TryResumePlayer` checks token, Player role, disconnected state, expiry and that the new PeerId is not already occupied. It moves the same participant record to the new PeerId and returns the old PeerId. RoomLobby emits `PlayerResumed(oldPeerId,newPeerId)`; `RoomPlayerIntegrationController` rebinds MatchController and the same Character through MatchCharacterManager.
+4. **Expiry:** RoomMembership removes the reserved participant and token at or after the expiry boundary. RoomLobby emits `PlayerReservationExpired(oldPeerId)`; `RoomPlayerIntegrationController` applies terminal Match Forfeit, clears dependent Bomb/visibility peer state, releases the same Character through MatchCharacterManager and informs Round.
 
 The current automated Room tests cover successful resume at 5 and 29 seconds, rejection after the 30-second expiry, same-PeerId reclaim, duplicate claim rejection, preservation of Team/Slot, repeated disconnect not extending an existing reservation, and cleanup of disconnected reservations at Match end.
 
-Room does not directly create, suspend, move or free the Player Avatar. It reports membership/resume facts; `RoomPlayerIntegrationController` coordinates disconnect suspension/release, reconnect, Forfeit, Combat/Bomb peer cleanup, Host visibility, MatchController, MatchAvatarManager and Round. Main only forwards the transport callback and owns the controller lifecycle.
+Room does not directly create, suspend, move or free the Player Character. It reports membership/resume facts; `RoomPlayerIntegrationController` coordinates disconnect suspension/release, reconnect, Forfeit, Combat/Bomb peer cleanup, Host visibility, MatchController, MatchCharacterManager and Round. Main only forwards the transport callback and owns the controller lifecycle.
 
 ## 6. RoomSnapshot: public projection vs private credential
 
@@ -175,16 +175,16 @@ On a Client, `ReceiveRoomSnapshot` applies the received participant projection t
 
 | Consumer / caller | Room capability consumed | How it communicates | What Room does not provide |
 |---|---|---|---|
-| Main | Composition/lifecycle of Room integration controllers; RoomChanged and MatchActive presentation notifications | Constructs, attaches and disposes controllers; retains the stable `RequestSpectatorTarget` RPC wrapper | MatchPlayerId, Avatar Node, score, wallet or Round phase |
+| Main | Composition/lifecycle of Room integration controllers; RoomChanged and MatchActive presentation notifications | Constructs, attaches and disposes controllers; retains the stable `RequestSpectatorTarget` RPC wrapper | MatchPlayerId, Character Node, score, wallet or Round phase |
 | NetworkConnection / Main / RoomPlayerIntegrationController | Peer connected/disconnected notification | Main forwards NetworkConnection's peer-disconnected event to RoomPlayerIntegrationController, which clears peer-scoped state and calls `RoomLobby.RemovePeer(peerId)` | ENet peer lifecycle or reconnect transport retry |
 | RoomLobbyView | Participant/configuration/lock state, local role, slot arrangement and UI actions | Receives `RoomLobbyViewState`; emits typed user-intent events to RoomLobby | Canonical Room state or authority |
 | RoomLobbyNetwork | Local/server/sender identity, outgoing Room requests and snapshots/messages/tokens | Calls the existing RPC endpoints on RoomLobby and serializes through RoomReplication | Membership rules or permission decisions |
-| RoomPlayerIntegrationController | Peer disconnect, Player resume and reservation-expiry workflows; elimination query used for presentation | Main forwards NetworkConnection peer-disconnected events; controller subscribes to RoomLobby resume/expiry events and calls MatchController, MatchAvatarManager, Combat/Bomb network, Host visibility and Round | Room membership, Match identity or Avatar state ownership |
-| RoomMatchIntegrationController | Player snapshot and Match start/end/active events; Room resync notification | Subscribes to Room events and is called by Main on RoomChanged | Match/Round/Avatar canonical state |
+| RoomPlayerIntegrationController | Peer disconnect, Player resume and reservation-expiry workflows; elimination query used for presentation | Main forwards NetworkConnection peer-disconnected events; controller subscribes to RoomLobby resume/expiry events and calls MatchController, MatchCharacterManager, Combat/Bomb network, Host visibility and Round | Room membership, Match identity or Character state ownership |
+| RoomMatchIntegrationController | Player snapshot and Match start/end/active events; Room resync notification | Subscribes to Room events and is called by Main on RoomChanged | Match/Round/Character canonical state |
 | RoomSpectatorIntegrationController | Role/elimination eligibility, living targets and target-change intents | Subscribes to Room target intent; calls Host visibility and Player camera APIs; Main forwards the unchanged RPC endpoint | Camera actor lifetime or spectator eligibility state ownership |
 | Other clients | Room participant/config/lock/elimination presentation | Reliable RoomSnapshot RPC | ResumeToken, MatchPlayerId or private wallet |
 | MatchRoster | Frozen Player seed values at Match start | RoomMatchIntegrationController builds candidate seeds from the validated Room Player snapshot; MatchRoster allocates stable MatchPlayerIds | Current Room membership or reservation state |
-| MatchAvatarManager | Candidate roster and Player connection/rebind facts | RoomMatchIntegrationController starts/releases Match Avatars; RoomPlayerIntegrationController handles disconnect suspension/release and resume/expiry rebind/Forfeit | Direct ownership of Room membership |
+| MatchCharacterManager | Candidate roster and Player connection/rebind facts | RoomMatchIntegrationController starts/releases Match Characters; RoomPlayerIntegrationController handles disconnect suspension/release and resume/expiry rebind/Forfeit | Direct ownership of Room membership |
 | RoundController / Match | Match activation/timing and reservation-expiry consequences | RoomMatchIntegrationController activates Match/Round; RoomPlayerIntegrationController maps expiry to Forfeit/elimination | Round elimination rules or Match Forfeit state |
 | Bomb/Vision/Spectating | Room roles, connected Player set and elimination presentation projection | Explicit Room integration controllers consume Room queries/events and call feature owners | Objective state, Vision geometry or camera actor lifecycle |
 
@@ -197,7 +197,7 @@ The principal dependency direction is one-way: Room admits and describes partici
 | UI / Presentation | `RoomLobbyView`, `LobbySlot`, `room_lobby.tscn` | Owns controls, interaction subscriptions and rendering from a RoomLobbyViewState projection |
 | Network | `RoomLobbyNetwork`, `RoomReplication`, existing `[Rpc]` endpoint wrappers on `RoomLobby` | Owns outgoing RPCs, sender/session identity queries and serialization; endpoint Node path and RPC names remain unchanged |
 | Logic | `RoomMembership`, `RoomConfiguration`, `RoomLifecycle` plus validated workflows in `RoomLobby` | Canonical Room state and invariant checks remain here; no separate persistence or generic application framework is introduced |
-| Integration | `RoomPlayerIntegrationController`, `RoomMatchIntegrationController`, `RoomSpectatorIntegrationController` | Bridges Room events/queries to Match, Avatar, Round, Bomb, Vision, camera and feature-network owners; constructed and disposed by Main |
+| Integration | `RoomPlayerIntegrationController`, `RoomMatchIntegrationController`, `RoomSpectatorIntegrationController` | Bridges Room events/queries to Match, Character, Round, Bomb, Vision, camera and feature-network owners; constructed and disposed by Main |
 | World actor | None | Room has no world-space object or collision representation |
 
 The four groups are responsibility boundaries, not a requirement for four Godot Nodes or four files. The view and network adapters are plain C# objects; existing `[Rpc]` methods stay on RoomLobby to preserve their peer-visible path. Main remains the composition root, but it no longer implements the Room-to-Match, reconnect/Forfeit or spectator-target workflows itself.
@@ -209,7 +209,7 @@ The Room UI is not a World object. The `LobbySlot` Control is a visual/editing r
 | Finding | Evidence | Consequence | Direction to consider |
 |---|---|---|---|
 | RoomLobby still coordinates more than one responsibility group | The integrated implementation extracts UI rendering/input into RoomLobbyView and outbound transport/serialization into RoomLobbyNetwork; state helpers and Host workflow validation remain behind RoomLobby | UI and outbound RPC changes no longer need to edit the large RoomLobby facade, but inbound RPC wrappers and Room workflows still converge there | Keep this bounded split; only extract another Logic controller if a separate lifecycle/change reason is demonstrated. Preserve RPC path and Host validation |
-| Main previously owned Room-to-Match/Avatar/Round and spectator workflows | The three integration controllers own Match start/end/active, Player reconnect/reservation-expiry and spectator target integration; Main constructs/disposes them | Main remains the composition root but has fewer cross-system event handlers and less workflow detail | Keep Main for composition and unrelated Player/HUD flow; do not split every event handler |
+| Main previously owned Room-to-Match/Character/Round and spectator workflows | The three integration controllers own Match start/end/active, Player reconnect/reservation-expiry and spectator target integration; Main constructs/disposes them | Main remains the composition root but has fewer cross-system event handlers and less workflow detail | Keep Main for composition and unrelated Player/HUD flow; do not split every event handler |
 | RoundCount is a displayed but unused runtime setting | It is serialized, validated and shown in Lobby; no consumer was found in MatchRuleset/MatchRuntime/RoundController construction. MatchRuntime currently ends first-to-seven | Host may believe changing the value alters Match length even though it does not affect Match completion | Decide whether this control should be removed, renamed/documented as non-binding, or wired into an approved Match scoring rule. Do not implement an interpretation without owner decision |
 | MapId/GameModeId are not yet a dynamic selection contract | RoomConfiguration accepts only `test_arena` and `bomb`; RoomMatchIntegrationController currently constructs the Bomb preset with those literal values | The fields look extensible but currently represent one supported setup rather than a selectable content pipeline | Keep single-option validation until map/mode selection is an approved feature; then route through explicit catalog/definition data |
 | RoomSnapshot includes non-Room elimination data | Snapshot composes `IsEliminated` through a resolver supplied by RoomPlayerIntegrationController | Room replication mixes canonical Room facts with a read-only Round presentation projection | Keep provenance explicit; if more cross-feature presentation fields accumulate, consider a dedicated view projection rather than expanding RoomParticipant |
@@ -229,14 +229,14 @@ These are structural concerns and an as-built configuration gap, not claims that
 - reconnect at 5/29 seconds, expiry at the 30-second boundary, duplicate token claim, same-PeerId recovery, repeated-disconnect behavior and cleanup of reservations;
 - MatchRoster consuming only the Room Player snapshot and preserving Team/Slot when Room participants are copied/rebound.
 
-`NetworkPeerIntegrationTest` adds a two-process loopback Host/Client Match journey with disconnect/reconnect against the same Match identity/Avatar. It does not prove Radmin/separate-machine behavior, all 18 participant capacity, four-human play or packet-loss/race behavior.
+`NetworkPeerIntegrationTest` adds a two-process loopback Host/Client Match journey with disconnect/reconnect against the same Match identity/Character. It does not prove Radmin/separate-machine behavior, all 18 participant capacity, four-human play or packet-loss/race behavior.
 
 Automated helper assertions do not prove that every Lobby button/drag path is usable, that capacity/performance is verified at the configured maximum, or that Room’s RoundCount field changes Match runtime. Manual Room/role/lineup/reconnect acceptance remains subject to the evidence recorded in [NETWORKING.md](NETWORKING.md) and [GODOT-TESTING.md](GODOT-TESTING.md).
 
 ## 11. Non-goals
 
 - No Room membership, capacity, Team/Slot assignment, role, token or 30-second reservation rule changes.
-- No Room `WorldObject`, Player Avatar registry or Match identity introduced.
+- No Room `WorldObject`, Player Character registry or Match identity introduced.
 - No new matchmaking, account identity, persistence, server browser or multiple-room hosting.
 - No interpretation or implementation of `RoundCount` without an owner decision.
 - No dynamic map/mode catalog, universal Room framework, global event bus or generic network request bus.

@@ -2,7 +2,7 @@ using Godot;
 
 /// <summary>
 /// Standalone test-scene composition root. It reads observer input from the same
-/// PlayerAim child used by the production Player scene.
+/// CharacterAim child used by the production Character scene.
 /// </summary>
 public partial class VisionPrototypeComposition : Node2D
 {
@@ -18,7 +18,7 @@ public partial class VisionPrototypeComposition : Node2D
 
     private Node2D? _observer;
     private CollisionObject2D? _observerBody;
-    private PlayerAim? _aim;
+    private CharacterAim? _aim;
     private Node2D? _mapRoot;
     private VisionController? _visionController;
     private VisibilityRenderer? _visibilityRenderer;
@@ -30,7 +30,7 @@ public partial class VisionPrototypeComposition : Node2D
         VisionProfile? profile = Profile;
         _observer = GetNodeOrNull<Node2D>(ObserverPath);
         _observerBody = _observer as CollisionObject2D;
-        _aim = _observer?.GetNodeOrNull<PlayerAim>(AimOriginPath);
+        _aim = _observer?.GetNodeOrNull<CharacterAim>(AimOriginPath);
         _mapRoot = GetNodeOrNull<Node2D>(MapRootPath);
         _visionController = GetNodeOrNull<VisionController>(VisionControllerPath);
         _visibilityRenderer = GetNodeOrNull<VisibilityRenderer>(VisibilityRendererPath);
@@ -44,7 +44,7 @@ public partial class VisionPrototypeComposition : Node2D
             || profile is null)
         {
             GD.PushError(
-                $"{nameof(VisionPrototypeComposition)} has a missing scene dependency, PlayerAim node or profile.");
+                $"{nameof(VisionPrototypeComposition)} has a missing scene dependency, CharacterAim node or profile.");
             SetPhysicsProcess(false);
             return;
         }

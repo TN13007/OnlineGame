@@ -2,7 +2,7 @@
 
 **Baseline at start of this refactor:** `main` at `7a9ef2a2e6d909cb3751fa8402e7154d4fc5e8ac` (2026-12-30; PRs #111 and #114 are integrated).
 **Status:** as-built analysis of the only integrated mode, Bomb. This is not a generic mode framework design and does not authorize gameplay, scene or network changes.
-**Related:** [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md), [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md), [PLAYER-ARCHITECTURE.md](PLAYER-ARCHITECTURE.md), [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md), [INVENTORY-ARCHITECTURE.md](INVENTORY-ARCHITECTURE.md), [ROUND lifecycle](SYSTEM-LIFECYCLE.md), [NETWORKING.md](NETWORKING.md).
+**Related:** [MATCH-ARCHITECTURE.md](MATCH-ARCHITECTURE.md), [ROOM-ARCHITECTURE.md](ROOM-ARCHITECTURE.md), [CHARACTER-ARCHITECTURE.md](CHARACTER-ARCHITECTURE.md), [ITEM-ARCHITECTURE.md](ITEM-ARCHITECTURE.md), [INVENTORY-ARCHITECTURE.md](INVENTORY-ARCHITECTURE.md), [ROUND lifecycle](SYSTEM-LIFECYCLE.md), [NETWORKING.md](NETWORKING.md).
 
 ## 1. A Mode is a rules/workflow subsystem, not a world actor
 
@@ -36,9 +36,9 @@ Main : Node2D
 │   │   ├── Status : Label
 │   │   ├── PickupArea : Area2D
 │   │   └── DefuseArea : Area2D
-│   └── SpawnedPlayers : Node2D
+│   └── SpawnedCharacters : Node2D
 ├── MatchController
-├── MatchAvatarManager
+├── MatchCharacterManager
 ├── RoundController
 ├── BombModeController
 └── BombNetwork
@@ -76,7 +76,7 @@ Current default objective tuning is:
 
 `BombObjectiveRuntime` owns transitions and objective timing. Its public operations include spawn, pickup, drop, notify participant unavailable, tick objective interactions and reset for Round. It has no `Node`, collision, PeerId, Inventory, RPC or rendering dependency.
 
-The runtime accepts `BombActorSnapshot` values rather than PlayerController nodes. The snapshot provides stable MatchPlayerId, CombatRole, alive/connected state, world position, stationary status, site/near-Bomb geometry and Interact-held state. The engine adapter is responsible for building trustworthy snapshots from Host-owned objects.
+The runtime accepts `BombActorSnapshot` values rather than CharacterController nodes. The snapshot provides stable MatchPlayerId, CombatRole, alive/connected state, world position, stationary status, site/near-Bomb geometry and Interact-held state. The engine adapter is responsible for building trustworthy snapshots from Host-owned objects.
 
 Important ownership rules:
 - Pickup requires a valid MatchPlayer identity, Attacker role, alive and connected. Geometric overlap is detected outside the runtime; runtime still validates role/life/connection.
@@ -101,19 +101,19 @@ The result is stored once inside BombRoundRuntime and returned to BombModeContro
 
 ## 4. Mode controller: Host adapter and workflow boundary
 
-`BombModeController : Node` is the Godot adapter. It receives `MatchController`, `RoundController`, `MatchAvatarManager`, map BombSiteArea nodes, the spawn Marker2D and the BombWorldObject. It owns the active objective/round runtime instances and composes `BombInteractionInputBuffer` for short-lived Host-accepted Interact-held timestamps keyed by MatchPlayerId.
+`BombModeController : Node` is the Godot adapter. It receives `MatchController`, `RoundController`, `MatchCharacterManager`, map BombSiteArea nodes, the spawn Marker2D and the BombWorldObject. It owns the active objective/round runtime instances and composes `BombInteractionInputBuffer` for short-lived Host-accepted Interact-held timestamps keyed by MatchPlayerId.
 
 Its key responsibilities are:
 - Validate that the current map has one BombSpawnPoint reference and at least one unique, valid BombSiteArea with a non-empty SiteId and SiteShape.
 - Start/reset the objective runtime when Round phases change: Prepare resets; Combat constructs a new BombObjectiveRuntime and BombRoundRuntime; Result stops Host physics and publishes a terminal/inactive presentation; Inactive resets the session.
-- Build trusted `BombActorSnapshot` values by iterating MatchRoster and looking up the associated Player Avatar through MatchAvatarManager.
-- Query each Player’s world position, Velocity, alive/connected state, Match role, site overlap and defuse-area overlap. It also checks Forfeit and excludes missing/invalid Avatar mappings.
+- Build trusted `BombActorSnapshot` values by iterating MatchRoster and looking up the associated Player Character through MatchCharacterManager.
+- Query each Player’s world position, Velocity, alive/connected state, Match role, site overlap and defuse-area overlap. It also checks Forfeit and excludes missing/invalid Character mappings.
 - Recheck Host/Match/Combat/Forfeit/Peer-binding eligibility before refreshing the Interact buffer. `BombInteractionInputBuffer` stores the timestamp and expires it on the Host tick using the configured 0.35-second default; `BombNetwork` separately retains its per-PeerId 15 ms packet rate limit.
 - Choose the valid current carrier/defuser and tick the two pure runtimes on Host.
 - On result, ask RoundController to commit exactly the next RoundResult. On snapshot, apply the projection locally and signal BombNetwork to broadcast it.
-- Project Bomb carrier state back into PlayerInventory as a virtual Bomb entry. This is a one-way view of BombObjectiveRuntime state, not the objective owner.
+- Project Bomb carrier state back into CharacterInventory as a virtual Bomb entry. This is a one-way view of BombObjectiveRuntime state, not the objective owner.
 
-The controller is a coordinator between Mode logic and the map/Player/Match/Round adapters. It is not itself the Domain rule source and it does not own Avatar lifetime.
+The controller is a coordinator between Mode logic and the map/Player/Match/Round adapters. It is not itself the Domain rule source and it does not own Character lifetime.
 
 ## 5. Round boundary: Mode owns outcome ordering, Round owns Round lifecycle
 
@@ -146,11 +146,11 @@ Map content owns site geometry and the spawn marker. BombModeController validate
 
 ## 7. Inventory projection is not Bomb ownership
 
-BombObjectiveRuntime owns `CarrierMatchPlayerId`. BombModeController applies the resulting snapshot to each PlayerInventory:
+BombObjectiveRuntime owns `CarrierMatchPlayerId`. BombModeController applies the resulting snapshot to each CharacterInventory:
 - when phase is Carried/Planting, only the Player mapped from `CarrierPeerId` receives the virtual `objective_bomb` entry;
 - all other Players have the entry removed;
 - the entry consumes one of the same four shared Inventory slots;
-- pickup checks `PlayerInventory.HasFreeSlot` before committing the runtime pickup;
+- pickup checks `CharacterInventory.HasFreeSlot` before committing the runtime pickup;
 - drop/plant/defuse/round reset removes the entry when the next objective snapshot no longer reports the carrier.
 
 The Bomb entry has no independent item-use runtime and does not control plant/defuse rules. A Client cannot create Bomb ownership by adding this entry locally. The Host objective runtime and Host snapshot remain canonical.
@@ -165,7 +165,7 @@ Clients send only:
 
 They do not send authoritative position, role, MatchPlayerId, overlap facts, plant progress, defuse progress or RoundResult.
 
-On Host, BombNetwork resolves sender PeerId into MatchPlayerId through MatchController, validates current Match epoch and current Bomb Round index, resolves the Player Avatar via MatchAvatarManager, checks connected/alive/current ownership and rate-limits held packets by PeerId. Release is always accepted to avoid a stale held key. BombModeController then rechecks Host/Match/Combat/Forfeit/Peer binding before refreshing `BombInteractionInputBuffer`; its timestamp expires on the Host physics tick after the configured heartbeat timeout.
+On Host, BombNetwork resolves sender PeerId into MatchPlayerId through MatchController, validates current Match epoch and current Bomb Round index, resolves the Player Character via MatchCharacterManager, checks connected/alive/current ownership and rate-limits held packets by PeerId. Release is always accepted to avoid a stale held key. BombModeController then rechecks Host/Match/Combat/Forfeit/Peer binding before refreshing `BombInteractionInputBuffer`; its timestamp expires on the Host physics tick after the configured heartbeat timeout.
 
 Drop additionally checks that the Player is the objective carrier, has the projected Bomb entry, and has Bomb selected. BombModeController then validates Round phase and objective ownership before changing the objective runtime.
 
@@ -177,7 +177,7 @@ BombNetwork owns the RPC boundary and stale snapshot filtering; it does not own 
 
 ```text
 Local input
-  -> PlayerController Interact/Drop intent
+  -> CharacterController Interact/Drop intent
   -> Main routing
   -> BombNetwork
        -> Host sender/epoch/Round validation
@@ -198,7 +198,7 @@ Host World step
 Bomb state projection
   -> BombModeSnapshot
        -> BombWorldObject visuals/Areas
-       -> PlayerInventory virtual Bomb entry
+       -> CharacterInventory virtual Bomb entry
        -> BombNetwork reliable snapshot
             -> Client BombWorldObject / local projection
 ```
@@ -211,7 +211,7 @@ Plant/defuse success is emitted with the actor MatchPlayerId captured before obj
 |---|---|---|---|
 | Bomb logic and world actor are already separated | Pure C# Objective/Round runtimes; BombWorldObject only detects overlap and applies snapshots | Deterministic rules can be tested without running the full scene; the world adapter is not the outcome source | Preserve this division for new mode objectives; do not move plant/defuse timing into BombWorldObject |
 | Interact heartbeat state has a narrow testable owner | `BombInteractionInputBuffer` stores only MatchPlayerId/timestamp; Host validation stays in BombNetwork/BombModeController | Refresh, release/removal, timeout and reset can be tested without the full Mode scene | Keep the buffer narrow; do not move authorization or objective rules into it |
-| BombModeController still depends on several concrete Godot adapters | It receives PlayerController through MatchAvatarManager and reads Player position/velocity/alive/connected/Inventory | This is the expected integration boundary today, but tests of complete Host actor snapshot creation require Godot scene composition | Narrow the actor facts only when another implementation/test seam actually needs it; no need for a mega-interface by default |
+| BombModeController still depends on several concrete Godot adapters | It receives CharacterController through MatchCharacterManager and reads Player position/velocity/alive/connected/Inventory | This is the expected integration boundary today, but tests of complete Host actor snapshot creation require Godot scene composition | Narrow the actor facts only when another implementation/test seam actually needs it; no need for a mega-interface by default |
 | Mode configuration is composed by Main with literal map/mode values | Main passes `test_arena` and starting role into BombModeRuleset.CreatePreset | New maps/modes are not selectable through a generic catalog even though RoomConfiguration stores IDs | Design a real map/mode definition and selection path before adding a second Mode; do not create a speculative factory now |
 | Bomb objective and Inventory are connected through a projection | BombModeController adds/removes a virtual Bomb item from snapshots | It is easy to misread the Inventory entry as Bomb ownership | Keep objective ownership canonical in BombObjectiveRuntime; treat Inventory only as capacity/UI projection |
 | Combat clock belongs to BombRoundRuntime when external resolution is enabled | RoundController stops its Combat timer and BombRoundRuntime decrements its own Round clock | A second future Mode must explicitly own its own timeout/outcome sequence or choose the generic Round resolver | Preserve one active Combat outcome/clock owner per Mode; avoid running two timers that can independently commit results |
@@ -238,7 +238,7 @@ Configured Bomb durations and map collision areas are current authored defaults,
 ## 12. Non-goals
 
 - No generic `IGameMode`, mode registry, dynamic mode factory or universal objective framework.
-- No moving Bomb rules into BombWorldObject, PlayerInventory, RoundController or MatchRuntime.
+- No moving Bomb rules into BombWorldObject, CharacterInventory, RoundController or MatchRuntime.
 - No change to plant/defuse/fuse timing, result precedence, role rotation or first-to-seven Match scoring.
 - No second Bomb state authority on Client and no Client-authored world position or result payload.
 - No dynamic map catalog, map-loading flow or new map authoring contract.

@@ -10,29 +10,29 @@ This is a standalone composition of the Vision module against the existing TestA
 - `VisibilityPolygonCalculator` calculates a world-space polygon from physics raycasts and corner samples. It has no Player, Map, profile-resource or renderer ownership.
 - `VisionController` coordinates inputs, map data and calculation. It stores the latest `VisionFrame`, publishes `FrameUpdated` and exposes `IsPointVisible(worldPosition)`.
 - `VisibilityRenderer` consumes the shared frame and converts world coordinates into its own local Polygon2D coordinates.
-- `VisionPrototypeComposition` is only the composition root for this standalone test. It resolves the observer actor and its existing `PlayerAim` node, then passes a source-neutral `VisionObserverState` to Vision.
+- `VisionPrototypeComposition` is only the composition root for this standalone test. It resolves the observer actor and its existing `CharacterAim` node, then passes a source-neutral `VisionObserverState` to Vision.
 
 ## Player structure contract
 
-The current Player scene has this relevant hierarchy:
+The current Character scene has this relevant hierarchy:
 
 ```text
-PlayerController : CharacterBody2D
+CharacterController : CharacterBody2D
 └── Equipment : PlayerEquipment
-    └── AimOrigin : PlayerAim
+    └── AimOrigin : CharacterAim
 ```
 
 - The composition root resolves the actor root as the observer body and resolves `Equipment/AimOrigin` relative to that actor.
-- It obtains world origin and facing from `PlayerAim.GetOrigin()` / `PlayerAim.GetDirection()`. It does not derive a second aim direction from Player rotation.
-- The observer body is borrowed only as the optional raycast exclusion. Player identity and Avatar lifetime remain owned by `MatchAvatarManager`.
-- The standalone test actor uses the same `Equipment/AimOrigin` child and actual `PlayerAim` adapter, so the prototype exercises the current Player aim contract.
-- Production integration remains separate: the production composition root must resolve each current Avatar and supply these values. Vision does not locate Avatars, own Player nodes or change Player replication.
+- It obtains world origin and facing from `CharacterAim.GetOrigin()` / `CharacterAim.GetDirection()`. It does not derive a second aim direction from Player rotation.
+- The observer body is borrowed only as the optional raycast exclusion. Player identity and Character lifetime remain owned by `MatchCharacterManager`.
+- The standalone test actor uses the same `Equipment/AimOrigin` child and actual `CharacterAim` adapter, so the prototype exercises the current Player aim contract.
+- Production integration remains separate: the production composition root must resolve each current Character and supply these values. Vision does not locate Characters, own Player nodes or change Player replication.
 
 ## Data flow
 
 ```text
 Player / actor owner
-  └── Equipment/AimOrigin : PlayerAim
+  └── Equipment/AimOrigin : CharacterAim
         └── GetOrigin() + GetDirection()
               └── VisionObserverState
 Map root ── VisionOccluderSource ─┐
@@ -57,7 +57,7 @@ Consumers can subscribe to `FrameUpdated(VisionFrame)`, read `CurrentFrame`, or 
 Open `res://scenes/tests/vision_prototype.tscn` in Godot 4.7.2 .NET and run it.
 
 - WASD moves the local observer.
-- Mouse controls the observer root; `Equipment/AimOrigin` inherits that transform and supplies Vision's aim data through `PlayerAim`.
+- Mouse controls the observer root; `Equipment/AimOrigin` inherits that transform and supplies Vision's aim data through `CharacterAim`.
 - Default profile: 650 world units, 180 degrees, 128 base rays.
 
 Focused tests:
@@ -67,7 +67,7 @@ godot --headless --path . res://scenes/tests/vision_polygon_test.tscn
 godot --headless --path . res://scenes/tests/vision_module_integration_test.tscn
 ```
 
-The first test checks layer filtering, wall occlusion, translation/rotation, shape-size cache behavior, explicit add/remove refresh, and an open sightline. The second checks profile validation/replacement, observer input, event/query output and renderer world/local coordinates. The rendered Vision smoke also starts the standalone scene with the current PlayerAim node path; CI screenshots are not a substitute for manual visual acceptance in Godot.
+The first test checks layer filtering, wall occlusion, translation/rotation, shape-size cache behavior, explicit add/remove refresh, and an open sightline. The second checks profile validation/replacement, observer input, event/query output and renderer world/local coordinates. The rendered Vision smoke also starts the standalone scene with the current CharacterAim node path; CI screenshots are not a substitute for manual visual acceptance in Godot.
 
 ## Lifecycle and current limits
 
