@@ -53,6 +53,7 @@ public partial class NetworkSessionLifecycleTest : Node
             main.GetNode<CharacterMovementNetwork>("CharacterMovementNetwork");
             main.GetNode<BombNetwork>("BombNetwork");
             RoundController roundController = main.GetNode<RoundController>("RoundController");
+            BombMode bombMode = main.GetNode<BombMode>("RoundController/Mode");
             if (!InputMap.HasAction("interact")
                 || !InputMap.HasAction("inventory_item_1")
                 || !InputMap.HasAction("inventory_item_2")
@@ -63,7 +64,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 throw new InvalidOperationException("An Interact, inventory selection or drop action is missing from the project InputMap.");
             }
 
-            if (!roundController.ValidateBombMapSites(out string bombMapError))
+            if (!bombMode.ValidateMapSites(out string bombMapError))
             {
                 throw new InvalidOperationException(
                     $"The integrated TestArena Bomb Sites are invalid: {bombMapError}");
@@ -288,7 +289,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 int localPeerId = main.Multiplayer.GetUniqueId();
-                roundController.ApplyBombSnapshot(new BombModeSnapshot(
+                bombMode.ApplyReplicatedSnapshot(new BombModeSnapshot(
                     1,
                     BombEntityPhase.Carried,
                     localPlayer.GlobalPosition,
@@ -305,7 +306,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     throw new InvalidOperationException("The Host Bomb snapshot did not add a selectable Bomb entry to the carrier Inventory.");
                 }
 
-                roundController.ApplyBombSnapshot(new BombModeSnapshot(
+                bombMode.ApplyReplicatedSnapshot(new BombModeSnapshot(
                     1,
                     BombEntityPhase.Dropped,
                     localPlayer.GlobalPosition,
@@ -322,7 +323,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     throw new InvalidOperationException("Dropping the Bomb did not remove its Inventory entry and restore a valid firearm selection.");
                 }
 
-                roundController.ApplyBombSnapshot(new BombModeSnapshot(
+                bombMode.ApplyReplicatedSnapshot(new BombModeSnapshot(
                     1,
                     BombEntityPhase.Carried,
                     localPlayer.GlobalPosition,
@@ -332,7 +333,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     0.0f,
                     40.0f,
                     100.0f));
-                roundController.ApplyBombSnapshot(new BombModeSnapshot(
+                bombMode.ApplyReplicatedSnapshot(new BombModeSnapshot(
                     1,
                     BombEntityPhase.Planted,
                     localPlayer.GlobalPosition,
@@ -347,7 +348,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     throw new InvalidOperationException("Planting did not remove Bomb from the carried Inventory.");
                 }
 
-                roundController.ApplyBombSnapshot(BombModeSnapshot.Inactive(1));
+                bombMode.ApplyReplicatedSnapshot(BombModeSnapshot.Inactive(1));
                 Control lobbyPanel = roomLobby.GetNode<Control>("LobbyPanel");
                 if (!roomLobby.IsMatchActive || sessionPanel.Visible || lobbyPanel.Visible
                     || !matchHud.Visible || !matchHealth.Text.StartsWith("HP ", StringComparison.Ordinal)
