@@ -13,7 +13,6 @@ public sealed class RoomMatchIntegrationController : IDisposable
     private MatchController _matchController;
     private RoundController _roundController;
     private MatchCharacterManager _characterManager;
-    private BombModeController _bombModeController;
     private BombNetwork _bombNetwork;
     private CharacterInventoryNetwork _inventoryNetwork;
     private MatchEconomyNetwork _matchEconomyNetwork;
@@ -34,7 +33,6 @@ public sealed class RoomMatchIntegrationController : IDisposable
         MatchController matchController,
         RoundController roundController,
         MatchCharacterManager characterManager,
-        BombModeController bombModeController,
         BombNetwork bombNetwork,
         CharacterInventoryNetwork inventoryNetwork,
         MatchEconomyNetwork matchEconomyNetwork,
@@ -51,7 +49,6 @@ public sealed class RoomMatchIntegrationController : IDisposable
         _matchController = matchController;
         _roundController = roundController;
         _characterManager = characterManager;
-        _bombModeController = bombModeController;
         _bombNetwork = bombNetwork;
         _inventoryNetwork = inventoryNetwork;
         _matchEconomyNetwork = matchEconomyNetwork;
@@ -94,7 +91,6 @@ public sealed class RoomMatchIntegrationController : IDisposable
         _matchController = null!;
         _roundController = null!;
         _characterManager = null!;
-        _bombModeController = null!;
         _bombNetwork = null!;
         _inventoryNetwork = null!;
         _matchEconomyNetwork = null!;
@@ -140,7 +136,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
             return;
         }
 
-        if (!_bombModeController.ValidateMapSites(out string mapValidationError))
+        if (!_roundController.ValidateBombMapSites(out string mapValidationError))
         {
             FailMatchStart($"Cannot start Bomb Mode: {mapValidationError}");
             return;
@@ -218,7 +214,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
             timing.PrepareDurationSeconds,
             timing.RoundDurationSeconds,
             timing.ResultDurationSeconds);
-        _bombModeController.ConfigureMatchRules(bombModeRuleset);
+        _roundController.ConfigureBombModeRules(bombModeRuleset);
         _roomLobby.CompleteMatchStart(true);
     }
 
@@ -246,12 +242,10 @@ public sealed class RoomMatchIntegrationController : IDisposable
             _hostPlayerVisibility.SetMatchActive(active);
         }
 
-        _bombModeController.SetMatchActive(active);
         _bombNetwork.SetSessionActive(active);
         _bombNetwork.SetMatchActive(active);
         _inventoryNetwork.SetMatchActive(active);
         _matchEconomyNetwork.SetMatchActive(active);
-        _roundController.SetCombatResolutionOwnedExternally(active);
         _roundController.SetMatchActive(
             active,
             active && _networkConnection.IsServer ? _matchController.Roster : null);
