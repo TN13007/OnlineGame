@@ -113,14 +113,28 @@ public static class MatchForfeitPhaseAssertions
                 || fixture.CommittedResultCount != 0
                 || fixture.Mode is null
                 || !fixture.Mode.MatchIsActive
-                || !fixture.Mode.HasBegunRound)
+                || !fixture.Mode.HasBegunRound
+                || fixture.Mode.LastStartContext.RoundIndex != 1
+                || fixture.Mode.LastStartContext.PlayedRoundsBeforeRound != 0
+                || fixture.Mode.LastStartContext.TimeLimitSeconds != fixture.Round.CombatDurationSeconds)
             {
                 throw new InvalidOperationException(
                     "RoundController resolved Combat itself or failed to start the attached IRoundMode.");
             }
 
             fixture.Mode.ReportResult(
-                RoundResult.Draw(1, RoundOutcomeReason.BothTeamsCannotContinue));
+                RoundResult.Draw(2, RoundOutcomeReason.BothTeamsCannotContinue));
+            if (fixture.Round.CurrentPhase != GameState.RoundPhase.Combat
+                || fixture.CommittedResultCount != 0)
+            {
+                throw new InvalidOperationException("RoundController accepted a stale/non-sequential Mode result.");
+            }
+
+            RoundResult acceptedResult = RoundResult.Draw(
+                1,
+                RoundOutcomeReason.BothTeamsCannotContinue);
+            fixture.Mode.ReportResult(acceptedResult);
+            fixture.Mode.ReportResult(acceptedResult);
 
             if (fixture.Round.CurrentPhase != GameState.RoundPhase.Result
                 || fixture.CommittedResultCount != 1
@@ -267,6 +281,7 @@ public partial class PassiveRoundMode : Node, IRoundMode
 
     public bool MatchIsActive { get; private set; }
     public bool HasBegunRound { get; private set; }
+    public RoundModeStartContext LastStartContext { get; private set; }
 
     public void SetMatchActive(bool active)
     {
@@ -279,6 +294,7 @@ public partial class PassiveRoundMode : Node, IRoundMode
 
     public void BeginRound(RoundModeStartContext context)
     {
+        LastStartContext = context;
         HasBegunRound = context.RoundIndex > 0;
     }
 
