@@ -201,7 +201,7 @@ public partial class BombMode : Node, IRoundMode
         _pendingTerminalEvent = BombRoundTerminalEvent.None;
         ExpireStaleInteractionInputs();
 
-        IBombEntityState state = entity.State;
+        IIBombEntityState state = entity.State;
         if (state.Phase is BombEntityPhase.Carried or BombEntityPhase.Planting)
         {
             AdvanceCarrier(state, deltaSeconds);
@@ -310,26 +310,44 @@ public partial class BombMode : Node, IRoundMode
         _interactionInputBuffer.Refresh(matchPlayerId, Time.GetTicksMsec());
     }
 
-    public void NotifyParticipantUnavailable(int matchPlayerId, Vector2 lastAuthoritativePosition)
+    /// <summary>
+    /// Releases actor-bound Bomb interaction state when a participant becomes unavailable.
+    /// Use the registered Character position when possible, otherwise the Entity's last
+    /// authoritative position. Room never supplies a guessed coordinate.
+    /// </summary>
+    public void NotifyParticipantUnavailable(int matchPlayerId)
     {
-        _interactionInputBuffer.Remove(matchPlayerId);
-        if (_entity is null)
+        if (matchPlayerId <= 0)
         {
             return;
         }
 
-        if (_entity.State.CarrierMatchPlayerId == matchPlayerId
-            && _characterManager is not null
-            && _characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? carrier)
-            && carrier is not null)
+        _interactionInputBuffer.Remove(matchPlayerId);
+        if (_entity is not BombEntity entity)
         {
+            return;
+        }
+
+        NumericsVector2 lastKnownPosition = entity.State.BombPosition;
+        if (entity.State.CarrierMatchPlayerId == matchPlayerId
+            && _characterManager is not null
+            && _characterManager.TryGetCharacterByMatchPlayerId(
+                matchPlayerId,
+                out CharacterController? carrier)
+            && carrier is not null
+            && GodotObject.IsInstanceValid(carrier))
+        {
+            Vector2 characterPosition = carrier.GlobalPosition;
+            if (float.IsFinite(characterPosition.X) && float.IsFinite(characterPosition.Y))
+            {
+                lastKnownPosition = new NumericsVector2(characterPosition.X, characterPosition.Y);
+            }
+
             _worldObject?.SuppressPickupUntilExit(carrier);
             carrier.Inventory.RemoveBombItem();
         }
 
-        _entity.NotifyParticipantUnavailable(
-            matchPlayerId,
-            new NumericsVector2(lastAuthoritativePosition.X, lastAuthoritativePosition.Y));
+        entity.NotifyParticipantUnavailable(matchPlayerId, lastKnownPosition);
     }
 
     public bool TryDropBomb(int matchPlayerId)
@@ -370,7 +388,7 @@ public partial class BombMode : Node, IRoundMode
             return BombModeSnapshot.Inactive(_roundIndex);
         }
 
-        IBombEntityState state = _entity.State;
+        IIBombEntityState state = _entity.State;
         Vector2 position = new(state.BombPosition.X, state.BombPosition.Y);
         return new BombModeSnapshot(
             _roundIndex,
@@ -426,7 +444,7 @@ public partial class BombMode : Node, IRoundMode
         _worldObject?.ConfigureAuthority(false);
     }
 
-    private void AdvanceCarrier(IBombEntityState state, double deltaSeconds)
+    private void AdvanceCarrier(IIBombEntityState state, double deltaSeconds)
     {
         if (state.CarrierMatchPlayerId is not int carrierId)
         {
@@ -438,9 +456,7 @@ public partial class BombMode : Node, IRoundMode
             || !carrier.IsAlive
             || !carrier.ControlBinding.IsOwnerConnected)
         {
-            NotifyParticipantUnavailable(
-                carrierId,
-                new Vector2(state.BombPosition.X, state.BombPosition.Y));
+            NotifyParticipantUnavailable(carrierId);
             return;
         }
 

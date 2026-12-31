@@ -321,6 +321,10 @@ public partial class PassiveRoundMode : Node, IRoundMode
         HasBegunRound = false;
     }
 
+    public void NotifyParticipantUnavailable(int matchPlayerId)
+    {
+    }
+
     public void ReportResult(RoundResult result)
     {
         RoundResultReady?.Invoke(result);

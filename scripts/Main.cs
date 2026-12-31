@@ -23,6 +23,7 @@ public partial class Main : Node2D
     private CharacterMovementNetwork _movementNetwork = null!;
     private BombMode _bombMode = null!;
     private BombNetwork _bombNetwork = null!;
+    private IRoomModeIntegration _roomModeIntegration = null!;
     private CharacterInventoryNetwork _inventoryNetwork = null!;
     private Node2D _arenaRoot = null!;
     private VisionMapSettings? _visionMapSettings;
@@ -175,6 +176,7 @@ public partial class Main : Node2D
         }
 
         _bombNetwork.Initialize(_characterManager, _matchController, _bombMode);
+        _roomModeIntegration = new BombRoomIntegrationAdapter(_bombMode, _bombNetwork, _matchController);
 
         _roomPlayerIntegration = new RoomPlayerIntegrationController(
             _roomLobby,
@@ -182,14 +184,13 @@ public partial class Main : Node2D
             _matchController,
             _roundController,
             _characterManager,
-            _bombMode,
-            _bombNetwork,
+            _roomModeIntegration,
             _matchEconomyNetwork,
             _combatNetwork,
             _hostPlayerVisibility);
         _roomMatchIntegration = new RoomMatchIntegrationController(
-            _roomLobby, _networkConnection, _matchController, _roundController, _characterManager, _bombMode,
-            _bombNetwork, _inventoryNetwork, _matchEconomyNetwork, _combatNetwork,
+            _roomLobby, _networkConnection, _matchController, _roundController, _characterManager, _roomModeIntegration,
+            _inventoryNetwork, _matchEconomyNetwork, _combatNetwork,
             _localVisionAdapter, _hostPlayerVisibility, _arenaRoot, _visionMapSettings,
             (team, slot) => GetSpawnPoint(team, slot).Position,
             _roomPlayerIntegration.IsCharacterEliminatedForPresentation);
@@ -721,7 +722,7 @@ public partial class Main : Node2D
     private void ResetLocalSession(bool preserveResumeToken = false)
     {
 
-        RunCleanupStep("BombNetwork.ResetSession", () => _bombNetwork?.ResetSession());
+        RunCleanupStep("RoomModeIntegration.ResetNetworkSession", () => _roomModeIntegration?.ResetNetworkSession());
         RunCleanupStep("CharacterInventoryNetwork.ResetSession", () => _inventoryNetwork?.ResetSession());
         RunCleanupStep("MatchEconomyNetwork.ResetSession", () => _matchEconomyNetwork?.ResetSession());
         RunCleanupStep("HostPlayerVisibilityCoordinator.Clear", () => _hostPlayerVisibility?.Clear());

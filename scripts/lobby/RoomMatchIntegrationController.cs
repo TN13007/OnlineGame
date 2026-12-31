@@ -13,8 +13,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
     private MatchController _matchController;
     private RoundController _roundController;
     private MatchCharacterManager _characterManager;
-    private BombMode _bombMode;
-    private BombNetwork _bombNetwork;
+    private IRoomModeIntegration _modeIntegration;
     private CharacterInventoryNetwork _inventoryNetwork;
     private MatchEconomyNetwork _matchEconomyNetwork;
     private CombatNetwork _combatNetwork;
@@ -34,8 +33,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
         MatchController matchController,
         RoundController roundController,
         MatchCharacterManager characterManager,
-        BombMode bombMode,
-        BombNetwork bombNetwork,
+        IRoomModeIntegration modeIntegration,
         CharacterInventoryNetwork inventoryNetwork,
         MatchEconomyNetwork matchEconomyNetwork,
         CombatNetwork combatNetwork,
@@ -51,8 +49,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
         _matchController = matchController;
         _roundController = roundController;
         _characterManager = characterManager;
-        _bombMode = bombMode;
-        _bombNetwork = bombNetwork;
+        _modeIntegration = modeIntegration;
         _inventoryNetwork = inventoryNetwork;
         _matchEconomyNetwork = matchEconomyNetwork;
         _combatNetwork = combatNetwork;
@@ -94,7 +91,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
         _matchController = null!;
         _roundController = null!;
         _characterManager = null!;
-        _bombNetwork = null!;
+        _modeIntegration = null!;
         _inventoryNetwork = null!;
         _matchEconomyNetwork = null!;
         _combatNetwork = null!;
@@ -111,7 +108,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
         if (_networkConnection.IsServer && _roomLobby.IsMatchActive)
         {
             _roundController.BroadcastCurrentPhase();
-            _bombNetwork.BroadcastCurrentSnapshot();
+            _modeIntegration.BroadcastCurrentSnapshot();
             _inventoryNetwork.BroadcastCurrentMatchEpoch();
         }
     }
@@ -139,12 +136,6 @@ public sealed class RoomMatchIntegrationController : IDisposable
             return;
         }
 
-        if (!_bombMode.ValidateMapSites(out string mapValidationError))
-        {
-            FailMatchStart($"Cannot start Bomb Mode: {mapValidationError}");
-            return;
-        }
-
         List<MatchPlayerSeed> seeds = new();
         foreach (RoomParticipant participant in participants)
         {
@@ -165,15 +156,22 @@ public sealed class RoomMatchIntegrationController : IDisposable
             return;
         }
 
-        BombModeRuleset bombModeRuleset = BombModeRuleset.CreatePreset(
-            mapId: "test_arena",
-            startingAttackerTeamId: _matchController.StartingAttackerTeamId,
-            roomRoundTimeSeconds: Math.Max(1, _roomLobby.RoundTimeSeconds),
-            prepareDurationSeconds: _roundController.PrepareDurationSeconds,
-            resultDurationSeconds: _roundController.ResultDurationSeconds);
-
-        if (!_matchController.PrepareMatchStart(bombModeRuleset.MatchRules))
+        if (!_modeIntegration.TryPrepareMatch(
+            new RoomModeSetupContext(
+                mapId: "test_arena",
+                roundTimeSeconds: Math.Max(1, _roomLobby.RoundTimeSeconds),
+                prepareDurationSeconds: _roundController.PrepareDurationSeconds,
+                resultDurationSeconds: _roundController.ResultDurationSeconds),
+            out MatchRuleset matchRuleset,
+            out string modeSetupError))
         {
+            FailMatchStart($"Cannot prepare the selected Mode: {modeSetupError}");
+            return;
+        }
+
+        if (!_matchController.PrepareMatchStart(matchRuleset))
+        {
+            _modeIntegration.AbortMatchSetup();
             GD.PushError("[Match][Host] A MatchRuntime or MatchRoster is already active during Match start.");
             _roomLobby.CompleteMatchStart(false);
             return;
@@ -189,6 +187,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
         {
             GD.PushError($"[Match][Host] Cannot initialize authoritative Player visibility: {visibilityInitError}");
             _localVisionAdapter.ClearObserver();
+            _modeIntegration.AbortMatchSetup();
             _matchController.ResetSession();
             _roomLobby.CompleteMatchStart(false);
             return;
@@ -198,6 +197,7 @@ public sealed class RoomMatchIntegrationController : IDisposable
         {
             _hostPlayerVisibility.Clear();
             _characterManager.ReleaseAllCharacters();
+            _modeIntegration.AbortMatchSetup();
             _matchController.ResetSession();
             _roomLobby.CompleteMatchStart(false);
             return;
@@ -207,23 +207,36 @@ public sealed class RoomMatchIntegrationController : IDisposable
         {
             _hostPlayerVisibility.Clear();
             _characterManager.ReleaseAllCharacters();
+            _modeIntegration.AbortMatchSetup();
             _matchController.ResetSession();
             _roomLobby.CompleteMatchStart(false);
             return;
         }
 
-        MatchTimingRules timing = bombModeRuleset.MatchRules.Timing;
+        MatchTimingRules timing = matchRuleset.Timing;
         _roundController.ConfigureMatchTiming(
             timing.PrepareDurationSeconds,
             timing.RoundDurationSeconds,
             timing.ResultDurationSeconds);
-        _bombMode.ConfigureMatchRules(bombModeRuleset);
+        if (!_modeIntegration.CommitMatchSetup(out string modeCommitError))
+        {
+            GD.PushError($"[Match][Host] Could not commit Mode setup: {modeCommitError}");
+            _hostPlayerVisibility.Clear();
+            _characterManager.ReleaseAllCharacters();
+            _localVisionAdapter.ClearObserver();
+            _modeIntegration.AbortMatchSetup();
+            _matchController.ResetSession();
+            _roomLobby.CompleteMatchStart(false);
+            return;
+        }
+
         _roomLobby.CompleteMatchStart(true);
     }
 
     private void FailMatchStart(string reason)
     {
         GD.PushError($"[Match][Host] Cannot start Match: {reason}");
+        _modeIntegration.AbortMatchSetup();
         _matchController.ResetSession();
         _roomLobby.CompleteMatchStart(false);
     }
@@ -245,8 +258,8 @@ public sealed class RoomMatchIntegrationController : IDisposable
             _hostPlayerVisibility.SetMatchActive(active);
         }
 
-        _bombNetwork.SetSessionActive(active);
-        _bombNetwork.SetMatchActive(active);
+        _modeIntegration.SetNetworkSessionActive(active);
+        _modeIntegration.SetNetworkMatchActive(active);
         _inventoryNetwork.SetMatchActive(active);
         _matchEconomyNetwork.SetMatchActive(active);
         _roundController.SetMatchActive(

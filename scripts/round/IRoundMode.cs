@@ -21,4 +21,10 @@ public interface IRoundMode
 
     /// <summary>Ends the current Mode Round and releases all Round-scoped state/projections.</summary>
     void EndRound();
+
+    /// <summary>
+    /// Notifies the Mode that a Match participant is unavailable. The Mode resolves actor-bound
+    /// input and consequences for its own Entities from its authoritative state.
+    /// </summary>
+    void NotifyParticipantUnavailable(int matchPlayerId);
 }

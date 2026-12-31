@@ -12,8 +12,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
     private MatchController _matchController;
     private RoundController _roundController;
     private MatchCharacterManager _characterManager;
-    private BombMode _bombMode;
-    private BombNetwork _bombNetwork;
+    private IRoomModeIntegration _modeIntegration;
     private MatchEconomyNetwork _matchEconomyNetwork;
     private CombatNetwork _combatNetwork;
     private HostPlayerVisibilityCoordinator _hostPlayerVisibility;
@@ -25,8 +24,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         MatchController matchController,
         RoundController roundController,
         MatchCharacterManager characterManager,
-        BombMode bombMode,
-        BombNetwork bombNetwork,
+        IRoomModeIntegration modeIntegration,
         MatchEconomyNetwork matchEconomyNetwork,
         CombatNetwork combatNetwork,
         HostPlayerVisibilityCoordinator hostPlayerVisibility)
@@ -36,8 +34,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         _matchController = matchController;
         _roundController = roundController;
         _characterManager = characterManager;
-        _bombMode = bombMode;
-        _bombNetwork = bombNetwork;
+        _modeIntegration = modeIntegration;
         _matchEconomyNetwork = matchEconomyNetwork;
         _combatNetwork = combatNetwork;
         _hostPlayerVisibility = hostPlayerVisibility;
@@ -63,7 +60,7 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         _matchController = null!;
         _roundController = null!;
         _characterManager = null!;
-        _bombNetwork = null!;
+        _modeIntegration = null!;
         _matchEconomyNetwork = null!;
         _hostPlayerVisibility = null!;
         _combatNetwork = null!;
@@ -80,17 +77,10 @@ public sealed class RoomPlayerIntegrationController : IDisposable
         _combatNetwork.ForgetPlayer(peerId);
         if (_matchController.TryGetMatchPlayerId(peerId, out int matchPlayerId))
         {
-            Vector2 lastPosition = Vector2.Zero;
-            if (_characterManager.TryGetCharacterByPeerId(peerId, out CharacterController? character)
-                && character is not null)
-            {
-                lastPosition = character.GlobalPosition;
-            }
-
-            _bombMode.NotifyParticipantUnavailable(matchPlayerId, lastPosition);
+            _modeIntegration.NotifyParticipantUnavailable(matchPlayerId);
         }
 
-        _bombNetwork.ForgetPeer(peerId);
+        _modeIntegration.ForgetPeer(peerId);
 
         // RoomLobby may synchronously complete a pending resume before returning.
         bool playerReserved = _roomLobby.RemovePeer(peerId);
@@ -156,13 +146,8 @@ public sealed class RoomPlayerIntegrationController : IDisposable
             return;
         }
 
-        if (_characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? character)
-            && character is not null)
-        {
-            _bombMode.NotifyParticipantUnavailable(matchPlayerId, character.GlobalPosition);
-        }
-
-        _bombNetwork.ForgetPeer(peerId);
+        _modeIntegration.NotifyParticipantUnavailable(matchPlayerId);
+        _modeIntegration.ForgetPeer(peerId);
         // Release before Round can synchronously resolve Combat and end the Match.
         _characterManager.ReleaseCharacterForMatchPlayer(matchPlayerId);
         _roundController.TryMarkEliminated(matchPlayerId);
