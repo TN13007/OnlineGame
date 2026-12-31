@@ -23,7 +23,8 @@
 - As-built subsystem ownership: [ARCHITECTURE-MAP](docs/ARCHITECTURE-MAP.md); Character actor boundaries and as-built responsibilities: [CHARACTER-ARCHITECTURE](docs/CHARACTER-ARCHITECTURE.md); proposed Player/Character flow contracts and Handler ownership: [PLAYER-CHARACTER-FLOW-CONTRACTS](docs/PLAYER-CHARACTER-FLOW-CONTRACTS.md); item data/runtime/world boundaries: [ITEM-ARCHITECTURE](docs/ITEM-ARCHITECTURE.md); carried-item membership, stacks and selection: [INVENTORY-ARCHITECTURE](docs/INVENTORY-ARCHITECTURE.md); Match identity, score and Economy: [MATCH-ARCHITECTURE](docs/MATCH-ARCHITECTURE.md); Room membership, reservation and Lobby projection: [ROOM-ARCHITECTURE](docs/ROOM-ARCHITECTURE.md); Mode objective logic, World objects and outcome integration: [MODE-ARCHITECTURE](docs/MODE-ARCHITECTURE.md); transport, RPC authority and replication: [NETWORK-ARCHITECTURE](docs/NETWORK-ARCHITECTURE.md).
 - Cross-system prerequisites, consumers and dependency types: [DEPENDENCY-MATRIX](docs/DEPENDENCY-MATRIX.md).
 - Open findings/history: [SESSION-LOG](docs/SESSION-LOG.md); [archive](docs/history/2026-12.md) chỉ đọc theo truy vấn.
-- Godot/C#, testing, commands: [GODOT-DEVELOPMENT](docs/GODOT-DEVELOPMENT.md), [GODOT-TESTING](docs/GODOT-TESTING.md), [VALIDATION](docs/VALIDATION.md).
+- C# class responsibilities, naming and feature-folder rules: [GODOT-DEVELOPMENT](docs/GODOT-DEVELOPMENT.md). Detailed design phase and required outputs: [WORKFLOW](docs/WORKFLOW.md#5-detailed-design-and-class-boundaries).
+- Godot-specific development, testing and commands: [GODOT-DEVELOPMENT](docs/GODOT-DEVELOPMENT.md), [GODOT-TESTING](docs/GODOT-TESTING.md), [VALIDATION](docs/VALIDATION.md).
 
 ## Ranh giới bắt buộc
 - Kiểm tra branch, worktree, remote và HEAD thực tế; không ghi đè work chưa xác nhận. Tạo branch từ latest `main`.
@@ -34,6 +35,8 @@
 - Không đánh dấu **Verified** nếu thiếu acceptance evidence. CI/build không thay manual playtest.
 
 ## Fast execution loop
+
+- Before adding, splitting or moving classes, apply the responsibility, ownership, encapsulation and naming rules in GODOT-DEVELOPMENT. Architectural tasks complete WORKFLOW Section 5 (Detailed Design) after analysis and before approval/implementation; Normal tasks use a proportionate design check only for affected class boundaries.
 - Phân loại task trước khi đọc sâu. Small không cần plan; Normal chỉ cần outcome, scope/non-goals, acceptance và test plan ngắn, đồng thời áp dụng các lens phân tích liên quan; Architectural phải chạy đầy đủ **System & Architecture Analysis** trong WORKFLOW, so sánh phương án và xin owner approval trước khi implement.
 - Đọc AGENTS một lần. Lấy các file nguồn/test/domain doc có liên quan theo nhóm; chỉ đọc đoạn cần thiết và không tải lại tài liệu/history nếu chưa có thay đổi làm thông tin cũ.
 - Xác minh latest `main`, branch và PR liên quan trong một lượt preflight trước khi sửa. Chỉ kiểm tra lại khi có commit/PR mới hoặc baseline có thể đã thay đổi.
