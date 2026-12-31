@@ -40,7 +40,7 @@ public partial class ShopViewController : Control
         RefreshView();
     }
 
-    public void Dispose()
+    public void Unsubscribe()
     {
         if (_shopNetwork is not null)
         {

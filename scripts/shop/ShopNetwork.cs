@@ -90,7 +90,7 @@ public partial class ShopNetwork : Node
         return true;
     }
 
-    public void Dispose()
+    public void Unsubscribe()
     {
         if (_roundController is not null)
         {

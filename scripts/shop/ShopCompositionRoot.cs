@@ -25,8 +25,8 @@ public partial class ShopCompositionRoot : Control
 
     public override void _ExitTree()
     {
-        _shopView?.Dispose();
-        _shopNetwork?.Dispose();
+        _shopView?.Unsubscribe();
+        _shopNetwork?.Unsubscribe();
     }
 
     private void InitializeComposition()

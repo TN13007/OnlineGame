@@ -71,12 +71,12 @@ public sealed class ShopPurchaseCoordinator
         character = null;
         if (!_networkConnection.IsConnectionEstablished
             || !_networkConnection.HasPeer
-            || !Multiplayer.HasMultiplayerPeer())
+            || !_networkConnection.Multiplayer.HasMultiplayerPeer())
         {
             return false;
         }
 
-        int localPeerId = Multiplayer.GetUniqueId();
+        int localPeerId = _networkConnection.Multiplayer.GetUniqueId();
         return _characterManager.TryGetCharacterByPeerId(localPeerId, out character)
             && character is not null
             && GodotObject.IsInstanceValid(character)
@@ -449,24 +449,28 @@ public sealed class ShopPurchaseCoordinator
 
         if (!_networkConnection.IsConnectionEstablished
             || !_networkConnection.HasPeer
-            || !Multiplayer.HasMultiplayerPeer()
+            || !_networkConnection.Multiplayer.HasMultiplayerPeer()
             || !_matchController.HasRoster
             || _matchController.IsComplete
             || _matchController.Runtime is null
             || !TryResolveMatchPlayerId(senderPeerId, out matchPlayerId)
-            || !_characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out character)
-            || character is null
-            || !GodotObject.IsInstanceValid(character)
-            || !character.IsOwnedAndConnectedBy(senderPeerId)
-            || !character.IsAlive)
+            || !_characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? resolvedCharacter)
+            || resolvedCharacter is null
+            || !GodotObject.IsInstanceValid(resolvedCharacter))
         {
             return false;
         }
 
+        CharacterController activeCharacter = resolvedCharacter;
+        if (!activeCharacter.IsOwnedAndConnectedBy(senderPeerId) || !activeCharacter.IsAlive)
+        {
+            return false;
+        }
+
+        character = activeCharacter;
         failure = ShopPurchaseFailure.None;
         return true;
     }
-
     private bool IsPrepareWindowOpen()
     {
         return _roundController.CurrentPhase == GameState.RoundPhase.Prepare
