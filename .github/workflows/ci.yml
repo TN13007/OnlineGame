@@ -49,7 +49,6 @@ jobs:
           fi
 
       - name: Set up .NET SDK
-        if: ${{ steps.select.outputs.mode != 'quick' }}
         uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -62,12 +61,14 @@ jobs:
           use-dotnet: true
           include-templates: false
 
-      - name: Verify toolchain
-        if: ${{ steps.select.outputs.mode != 'quick' }}
+      - name: Verify .NET toolchain
         run: |
           python --version
           dotnet --version
-          godot --version
+
+      - name: Verify Godot toolchain
+        if: ${{ steps.select.outputs.mode != 'quick' }}
+        run: godot --version
 
       - name: Install virtual display and software OpenGL
         if: ${{ steps.select.outputs.mode == 'full' }}

@@ -31,6 +31,7 @@ class TestRunnerPlanTests(unittest.TestCase):
             [
                 "Validate repository conventions and references",
                 "Test repository validators",
+                "Run engine-free Bomb domain tests",
             ],
         )
 
@@ -58,6 +59,7 @@ class TestRunnerPlanTests(unittest.TestCase):
         expected = [
             "Validate repository conventions and references",
             "Test repository validators",
+            "Run engine-free Bomb domain tests",
             "Import project resources",
             "Build C# project",
             "Generate Godot C# solution",

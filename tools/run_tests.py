@@ -94,6 +94,11 @@ def build_steps(
     steps = [
         Step("Validate repository conventions and references", (sys.executable, "tools/validate_project.py"), 60),
         Step("Test repository validators", (sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"), 60),
+        Step(
+            "Run engine-free Bomb domain tests",
+            (dotnet, "test", "tests/unit/BombDomain.Tests.csproj", "--configuration", "Release", "--verbosity", "minimal"),
+            120,
+        ),
     ]
     if mode == "quick":
         return steps
@@ -174,7 +179,7 @@ def main() -> int:
     if not args.dry_run and args.mode != "quick" and godot is None:
         print(f"Godot executable not found: {args.godot}", file=sys.stderr)
         return 2
-    if not args.dry_run and args.mode != "quick" and dotnet is None:
+    if not args.dry_run and dotnet is None:
         print(f".NET executable not found: {args.dotnet}", file=sys.stderr)
         return 2
     if not args.dry_run and args.mode == "full" and platform.system() == "Linux" and shutil.which("xvfb-run") is None:
