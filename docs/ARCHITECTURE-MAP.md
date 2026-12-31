@@ -36,7 +36,7 @@ This is **not ECS**. Character is a `CharacterBody2D` composed from child Nodes 
 | Score, played-round count, role assignment and physical side rotation | `MatchRuntime` | Main reads results and asks Room to end the Match when the target score is reached |
 | Match-scoped wallets, personal reward accumulation, Team loss streaks and settlement records | `MatchEconomyRuntime`, owned by `MatchController` | Main supplies Host-confirmed action facts and settles only after MatchController accepts a RoundResult |
 | Owner-only wallet projection and local balance cache | `MatchEconomyNetwork` | Host sends the current balance only to the owning Player's current PeerId; no shared Room/Player snapshot carries wallet data |
-| Round phase/timer and MatchPlayerId-keyed elimination | `RoundController` / `RoundParticipantState` | Main asks for Character reset/release; Bomb mode can own ordered outcome calculation during an active Bomb Match |
+| Round phase, shared Combat clock, MatchPlayerId-keyed elimination and sequential result commitment | `RoundController` / `RoundParticipantState` | Main requests Character reset/release; Round owns and advances the active Mode runtime and consumes its Entity events |
 | Character creation, registration, indexes, reset and release | `MatchCharacterManager` | `RoomMatchIntegrationController` requests Match start/end operations and `RoomPlayerIntegrationController` handles reconnect/Forfeit Character operations; other systems resolve Players through its Character indexes. On replicated OwnerPeerId rebind, it updates the PeerId index before emitting `CharacterChanged` so consumers can refresh against the new registry. |
 | Character HP/alive invariant | `CharacterState` | `CharacterHealthService` coordinates health use cases and projects through `CharacterHealth`; `CharacterRuntime` observes depletion to stop movement |
 | Character movement command buffering and stale-input timeout | `CharacterRuntime` | `CharacterSimulationAdapter` ticks it; `CharacterMovement` implements `ICharacterMotor` |
@@ -49,9 +49,10 @@ This is **not ECS**. Character is a `CharacterBody2D` composed from child Nodes 
 | Firearm runtime cooldown, spread RNG, raycast and hit resolution | Selected `HitscanWeapon` instance | Reads its `FirearmDefinition`; it does not own Inventory membership or selection |
 | Melee cooldown, ShapeCast2D sweep and hit resolution | Selected `MeleeWeaponRuntime` instance | Reads its `MeleeWeaponDefinition`; nearest collision blocks anything behind it; Host submits damage through `IDamageable` |
 | Player-local pending melee correlation | `CharacterMeleeActions` | Resolves the selected `IMeleeAction`; does not own Inventory membership or network sender validation |
-| Bomb carrier/objective state and transitions | `BombObjectiveRuntime` / `BombObjectiveState` | BombModeController supplies trusted actor/map facts; Inventory mirrors carrier membership only |
-| Host-accepted Interact held timestamps | `BombInteractionInputBuffer` (lifetime controlled by `BombModeController`) | Stores a per-MatchPlayerId timestamp only; controller removes, expires and clears it on the owning lifecycle |
-| Bomb-specific ordered Round result and objective/clock priority | `BombRoundRuntime` / `BombRoundOutcomeEvaluator` | BombModeController passes team-continuation facts and commits the returned RoundResult to RoundController |
+| Bomb state, carrier and plant/defuse/fuse clocks | `BombEntity` / `BombEntityState` | BombMode submits accepted actor/world facts; entity emits committed transitions to its owning Round |
+| Bomb-specific eligibility and world/Inventory projection | `BombMode` (child runtime of `RoundController`) | Reads Host Match/Character/map/input facts; submits small commands to BombEntity; mirrors carrier state into Inventory and presentation |
+| Bomb Round outcome policy and shared Combat clock | `RoundController` / `BombRoundOutcomeEvaluator` | Round subscribes directly to BombEntity events, checks team viability and its own clock, then commits one RoundResult |
+| Host-accepted Interact held timestamps | `BombInteractionInputBuffer` (lifetime controlled by `BombMode`) | Stores per-MatchPlayerId timestamps only; BombMode validates requests and clears/expires the buffer on its lifecycle |
 
 | Map collision geometry and Vision profile | Map scene / `VisionMapSettings` / `VisionProfile` | VisionOccluderSource reads existing colliders; it does not own a parallel collision database |
 | Local viewport visibility frame and drawing | `LocalVisionAdapter`, `VisionController`, `VisibilityRenderer` | Main supplies the active camera observer |
@@ -65,7 +66,7 @@ This is **not ECS**. Character is a `CharacterBody2D` composed from child Nodes 
 - **RoomMatchIntegrationController** bridges Room Match start/end/active lifecycle and Room resynchronization to Match, Character, Round, Bomb, Vision and feature-network owners.
 - **RoomSpectatorIntegrationController** owns Room-driven spectator target selection, eligibility checks, camera activation and Host visibility target updates. Main retains the stable RPC endpoint wrapper and composes this controller.
 - **CharacterController** is the Character scene composition root and actor facade. It wires Player domain/application objects to input, simulation, physics, health, presentation, camera and Inventory child nodes. It does not own Match identity or Character lifetime.
-- **BombModeController** is a Host-side adapter/coordinator. It reads Player/Match/Round/map facts, owns snapshot cadence and the lifecycle of `BombInteractionInputBuffer`, drives BombObjectiveRuntime/BombRoundRuntime, and projects snapshots into the world object and Character Inventory. The buffer owns only accepted held timestamps keyed by MatchPlayerId; authorization remains in BombNetwork/BombModeController. Its size alone is not evidence that another coordinator is needed.
+- **RoundController** owns the `BombMode` child runtime, Round phase/clock/outcome and the direct subscription to the active `BombEntity` events. **BombMode** resolves trusted Host Match/Character/map/input facts, advances the Entity and projects it to the world object and Character Inventory. The Entity owns only its objective state and plant/defuse/fuse clocks. BombNetwork routes validated input through RoundController.
 
 RoomLobbyView, RoomLobbyNetwork and the integration controllers are plain C# helpers; they do not need independent Godot scene nodes or a generic event bus. The four Room groups (UI, Network, Logic, Integration) are responsibility boundaries, not a mandatory four-class template.
 
@@ -169,11 +170,12 @@ MatchCharacterManager (Character lifetime and indexes)
 
 ### Bomb pickup, drop, plant and defuse
 
-1. BombWorldObject reports a generic physics-body pickup candidate; it does not resolve Player identity or role.
-2. BombModeController resolves the body to the registered Match Player and creates trusted BombActorSnapshot facts.
-3. BombObjectiveRuntime validates role/life/connection and owns the canonical carrier/objective transition.
-4. Bomb snapshot transport goes through BombNetwork; BombModeController projects the authoritative carrier into CharacterInventory as a virtual Bomb entry. Inventory cannot grant carrier ownership.
-5. Drop requires the Bomb Inventory entry selected, but E plant/defuse progress is independent of selected item. BombRoundRuntime owns the ordering between viability, interaction completion, round clock and fuse; Match scoring stays outside Bomb mode.
+1. BombWorldObject reports a raw physics-body pickup candidate; it does not resolve Player identity or role.
+2. The Round-owned BombMode resolves the candidate to the registered Match Character and validates role, life/connection, forfeiture and Inventory capacity.
+3. BombMode sends a small pickup command to BombEntity. The Entity changes state and emits `BombPickedUp`; RoundController is subscribed directly to the Entity.
+4. During Combat, RoundController advances BombMode. Mode checks plant/defuse eligibility from Host Character and map facts; BombEntity owns the interaction/fuse clocks and emits completed/cancelled transitions.
+5. RoundController owns outcome ordering and the shared Combat clock. It turns Bomb terminal events/team viability/timeout into one RoundResult and commits it itself.
+6. BombMode projects Entity state to BombWorldObject and CharacterInventory. Inventory mirrors carrier membership only and cannot grant Bomb ownership. BombNetwork routes validated intent/snapshots through RoundController.
 
 ### Vision and visibility
 
