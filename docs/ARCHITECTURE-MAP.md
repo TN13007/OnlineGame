@@ -111,14 +111,15 @@ Main (composition root)
 │   ├── MatchRuntime + MatchRoster
 │   └── MatchEconomyRuntime
 ├── RoundController
-│   └── GameState + RoundParticipantState + RoundTimer + ArenaState
+│   ├── GameState + RoundParticipantState + RoundTimer + ArenaState
+│   └── BombMode
+│       └── BombEntity (active Combat Round)
 ├── MatchCharacterManager
 ├── CombatNetwork
 ├── CharacterMovementNetwork
 ├── CharacterInventoryNetwork
 ├── MatchEconomyNetwork
 ├── BombNetwork
-├── BombModeController
 └── LocalVisionAdapter + HostPlayerVisibilityCoordinator
 ```
 
@@ -157,7 +158,7 @@ MatchCharacterManager (Character lifetime and indexes)
 2. RoomMatchIntegrationController creates an uncommitted MatchRoster candidate, validates map-owned Bomb/Vision settings, and asks MatchCharacterManager to create all Characters.
 3. The controller commits the candidate roster only after Character creation succeeds; failure releases the partial Character set and resets Match state.
 4. RoundController activates with the committed roster. Prepare/Combat/Result phase and Round-scoped elimination remain Round-owned.
-5. In Bomb mode, RoomMatchIntegrationController activates externally owned Combat resolution. BombModeController advances BombRoundRuntime and commits its ordered RoundResult into RoundController. MatchRuntime then scores the result.
+5. RoundController owns the child BombMode, creates/advances its BombEntity and resolves Bomb events with the Round-owned outcome policy and Combat clock. It commits one RoundResult; MatchRuntime then scores the result.
 6. Match completion is requested through RoomLobby. RoomMatchIntegrationController asks MatchCharacterManager to release all Characters, ends Match state and completes Room lifecycle. Session teardown resets each owner and closes NetworkConnection separately.
 
 ### Player input, movement, Inventory and combat
@@ -190,9 +191,9 @@ MatchCharacterManager (Character lifetime and indexes)
 - Room owns admission, ResumeToken and reservation deadline. Match owns stable MatchPlayerId, PeerId rebinding and permanent Forfeit. Round owns per-Round elimination. Do not substitute PeerId for MatchPlayerId in persistent Match/Round state.
 - MatchCharacterManager is the sole owner allowed to instantiate, register, reset, release or queue-free gameplay Characters. CharacterController owns the actor facade and child composition, not the Character lifetime.
 - CharacterState owns HP/alive rules. Connection status and life status remain independent.
-- BombObjectiveRuntime is the only owner of objective carrier/phase/progress. CharacterInventory reflects carried membership; it cannot independently acquire/drop the objective.
+- BombEntity is the only owner of objective carrier/phase/progress and its plant/defuse/fuse clocks. RoundController owns the Mode lifecycle and Round outcome; CharacterInventory reflects carried membership and cannot independently acquire/drop the objective.
 - Host validates every gameplay-changing remote intent before it reaches authoritative state. Clients send intent, not claimed damage, weapon identity, Bomb carrier identity or Round results.
-- In Bomb mode, BombRoundRuntime owns ordered outcome resolution; RoundController owns phase and accepts one sequential RoundResult. Do not run both independent Combat timeout/elimination resolvers at once.
+- In Bomb mode, RoundController owns the ordered outcome resolution and shared Combat clock. BombEntity emits terminal events; BombRoundOutcomeEvaluator is a Round-owned policy helper. Do not create a second Combat clock/outcome runtime under the Mode.
 - Every subscription, timer, ENet peer, Character and per-peer registry entry must have one clear lifecycle owner and an idempotent cleanup path.
 
 ## 6. Refactor hotspots and next seam
@@ -204,7 +205,7 @@ These are complexity indicators, not automatic extraction requests:
 | RoomLobby | Host request/validation workflows, pending reconnect handoff and snapshot coordination remain in the facade; UI and outgoing Network work are separated | Is any remaining workflow a distinct lifecycle/change reason, or is the facade now an acceptable Room coordinator? |
 | Main | Composition, unrelated Player routing, session lifecycle, HUD/menu and Vision wiring remain | Which remaining workflow has an independently verifiable owner, rather than just a long handler? |
 | Room integration | Three explicit controllers bridge Player reconnect/Forfeit, Match lifecycle and Spectator camera/visibility | Keep their contracts narrow; do not merge them into a generic GameSession/EventBus or split them further without new evidence |
-| BombModeController | Host adapter, map/actor fact collection, objective/runtime tick and snapshot projection; `BombInteractionInputBuffer` owns held timestamps | Keep remaining integration cohesive; do not add another coordinator or split the adapter by line count. |
+| BombMode / BombEntity | RoundController owns Mode lifecycle and receives Entity events; Mode validates Host facts and projects state; Entity owns objective state and clocks | Preserve the boundary: Round→Mode→Entity, with Entity signals upward; do not reintroduce a sibling coordinator. |
 | HostPlayerVisibilityCoordinator | Per-recipient visibility calculation and replication presentation | Profile only after realistic 2v2/four-player evidence; do not optimize from line count. |
 
 The current Room refactor preserves:
@@ -235,6 +236,6 @@ Keep these acceptance gaps open in their relevant Issues. CI/build is not manual
 - `MatchEconomyRuntime` owns balances, pending personal rewards, Team loss streaks and settled Round identities. It does not own Match score, Round phase, Combat, Bomb, Inventory or UI.
 - `RoundController.GetPayoutEligibleMatchPlayerIds()` supplies the active Round's non-Forfeited participant identities. Economy does not blindly pay the full MatchRoster. A valid disconnected reservation remains a participant; terminal Forfeit removes payout eligibility.
 - `CombatNetwork` resolves the authenticated shooter to MatchPlayerId on the Host and passes that identity into the selected authoritative item. `HitscanWeapon` supplies its actual `FirearmDefinition.ItemId` in `DamageInfo`. `CharacterController` forwards lethal damage context before elimination; `MatchCharacterManager` maps the victim back to MatchPlayerId and Main records the reward against the active Round.
-- `BombObjectiveRuntime` captures the successful Plant/Defuse actor before clearing carrier/interactor state. `BombModeController` forwards that action identity; Main records the approved reward against the active Round.
+- `BombEntity` emits the successful Plant/Defuse event with its actor MatchPlayerId before clearing transient carrier/interactor state. RoundController forwards that trusted action fact to Main for the approved Economy reward.
 - Main calls `MatchController.RecordRoundResult(result)` first. Only an accepted result is passed with the RoundController participant list to Economy settlement. Duplicate result/action events and events after the active Round are rejected.
 - `MatchEconomyNetwork` is a separate scene-level network adapter. It uses reliable Authority RPCs and `RpcId` to send each balance only to the owning current PeerId. Wallets are never placed in RoomSnapshot, Player MultiplayerSynchronizer state or a broadcast economy snapshot. A Match epoch rejects stale balance updates; reconnect republishes the same MatchPlayer wallet after PeerId rebinding.
