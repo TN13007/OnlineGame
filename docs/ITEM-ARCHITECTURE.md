@@ -91,9 +91,9 @@ A carried entry and a world object are different things:
 The starting Pistol and permanent Dagger runtime Nodes are children of `Player/Inventory/ItemRuntimes`; other authored firearm wrapper scenes remain available as content/test templates and are not free-issued. The generic `TryAddInstance` operation changes Inventory membership only; it does not instantiate, reparent or free a runtime Node. Shop and pickup/drop features must own those transitions.
 
 The Objective Bomb remains specialized:
-- `RoundController` owns the child `BombMode` lifecycle, shared Combat clock, Entity event subscription and Round outcome;
-- `BombMode` validates Match/Character/map/input eligibility and submits minimal commands to the Entity;
-- `BombEntity` owns objective phase, carrier MatchPlayerId, position and plant/defuse/fuse clocks, then emits committed transition events to Round;
+- `RoundController` owns the generic IRoundMode lifecycle and sequential RoundResult commit;
+- `BombMode` implements IRoundMode, owns Bomb-specific eligibility, Combat clock/outcome and validates Match/Character/map/input facts;
+- `BombEntity` owns objective phase, carrier MatchPlayerId, position and plant/defuse/fuse clocks, then emits committed transition events to BombMode;
 - `BombWorldObject` renders/interacts with the Host snapshot;
 - the Inventory Bomb entry is only a projection of Entity carrier state.
 
