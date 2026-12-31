@@ -41,7 +41,7 @@ public partial class BombMode : Node, IRoundMode
     public event Action<BombEntityEvent, int>? ActionCompleted;
     public event Action<RoundResult>? RoundResultReady;
 
-    public int CurrentRoundIndex => _roundIndex;
+    public int CurrentRoundIndex => Math.Max(1, _roundIndex);
     public bool IsBombPlanted => _entity?.IsPlanted ?? false;
 
     public bool Initialize(
@@ -635,6 +635,20 @@ public partial class BombMode : Node, IRoundMode
         if (!_matchActive || !IsServer())
         {
             return;
+        }
+
+        if (entityEvent is BombEntityEvent.BombPlanted or BombEntityEvent.BombDefused)
+        {
+            ActionCompleted?.Invoke(entityEvent, actorMatchPlayerId);
+        }
+
+        if (entityEvent == BombEntityEvent.BombDefused)
+        {
+            _pendingTerminalEvent = BombRoundTerminalEvent.BombDefused;
+        }
+        else if (entityEvent == BombEntityEvent.BombExploded)
+        {
+            _pendingTerminalEvent = BombRoundTerminalEvent.BombExploded;
         }
 
         PublishSnapshot();
