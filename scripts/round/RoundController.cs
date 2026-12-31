@@ -67,11 +67,6 @@ public partial class RoundController : Node
             throw new InvalidOperationException("RoundController has no child BombMode runtime.");
         }
 
-        if (_bombMode.SnapshotReady is not null)
-        {
-            // The event is subscribed once by RoundController; reinitialization is not supported.
-        }
-
         _bombMode.SnapshotReady += OnBombModeSnapshotReady;
         return _bombMode.Initialize(
             matchController,
