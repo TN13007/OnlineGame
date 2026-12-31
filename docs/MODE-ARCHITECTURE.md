@@ -219,6 +219,28 @@ Plant/defuse success is emitted with the actor MatchPlayerId captured before obj
 | Bomb network acceptance is narrower than deterministic/runtime coverage | Unit assertions cover objective, round ordering and world scene behavior; NETWORKING.md records no dedicated two-process Bomb input journey | RPC/reconnect/snapshot race coverage is not established as fully as Match/Economy | Add process-level Bomb tests with the concrete feature/network work; do not label mode fully verified from pure runtime tests alone |
 
 
+### Conditional `BombModeController` split review (2026-12-31)
+
+**Decision: keep `BombModeController` as one Host integration adapter. No class extraction is justified by the current ownership and lifecycle boundaries.** This review used `main` at `ac17f16364b19117896b8bbc7e242f604d5ab86f`; the controller was 702 lines at that commit. Line count alone is not a responsibility boundary.
+
+The controller coordinates one cohesive Bomb Host workflow: it receives Match/Round/Character and map references; creates and resets the per-Round objective/runtime; converts registered Character and Arena facts into `BombActorSnapshot`; advances `BombRoundRuntime`; submits its `RoundResult` to `RoundController`; and projects objective snapshots to the world object and Character Inventory. Its fields (`_objective`, `_roundRuntime`, frozen mode rules, snapshot timing/round flags and the input buffer lifetime) belong to that same Mode/Match/Round lifecycle.
+
+The apparent sub-responsibilities already have clearer owners:
+
+- `BombObjectiveRuntime` owns canonical objective state and transitions; `BombRoundRuntime` owns Bomb-specific Round ordering and its clock.
+- `BombInteractionInputBuffer` owns only Host-accepted held timestamps keyed by MatchPlayerId. It has no Godot, clock, authorization or objective dependency and is already independently tested.
+- `BombNetwork` owns RPC sender/epoch/Round validation, packet rate limiting and snapshot transport.
+- `BombWorldObject` owns Area2D overlap candidates and world presentation; `BombSiteArea` exposes map geometry; `CharacterInventory` owns the shared slots. The Bomb entry is only a projection of objective ownership.
+- `Main` composes the dependencies, routes phase/participant lifecycle and subscribes to the controller's completion/snapshot events; it does not reach through the controller's internals.
+
+Extraction candidates were considered and rejected for this scope. Actor snapshot construction/selection depends on the live MatchCharacterManager, Character and map physics facts and is consumed only by this Host tick; it has no separate state/lifetime or second consumer. Snapshot-to-world/Inventory projection is a stateless integration step using existing owner APIs. Map-site validation is a one-time check of authored scene references. Moving any of these into another type would relocate orchestration without creating an independently owned capability or a stronger test seam.
+
+One behavior should remain explicit if this code changes: `SelectInteractingActor` keeps a still-valid active Defuser, otherwise picks the eligible Defender in MatchPlayerId order. That deterministic arbitration currently belongs to the Host adapter input-selection step; do not change it as part of a structural extraction. Add focused coverage before changing the selection policy.
+
+**Verification boundary:** `BombGameplayAssertions` covers the pure objective/Round runtimes, input buffer and local Bomb site/world overlap behavior. `NetworkSessionLifecycleTest` also checks map validation and snapshot-driven Bomb Inventory projection. The current tests do not exercise the complete Host `BombModeController` physics workflow (actor snapshot building through Round result commit) or a separate-process Bomb pickup/drop/plant/defuse RPC journey. These remain verification/acceptance gaps, not reasons to split the adapter. Any future boundary change should first add focused controller-level integration coverage; full two-process Bomb acceptance remains separate.
+
+**Outcome:** review complete; no gameplay code, public contract, result ordering or selected-item behavior changed. Keep the adapter cohesive unless a future requirement creates an independently owned state/lifecycle or a real second consumer.
+
 These are architectural boundaries and evidence limits, not claims that the existing Bomb plant/defuse rules are broken.
 
 ## 11. Verification evidence and limits
