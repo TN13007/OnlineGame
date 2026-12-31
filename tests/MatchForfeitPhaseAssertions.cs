@@ -122,6 +122,16 @@ public static class MatchForfeitPhaseAssertions
                     "RoundController resolved Combat itself or failed to start the attached IRoundMode.");
             }
 
+            fixture.Round._PhysicsProcess(0.25);
+            if (fixture.Mode.TickCount != 1
+                || fixture.Mode.LastTickContext.DeltaSeconds != 0.25
+                || fixture.Mode.LastTickContext.TeamACanContinue
+                || fixture.Mode.LastTickContext.TeamBCanContinue)
+            {
+                throw new InvalidOperationException(
+                    "RoundController did not forward the shared tick delta and current Team-continuation facts to IRoundMode.");
+            }
+
             fixture.Mode.ReportResult(
                 RoundResult.Draw(2, RoundOutcomeReason.BothTeamsCannotContinue));
             if (fixture.Round.CurrentPhase != GameState.RoundPhase.Combat
@@ -282,6 +292,8 @@ public partial class PassiveRoundMode : Node, IRoundMode
     public bool MatchIsActive { get; private set; }
     public bool HasBegunRound { get; private set; }
     public RoundModeStartContext LastStartContext { get; private set; }
+    public RoundModeTickContext LastTickContext { get; private set; }
+    public int TickCount { get; private set; }
 
     public void SetMatchActive(bool active)
     {
@@ -300,6 +312,8 @@ public partial class PassiveRoundMode : Node, IRoundMode
 
     public void Tick(RoundModeTickContext context)
     {
+        LastTickContext = context;
+        TickCount++;
     }
 
     public void EndRound()
