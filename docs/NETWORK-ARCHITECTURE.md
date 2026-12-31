@@ -20,7 +20,7 @@ The integrated code is feature-oriented: each owner has a nearby adapter for the
 | Shot request and shot-result effects | `CombatNetwork` | Validate request cadence/sequence/sender and return accepted/rejected effects | `HitscanWeapon`, Player damage contract and target Player |
 | Melee request and melee-result effects (PR #111 candidate) | `CombatNetwork` | Validate session, sender ownership, monotonic attack ID and request cadence; send attack ID/aim and return Host result | Player facade resolves selected InstanceId/origin atomically; `MeleeWeaponRuntime` owns sweep, reach, blocking and damage resolution |
 | Inventory selection request | `CharacterInventoryNetwork` | Validate sender/Match epoch and submit InstanceId selection | `CharacterInventory` |
-| Bomb interaction/drop request and Bomb snapshot | `BombNetwork` | Validate sender/epoch/Round, forward input and replicate Mode snapshot through RoundController | `RoundController` / child `BombMode` / `BombEntity` |
+| Bomb interaction/drop request and Bomb snapshot | `BombNetwork` | Validate sender/epoch/Bomb Round, forward accepted requests and apply/replicate BombModeSnapshot through BombMode | `BombMode` / `BombEntity` |
 | Private wallet balance | `MatchEconomyNetwork` | Send a reliable balance only to its current owner PeerId | `MatchEconomyRuntime` |
 | Round phase | `RoundController` | Authority RPC of the phase projection | `GameState` / `RoundController` |
 | Player spawn, selected replicated fields and recipient visibility | `MatchCharacterManager`, Player `MultiplayerSynchronizer`, `HostPlayerVisibilityCoordinator` | Spawn/despawn, replicate selected fields and filter visibility by recipient | MatchCharacterManager owns Character lifetime; Player/Match/Round own underlying facts |
