@@ -25,6 +25,7 @@ public partial class RoundController : Node
     public event Action<int>? RoundResolved;
     public event Action<RoundResult>? RoundResultCommitted;
     public event Action<BombEntityEvent, int>? BombActionCompleted;
+    public event Action<BombModeSnapshot>? BombSnapshotReady;
 
     private GameState? _gameState;
     private RoundPhase? _roundPhase;
@@ -53,6 +54,37 @@ public partial class RoundController : Node
 
     public double RemainingCombatSeconds =>
         _bombMode is not null ? _bombCombatRemainingSeconds : _roundTimer?.RemainingSeconds ?? 0.0;
+
+    public bool InitializeBombMode(
+        MatchController matchController,
+        MatchCharacterManager characterManager,
+        IEnumerable<BombSiteArea> bombSites,
+        Marker2D? bombSpawnPoint,
+        BombWorldObject worldObject)
+    {
+        if (_bombMode is null)
+        {
+            throw new InvalidOperationException("RoundController has no child BombMode runtime.");
+        }
+
+        if (_bombMode.SnapshotReady is not null)
+        {
+            // The event is subscribed once by RoundController; reinitialization is not supported.
+        }
+
+        _bombMode.SnapshotReady += OnBombModeSnapshotReady;
+        return _bombMode.Initialize(
+            matchController,
+            characterManager,
+            bombSites,
+            bombSpawnPoint,
+            worldObject);
+    }
+
+    private void OnBombModeSnapshotReady(BombModeSnapshot snapshot)
+    {
+        BombSnapshotReady?.Invoke(snapshot);
+    }
 
     public bool ValidateBombMapSites(out string error)
     {
@@ -129,6 +161,11 @@ public partial class RoundController : Node
 
     public override void _ExitTree()
     {
+        if (_bombMode is not null)
+        {
+            _bombMode.SnapshotReady -= OnBombModeSnapshotReady;
+        }
+
         EndBombRound();
         if (_roundPhase is not null)
         {
