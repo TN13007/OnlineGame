@@ -795,9 +795,9 @@ public partial class NetworkSessionLifecycleTest : Node
             || ruleset.Timing.PrepareDurationSeconds != 20
             || ruleset.Timing.RoundDurationSeconds != 120
             || ruleset.Timing.ResultDurationSeconds != 2
-            || bombModeRuleset.ObjectiveRules.PlantDurationSeconds != 3
-            || bombModeRuleset.ObjectiveRules.DefuseDurationSeconds != 5
-            || bombModeRuleset.ObjectiveRules.FuseDurationSeconds != 40
+            || bombModeRuleset.EntityRules.PlantDurationSeconds != 3
+            || bombModeRuleset.EntityRules.DefuseDurationSeconds != 5
+            || bombModeRuleset.EntityRules.FuseDurationSeconds != 40
             || !ruleset.Life.AllowRespawn
             || !ruleset.Life.AllowRevive
             || !ruleset.Abilities.IsEnabled("revive")
