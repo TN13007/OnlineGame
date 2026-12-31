@@ -7,8 +7,8 @@ Canonical end-to-end process for OnlineGame. Apply it in proportion to task risk
 | Level | Typical work | Required process |
 |---|---|---|
 | **Small** | Typo/link fix, one documentation paragraph, clearly local reversible change | Read AGENTS and the target. Make the minimal change and validate relevant links/conventions. No Issue, preview or unrelated project documents required. |
-| **Normal** | A scoped bug or feature inside an established domain and contract | Read the related Issue/PR, affected source/tests and relevant domain document. Check branch/worktree/baseline. State outcome, scope, plan and tests. Preview behavior changes before implementation. |
-| **Architectural** | Ownership/lifecycle, public contract, persisted data, network protocol, dependency, scene/resource contract or hard-to-reverse choice | Read this workflow, SYSTEM-LIFECYCLE, relevant ADR/domain docs and targeted historical evidence. Compare alternatives, preview risks and obtain owner approval before implementation. |
+| **Normal** | A scoped bug or feature inside an established domain and contract | Read the related Issue/PR and locate affected source/tests first. Open the relevant domain document only when ownership, invariants, lifecycle or contracts need clarification. Check branch/worktree/baseline. State outcome, scope, plan and tests. Preview behavior changes before implementation. |
+| **Architectural** | Ownership/lifecycle, public contract, persisted data, network protocol, dependency, scene/resource contract or hard-to-reverse choice | Read this workflow, the relevant sections of SYSTEM-LIFECYCLE, relevant ADR/domain docs and targeted historical evidence. Compare alternatives, preview risks and obtain owner approval before implementation. |
 
 Do not read README, PROJECT-STATUS, FEATURE-CATALOG or the full SESSION-LOG for every task. Retrieve them only when their canonical information is needed.
 
