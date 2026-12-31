@@ -26,11 +26,11 @@ These radii are authored on the CollisionShape2D resources in `bomb_world_object
 ## Runtime ownership and authority
 
 - `BombSiteArea` and `BombWorldObject` report raw physics overlaps only. They do not resolve Team, role, Player identity or objective transitions.
-- `BombWorldObject.PickupCandidateDetected` emits a raw Node2D overlap candidate. The Round-owned `BombMode` resolves it to a registered Match Character and validates the Host-side pickup conditions.
+- `BombWorldObject.PickupCandidateDetected` emits a raw Node2D overlap candidate. The selected `BombMode` resolves it to a registered Match Character and validates the Host-side pickup conditions.
 - `BombEntity` owns the canonical phase, carrier, position, plant/defuse progress and fuse clocks. It has no Character, Match, Round, Godot or Network dependency.
-- `RoundController` owns the child `BombMode`, advances it during Combat and subscribes directly to `BombEntity.EventEmitted`. It owns the shared Combat clock and commits the Bomb-specific Round result.
+- `RoundController` owns only the generic `IRoundMode` contract. It begins/ticks/ends the selected Mode and commits a valid `RoundResultReady`; BombMode advances BombEntity, owns Bomb's Combat time limit and resolves Bomb-specific outcomes.
 - `BombMode` validates role, alive/connected/forfeiture, Inventory capacity, site/range and held-Interact facts, then submits small commands to the Entity. It projects Entity state into BombWorldObject and CharacterInventory.
-- `BombNetwork` validates sender PeerId, Match epoch and Round index, then forwards accepted intent through RoundController. Clients never decide pickup, site occupancy, defuse range or winners.
+- `BombNetwork` validates sender PeerId, Match epoch and active Bomb Round index, then forwards accepted Bomb-specific intent to BombMode. Clients never decide pickup, site occupancy, defuse range or winners.
 - Client Bomb scenes are presentation-only. Host PickupArea monitors only while Dropped; Host DefuseArea monitors only while Planted/Defusing. Both are inactive on clients.
 
 ## Controls and gameplay
