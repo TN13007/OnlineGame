@@ -291,7 +291,7 @@ public partial class Main : Node2D
             _roomLobby.RoomChanged -= OnRoomChanged;
         }
 
-        if (_roundController is not null)
+        if (_bombMode is not null && _bombNetwork is not null)
         {
             _bombMode.SnapshotReady -= _bombNetwork.BroadcastSnapshot;
             _bombMode.ActionCompleted -= OnBombActionCompleted;
