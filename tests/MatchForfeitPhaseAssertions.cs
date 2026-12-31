@@ -3,7 +3,7 @@ using Godot;
 
 /// <summary>
 /// Focused regression assertions for the interaction between Match-scoped Forfeit and
-/// Round-scoped elimination. The Bomb mode's externally-owned outcome path is covered too.
+/// Round-scoped elimination. The generic Round-to-Mode result contract is covered too.
 /// </summary>
 public static class MatchForfeitPhaseAssertions
 {
@@ -22,13 +22,13 @@ public static class MatchForfeitPhaseAssertions
             AssertForfeitDuringPrepare(fixture);
             AssertForfeitDuringCombat(fixture);
             AssertForfeitDuringResult(fixture);
-            fixture.Dispose();
-            AssertModeOwnsRoundResolution(runner);
         }
         finally
         {
             fixture.Dispose();
         }
+
+        AssertModeOwnsRoundResolution(runner);
     }
 
     private static void AssertForfeitDuringPrepare(Fixture fixture)
@@ -99,33 +99,40 @@ public static class MatchForfeitPhaseAssertions
 
     private static void AssertModeOwnsRoundResolution(Node runner)
     {
-        using Fixture fixture = new(runner, attachMode: true);
-        fixture.StartMatch();
-        fixture.SetPhase(GameState.RoundPhase.Combat);
-        fixture.ForfeitAndEliminate(1);
-        fixture.ForfeitAndEliminate(2);
-
-        if (fixture.Round.CurrentPhase != GameState.RoundPhase.Combat
-            || fixture.Round.CanTeamContinue(0)
-            || fixture.Round.CanTeamContinue(1)
-            || fixture.CommittedResultCount != 0
-            || fixture.Mode is null
-            || !fixture.Mode.MatchIsActive
-            || !fixture.Mode.HasBegunRound)
+        Fixture fixture = new(runner, attachMode: true);
+        try
         {
-            throw new InvalidOperationException(
-                "RoundController resolved Combat itself or failed to start the attached IRoundMode.");
+            fixture.StartMatch();
+            fixture.SetPhase(GameState.RoundPhase.Combat);
+            fixture.ForfeitAndEliminate(1);
+            fixture.ForfeitAndEliminate(2);
+
+            if (fixture.Round.CurrentPhase != GameState.RoundPhase.Combat
+                || fixture.Round.CanTeamContinue(0)
+                || fixture.Round.CanTeamContinue(1)
+                || fixture.CommittedResultCount != 0
+                || fixture.Mode is null
+                || !fixture.Mode.MatchIsActive
+                || !fixture.Mode.HasBegunRound)
+            {
+                throw new InvalidOperationException(
+                    "RoundController resolved Combat itself or failed to start the attached IRoundMode.");
+            }
+
+            fixture.Mode.ReportResult(
+                RoundResult.Draw(1, RoundOutcomeReason.BothTeamsCannotContinue));
+
+            if (fixture.Round.CurrentPhase != GameState.RoundPhase.Result
+                || fixture.CommittedResultCount != 1
+                || fixture.LastResult is not { IsDraw: true })
+            {
+                throw new InvalidOperationException(
+                    "RoundController did not accept and commit the one sequential result emitted by IRoundMode.");
+            }
         }
-
-        fixture.Mode.ReportResult(
-            RoundResult.Draw(1, RoundOutcomeReason.BothTeamsCannotContinue));
-
-        if (fixture.Round.CurrentPhase != GameState.RoundPhase.Result
-            || fixture.CommittedResultCount != 1
-            || fixture.LastResult is not { IsDraw: true })
+        finally
         {
-            throw new InvalidOperationException(
-                "RoundController did not accept and commit the one sequential result emitted by IRoundMode.");
+            fixture.Dispose();
         }
     }
 
