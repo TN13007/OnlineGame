@@ -44,7 +44,19 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Check for a compatible preinstalled .NET SDK
+        id: preinstalled_dotnet
+        shell: bash
+        run: |
+          if command -v dotnet >/dev/null 2>&1 && dotnet --version >/dev/null 2>&1; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "Using preinstalled .NET SDK: $(dotnet --version)"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up .NET SDK
+        if: ${{ steps.preinstalled_dotnet.outputs.available != 'true' }}
         uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
