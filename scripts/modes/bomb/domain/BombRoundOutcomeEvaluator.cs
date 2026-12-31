@@ -8,8 +8,8 @@ public enum BombRoundTerminalEvent
 }
 
 /// <summary>
-/// Resolves Bomb-specific Round outcomes. RoundController owns when this policy is evaluated
-/// and commits the returned result; the Bomb entity never resolves a Round.
+/// Resolves Bomb-specific Round outcomes. BombMode owns when this policy is evaluated and emits
+/// the returned result through IRoundMode; RoundController alone commits the shared Round result.
 /// </summary>
 public sealed class BombRoundOutcomeEvaluator
 {
