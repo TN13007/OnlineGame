@@ -462,7 +462,7 @@ public partial class Main : Node2D
             return;
         }
 
-        _bombMode.NotifyParticipantUnavailable(matchPlayerId, character.GlobalPosition);
+        _roomModeIntegration.NotifyParticipantUnavailable(matchPlayerId);
         if (_roundController.TryMarkEliminated(matchPlayerId))
         {
             _roomLobby.RefreshEliminationPresentation();
