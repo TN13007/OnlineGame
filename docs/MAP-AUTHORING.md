@@ -21,15 +21,16 @@ Instance `res://scenes/modes/bomb/bomb_world_object.tscn` once under the arena r
 - PickupArea radius: **28 px**.
 - DefuseArea radius: **80 px**.
 
-These radii are authored on the CollisionShape2D resources in `bomb_world_object.tscn`, not exported properties on `BombModeController`. Change those scene resources when adjusting the shared defaults. Both Areas use collision mask 1 in the current Player setup.
+These radii are authored on the CollisionShape2D resources in `bomb_world_object.tscn`, not exported properties on `BombMode`. Change those scene resources when adjusting the shared defaults. Both Areas use collision mask 1 in the current Player setup.
 
 ## Runtime ownership and authority
 
 - `BombSiteArea` and `BombWorldObject` report raw physics overlaps only. They do not resolve Team, role, Player identity or objective transitions.
-- `BombWorldObject.PickupCandidateDetected` emits a generic Node2D body candidate. `BombModeController` resolves it through `MatchCharacterManager` and checks current Match/Round, role, alive/connected state and forfeiture before the Bomb domain accepts pickup.
-- `BombObjectiveRuntime` owns the canonical Bomb phase, carrier, position, plant/defuse progress and fuse. There is no second mutable Bomb state in the scene adapter.
-- `BombModeController` is the Host-side mode coordinator. It builds trusted actor facts from Match roster, Player state and Area overlaps, drives the Bomb/Round runtimes, and applies the snapshot to the world object.
-- `BombNetwork` validates sender PeerId, Match epoch and Round index. Clients send only input intent; they never decide pickup, site occupancy, defuse range or winners.
+- `BombWorldObject.PickupCandidateDetected` emits a raw Node2D overlap candidate. The Round-owned `BombMode` resolves it to a registered Match Character and validates the Host-side pickup conditions.
+- `BombEntity` owns the canonical phase, carrier, position, plant/defuse progress and fuse clocks. It has no Character, Match, Round, Godot or Network dependency.
+- `RoundController` owns the child `BombMode`, advances it during Combat and subscribes directly to `BombEntity.EventEmitted`. It owns the shared Combat clock and commits the Bomb-specific Round result.
+- `BombMode` validates role, alive/connected/forfeiture, Inventory capacity, site/range and held-Interact facts, then submits small commands to the Entity. It projects Entity state into BombWorldObject and CharacterInventory.
+- `BombNetwork` validates sender PeerId, Match epoch and Round index, then forwards accepted intent through RoundController. Clients never decide pickup, site occupancy, defuse range or winners.
 - Client Bomb scenes are presentation-only. Host PickupArea monitors only while Dropped; Host DefuseArea monitors only while Planted/Defusing. Both are inactive on clients.
 
 ## Controls and gameplay
@@ -43,7 +44,7 @@ These radii are authored on the CollisionShape2D resources in `bomb_world_object
 - A living, connected Defender inside DefuseArea holds E for **5 seconds** by default. Only one Defender can own progress at a time. Releasing E, leaving range, death or disconnect cancels and resets progress to zero; another Defender starts from zero.
 - After a successful plant, the **40-second** default fuse runs and the Round clock stops. Defuse wins if it completes on the same simulation step as the fuse deadline.
 
-The default unplanted Round clock is **100 seconds**, unless the Room supplies an override. Plant, defuse and fuse durations are configurable in `BombObjectiveRules`; defaults are not hard-coded into the transition algorithm. The Host clears a stale held-Interact state after `InteractionTimeoutSeconds` (default **0.35 seconds**) if client heartbeats stop arriving.
+The default unplanted Round clock is **100 seconds**, unless the Room supplies an override. Plant, defuse and fuse durations are configurable in `BombObjectiveRules`; defaults are not hard-coded into the transition algorithm. BombMode clears a stale held-Interact state after `InteractionTimeoutSeconds` (default **0.35 seconds**) if client heartbeats stop arriving.
 
 Weapon drop/throw, buy-economy implementation, final audio playback and visual polish are outside the current Bomb gameplay refactor.
 
