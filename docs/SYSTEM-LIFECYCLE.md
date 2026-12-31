@@ -109,7 +109,7 @@ This section records the integrated ownership boundaries. Main composes feature 
 | Room membership and reservation | `RoomLobby` via `RoomMembership` | Room participants, ResumeToken, PeerId membership and 30-second reservation | Room leave, reservation expiry or session reset; never touches CharacterController |
 | Room Lobby presentation | `RoomLobbyView`, owned by `RoomLobby` | Binds the existing controls, creates LobbySlot widgets, subscribes button/drag handlers and renders RoomLobbyViewState | `RoomLobby._ExitTree` detaches facade events; View.Dispose unsubscribes controls/slots |
 | Room Lobby network adapter | `RoomLobbyNetwork`, owned by `RoomLobby` | Holds the existing RoomLobby RPC Node reference, RoomReplication and outgoing RPC/session identity methods | No independent subscriptions/timers; released with RoomLobby. Inbound RPC endpoints remain on RoomLobby to preserve NodePath |
-| Room integration controllers | `Main` | Constructs controllers after dependencies exist; RoomPlayerIntegrationController receives peer-disconnect from Main and subscribes to Room resume/expiry events; Match/Spectator controllers subscribe to their own Room events | Main calls Dispose before owner teardown; controllers hold no canonical Room/Match/Character/Round state |
+| Room integration controllers | `Main` | Constructs controllers after dependencies exist and injects `IRoomModeIntegration`; Main creates `BombRoomIntegrationAdapter` from BombMode and BombNetwork | Main calls Dispose before owner teardown; controllers hold no canonical Room/Match/Character/Round/Mode state |
 | Match identity | `MatchController` / `MatchRoster` | Frozen Team/Slot, match-local MatchPlayerId and current PeerId indexes | Forfeit releases the PeerId binding; Match end clears the roster |
 | Match economy | `MatchController` owns `MatchEconomyRuntime` | Created after successful MatchRoster commit; initializes one $800 wallet per MatchPlayerId | Match end/session reset clears balances, pending rewards, loss streaks and settlement records |
 | Private balance projection | `MatchEconomyNetwork` child | Main initializes it with MatchController; Host projects a balance to the owning current PeerId | Match end/session reset clears the local cache; no wallet data is placed in shared snapshots |
@@ -122,7 +122,7 @@ This section records the integrated ownership boundaries. Main composes feature 
 | Movement communication | `CharacterMovementNetwork` child | Movement RPC endpoint, sender validation and Player resolution | Movement simulation or Character Domain state |
 | Movement communication | `CharacterMovementNetwork` child | Movement RPC endpoint and resolver supplied by Main | Stateless adapter; no per-session buffer |
 
-`Main` is the application composition root. It constructs and disposes `RoomPlayerIntegrationController`, `RoomMatchIntegrationController` and `RoomSpectatorIntegrationController`; those controllers own the explicit Room-to-Player/Match/Character/Round/Spectator workflows without owning the state in those systems. The Character scene has its own narrower composition root: `CharacterController` wires Character Domain/Application to Godot child adapters. See [CHARACTER-ARCHITECTURE.md](CHARACTER-ARCHITECTURE.md) for the dependency and command contracts. Main still owns unrelated Player/session/HUD coordination and delegates every Character lifetime operation to `MatchCharacterManager`. The manager is the only system allowed to instantiate, register, reset, despawn or call `QueueFree` on a gameplay Character.
+`Main` is the application composition root. It constructs and disposes `RoomPlayerIntegrationController`, `RoomMatchIntegrationController` and `RoomSpectatorIntegrationController`, and composes the selected Mode through `IRoomModeIntegration`; those controllers own the explicit Room-to-Player/Match/Character/Round/Mode workflows without owning state in those systems. The Character scene has its own narrower composition root: `CharacterController` wires Character Domain/Application to Godot child adapters. See [CHARACTER-ARCHITECTURE.md](CHARACTER-ARCHITECTURE.md) for the dependency and command contracts. Main still owns unrelated Player/session/HUD coordination and delegates every Character lifetime operation to `MatchCharacterManager`. The manager is the only system allowed to instantiate, register, reset, despawn or call `QueueFree` on a gameplay Character.
 
 ### MatchCharacterManager contract
 
@@ -134,12 +134,12 @@ This section records the integrated ownership boundaries. Main composes feature 
 - Health depletion is resolved by `CharacterState`/`CharacterRuntime`. CharacterController projects the new state through CharacterHealth, CharacterAvatar and CharacterPhysicsAdapter, then reports elimination. It does not free its node; MatchCharacterManager retains the same instance for Prepare.
 - Prepare resets Round state first. Main's existing Round/Character workflow asks the manager to reset the same Character from frozen Team/Slot and the current Room connection snapshot. An offline reserved Character is restored but remains owner-disconnected (`IsOwnerConnected=false`) and vulnerable.
 - A valid resume rebinds the MatchPlayer's PeerId through `PlayerControlBinding.OwnerPeerId` and sets `IsOwnerConnected=true`, including when the Player remains eliminated. Character Domain rejects actions while dead; Prepare restores life. No new MatchPlayerId or Character is allocated.
-- Reservation expiry is terminal Forfeit: `RoomPlayerIntegrationController` marks Match Forfeit, releases that Character once, then records Round elimination. The Round excludes the Forfeited entry from future reset/alive calculations and reevaluates active Combat.
+- Reservation expiry is terminal Forfeit: `RoomPlayerIntegrationController` marks Match Forfeit, notifies the selected Mode through `IRoomModeIntegration`, releases that Character once, then records Round elimination. The Round excludes the Forfeited entry from future reset/alive calculations and reevaluates active Combat.
 - Match end and local session reset call `ReleaseAll`; cleanup is idempotent and leaves no stale peer or MatchPlayer index.
 
 ### Disconnect scopes
 
-- **One remote peer disconnects on the Host:** NetworkConnection emits `PeerDisconnected`; Main forwards the PeerId to RoomPlayerIntegrationController. The controller clears peer-scoped Combat/Bomb/visibility state, asks RoomLobby to remove/reserve the participant, then suspends the same Character when a valid reservation exists or releases it otherwise. A later resume or reservation expiry is handled by the same controller. This does not close the Host ENet peer.
+- **One remote peer disconnects on the Host:** NetworkConnection emits `PeerDisconnected`; Main forwards the PeerId to RoomPlayerIntegrationController. The controller clears peer-scoped Combat/visibility state, sends the MatchPlayerId lifecycle fact through `IRoomModeIntegration.NotifyParticipantUnavailable` and peer-cache cleanup through `IRoomModeIntegration.ForgetPeer`, then asks RoomLobby to remove/reserve the participant. It suspends the same Character when a valid reservation exists or releases it otherwise. The selected Mode resolves objective consequences from its registered Character or its Entity's last authoritative position. This does not close the Host ENet peer.
 - **A client loses its connection to the Host:** NetworkConnection enters Reconnecting and emits ConnectionLost. Main clears only that process's Room/Round/Combat/Match/Character state. NetworkConnection owns subsequent transport recovery.
 - **The local process explicitly disconnects or exits:** Main asks MatchCharacterManager to release all local Character replicas, resets feature owners and then closes the transport via NetworkConnection.
 
@@ -207,8 +207,8 @@ RoomMembership, RoomConfiguration, RoomLifecycle, RoomLobbyView and RoomLobbyNet
 | RoomLobby | Lobby requests, Host validation, Room state/workflow coordination and snapshot composition | CharacterController, Character lookup/spawn/despawn, RoundController or CombatNetwork |
 | RoomLobbyView | UI control binding, local interaction state, rendering and typed user intents | RoomMembership mutation, Host authority decisions or RPC transport |
 | RoomLobbyNetwork | Outgoing Room RPC dispatch, sender/session identity queries and snapshot/configuration serialization | Room membership rules, Host authorization or external gameplay state |
-| RoomPlayerIntegrationController | Peer disconnect, Player resume and reservation-expiry workflow across Room, Match identity, Character, Combat/Bomb, visibility and Round owners | Canonical Room membership/token state or canonical Match/Character/Round state |
-| RoomMatchIntegrationController | Room-driven Match start/end/active workflow and Match projection resync | Canonical Match/Round/Character state |
+| RoomPlayerIntegrationController | Peer disconnect, Player resume and reservation-expiry workflow across Room, Match identity, Character, Combat, selected Mode via `IRoomModeIntegration`, visibility and Round owners | Canonical Room membership/token state or canonical Match/Character/Round state |
+| RoomMatchIntegrationController | Room-driven Match start/end/active workflow and Match projection resync through `IRoomModeIntegration` | Canonical Match/Round/Character/Mode state |
 | RoomSpectatorIntegrationController | Spectator eligibility, target selection, Player camera toggles and Host visibility target requests | Room role mutation or Character node lifetime |
 | RoomMembership | Participant collection, roles, Team/Slot allocation, lineup lock and validation | RoomConfiguration, RoomLifecycle, Player nodes or networking |
 | RoomConfiguration | Room settings, configuration lock and validation | Membership internals, Player nodes or networking |
@@ -219,11 +219,11 @@ RoomLobby passes the relevant values or participant snapshots to child adapters 
 
 ### Match transition flow
 
-**Start:** RoomLobby validates Host permission, locked lineup and lineup validity. It starts a pending transition and emits `MatchStartRequested` with a copied Player participant list. `RoomMatchIntegrationController` builds the candidate MatchRoster, validates map settings and spawns the lineup through MatchCharacterManager. If a spawn fails, it releases the partial Character set and calls `CompleteMatchStart(false)`; otherwise it commits the roster, configures Round/Bomb and calls `CompleteMatchStart(true)`. Only then does RoomLifecycle commit Lobby → Match and RoomLobby publish the snapshot/event.
+**Start:** RoomLobby validates Host permission, locked lineup and lineup validity. It starts a pending transition and emits `MatchStartRequested` with a copied Player participant list. `RoomMatchIntegrationController` builds the candidate MatchRoster and calls `IRoomModeIntegration.TryPrepareMatch` with shared map/timing facts. The selected adapter validates its authored setup and returns shared MatchRules before Match preparation. After Character creation and MatchRoster commit, the controller applies shared Round timing and calls `CommitMatchSetup`; only then does RoomLobby complete Match start. Every failure aborts pending Mode setup and leaves the Room in Lobby.
 
 **End:** RoomLobby validates Host permission and begins a pending end transition. `RoomMatchIntegrationController` clears Host visibility, releases Characters, clears local Vision, ends Match state and calls `CompleteMatchEnd(true)`. RoomLifecycle commits Match → Lobby, lineup/config locks are released and the room snapshot is broadcast.
 
-**Remote peer disconnect:** Main forwards the NetworkConnection event to `RoomPlayerIntegrationController`. The controller asks RoomLobby to reserve or remove the participant, then suspends/releases the Character and clears peer-scoped feature state. RoomLobby never invokes Player cleanup.
+**Remote peer disconnect:** Main forwards the NetworkConnection event to `RoomPlayerIntegrationController`. The controller sends participant-unavailable and peer-cache cleanup through `IRoomModeIntegration`, then asks RoomLobby to reserve or remove the participant and suspends/releases the Character. RoomLobby never invokes Player cleanup.
 
 **Spectator camera:** RoomLobby exposes participant role/peer IDs and emits a target-cycle intent. `RoomSpectatorIntegrationController` resolves available targets, toggles Player cameras and sends target intent through the unchanged Main RPC endpoint. RoomLobby does not resolve or retain CharacterController references.
 
@@ -379,7 +379,7 @@ Mode-specific commands and notifications are not part of `IRoundMode`. For examp
 
 | Responsibility | Owner | Boundary |
 |---|---|---|
-| Round phase, participant elimination, Team continuation, lifecycle and shared result commitment | `RoundController` | Knows `IRoundMode` only; begins/ticks/ends the selected Mode and accepts its completed RoundResult |
+| Round phase, participant elimination, Team continuation, lifecycle and shared result commitment | `RoundController` | Knows `IRoundMode` only; begins/ticks/ends the selected Mode and accepts its completed RoundResult. A Room adapter may send participant-unavailable facts directly through the shared contract |
 | Mode rules, objective state, Mode-owned clocks and terminal outcome | Concrete Mode | Implements `IRoundMode`; may call the shared owners it needs, but cannot mutate Round participant state or commit RoundResult |
 | Gameplay entity state and transitions | Entity owned by its Mode | Owns one cohesive gameplay concept; emits committed transition facts to its Mode |
 | World collision/spatial facts and presentation | Feature world adapters | Reports physics facts and displays projections; does not become canonical gameplay state |
@@ -393,29 +393,28 @@ RoundController
    │ IRoundMode
    v
 BombMode
-   ├── BombEntity (canonical objective state + plant/defuse/fuse clocks)
+   ├── BombEntity (Domain state + plant/defuse/fuse clocks)
    ├── BombRoundOutcomeEvaluator (Bomb-specific win/timeout policy)
    ├── BombSiteArea (authored site geometry / overlap)
    ├── BombWorldObject (pickup/defuse overlaps and presentation)
-   ├── BombInteractionInputBuffer (Host-accepted held timestamps)
-   └── BombModeSnapshot / ActionCompleted
-         ▲                     ▲
-         │                     │
-    BombWorldObject       BombNetwork
-                              ▲
-                              │ validated Interact/drop RPCs
-                          Main / Room integration
+   └── BombInteractionInputBuffer (Host-accepted held timestamps)
 
+BombNetwork ── validated Bomb requests/snapshots ──> BombMode
 BombMode ── RoundResultReady(RoundResult) ──> RoundController
-RoundController ── accepted RoundResult ──> Main ──> Match / Economy
+BombMode ── action/snapshot facts ──> Main / Economy / Network
+
+RoomPlayerIntegrationController / RoomMatchIntegrationController
+    └── IRoomModeIntegration ──> BombRoomIntegrationAdapter
+                                  ├── BombMode
+                                  └── BombNetwork
 ```
 
-- `BombEntity` owns Bomb phase, carrier MatchPlayerId, active interactor, position, progress and plant/defuse/fuse clocks. It is plain C# and has no Godot, Match, Character, Inventory, Network or Round dependency.
+- `BombEntity` owns Bomb phase, carrier MatchPlayerId, active interactor, position, progress and plant/defuse/fuse clocks. It is plain C# in `scripts/modes/bomb/domain/`, has no Godot/Match/Character/Inventory/Network/Round dependency, and exposes state through getter-only `IBombEntityState` backed by a private nested mutable implementation.
 - `BombMode` validates Host Match/Character/map/input conditions, commands BombEntity, owns Bomb outcome ordering and its Combat time limit, and projects carrier state into BombWorldObject and CharacterInventory.
 - `BombRoundOutcomeEvaluator` is Bomb-specific policy under `scripts/modes/bomb/domain/`. It consumes Round context and Bomb terminal events to produce a shared RoundResult; it is not a second Round controller.
 - `BombWorldObject` owns physical Area2D overlaps and presentation. `BombSiteArea` reports authored site geometry/overlap. Neither decides a Round result.
 - `BombNetwork` validates sender PeerId, Match epoch and Bomb Round index, then calls BombMode directly. It transports Bomb-specific intent/snapshots and does not know RoundController APIs.
-- Main composes BombMode, BombNetwork and Room integration; it connects Bomb action events to MatchEconomy. This is a feature composition path, not a dependency from RoundController to Bomb.
+- Main composes BombMode, BombNetwork and `BombRoomIntegrationAdapter`; Room controllers consume only `IRoomModeIntegration`. Main connects Bomb action events to MatchEconomy. This is a feature composition path, not a dependency from RoundController to Bomb.
 
 ### Bomb outcome order
 
@@ -431,9 +430,9 @@ BombMode emits one `RoundResultReady`; RoundController owns validation/commit. M
 ### Lifecycle and verification
 
 1. Main resolves BombWorldObject, Bomb Sites and BombSpawnPoint and initializes BombMode with MatchController and MatchCharacterManager.
-2. RoomMatchIntegrationController validates the map and configures frozen BombModeRuleset before Match activation.
+2. RoomMatchIntegrationController calls `IRoomModeIntegration.TryPrepareMatch` before Match preparation; the Bomb adapter validates the map and prepares the frozen BombModeRuleset, then commits it only after MatchRoster commit.
 3. RoundController activates its `IRoundMode` child. Prepare ends Mode Round state; Combat calls `BeginRound`; each Host physics step calls `Tick`; Result/Inactive and Match teardown call `EndRound`.
-4. BombNetwork routes authenticated Interact/drop requests directly to BombMode and applies Host snapshots. Disconnect/Forfeit/elimination is reported to BombMode by the relevant Room/Main integration owner.
+4. BombNetwork routes authenticated Interact/drop requests directly to BombMode and applies Host snapshots. RoomPlayerIntegrationController reports participant-unavailable through `IRoomModeIntegration`; the Bomb adapter forwards it to BombMode. Round elimination remains a separate Round operation.
 5. BombMode resets held-input state, objective state, pickup restrictions and the Inventory projection when its Round ends.
 
 Automated coverage includes a Passive test Mode proving the generic IRoundMode lifecycle/result boundary, Bomb Entity transitions/timers/actor attribution, and the Host Bomb workflow through real Character/Area2D nodes. Host workflow uses synthetic PeerIds in one process. A dedicated separate-process Bomb RPC journey and physical two-machine/Radmin acceptance remain open.
@@ -495,7 +494,7 @@ Automated coverage includes a Passive test Mode proving the generic IRoundMode l
 
 1. On a successful Combat shot, CombatNetwork resolves the sender's Player and MatchPlayerId on the Host. The selected authoritative item supplies its WeaponDefinition ItemId; DamageInfo carries both facts through CharacterController.
 2. On lethal damage, CharacterController emits the damage context before its normal elimination event. MatchCharacterManager resolves the victim MatchPlayerId and Main records a deduplicated kill reward against the active Economy Round.
-3. BombEntity emits the successful Plant/Defuse event with the actor MatchPlayerId before clearing carrier/interactor. RoundController receives the Entity event and forwards the trusted action fact to Main.
+3. BombEntity emits the successful Plant/Defuse event with the actor MatchPlayerId before clearing carrier/interactor. BombMode consumes the Entity event and forwards the trusted action fact to Main.
 4. RoundController commits its RoundResult. Main calls MatchController.RecordRoundResult first; only after acceptance does it pass the RoundController's non-Forfeited participant IDs to MatchEconomyRuntime.TrySettleRound.
 5. Economy calculates Team payouts and personal credits without changing Match score. A Round identity can settle once; stale action callbacks after settlement are rejected.
 6. After settlement, MatchEconomyNetwork sends each connected owner only their own current balance. Host reads its own authoritative wallet locally.
