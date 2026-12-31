@@ -23,7 +23,6 @@ public partial class Main : Node2D
     private CharacterMovementNetwork _movementNetwork = null!;
     private BombNetwork _bombNetwork = null!;
     private CharacterInventoryNetwork _inventoryNetwork = null!;
-    private BombMode _bombMode = null!;
     private Node2D _arenaRoot = null!;
     private VisionMapSettings? _visionMapSettings;
     private LocalVisionAdapter _localVisionAdapter = null!;
@@ -117,7 +116,6 @@ public partial class Main : Node2D
         _movementNetwork = GetNode<CharacterMovementNetwork>("CharacterMovementNetwork");
         _bombNetwork = GetNode<BombNetwork>("BombNetwork");
         _inventoryNetwork = GetNode<CharacterInventoryNetwork>("CharacterInventoryNetwork");
-        _bombMode = GetNode<BombMode>("RoundController/BombMode");
         _roundController.Initialize(
             _gameState,
             GetNode<StaticBody2D>("TestArena/TeamABarrier"),
@@ -163,7 +161,7 @@ public partial class Main : Node2D
             }
         }
 
-        bool bombMapValid = _bombMode.Initialize(
+        bool bombMapValid = _roundController.InitializeBombMode(
             _matchController,
             _characterManager,
             bombSites,
@@ -200,7 +198,7 @@ public partial class Main : Node2D
         _roomMatchIntegration.Attach();
         _roomSpectatorIntegration.Attach();
 
-        _bombMode.SnapshotReady += _bombNetwork.BroadcastSnapshot;
+        _roundController.BombSnapshotReady += _bombNetwork.BroadcastSnapshot;
         _roundController.BombActionCompleted += OnBombActionCompleted;
         _matchEconomyNetwork.LocalBalanceChanged += OnLocalBalanceChanged;
 
@@ -292,7 +290,7 @@ public partial class Main : Node2D
 
         if (_bombMode is not null)
         {
-            _bombMode.SnapshotReady -= _bombNetwork.BroadcastSnapshot;
+            _roundController.BombSnapshotReady -= _bombNetwork.BroadcastSnapshot;
             _roundController.BombActionCompleted -= OnBombActionCompleted;
         }
 
