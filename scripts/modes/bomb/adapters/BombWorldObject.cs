@@ -64,11 +64,11 @@ public partial class BombWorldObject : Node2D
     public void ApplySnapshot(BombModeSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        bool hasWorldBomb = snapshot.Phase is BombObjectivePhase.Carried
-            or BombObjectivePhase.Dropped or BombObjectivePhase.Planting
-            or BombObjectivePhase.Planted or BombObjectivePhase.Defusing;
-        bool pickupAvailable = snapshot.Phase == BombObjectivePhase.Dropped;
-        bool isPlanted = snapshot.Phase is BombObjectivePhase.Planted or BombObjectivePhase.Defusing;
+        bool hasWorldBomb = snapshot.Phase is BombEntityPhase.Carried
+            or BombEntityPhase.Dropped or BombEntityPhase.Planting
+            or BombEntityPhase.Planted or BombEntityPhase.Defusing;
+        bool pickupAvailable = snapshot.Phase == BombEntityPhase.Dropped;
+        bool isPlanted = snapshot.Phase is BombEntityPhase.Planted or BombEntityPhase.Defusing;
         if (_pickupAvailable && !pickupAvailable)
         {
             _attemptedPickupBodies.Clear();
@@ -92,12 +92,12 @@ public partial class BombWorldObject : Node2D
         _fuseRemainingSeconds = snapshot.FuseRemainingSeconds;
         _status!.Text = snapshot.Phase switch
         {
-            BombObjectivePhase.Carried => "BOMB",
-            BombObjectivePhase.Dropped => "BOMB · PICK UP",
-            BombObjectivePhase.Planting => $"PLANT {snapshot.PlantProgressSeconds:0.0}s",
-            BombObjectivePhase.Planted =>
+            BombEntityPhase.Carried => "BOMB",
+            BombEntityPhase.Dropped => "BOMB · PICK UP",
+            BombEntityPhase.Planting => $"PLANT {snapshot.PlantProgressSeconds:0.0}s",
+            BombEntityPhase.Planted =>
                 $"BOMB {snapshot.FuseRemainingSeconds:0.0}s\nHOLD E TO DEFUSE",
-            BombObjectivePhase.Defusing =>
+            BombEntityPhase.Defusing =>
                 $"DEFUSING {snapshot.DefuseProgressSeconds:0.0}s\nFUSE {snapshot.FuseRemainingSeconds:0.0}s",
             _ => "BOMB"
         };
