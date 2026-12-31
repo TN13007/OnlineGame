@@ -5,9 +5,9 @@ using Godot;
 using NumericsVector2 = System.Numerics.Vector2;
 
 /// <summary>
-/// Bomb Mode rules and world integration. Round owns this runtime and calls its lifecycle/tick methods.
-/// This class validates Match/Character/map facts, then sends small commands to the Bomb entity.
-/// It does not own Round phase, Round time or Round outcome.
+/// Bomb Mode implementation of IRoundMode. It owns Bomb-specific eligibility, objective entities,
+/// Combat time limit and terminal outcome evaluation. Round supplies shared lifecycle/tick facts
+/// and accepts the RoundResult; this class never mutates Round participant state.
 /// </summary>
 public partial class BombMode : Node, IRoundMode
 {
