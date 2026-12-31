@@ -115,7 +115,7 @@ public static class BombHostWorkflowAssertions
             bomb.InteractionTimeoutSeconds = 2.0;
             bomb.SnapshotIntervalSeconds = 0.05;
 
-            bomb.SnapshotReady += snapshots.Add;
+            round.BombSnapshotReady += snapshots.Add;
             round.BombActionCompleted += OnSuccessfulActionCompleted;
             round.RoundResultCommitted += OnRoundResultCommitted;
 
@@ -328,7 +328,7 @@ public static class BombHostWorkflowAssertions
                 round.PhaseChanged -= phaseHandler;
             }
 
-            bomb.SnapshotReady -= snapshots.Add;
+            round.BombSnapshotReady -= snapshots.Add;
             round.BombActionCompleted -= OnSuccessfulActionCompleted;
             round.RoundResultCommitted -= OnRoundResultCommitted;
 
