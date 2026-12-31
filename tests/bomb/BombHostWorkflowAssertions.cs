@@ -25,7 +25,7 @@ public static class BombHostWorkflowAssertions
         MatchController match = main.GetNode<MatchController>("MatchController");
         MatchCharacterManager characters = main.GetNode<MatchCharacterManager>("MatchCharacterManager");
         RoundController round = main.GetNode<RoundController>("RoundController");
-        BombMode bomb = main.GetNode<BombMode>("BombMode");
+        BombMode bomb = main.GetNode<BombMode>("RoundController/BombMode");
         BombWorldObject worldObject = main.GetNode<BombWorldObject>("TestArena/BombWorldObject");
         BombSiteArea siteA = main.GetNode<BombSiteArea>("TestArena/BombSites/SiteA");
         Marker2D bombSpawn = main.GetNode<Marker2D>("TestArena/BombSpawnPoint");
