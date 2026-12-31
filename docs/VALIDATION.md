@@ -15,16 +15,16 @@ If Godot or .NET is not on `PATH`, pass its executable path with `--godot "<path
 
 | Mode | Checks | Use |
 |---|---|---|
-| `quick` | Repository validation and Python unittest suite | After documentation, tooling or small code edits; does not compile or run Godot |
+| `quick` | Repository validation, Python unittest suite and engine-free Bomb domain `dotnet test` | After documentation, tooling or small code edits; requires .NET but does not run Godot |
 | `logic` | Quick checks, Godot import/build/main-scene smoke, Vision contract/integration scenes and the in-process lifecycle test scene | After deterministic rules, scene composition or local lifecycle changes |
 | `network` | All `logic` checks plus Host/Client Match E2E and six-process spectating E2E | After network, reconnect, replication or session lifecycle changes |
 | `full` | Every check in the current CI workflow, including the Host visibility profile and three rendered smoke scenes | Before PR handoff, for unknown/broad changes, and on default-branch/manual runs |
 
-The lifecycle scene contains several deterministic domain assertions, but it also starts a local Host and exercises session lifecycle. The current project does not expose all gameplay assertions as a standalone engine-free unit-test suite. Python unittest covers repository validators and the test-runner plan only; it does not replace Godot gameplay tests.
+The lifecycle scene contains deterministic assertions that also require real Godot nodes and session lifecycle. BombEntity's pure transitions now run separately through `dotnet test tests/unit/BombDomain.Tests.csproj`; this project links production Bomb Domain source and has no Godot reference. Python unittest still covers repository validators and the test-runner plan, not gameplay tests.
 
 GitHub Actions automatically selects a tier for each PR changeset with `tools/select_test_mode.py`: documentation and validator-only changes use `quick`; known Vision changes use `logic`; known networking/session/room/match/bomb changes use `network`; unknown, mixed-risk, project/configuration, workflow, runner or other gameplay changes use `full`. Mixed changes select the strongest tier. An empty or unclassifiable changeset fails closed to `full`. Default-branch pushes and manual workflow runs always use `full`. The classifier is intentionally conservative; update its mapping and regression tests when subsystem boundaries change. The PR workflow runs only once per PR commit; feature-branch pushes do not start a second run.
 
-The runner reuses the existing scripts and scenes. It fails fast on a non-zero subprocess exit or timeout and streams subprocess output. `logic`, `network` and `full` require the configured Godot 4.7.2 .NET executable and .NET SDK from `global.json`. On Linux, `full` also requires `xvfb-run` and Mesa software OpenGL; CI installs these before invoking the runner. On Windows/macOS, rendered smoke scenes launch Godot directly.
+The runner reuses the existing scripts, scenes and engine-free domain test project. It fails fast on a non-zero subprocess exit or timeout and streams subprocess output. Every tier requires the .NET SDK from `global.json`; `logic`, `network` and `full` also require the configured Godot 4.7.2 .NET executable. On Linux, `full` also requires `xvfb-run` and Mesa software OpenGL; CI installs these before invoking the runner. On Windows/macOS, rendered smoke scenes launch Godot directly.
 
 ## Static validation
 
