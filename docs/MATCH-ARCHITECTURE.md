@@ -105,14 +105,15 @@ RoundController
          └─ Main -> MatchRuntime.TryCommitRoundResult
                 └─ MatchEconomyRuntime.TrySettleRound
 
-BombModeController / BombRoundRuntime
-  ├─ owns Bomb-specific objective and ordered outcome logic
-  └─ submits the resulting RoundResult to RoundController
+RoundController
+  └─ owns child BombMode
+       └─ owns BombEntity state/timers
+            └─ emits completed Bomb events directly to RoundController
 ```
 
 The authority boundaries are distinct:
 - RoundController owns phase, timer, current-Round elimination and acceptance of one sequential RoundResult.
-- A Mode may own how objective/clock/viability facts are ordered to produce that result. In Bomb mode, BombRoundRuntime owns this outcome ordering while RoundController has external Combat resolution enabled.
+- The active Mode owns objective-specific eligibility and emits facts upward. In Bomb mode, RoundController owns the Combat clock and outcome order, subscribes directly to BombEntity events and commits the resulting RoundResult.
 - MatchRuntime consumes an accepted RoundResult to update Match score and completion. It does not decide Bomb plant/defuse outcomes or Round phase.
 - MatchEconomyRuntime settles rewards after Match accepts the result and Round supplies payout-eligible MatchPlayerIds.
 
