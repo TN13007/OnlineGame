@@ -276,7 +276,7 @@ public partial class BombNetwork : Node
             || _roundController is null
             || matchEpoch <= 0
             || roundIndex < 0
-            || !Enum.IsDefined(typeof(BombObjectivePhase), phaseValue)
+            || !Enum.IsDefined(typeof(BombEntityPhase), phaseValue)
             || !float.IsFinite(bombPosition.X)
             || !float.IsFinite(bombPosition.Y)
             || !float.IsFinite(plantProgressSeconds)
@@ -306,7 +306,7 @@ public partial class BombNetwork : Node
         _lastReceivedRoundIndex = roundIndex;
         _roundController.ApplyBombSnapshot(new BombModeSnapshot(
             roundIndex,
-            (BombObjectivePhase)phaseValue,
+            (BombEntityPhase)phaseValue,
             bombPosition,
             carrierPeerId,
             interactorPeerId,
