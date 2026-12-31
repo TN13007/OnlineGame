@@ -9,12 +9,12 @@ public sealed class BombModeRuleset
     public const string GameModeId = "bomb";
 
     public MatchRuleset MatchRules { get; }
-    public BombObjectiveRules ObjectiveRules { get; }
+    public BombEntityRules EntityRules { get; }
 
-    public BombModeRuleset(MatchRuleset matchRules, BombObjectiveRules objectiveRules)
+    public BombModeRuleset(MatchRuleset matchRules, BombEntityRules entityRules)
     {
         MatchRules = matchRules ?? throw new ArgumentNullException(nameof(matchRules));
-        ObjectiveRules = objectiveRules ?? throw new ArgumentNullException(nameof(objectiveRules));
+        EntityRules = entityRules ?? throw new ArgumentNullException(nameof(entityRules));
 
         if (!string.Equals(MatchRules.GameModeId, GameModeId, StringComparison.Ordinal))
         {
@@ -36,7 +36,7 @@ public sealed class BombModeRuleset
         double resultDurationSeconds = 2.0,
         PlayerLifeRules? life = null,
         AbilityRules? abilities = null,
-        BombObjectiveRules? objectiveRules = null)
+        BombEntityRules? entityRules = null)
     {
         int resolvedRoundSeconds = roomRoundTimeSeconds ?? 100;
         MatchRuleset matchRules = new(
@@ -62,6 +62,6 @@ public sealed class BombModeRuleset
 
         return new BombModeRuleset(
             matchRules,
-            objectiveRules ?? BombObjectiveRules.Default);
+            entityRules ?? BombEntityRules.Default);
     }
 }
