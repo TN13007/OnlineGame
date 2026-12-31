@@ -5,7 +5,7 @@ using Godot;
 /// <summary>
 /// Owns the combat RPC boundary; gameplay state remains on the authoritative Character and weapon.
 /// </summary>
-public partial class CombatNetwork : Node, ISessionResettable
+public partial class CombatNetwork : Node
 {
     private const double MinimumRequestIntervalSeconds = 0.05;
     private NetworkConnection? _networkConnection;

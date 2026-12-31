@@ -6,7 +6,7 @@ using Godot;
 /// Owns CharacterController instances and their per-process identity indexes.
 /// MatchPlayerId is authoritative on the Host; PeerId is a derived routing index.
 /// </summary>
-public partial class MatchCharacterManager : Node, ISessionResettable
+public partial class MatchCharacterManager : Node
 {
     private PackedScene? _characterScene;
     private MultiplayerSpawner? _characterSpawner;
@@ -261,11 +261,6 @@ public partial class MatchCharacterManager : Node, ISessionResettable
 
         ReleaseCharacter(character);
         return true;
-    }
-
-    public void ResetSession()
-    {
-        ReleaseAllCharacters();
     }
 
     public void ReleaseAllCharacters()

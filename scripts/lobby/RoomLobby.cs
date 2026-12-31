@@ -7,7 +7,7 @@ using Godot;
 /// Coordinates the room's direct child systems and owns Lobby presentation.
 /// Player and gameplay lifecycle work is requested from Main through events.
 /// </summary>
-public partial class RoomLobby : CanvasLayer, IResumeTokenPreservingSessionResettable
+public partial class RoomLobby : CanvasLayer
 {
     private const int MaximumPlayersPerTeam = 6;
     private const int MaximumSpectators = 6;
@@ -143,11 +143,6 @@ public partial class RoomLobby : CanvasLayer, IResumeTokenPreservingSessionReset
         _network.SendJoinRequest(requestedRole, _resumeToken);
         _view.SetStatus($"Requesting {requestedRole} role...");
         RefreshUi();
-    }
-
-    void ISessionResettable.ResetSession()
-    {
-        ResetSession(preserveResumeToken: false);
     }
 
     public void ResetSession(bool preserveResumeToken = false)

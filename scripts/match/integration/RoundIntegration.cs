@@ -6,7 +6,7 @@ using Godot;
 /// Coordinates Match-scoped work around Round phase changes while preserving the
 /// existing order between Economy, Bomb lifecycle and Character preparation.
 /// </summary>
-public sealed class MatchRoundIntegrationController : IDisposable
+public sealed class RoundIntegration : IDisposable
 {
     private readonly RoundController _roundController;
     private readonly NetworkConnection _networkConnection;
@@ -18,7 +18,7 @@ public sealed class MatchRoundIntegrationController : IDisposable
     private readonly Func<int, int, Vector2> _resolveSpawnPosition;
     private bool _attached;
 
-    public MatchRoundIntegrationController(
+    public RoundIntegration(
         RoundController roundController,
         NetworkConnection networkConnection,
         RoomLobby roomLobby,

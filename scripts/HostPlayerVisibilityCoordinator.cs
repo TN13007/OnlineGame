@@ -7,7 +7,7 @@ using Godot;
 /// Coordinates Host-authoritative Player visibility for remote peers and the local Host view.
 /// Map geometry and Player ownership remain with their existing systems.
 /// </summary>
-public partial class HostPlayerVisibilityCoordinator : Node, ISessionResettable
+public partial class HostPlayerVisibilityCoordinator : Node
 {
     private const int NoPeerId = 0;
     private const int NoTeamId = -1;
@@ -167,11 +167,6 @@ public partial class HostPlayerVisibilityCoordinator : Node, ISessionResettable
 
         _elapsed %= RefreshIntervalSeconds;
         UpdateVisibility();
-    }
-
-    public void ResetSession()
-    {
-        Clear();
     }
 
     public void Clear()

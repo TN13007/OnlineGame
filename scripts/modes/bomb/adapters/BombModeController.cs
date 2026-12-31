@@ -8,7 +8,7 @@ using NumericsVector2 = System.Numerics.Vector2;
 /// Host-side Godot adapter that feeds trusted Player identity, Character state and Arena facts into the engine-independent
 /// Bomb/Round runtimes. It owns no Character or network identity; stable MatchPlayerIds stay internal.
 /// </summary>
-public partial class BombModeController : Node, ISessionResettable
+public partial class BombModeController : Node
 {
     [Export(PropertyHint.Range, "0,32,0.5")]
     public float StationarySpeedThreshold { get; set; } = 4.0f;

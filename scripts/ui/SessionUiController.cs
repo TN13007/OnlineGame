@@ -3,7 +3,7 @@ using Godot;
 
 /// <summary>
 /// Owns the local Host/Join/Disconnect interface and projects NetworkConnection status.
-/// Session teardown itself remains owned by the Main application composition root.
+/// Session teardown is coordinated by SessionLifecycle; this class owns only the local UI projection.
 /// </summary>
 public sealed class SessionUiController : IDisposable
 {

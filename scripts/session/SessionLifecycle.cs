@@ -2,12 +2,12 @@ using System;
 using Godot;
 
 /// <summary>
-/// Owns ordered session teardown and the lifecycle reactions to disconnect, connection loss,
-/// and user-requested exit. Subsystems remain responsible for clearing their own state.
+/// Owns ordered session reactions for peer disconnect, connection loss, user exit and reset.
+/// Each reset action delegates directly to its actual state owner.
 /// </summary>
-public sealed class SessionLifecycleCoordinator : IDisposable
+public sealed class SessionLifecycle : IDisposable
 {
-    private readonly ISessionResettable[] _resettables;
+    private readonly (string Operation, Action<bool> Reset)[] _resetActions;
     private readonly NetworkConnection _networkConnection;
     private readonly RoomPlayerIntegrationController _roomPlayerIntegration;
     private readonly SessionUiController _sessionUiController;
@@ -15,32 +15,35 @@ public sealed class SessionLifecycleCoordinator : IDisposable
     private readonly RoomLobby _roomLobby;
     private bool _attached;
 
-    public SessionLifecycleCoordinator(
-        ISessionResettable[] resettables,
+    public SessionLifecycle(
+        (string Operation, Action<bool> Reset)[] resetActions,
         NetworkConnection networkConnection,
         RoomPlayerIntegrationController roomPlayerIntegration,
         SessionUiController sessionUiController,
         PauseMenuController pauseMenuController,
         RoomLobby roomLobby)
     {
-        ArgumentNullException.ThrowIfNull(resettables);
+        ArgumentNullException.ThrowIfNull(resetActions);
         ArgumentNullException.ThrowIfNull(networkConnection);
         ArgumentNullException.ThrowIfNull(roomPlayerIntegration);
         ArgumentNullException.ThrowIfNull(sessionUiController);
         ArgumentNullException.ThrowIfNull(pauseMenuController);
         ArgumentNullException.ThrowIfNull(roomLobby);
 
-        if (resettables.Length == 0)
+        if (resetActions.Length == 0)
         {
-            throw new ArgumentException("At least one session reset owner is required.", nameof(resettables));
+            throw new ArgumentException("At least one session reset action is required.", nameof(resetActions));
         }
 
-        _resettables = (ISessionResettable[])resettables.Clone();
-        for (int index = 0; index < _resettables.Length; index++)
+        _resetActions = ((string Operation, Action<bool> Reset)[])resetActions.Clone();
+        for (int index = 0; index < _resetActions.Length; index++)
         {
-            if (_resettables[index] is null)
+            (string operation, Action<bool> reset) = _resetActions[index];
+            if (string.IsNullOrWhiteSpace(operation) || reset is null)
             {
-                throw new ArgumentException($"Session reset owner at index {index} is null.", nameof(resettables));
+                throw new ArgumentException(
+                    $"Session reset action at index {index} must have an operation name and delegate.",
+                    nameof(resetActions));
             }
         }
 
@@ -103,21 +106,9 @@ public sealed class SessionLifecycleCoordinator : IDisposable
 
     public void ResetSession(bool preserveResumeToken = false)
     {
-        foreach (ISessionResettable resettable in _resettables)
+        foreach ((string operation, Action<bool> reset) in _resetActions)
         {
-            RunCleanupStep(
-                $"{resettable.GetType().Name}.ResetSession",
-                () =>
-                {
-                    if (resettable is IResumeTokenPreservingSessionResettable resumeTokenResettable)
-                    {
-                        resumeTokenResettable.ResetSession(preserveResumeToken);
-                    }
-                    else
-                    {
-                        resettable.ResetSession();
-                    }
-                });
+            RunCleanupStep(operation, () => reset(preserveResumeToken));
         }
     }
 

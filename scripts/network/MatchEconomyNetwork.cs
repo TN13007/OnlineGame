@@ -5,7 +5,7 @@ using Godot;
 /// Projects only each MatchPlayer's own authoritative wallet balance to its current PeerId.
 /// Wallet ownership and mutation remain in MatchController / MatchEconomyRuntime.
 /// </summary>
-public partial class MatchEconomyNetwork : Node, ISessionResettable
+public partial class MatchEconomyNetwork : Node
 {
     private MatchController? _matchController;
     private bool _matchActive;

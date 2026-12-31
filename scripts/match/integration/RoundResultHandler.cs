@@ -6,7 +6,7 @@ using Godot;
 /// Owns the ordered Match workflow after RoundController commits a RoundResult:
 /// score commit, exactly-once settlement, balance publication, logging and Match end.
 /// </summary>
-public sealed class MatchRoundResultCoordinator : IDisposable
+public sealed class RoundResultHandler : IDisposable
 {
     private readonly RoundController _roundController;
     private readonly NetworkConnection _networkConnection;
@@ -15,7 +15,7 @@ public sealed class MatchRoundResultCoordinator : IDisposable
     private readonly MatchEconomyNetwork _economyNetwork;
     private bool _attached;
 
-    public MatchRoundResultCoordinator(
+    public RoundResultHandler(
         RoundController roundController,
         NetworkConnection networkConnection,
         MatchController matchController,

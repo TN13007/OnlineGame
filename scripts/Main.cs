@@ -34,14 +34,14 @@ public partial class Main : Node2D
     private RoomSpectatorIntegrationController _roomSpectatorIntegration = null!;
 
     private BombComposition _bombComposition = null!;
-    private MatchRoundIntegrationController _matchRoundIntegration = null!;
-    private MatchRoundResultCoordinator _matchRoundResultCoordinator = null!;
+    private RoundIntegration _roundIntegration = null!;
+    private RoundResultHandler _roundResultHandler = null!;
     private MatchEliminationIntegrationController _matchEliminationIntegration = null!;
     private MatchKillRewardIntegration _matchKillRewardIntegration = null!;
     private SessionUiController _sessionUiController = null!;
     private MatchHudController _matchHudController = null!;
     private PauseMenuController _pauseMenuController = null!;
-    private SessionLifecycleCoordinator _sessionLifecycleCoordinator = null!;
+    private SessionLifecycle _sessionLifecycle = null!;
 
     public override void _Ready()
     {
@@ -219,7 +219,7 @@ public partial class Main : Node2D
 
         _bombComposition.Attach();
 
-        _matchRoundIntegration = new MatchRoundIntegrationController(
+        _roundIntegration = new RoundIntegration(
             _roundController,
             _networkConnection,
             _roomLobby,
@@ -228,15 +228,15 @@ public partial class Main : Node2D
             _bombComposition,
             _roomSpectatorIntegration,
             ResolveSpawnPosition);
-        _matchRoundIntegration.Attach();
+        _roundIntegration.Attach();
 
-        _matchRoundResultCoordinator = new MatchRoundResultCoordinator(
+        _roundResultHandler = new RoundResultHandler(
             _roundController,
             _networkConnection,
             _matchController,
             _roomLobby,
             _matchEconomyNetwork);
-        _matchRoundResultCoordinator.Attach();
+        _roundResultHandler.Attach();
 
         _matchEliminationIntegration = new MatchEliminationIntegrationController(
             _characterManager,
@@ -290,20 +290,21 @@ public partial class Main : Node2D
             nextSpectatorMenuButton,
             endMatchButton,
             leaveRoomButton);
-        _sessionLifecycleCoordinator = new SessionLifecycleCoordinator(
-            new ISessionResettable[]
+        // Only RoomLobby consumes the preservation flag; other owners intentionally ignore it.
+        _sessionLifecycle = new SessionLifecycle(
+            new (string Operation, Action<bool> Reset)[]
             {
-                _bombModeController,
-                _bombNetwork,
-                _inventoryNetwork,
-                _matchEconomyNetwork,
-                _hostPlayerVisibility,
-                _localVisionAdapter,
-                _characterManager,
-                _roomLobby,
-                _roundController,
-                _combatNetwork,
-                _matchController
+                (nameof(BombModeController), _ => _bombModeController.ResetSession()),
+                (nameof(BombNetwork), _ => _bombNetwork.ResetSession()),
+                (nameof(CharacterInventoryNetwork), _ => _inventoryNetwork.ResetSession()),
+                (nameof(MatchEconomyNetwork), _ => _matchEconomyNetwork.ResetSession()),
+                (nameof(HostPlayerVisibilityCoordinator), _ => _hostPlayerVisibility.Clear()),
+                (nameof(LocalVisionAdapter), _ => _localVisionAdapter.ClearObserver()),
+                (nameof(MatchCharacterManager), _ => _characterManager.ReleaseAllCharacters()),
+                (nameof(RoomLobby), preserveResumeToken => _roomLobby.ResetSession(preserveResumeToken)),
+                (nameof(RoundController), _ => _roundController.ResetSession()),
+                (nameof(CombatNetwork), _ => _combatNetwork.ResetSession()),
+                (nameof(MatchController), _ => _matchController.ResetSession())
             },
             _networkConnection,
             _roomPlayerIntegration,
@@ -314,7 +315,7 @@ public partial class Main : Node2D
         // Direct, one-hop composition wiring for requests handled by their owning adapters.
         _characterManager.CharacterChanged += _roomLobby.RefreshPresentation;
         _characterManager.CharacterChanged += _roomSpectatorIntegration.Refresh;
-        _characterManager.PlayerCameraActiveChanged += _localVisionAdapter.SetObserverFromCameraChange;
+        _characterManager.PlayerCameraActiveChanged += _localVisionAdapter.SetCameraObserver;
         _characterManager.PlayerInputUpdated += _movementNetwork.SubmitInput;
         _characterManager.PlayerShotRequested += _combatNetwork.HandleLocalShotRequest;
         _characterManager.PlayerMeleeAttackRequested += _combatNetwork.HandleLocalMeleeAttackRequest;
@@ -323,7 +324,7 @@ public partial class Main : Node2D
         _roomLobby.MatchActiveChanged += _roomSpectatorIntegration.SetMatchActive;
         _roomLobby.RoomChanged += _roomMatchIntegration.HandleRoomChanged;
         _roomLobby.RoomChanged += _roomSpectatorIntegration.Refresh;
-        _sessionLifecycleCoordinator.Attach();
+        _sessionLifecycle.Attach();
 
         // Attach UI listeners after direct Character/Room wiring so event order matches
         // the former Main workflow: Room/spectator refresh, Session status, HUD, then pause input.
@@ -349,7 +350,7 @@ public partial class Main : Node2D
                 _characterManager.CharacterChanged -= _roomSpectatorIntegration.Refresh;
             }
 
-            _characterManager.PlayerCameraActiveChanged -= _localVisionAdapter.SetObserverFromCameraChange;
+            _characterManager.PlayerCameraActiveChanged -= _localVisionAdapter.SetCameraObserver;
             if (_movementNetwork is not null)
             {
                 _characterManager.PlayerInputUpdated -= _movementNetwork.SubmitInput;
@@ -381,21 +382,21 @@ public partial class Main : Node2D
             }
         }
 
-        _sessionLifecycleCoordinator?.Dispose();
+        _sessionLifecycle?.Dispose();
         _sessionUiController?.Dispose();
         _pauseMenuController?.Dispose();
 
         _matchHudController?.Dispose();
         _matchKillRewardIntegration?.Dispose();
         _matchEliminationIntegration?.Dispose();
-        _matchRoundResultCoordinator?.Dispose();
-        _matchRoundIntegration?.Dispose();
+        _roundResultHandler?.Dispose();
+        _roundIntegration?.Dispose();
         _bombComposition?.Dispose();
         _roomSpectatorIntegration?.Dispose();
         _roomMatchIntegration?.Dispose();
         _roomPlayerIntegration?.Dispose();
 
-        _sessionLifecycleCoordinator?.ResetSession();
+        _sessionLifecycle?.ResetSession();
         _networkConnection?.Disconnect();
     }
 

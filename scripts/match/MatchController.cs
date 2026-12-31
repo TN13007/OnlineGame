@@ -5,7 +5,7 @@ using Godot;
 /// Match-scoped composition of roster identity, MatchRuntime and MatchEconomyRuntime.
 /// MatchRuntime remains the single source of truth for score, played rounds, role and side rotation.
 /// </summary>
-public partial class MatchController : Node, ISessionResettable
+public partial class MatchController : Node
 {
     private MatchRoster? _roster;
     private MatchRuntime? _runtime;
