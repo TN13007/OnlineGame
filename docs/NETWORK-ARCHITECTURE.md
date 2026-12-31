@@ -83,7 +83,7 @@ The server is the authoritative owner of Player/Match/Round/Bomb/Economy gamepla
 | `CharacterMovementNetwork` | Direction and target facing only | Current sender-to-Character binding, connected state, alive state; CharacterRuntime then rejects non-finite input, clamps direction length and wraps angle | UnreliableOrdered request; Host simulation and MultiplayerSynchronizer return transform |
 | `CombatNetwork` | Shot ID and aim angle only | Current sender/character, Match identity, monotonic shot ID per PeerId, 50 ms request interval, finite/ranged aim, alive/connected state and weapon cooldown | Reliable request and accepted/rejected shot effect RPC; target HP arrives via Player replication |
 | `CharacterInventoryNetwork` | Selected Item InstanceId plus Match epoch | Current sender/character, exact Match epoch, alive/connected state and membership validation through `CharacterInventory.TrySelectItem` | Reliable request; selected InstanceId replicates through Player MultiplayerSynchronizer |
-| `BombNetwork` | Interact held/released or drop request, Match epoch and Round index | Current sender-to-MatchPlayerId, Match epoch, current Round, alive/connected state; BombMode then checks objective-specific eligibility | UnreliableOrdered held-state updates; release bypasses packet-rate rejection; reliable drop and reliable authoritative Bomb snapshots routed through RoundController |
+| `BombNetwork` | Interact held/released or drop request, Match epoch and Bomb Round index | Current sender-to-MatchPlayerId, Match epoch, BombMode's active Round index, alive/connected state; BombMode checks objective-specific eligibility | UnreliableOrdered held-state updates; release bypasses packet-rate rejection; reliable drop and reliable authoritative Bomb snapshots are routed directly through BombMode |
 | `MatchEconomyNetwork` | No wallet mutation request in this adapter | Host reads MatchEconomyRuntime and current MatchPlayerId → PeerId mapping | Reliable Authority RPC sent only to the owning current PeerId |
 | `RoundController` | No Client-submitted RoundResult | Host-only result commit and valid sequential Round index | Reliable Authority phase RPC |
 
@@ -137,7 +137,7 @@ These are different contracts, not proof that one feature is broken. Do not intr
 - Bomb successful action → MatchEconomyRuntime reward recording;
 - Room/Match/Round phase changes → the associated replication/visibility/presentation refresh.
 
-The feature adapters do not need to know about unrelated adapters. Main currently knows and connects them all. This is the same application-composition concentration described by the Player, Match, Room and Mode documents; it is a maintainability concern, not a reason to merge the feature Network adapters into one class.
+The feature adapters do not need to know about unrelated adapters. Main composes the concrete Mode and its feature adapters; RoundController sees only IRoundMode. Main currently knows and connects them all. This is the same application-composition concentration described by the Player, Match, Room and Mode documents; it is a maintainability concern, not a reason to merge the feature Network adapters into one class.
 
 ## 8. Verified coverage and limits
 
