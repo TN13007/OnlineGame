@@ -9,7 +9,7 @@ using NumericsVector2 = System.Numerics.Vector2;
 /// This class validates Match/Character/map facts, then sends small commands to the Bomb entity.
 /// It does not own Round phase, Round time or Round outcome.
 /// </summary>
-public partial class BombMode : Node
+public partial class BombMode : Node, IRoundMode
 {
     [Export(PropertyHint.Range, "0,32,0.5")]
     public float StationarySpeedThreshold { get; set; } = 4.0f;
@@ -28,6 +28,9 @@ public partial class BombMode : Node
     private BombEntity? _entity;
     private BombModeRuleset? _modeRuleset;
     private readonly BombInteractionInputBuffer _interactionInputBuffer = new();
+    private readonly BombRoundOutcomeEvaluator _outcomeEvaluator = new();
+    private BombRoundTerminalEvent _pendingTerminalEvent;
+    private int _playedRoundsBeforeRound;
     private bool _matchActive;
     private bool _roundActive;
     private double _snapshotElapsedSeconds;
@@ -35,8 +38,10 @@ public partial class BombMode : Node
     private double _roundRemainingSeconds;
 
     public event Action<BombModeSnapshot>? SnapshotReady;
+    public event Action<BombEntityEvent, int>? ActionCompleted;
+    public event Action<RoundResult>? RoundResultReady;
 
-    public BombEntity? ActiveEntity => _entity;
+    public int CurrentRoundIndex => _roundIndex;
     public bool IsBombPlanted => _entity?.IsPlanted ?? false;
 
     public bool Initialize(
@@ -125,31 +130,35 @@ public partial class BombMode : Node
         }
     }
 
-    /// <summary>Creates the one Bomb entity owned by this Mode for a new Combat Round.</summary>
-    public BombEntity? BeginRound(int roundIndex, double roundRemainingSeconds)
+    /// <summary>Creates the objective entity for a new Round and captures shared Round facts.</summary>
+    public void BeginRound(RoundModeStartContext context)
     {
         if (!_matchActive || !IsServer() || _modeRuleset is null || _matchController?.Runtime is null)
         {
-            return null;
+            return;
         }
 
-        if (!ReferenceEquals(_matchController.Runtime.Ruleset, _modeRuleset.MatchRules)
+        if (context.RoundIndex < 1
+            || context.PlayedRoundsBeforeRound < 0
+            || !ReferenceEquals(_matchController.Runtime.Ruleset, _modeRuleset.MatchRules)
             || !string.Equals(_modeRuleset.MatchRules.GameModeId, BombModeRuleset.GameModeId, StringComparison.Ordinal))
         {
-            GD.PushError("[Bomb][Host] Cannot start Bomb Mode without its matching frozen BombModeRuleset.");
-            return null;
+            GD.PushError("[Bomb][Host] Cannot start Bomb Mode without its matching frozen rules and Round context.");
+            return;
         }
 
         if (!ValidateMapSites(out string validationError))
         {
             GD.PushError($"[Bomb][Host] Invalid map Bomb Sites: {validationError}");
-            return null;
+            return;
         }
 
         EndRound();
-        _roundIndex = roundIndex;
-        _roundRemainingSeconds = roundRemainingSeconds;
+        _roundIndex = context.RoundIndex;
+        _playedRoundsBeforeRound = context.PlayedRoundsBeforeRound;
+        _roundRemainingSeconds = context.TimeLimitSeconds;
         _snapshotElapsedSeconds = 0.0;
+        _pendingTerminalEvent = BombRoundTerminalEvent.None;
         _entity = new BombEntity(_modeRuleset.EntityRules);
         _entity.EventEmitted += OnEntityEventEmitted;
         _roundActive = true;
@@ -161,23 +170,34 @@ public partial class BombMode : Node
             _entity.EventEmitted -= OnEntityEventEmitted;
             _entity = null;
             _roundActive = false;
-            return null;
         }
-
-        return _entity;
     }
 
-    /// <summary>Advances only Bomb entity state. Round decides whether the Match/Round may tick.</summary>
-    public void Tick(double deltaSeconds, int roundIndex, double roundRemainingSeconds)
+    /// <summary>
+    /// Advances Bomb-specific rules, Entity timers and its own Round clock.
+    /// The Round coordinator only supplies delta and team-continuation facts.
+    /// </summary>
+    public void Tick(RoundModeTickContext context)
     {
+        double deltaSeconds = context.DeltaSeconds;
         if (!_matchActive || !_roundActive || !IsServer() || _entity is null
             || !double.IsFinite(deltaSeconds) || deltaSeconds <= 0.0)
         {
             return;
         }
 
-        _roundIndex = roundIndex;
-        _roundRemainingSeconds = Math.Max(0.0, roundRemainingSeconds);
+        bool bombWasPlantedAtStepStart = _entity.IsPlanted;
+        RoundResult? viabilityResult = ResolveOutcome(
+            bombWasPlantedAtStepStart,
+            BombRoundTerminalEvent.None,
+            context);
+        if (viabilityResult is not null)
+        {
+            RoundResultReady?.Invoke(viabilityResult);
+            return;
+        }
+
+        _pendingTerminalEvent = BombRoundTerminalEvent.None;
         ExpireStaleInteractionInputs();
 
         BombEntityState state = _entity.State;
@@ -195,9 +215,36 @@ public partial class BombMode : Node
         {
             Vector2 position = new(_entity.State.BombPosition.X, _entity.State.BombPosition.Y);
             _worldObject.GlobalPosition = position;
-            if (!_entity.IsPlanted)
+        }
+
+        if (_pendingTerminalEvent != BombRoundTerminalEvent.None)
+        {
+            RoundResult? objectiveResult = ResolveOutcome(
+                bombIsPlanted: true,
+                _pendingTerminalEvent,
+                context);
+            if (objectiveResult is not null)
             {
-                _roundRemainingSeconds = Math.Max(0.0, _roundRemainingSeconds - deltaSeconds);
+                RoundResultReady?.Invoke(objectiveResult);
+                return;
+            }
+        }
+
+        // Planting pauses this Mode's shared Round clock while the Entity fuse continues.
+        if (!_entity.IsPlanted)
+        {
+            _roundRemainingSeconds = Math.Max(0.0, _roundRemainingSeconds - deltaSeconds);
+            if (_roundRemainingSeconds <= 0.0)
+            {
+                RoundResult? timeoutResult = ResolveOutcome(
+                    bombIsPlanted: false,
+                    BombRoundTerminalEvent.RoundClockExpired,
+                    context);
+                if (timeoutResult is not null)
+                {
+                    RoundResultReady?.Invoke(timeoutResult);
+                    return;
+                }
             }
         }
 
@@ -207,6 +254,27 @@ public partial class BombMode : Node
             _snapshotElapsedSeconds = 0.0;
             PublishSnapshot();
         }
+    }
+
+    private RoundResult? ResolveOutcome(
+        bool bombIsPlanted,
+        BombRoundTerminalEvent terminalEvent,
+        RoundModeTickContext context)
+    {
+        if (_modeRuleset is null)
+        {
+            GD.PushError("[Bomb][Host] Bomb Mode is active without frozen BombModeRuleset.");
+            return null;
+        }
+
+        return _outcomeEvaluator.Resolve(
+            _roundIndex,
+            _playedRoundsBeforeRound,
+            _modeRuleset.MatchRules.RoleAssignment,
+            bombIsPlanted,
+            context.TeamACanContinue,
+            context.TeamBCanContinue,
+            terminalEvent);
     }
 
     public void SetInteractionHeld(int matchPlayerId, bool isHeld)
@@ -288,17 +356,17 @@ public partial class BombMode : Node
         return true;
     }
 
-    public BombModeSnapshot CreateSnapshot(int roundIndex, double roundRemainingSeconds)
+    public BombModeSnapshot CreateSnapshot()
     {
         if (!_roundActive || _entity is null)
         {
-            return BombModeSnapshot.Inactive(roundIndex);
+            return BombModeSnapshot.Inactive(_roundIndex);
         }
 
         BombEntityState state = _entity.State;
         Vector2 position = new(state.BombPosition.X, state.BombPosition.Y);
         return new BombModeSnapshot(
-            roundIndex,
+            _roundIndex,
             state.Phase,
             position,
             ResolvePeerId(state.CarrierMatchPlayerId),
@@ -306,7 +374,7 @@ public partial class BombMode : Node
             (float)state.PlantProgressSeconds,
             (float)state.DefuseProgressSeconds,
             (float)state.FuseRemainingSeconds,
-            (float)Math.Max(0.0, roundRemainingSeconds));
+            (float)Math.Max(0.0, _roundRemainingSeconds));
     }
 
     public void ApplyReplicatedSnapshot(BombModeSnapshot snapshot)
@@ -327,6 +395,8 @@ public partial class BombMode : Node
         }
 
         _snapshotElapsedSeconds = 0.0;
+        _pendingTerminalEvent = BombRoundTerminalEvent.None;
+        _roundRemainingSeconds = 0.0;
         _worldObject?.ResetPickupRestrictions();
         BombModeSnapshot inactive = BombModeSnapshot.Inactive(_roundIndex);
         _worldObject?.ApplySnapshot(inactive);
@@ -341,7 +411,9 @@ public partial class BombMode : Node
     {
         _matchActive = false;
         _roundIndex = 0;
+        _playedRoundsBeforeRound = 0;
         _roundRemainingSeconds = 0.0;
+        _pendingTerminalEvent = BombRoundTerminalEvent.None;
         _modeRuleset = null;
         EndRound();
         _worldObject?.ConfigureAuthority(false);
@@ -570,7 +642,7 @@ public partial class BombMode : Node
 
     private void PublishSnapshot()
     {
-        BombModeSnapshot snapshot = CreateSnapshot(_roundIndex, _roundRemainingSeconds);
+        BombModeSnapshot snapshot = CreateSnapshot();
         ApplySnapshot(snapshot);
         SnapshotReady?.Invoke(snapshot);
     }
