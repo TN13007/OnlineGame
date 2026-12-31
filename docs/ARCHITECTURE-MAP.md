@@ -49,9 +49,9 @@ This is **not ECS**. Character is a `CharacterBody2D` composed from child Nodes 
 | Firearm runtime cooldown, spread RNG, raycast and hit resolution | Selected `HitscanWeapon` instance | Reads its `FirearmDefinition`; it does not own Inventory membership or selection |
 | Melee cooldown, ShapeCast2D sweep and hit resolution | Selected `MeleeWeaponRuntime` instance | Reads its `MeleeWeaponDefinition`; nearest collision blocks anything behind it; Host submits damage through `IDamageable` |
 | Player-local pending melee correlation | `CharacterMeleeActions` | Resolves the selected `IMeleeAction`; does not own Inventory membership or network sender validation |
-| Bomb state, carrier and plant/defuse/fuse clocks | `BombEntity` / `BombEntityState` | BombMode submits accepted actor/world facts; entity emits committed transitions to its owning Round |
-| Bomb-specific eligibility and world/Inventory projection | `BombMode` (child runtime of `RoundController`) | Reads Host Match/Character/map/input facts; submits small commands to BombEntity; mirrors carrier state into Inventory and presentation |
-| Bomb Round outcome policy and shared Combat clock | `RoundController` / `BombRoundOutcomeEvaluator` | Round subscribes directly to BombEntity events, checks team viability and its own clock, then commits one RoundResult |
+| Bomb state, carrier and plant/defuse/fuse clocks | `BombEntity` / `BombEntityState` | BombMode submits accepted actor/world facts; Entity emits committed transitions to its owning BombMode |
+| Bomb-specific eligibility and world/Inventory projection | `BombMode` (implements `IRoundMode`) | Reads Host Match/Character/map/input facts; submits small commands to BombEntity; mirrors carrier state into Inventory and presentation |
+| Bomb Round outcome policy and Bomb Combat clock | `BombMode` / `BombRoundOutcomeEvaluator` | BombMode resolves terminal objective/team/time facts and emits one shared RoundResult through IRoundMode |
 | Host-accepted Interact held timestamps | `BombInteractionInputBuffer` (lifetime controlled by `BombMode`) | Stores per-MatchPlayerId timestamps only; BombMode validates requests and clears/expires the buffer on its lifecycle |
 
 | Map collision geometry and Vision profile | Map scene / `VisionMapSettings` / `VisionProfile` | VisionOccluderSource reads existing colliders; it does not own a parallel collision database |
