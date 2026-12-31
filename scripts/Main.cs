@@ -21,6 +21,7 @@ public partial class Main : Node2D
     private MatchController _matchController = null!;
     private NetworkConnection _networkConnection = null!;
     private CharacterMovementNetwork _movementNetwork = null!;
+    private BombMode _bombMode = null!;
     private BombNetwork _bombNetwork = null!;
     private CharacterInventoryNetwork _inventoryNetwork = null!;
     private Node2D _arenaRoot = null!;
@@ -115,6 +116,7 @@ public partial class Main : Node2D
         _networkConnection = GetNode<NetworkConnection>("NetworkConnection");
         _movementNetwork = GetNode<CharacterMovementNetwork>("CharacterMovementNetwork");
         _bombNetwork = GetNode<BombNetwork>("BombNetwork");
+        _bombMode = GetNode<BombMode>("RoundController/Mode");
         _inventoryNetwork = GetNode<CharacterInventoryNetwork>("CharacterInventoryNetwork");
         _roundController.Initialize(
             _gameState,
@@ -161,7 +163,7 @@ public partial class Main : Node2D
             }
         }
 
-        bool bombMapValid = _roundController.InitializeBombMode(
+        bool bombMapValid = _bombMode.Initialize(
             _matchController,
             _characterManager,
             bombSites,
@@ -172,7 +174,7 @@ public partial class Main : Node2D
             GD.PushError("[Bomb] TestArena has invalid Bomb Sites or is missing BombSpawnPoint; Match start will be rejected.");
         }
 
-        _bombNetwork.Initialize(_characterManager, _matchController, _roundController);
+        _bombNetwork.Initialize(_characterManager, _matchController, _bombMode);
 
         _roomPlayerIntegration = new RoomPlayerIntegrationController(
             _roomLobby,
@@ -180,12 +182,13 @@ public partial class Main : Node2D
             _matchController,
             _roundController,
             _characterManager,
+            _bombMode,
             _bombNetwork,
             _matchEconomyNetwork,
             _combatNetwork,
             _hostPlayerVisibility);
         _roomMatchIntegration = new RoomMatchIntegrationController(
-            _roomLobby, _networkConnection, _matchController, _roundController, _characterManager,
+            _roomLobby, _networkConnection, _matchController, _roundController, _characterManager, _bombMode,
             _bombNetwork, _inventoryNetwork, _matchEconomyNetwork, _combatNetwork,
             _localVisionAdapter, _hostPlayerVisibility, _arenaRoot, _visionMapSettings,
             (team, slot) => GetSpawnPoint(team, slot).Position,
@@ -198,8 +201,8 @@ public partial class Main : Node2D
         _roomMatchIntegration.Attach();
         _roomSpectatorIntegration.Attach();
 
-        _roundController.BombSnapshotReady += _bombNetwork.BroadcastSnapshot;
-        _roundController.BombActionCompleted += OnBombActionCompleted;
+        _bombMode.SnapshotReady += _bombNetwork.BroadcastSnapshot;
+        _bombMode.ActionCompleted += OnBombActionCompleted;
         _matchEconomyNetwork.LocalBalanceChanged += OnLocalBalanceChanged;
 
         _hostButton.Pressed += OnHostPressed;
@@ -290,8 +293,8 @@ public partial class Main : Node2D
 
         if (_roundController is not null)
         {
-            _roundController.BombSnapshotReady -= _bombNetwork.BroadcastSnapshot;
-            _roundController.BombActionCompleted -= OnBombActionCompleted;
+            _bombMode.SnapshotReady -= _bombNetwork.BroadcastSnapshot;
+            _bombMode.ActionCompleted -= OnBombActionCompleted;
         }
 
         if (_matchEconomyNetwork is not null)
@@ -458,7 +461,7 @@ public partial class Main : Node2D
             return;
         }
 
-        _roundController.NotifyBombParticipantUnavailable(matchPlayerId, character.GlobalPosition);
+        _bombMode.NotifyParticipantUnavailable(matchPlayerId, character.GlobalPosition);
         if (_roundController.TryMarkEliminated(matchPlayerId))
         {
             _roomLobby.RefreshEliminationPresentation();
