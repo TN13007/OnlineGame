@@ -60,7 +60,7 @@ The ownership claims above are reflected in these implementation files:
 - Session and Room: [NetworkConnection](../scripts/network/NetworkConnection.cs), [RoomLobby](../scripts/lobby/RoomLobby.cs).
 - Match and Round: [MatchController](../scripts/match/MatchController.cs), [MatchRoster](../scripts/match/MatchRoster.cs), [MatchRuntime](../scripts/match/application/MatchRuntime.cs), [MatchCharacterManager](../scripts/match/MatchCharacterManager.cs), [RoundController](../scripts/round/RoundController.cs), [GameState](../scripts/round/GameState.cs).
 - Items and combat: [InventoryItemDefinition](../scripts/items/InventoryItemDefinition.cs), [WeaponDefinition](../scripts/combat/WeaponDefinition.cs), [FirearmDefinition](../scripts/combat/FirearmDefinition.cs), [HitscanWeapon](../scripts/combat/HitscanWeapon.cs), [DamageInfo](../scripts/combat/DamageInfo.cs), [IDamageable](../scripts/combat/IDamageable.cs), [CombatNetwork](../scripts/combat/CombatNetwork.cs).
-- Other feature boundaries: [CharacterMovementNetwork](../scripts/network/CharacterMovementNetwork.cs), [CharacterInventoryNetwork](../scripts/network/CharacterInventoryNetwork.cs), [MatchEconomyRuntime](../scripts/match/MatchEconomyRuntime.cs), [MatchEconomyNetwork](../scripts/network/MatchEconomyNetwork.cs), [BombObjectiveRuntime](../scripts/modes/bomb/application/BombObjectiveRuntime.cs), [BombModeController](../scripts/modes/bomb/adapters/BombModeController.cs), [BombInteractionInputBuffer](../scripts/modes/bomb/application/BombInteractionInputBuffer.cs), [BombNetwork](../scripts/modes/bomb/adapters/BombNetwork.cs), [HostPlayerVisibilityCoordinator](../scripts/HostPlayerVisibilityCoordinator.cs).
+- Other feature boundaries: [CharacterMovementNetwork](../scripts/network/CharacterMovementNetwork.cs), [CharacterInventoryNetwork](../scripts/network/CharacterInventoryNetwork.cs), [MatchEconomyRuntime](../scripts/match/MatchEconomyRuntime.cs), [MatchEconomyNetwork](../scripts/network/MatchEconomyNetwork.cs), [BombMode](../scripts/modes/bomb/BombMode.cs), [BombEntity](../scripts/modes/bomb/application/BombEntity.cs), [BombInteractionInputBuffer](../scripts/modes/bomb/application/BombInteractionInputBuffer.cs), [BombNetwork](../scripts/modes/bomb/adapters/BombNetwork.cs), [HostPlayerVisibilityCoordinator](../scripts/HostPlayerVisibilityCoordinator.cs).
 
 ## 3. Dependency graph: current integrated implementation
 
@@ -94,7 +94,7 @@ Important qualifications: these are conceptual dependency paths supported by cur
 | Match economy | MatchRoster + RoundResult + payout eligibility + trusted kill/plant/defuse facts | MatchEconomyNetwork for private balance projection | CharacterInventory or Shop as a prerequisite |
 | Shop (#87) | Match identity + Round Prepare state + Economy + Item definitions + CharacterInventory | UI presentation and a Host purchase use case | Bomb carrier ownership or a second slot/catalog authority |
 | Weapon handling (#88) | Item/Weapon definitions + Player Inventory selection + Player aim + damage contract; capability-specific firearm/melee runtime | CombatNetwork for online input/results | Wallet/Shop; weapon handling can be developed independently of them |
-| Firearm pickup/drop (#89) | Player + Inventory + Weapon runtime/InstanceId + Match/Round lifecycle | Host network adapter and world-item presentation | BombObjectiveRuntime |
+| Firearm pickup/drop (#89) | Player + Inventory + Weapon runtime/InstanceId + Match/Round lifecycle | Host network adapter and world-item presentation | BombEntity |
 | Throwable lifecycle (#90) | Item definitions + shared Inventory stacks + Player intent + Match/Round lifecycle + Host authority | A focused projectile/effect runtime and network adapter | Objective Bomb state or a generic all-items framework |
 | HE (#91) | Throwable lifecycle + damage contract + Host target validation | World collision/occlusion and effect presentation | Vision as a mandatory prerequisite for basic damage |
 | Flashbang (#92) | Throwable lifecycle + Match/Player identity + a timed Player-effect owner (not yet integrated) + Vision/observer effect contract | Audio/visual presentation | HP damage pipeline unless the approved design adds damage |
@@ -119,7 +119,7 @@ Evidence: [MatchRoster](../scripts/match/MatchRoster.cs), [Networking](NETWORKIN
 
 - RoundController owns phase, timer, elimination and acceptance of one sequential RoundResult.
 - MatchRuntime consumes the accepted result and owns score, played-Round count, role and side rotation.
-- BombRoundRuntime owns the ordering of Bomb-specific objective/clock/viability facts before it submits a RoundResult.
+- RoundController owns Bomb outcome ordering and the shared Combat clock; it receives BombEntity events directly. BombRoundOutcomeEvaluator is a Round-owned policy helper, not a Mode runtime.
 - Economy settles only after Match accepts the RoundResult and Round supplies payout-eligible MatchPlayerIds.
 
 No one of these should mutate another owner's canonical state directly.
