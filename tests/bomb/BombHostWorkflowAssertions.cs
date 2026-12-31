@@ -216,7 +216,7 @@ public static class BombHostWorkflowAssertions
 
             Require(nextCarrier.Inventory.TrySelectItem(CharacterInventory.BombInstanceId),
                 "The replacement carrier could not select the objective Bomb.");
-            round.SetBombInteractionHeld(SecondAttackerMatchPlayerId, true);
+            bomb.SetInteractionHeld(SecondAttackerMatchPlayerId, true);
 
             await WaitUntil(
                 runner,
@@ -240,30 +240,30 @@ public static class BombHostWorkflowAssertions
                     && worldObject.IsBodyInsideDefuseArea(highDefender),
                 "live Defenders entering the production DefuseArea");
 
-            round.SetBombInteractionHeld(DeadDefenderMatchPlayerId, true);
-            round.SetBombInteractionHeld(MissingDefenderMatchPlayerId, true);
+            bomb.SetInteractionHeld(DeadDefenderMatchPlayerId, true);
+            bomb.SetInteractionHeld(MissingDefenderMatchPlayerId, true);
             await WaitFrames(runner, 4);
             Require(bomb.CreateSnapshot().Phase == BombEntityPhase.Planted
                 && bomb.CreateSnapshot().InteractorPeerId == 0,
                 "A dead or missing Character was selected as the active Defuser.");
 
-            round.SetBombInteractionHeld(HighDefenderMatchPlayerId, true);
+            bomb.SetInteractionHeld(HighDefenderMatchPlayerId, true);
             await WaitUntil(
                 runner,
                 () => bomb.CreateSnapshot().Phase == BombEntityPhase.Defusing
                     && bomb.CreateSnapshot().InteractorPeerId == highDefenderPeerId,
                 "higher MatchPlayerId becoming the first active Defuser");
 
-            round.SetBombInteractionHeld(LowDefenderMatchPlayerId, true);
-            round.SetBombInteractionHeld(MiddleDefenderMatchPlayerId, true);
-            round.SetBombInteractionHeld(DeadDefenderMatchPlayerId, true);
-            round.SetBombInteractionHeld(MissingDefenderMatchPlayerId, true);
+            bomb.SetInteractionHeld(LowDefenderMatchPlayerId, true);
+            bomb.SetInteractionHeld(MiddleDefenderMatchPlayerId, true);
+            bomb.SetInteractionHeld(DeadDefenderMatchPlayerId, true);
+            bomb.SetInteractionHeld(MissingDefenderMatchPlayerId, true);
             await WaitFrames(runner, 4);
             Require(bomb.CreateSnapshot().InteractorPeerId == highDefenderPeerId,
                 "A valid active Defuser was replaced when lower-ID and ineligible Players also held Interact.");
 
             highDefender.ControlBinding.IsOwnerConnected = false;
-            round.SetBombInteractionHeld(HighDefenderMatchPlayerId, false);
+            bomb.SetInteractionHeld(HighDefenderMatchPlayerId, false);
             await WaitUntil(
                 runner,
                 () => bomb.CreateSnapshot().Phase == BombEntityPhase.Defusing
