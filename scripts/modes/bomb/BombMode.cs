@@ -153,6 +153,7 @@ public partial class BombMode : Node
         _snapshotElapsedSeconds = 0.0;
         _entity = new BombEntity(_modeRuleset.EntityRules);
         _entity.EventEmitted += OnEntityEventEmitted;
+        _roundActive = true;
 
         Vector2 spawnPosition = _bombSpawnPoint!.GlobalPosition;
         if (!_entity.SpawnAt(new NumericsVector2(spawnPosition.X, spawnPosition.Y)))
@@ -160,10 +161,10 @@ public partial class BombMode : Node
             GD.PushError("[Bomb][Host] Could not spawn the Bomb at the map-authored BombSpawnPoint.");
             _entity.EventEmitted -= OnEntityEventEmitted;
             _entity = null;
+            _roundActive = false;
             return null;
         }
 
-        _roundActive = true;
         return _entity;
     }
 
@@ -195,6 +196,10 @@ public partial class BombMode : Node
         {
             Vector2 position = new(_entity.State.BombPosition.X, _entity.State.BombPosition.Y);
             _worldObject.GlobalPosition = position;
+            if (!_entity.IsPlanted)
+            {
+                _roundRemainingSeconds = Math.Max(0.0, _roundRemainingSeconds - deltaSeconds);
+            }
         }
 
         _snapshotElapsedSeconds += deltaSeconds;
@@ -323,8 +328,10 @@ public partial class BombMode : Node
 
         _snapshotElapsedSeconds = 0.0;
         _worldObject?.ResetPickupRestrictions();
-        _worldObject?.ApplySnapshot(BombModeSnapshot.Inactive(_roundIndex));
+        BombModeSnapshot inactive = BombModeSnapshot.Inactive(_roundIndex);
+        _worldObject?.ApplySnapshot(inactive);
         ClearAllBombItems();
+        SnapshotReady?.Invoke(inactive);
     }
 
     public void ResetSession()
@@ -385,18 +392,22 @@ public partial class BombMode : Node
             return null;
         }
 
+        List<(int MatchPlayerId, CharacterController Character)> candidates = new();
         foreach (Node2D body in _worldObject.GetBodiesInsideDefuseArea())
         {
             if (body is CharacterController character
                 && _characterManager is not null
                 && _characterManager.TryGetMatchPlayerId(character, out int matchPlayerId)
-                && TryGetEligibleDefuser(matchPlayerId, out _))
+                && TryGetEligibleDefuser(matchPlayerId, out CharacterController? eligible)
+                && eligible is not null)
             {
-                return matchPlayerId;
+                candidates.Add((matchPlayerId, eligible));
             }
         }
 
-        return null;
+        return candidates.Count == 0
+            ? null
+            : candidates.OrderBy(candidate => candidate.MatchPlayerId).First().MatchPlayerId;
     }
 
     private bool TryGetEligibleDefuser(int matchPlayerId, out CharacterController? character)
@@ -457,7 +468,7 @@ public partial class BombMode : Node
     private CombatRole GetCombatRole(int matchPlayerId)
     {
         if (_matchController?.Roster is not MatchRoster roster
-            || !roster.TryGetPlayer(matchPlayerId, out MatchPlayer? player)
+            || !roster.TryGetMatchPlayer(matchPlayerId, out MatchPlayer? player)
             || player is null)
         {
             return CombatRole.Defender;
