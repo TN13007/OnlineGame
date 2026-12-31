@@ -97,11 +97,11 @@ RoundController and Round state will be traced where Match and Mode cross them. 
 
 ### Cross-subsystem pattern confirmed
 
-- **Logical state/rules:** CharacterState/Runtime, RoomMembership/Configuration/Lifecycle, MatchRoster/Runtime/Economy and Round-owned Mode/Entity runtimes own their respective facts. For Bomb, RoundController owns Mode lifecycle/outcome; BombEntity owns objective state/timers and emits events upward. A UI or world Node is not the canonical owner merely because it displays them.
+- **Logical state/rules:** CharacterState/Runtime, RoomMembership/Configuration/Lifecycle, MatchRoster/Runtime/Economy, RoundController and concrete IRoundMode implementations own their respective facts. Round owns only the shared Round lifecycle/result commit; BombMode owns Bomb rules/outcome and BombEntity owns objective state/timers. A UI or world Node is not the canonical owner merely because it displays them.
 - **World actors:** CharacterController is the Character actor facade; MatchCharacterManager owns its SceneTree lifetime. BombWorldObject and BombSiteArea report world facts and render projections; BombEntity owns the objective while BombMode evaluates actor/map eligibility. Room has no world actor.
 - **Presentation and replication:** RoomSnapshot, Player MultiplayerSynchronizer fields, Round phase, Bomb snapshot and private wallet updates are different projections with different authority/recipient rules. None is a complete replicated game state.
 - **Composition:** Main is the application composition/routing root. The integrated Room refactor gives UI, outgoing Network work and Room-to-feature integration explicit owners while retaining RoomLobby's facade and existing RPC endpoints. These controllers do not own canonical Room/Match/Character/Round state. No global EventBus, generic NetworkManager or universal coordinator is needed.
-- **Current highest-value follow-up:** Main UI/HUD responsibility cleanup (Phase 4) remains the next scoped review. Bomb's held-Interact timestamp state has a narrow owner in `BombInteractionInputBuffer` within BombMode. Round owns Mode lifecycle and receives Entity transition signals directly; keep Entity free of Character/Godot/Match dependencies. The separate-process Bomb RPC acceptance gap remains open.
+- **Current highest-value follow-up:** Main UI/HUD responsibility cleanup (Phase 4) remains the next scoped review. `IRoundMode` is the shared lifecycle/result boundary; feature-specific commands and Network adapters remain inside each concrete Mode. Bomb's held-Interact timestamp state has a narrow owner in `BombInteractionInputBuffer` within BombMode. The separate-process Bomb RPC acceptance gap remains open.
 
 ## 6. Scope and change control
 
