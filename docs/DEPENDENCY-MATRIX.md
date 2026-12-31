@@ -130,7 +130,7 @@ No one of these should mutate another owner's canonical state directly.
 - InventoryItemDefinition / WeaponDefinition / FirearmDefinition / MeleeWeaponDefinition / WeaponCatalog own authored type/configuration and lookup data.
 - HitscanWeapon owns runtime firing state and hit resolution for its firearm instance.
 - MeleeWeaponRuntime owns its melee cooldown, ShapeCast2D sweep, nearest blocking collision and Host damage submission.
-- BombObjectiveRuntime owns objective carrier/phase/progress; the Inventory Bomb entry is only a projection.
+- RoundController owns the child BombMode and its outcome; BombEntity owns objective carrier/phase/progress/timers. The Inventory Bomb entry is only a projection.
 - Future projectile/utility owners should own their own flight/effect lifecycle and use the shared Inventory contract only for carried quantity.
 
 ### Network is cross-cutting, not one giant gameplay dependency
