@@ -52,7 +52,7 @@ public partial class NetworkSessionLifecycleTest : Node
             PanelContainer escapeMenu = main.GetNode<PanelContainer>("CanvasLayer/EscapeMenu");
             main.GetNode<CharacterMovementNetwork>("CharacterMovementNetwork");
             main.GetNode<BombNetwork>("BombNetwork");
-            BombModeController bombModeController = main.GetNode<BombModeController>("BombModeController");
+            RoundController roundController = main.GetNode<RoundController>("RoundController");
             if (!InputMap.HasAction("interact")
                 || !InputMap.HasAction("inventory_item_1")
                 || !InputMap.HasAction("inventory_item_2")
@@ -63,7 +63,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 throw new InvalidOperationException("An Interact, inventory selection or drop action is missing from the project InputMap.");
             }
 
-            if (!bombModeController.ValidateMapSites(out string bombMapError))
+            if (!roundController.ValidateBombMapSites(out string bombMapError))
             {
                 throw new InvalidOperationException(
                     $"The integrated TestArena Bomb Sites are invalid: {bombMapError}");
@@ -289,9 +289,9 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 int localPeerId = main.Multiplayer.GetUniqueId();
-                bombModeController.ApplyReplicatedSnapshot(new BombModeSnapshot(
+                roundController.ApplyBombSnapshot(new BombModeSnapshot(
                     1,
-                    BombObjectivePhase.Carried,
+                    BombEntityPhase.Carried,
                     localPlayer.GlobalPosition,
                     localPeerId,
                     0,
@@ -306,9 +306,9 @@ public partial class NetworkSessionLifecycleTest : Node
                     throw new InvalidOperationException("The Host Bomb snapshot did not add a selectable Bomb entry to the carrier Inventory.");
                 }
 
-                bombModeController.ApplyReplicatedSnapshot(new BombModeSnapshot(
+                roundController.ApplyBombSnapshot(new BombModeSnapshot(
                     1,
-                    BombObjectivePhase.Dropped,
+                    BombEntityPhase.Dropped,
                     localPlayer.GlobalPosition,
                     0,
                     0,
@@ -323,9 +323,9 @@ public partial class NetworkSessionLifecycleTest : Node
                     throw new InvalidOperationException("Dropping the Bomb did not remove its Inventory entry and restore a valid firearm selection.");
                 }
 
-                bombModeController.ApplyReplicatedSnapshot(new BombModeSnapshot(
+                roundController.ApplyBombSnapshot(new BombModeSnapshot(
                     1,
-                    BombObjectivePhase.Carried,
+                    BombEntityPhase.Carried,
                     localPlayer.GlobalPosition,
                     localPeerId,
                     0,
@@ -333,9 +333,9 @@ public partial class NetworkSessionLifecycleTest : Node
                     0.0f,
                     40.0f,
                     100.0f));
-                bombModeController.ApplyReplicatedSnapshot(new BombModeSnapshot(
+                roundController.ApplyBombSnapshot(new BombModeSnapshot(
                     1,
-                    BombObjectivePhase.Planted,
+                    BombEntityPhase.Planted,
                     localPlayer.GlobalPosition,
                     0,
                     0,
@@ -348,7 +348,7 @@ public partial class NetworkSessionLifecycleTest : Node
                     throw new InvalidOperationException("Planting did not remove Bomb from the carried Inventory.");
                 }
 
-                bombModeController.ApplyReplicatedSnapshot(BombModeSnapshot.Inactive(1));
+                roundController.ApplyBombSnapshot(BombModeSnapshot.Inactive(1));
                 Control lobbyPanel = roomLobby.GetNode<Control>("LobbyPanel");
                 if (!roomLobby.IsMatchActive || sessionPanel.Visible || lobbyPanel.Visible
                     || !matchHud.Visible || !matchHealth.Text.StartsWith("HP ", StringComparison.Ordinal)
