@@ -112,8 +112,8 @@ RoundController
 ```
 
 The authority boundaries are distinct:
-- RoundController owns phase, timer, current-Round elimination and acceptance of one sequential RoundResult.
-- The active Mode owns objective-specific eligibility and emits facts upward. In Bomb mode, RoundController owns the Combat clock and outcome order, subscribes directly to BombEntity events and commits the resulting RoundResult.
+- RoundController owns phase, shared participant state and acceptance of one sequential RoundResult. It depends only on IRoundMode.
+- The selected Mode owns objective-specific eligibility, Entities, Mode clocks and terminal outcome. It emits RoundResultReady; Round validates and commits the resulting RoundResult.
 - MatchRuntime consumes an accepted RoundResult to update Match score and completion. It does not decide Bomb plant/defuse outcomes or Round phase.
 - MatchEconomyRuntime settles rewards after Match accepts the result and Round supplies payout-eligible MatchPlayerIds.
 
