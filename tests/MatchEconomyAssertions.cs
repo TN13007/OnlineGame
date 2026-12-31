@@ -238,51 +238,53 @@ public static class MatchEconomyAssertions
 
     private static void AssertBombActionAttribution()
     {
-        BombObjectiveRuntime objective = new(new BombObjectiveRules(1.0, 1.0, 20.0));
-        List<(BombObjectiveEvent Action, int ActorId)> actions = new();
-        objective.SuccessfulActionCompleted += (action, actorId) => actions.Add((action, actorId));
-
-        BombActorSnapshot attacker = CreateActor(1, CombatRole.Attacker);
-        BombActorSnapshot defender = CreateActor(3, CombatRole.Defender);
-        if (!objective.SpawnAt(System.Numerics.Vector2.Zero)
-            || !objective.TryPickup(attacker)
-            || objective.Tick(attacker, 1.1) != BombObjectiveEvent.BombPlanted
-            || objective.State.CarrierMatchPlayerId is not null
-            || objective.Tick(defender, 1.1) != BombObjectiveEvent.BombDefused
-            || objective.State.ActiveInteractorMatchPlayerId is not null
-            || actions.Count != 2
-            || actions[0] != (BombObjectiveEvent.BombPlanted, 1)
-            || actions[1] != (BombObjectiveEvent.BombDefused, 3))
+        BombEntity entity = new(new BombEntityRules(1.0, 1.0, 20.0));
+        List<(BombEntityEvent Action, int ActorId)> actions = new();
+        entity.EventEmitted += (action, actorId) =>
         {
-            throw new InvalidOperationException(
-                "BombObjectiveRuntime did not preserve the successful Plant/Defuse actor after clearing transient objective identity.");
+            if (action is BombEntityEvent.BombPlanted or BombEntityEvent.BombDefused)
+            {
+                actions.Add((action, actorId));
+            }
+        };
+
+        System.Numerics.Vector2 position = System.Numerics.Vector2.Zero;
+        if (!entity.SpawnAt(position)
+            || !entity.TryPickup(1, position))
+        {
+            throw new InvalidOperationException("Could not prepare Bomb entity for reward attribution.");
         }
 
-        objective.Tick(defender, 1.1);
+        entity.TickPlant(1, position, canPlant: true, deltaSeconds: 1.1);
+        if (entity.State.CarrierMatchPlayerId is not null
+            || entity.State.Phase != BombEntityPhase.Planted)
+        {
+            throw new InvalidOperationException("Bomb entity did not clear carrier identity after a successful plant.");
+        }
+
+        entity.TickDefuse(3, 1.1);
+        if (entity.State.ActiveInteractorMatchPlayerId is not null
+            || entity.State.Phase != BombEntityPhase.Defused
+            || actions.Count != 2
+            || actions[0] != (BombEntityEvent.BombPlanted, 1)
+            || actions[1] != (BombEntityEvent.BombDefused, 3))
+        {
+            throw new InvalidOperationException(
+                "Bomb entity signals did not preserve successful Plant/Defuse actor identity after clearing transient state.");
+        }
+
+        entity.TickDefuse(3, 1.1);
         if (actions.Count != 2)
         {
             throw new InvalidOperationException("A completed Bomb action emitted a duplicate reward attribution.");
         }
 
-        objective.ResetForRound();
-        if (objective.Tick(defender, 1.1) != BombObjectiveEvent.None || actions.Count != 2)
+        entity.ResetForRound();
+        entity.TickDefuse(3, 1.1);
+        if (actions.Count != 2 || entity.State.Phase != BombEntityPhase.Inactive)
         {
-            throw new InvalidOperationException("A previous Round's Bomb actor leaked into the next Round.");
+            throw new InvalidOperationException("A previous Round's Bomb actor leaked into the next Bomb entity.");
         }
-    }
-
-    private static BombActorSnapshot CreateActor(int matchPlayerId, CombatRole role)
-    {
-        return new BombActorSnapshot(
-            matchPlayerId,
-            role,
-            isAlive: true,
-            isConnected: true,
-            position: System.Numerics.Vector2.Zero,
-            isStationary: true,
-            isInsideBombSite: true,
-            isNearBomb: true,
-            isHoldingInteract: true);
     }
 
     private static void AssertBalance(MatchEconomyRuntime economy, int matchPlayerId, long expected)
