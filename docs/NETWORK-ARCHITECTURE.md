@@ -22,6 +22,7 @@ The integrated code is feature-oriented: each owner has a nearby adapter for the
 | Inventory selection request | `CharacterInventoryNetwork` | Validate sender/Match epoch and submit InstanceId selection | `CharacterInventory` |
 | Bomb interaction/drop request and Bomb snapshot | `BombNetwork` | Validate input sender/epoch/Round and replicate Mode snapshot | `BombObjectiveRuntime` / `BombRoundRuntime` |
 | Private wallet balance | `MatchEconomyNetwork` | Send a reliable balance only to its current owner PeerId | `MatchEconomyRuntime` |
+| Shop purchase intent/result and purchased firearm membership | `ShopNetwork` + `ShopPurchaseCoordinator` | Derive sender PeerId from RPC context; send result only to buyer; send each Character's firearm membership only to recipients whose authoritative MultiplayerSynchronizer visibility includes that Character | `MatchEconomyRuntime` owns the debit; `CharacterInventory` owns each local Character's Inventory entry |
 | Round phase | `RoundController` | Authority RPC of the phase projection | `GameState` / `RoundController` |
 | Player spawn, selected replicated fields and recipient visibility | `MatchCharacterManager`, Player `MultiplayerSynchronizer`, `HostPlayerVisibilityCoordinator` | Spawn/despawn, replicate selected fields and filter visibility by recipient | MatchCharacterManager owns Character lifetime; Player/Match/Round own underlying facts |
 
@@ -75,6 +76,22 @@ For inbound `AnyPeer` requests, the Host uses `Multiplayer.GetRemoteSenderId()` 
 
 The server is the authoritative owner of Player/Match/Round/Bomb/Economy gameplay. Client-side predicted firing effects are presentation only; accepted damage, health and objective transitions are resolved by Host state.
 
+## Shop purchase boundary
+
+Shop is a feature-local network boundary rather than a new global Network manager.
+
+- `ShopNetwork` accepts only `MatchEpoch`, request ID and ItemId from a Client. It derives the sender PeerId from RPC context and asks `ShopPurchaseCoordinator` to resolve the current MatchPlayer.
+- Successful request IDs are cached by Match epoch, stable MatchPlayerId and request ID for the Match. Replaying the same ID and item returns the original result; reusing a successful ID for a different item is rejected. Rejected attempts are not cached, so retrying the same ID can succeed after funds/capacity/eligibility changes. A Host-clock token bucket allows ten immediate requests and refills five requests per second per MatchPlayerId; it is applied before cache lookup, so replays are rate-limited too, and reconnect does not reset it.
+- After a successful transaction, the Host sends the private wallet update via `MatchEconomyNetwork` and sends the result only to the buyer. `CharacterInventory.ContentChanged` is separate from selection-only `InventoryChanged`, so changing the selected weapon does not trigger a Shop loadout update.
+- Host loadout projections are per recipient and per Character. A recipient receives a loadout only while `CharacterController.IsReplicationVisibleTo(peerId)` is true (the owner's own peer is always included). Losing visibility sends a reliable invalidation; becoming visible, connecting/reconnecting, or registering a new Character sends the current loadout. Each projection has a revision inside the Match epoch, so stale loadout/invalidation messages are ignored. Client keeps a projection pending if it arrives before its Character node and retries when that node registers.
+- Combat shot and melee result RPCs use the same per-recipient visibility rule; a hidden shooter no longer sends its weapon InstanceId/effect payload to peers that cannot see it.
+- Client MatchController does not own the authoritative MatchRoster. The Shop UI therefore resolves only its local Character by local PeerId and reads its private wallet projection. It does not infer MatchPlayerId locally.
+- The Host's MatchPlayerId remains the transaction identity; the owner PeerId in a snapshot is only the current route used by Clients to locate the replicated Character.
+
+The current loadout projection remains deliberately limited to Shop-priced firearms. It is not a generic Inventory snapshot or utility-stack replication protocol. Firearm death-drop/looting state remains owned by Issue #89.
+
+Known limitation: Prepare countdown is currently calculated from the Client's local phase-start timestamp. A peer joining mid-Prepare can display too much remaining time even though the Host still rejects late purchases correctly. Authoritative phase-time synchronization remains separate from this Shop patch.
+
 ## 4. Feature request contracts
 
 | Adapter | Client sends | Host validates | Delivery / response |
@@ -103,13 +120,13 @@ There is no one global snapshot containing the entire game. The integrated proje
 | Room view | Reliable RoomSnapshot RPC | Room phase, config, lock flags and participant PeerId/role/team/slot/connected plus Round-sourced IsEliminated projection | No ResumeToken, MatchPlayerId, wallet or authoritative Round state |
 | Round phase | Reliable Authority RPC | Inactive/Prepare/Combat/Result | No Match score or full Round participant snapshot |
 | Bomb Mode view | Reliable BombModeSnapshot RPC | Round index, objective phase, world position, carrier/interactor PeerIds, progress and clocks | No MatchPlayerId, objective rule object or client authority |
-| Shot feedback | CombatNetwork RPC | Accepted/rejected shot presentation information, hit position/normal/direction and weapon instance identity | Not the canonical target HP state; target HP is replicated separately |
+| Shot feedback | CombatNetwork RPC | Accepted/rejected shot presentation information, hit position/normal/direction and weapon instance identity, sent only to shooter and recipients currently allowed to see the shooter | Not the canonical target HP state; target HP is replicated separately |
 | Wallet | Reliable private owner RPC | The recipient’s own current balance with Match epoch | No broadcast wallet table, other players’ balances, Team loss streak or settlement breakdown |
 
 The Player `MultiplayerSynchronizer` starts with `public_visibility = false`. The Host visibility coordinator decides per-recipient visibility from the observer role/target and map Vision polygon/occlusion. When visibility returns, MultiplayerSpawner sends the current Character state again.
 
 Important limitations:
-- The Host visibility policy filters Player spawn/transform replication. It does not automatically filter Combat RPCs, Room/Bomb snapshots or future data streams. Each new network projection needs its own information-disclosure review.
+- The Host visibility policy filters Player spawn/transform replication. Shop loadout and Combat shot/melee result RPCs now separately apply the same per-recipient visibility decision. Other data streams still require their own information-disclosure review.
 - There is no Match score/scoreboard replication projection at this baseline. MatchRuntime holds the score on the Host; the Client HUD path currently receives HP, Inventory selection and its own wallet, not Team score.
 - There is no generic dynamic Inventory membership/quantity snapshot. Current Player scene composition creates the same initial firearm child nodes per process; Bomb uses its own objective projection. Future Shop/pickup/utility work must define authoritative membership/quantity replication.
 - Owner-only wallet data is intentionally separate from RoomSnapshot and Player MultiplayerSynchronizer.

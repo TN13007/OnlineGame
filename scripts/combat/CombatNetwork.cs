@@ -221,17 +221,43 @@ public partial class CombatNetwork : Node
             return result;
         }
 
-        Rpc(
-            MethodName.ReceiveMeleeAttackResult,
-            senderPeerId,
-            attackId,
-            resolution.WeaponInstanceId,
-            resolution.Origin,
-            result.Hit,
-            result.HitPosition,
-            result.HitNormal,
-            result.Direction);
+        BroadcastMeleeAttackResult(
+            character, senderPeerId, attackId, resolution.WeaponInstanceId, resolution.Origin, result);
         return result;
+    }
+
+    private void BroadcastMeleeAttackResult(
+        CharacterController attacker,
+        int attackerPeerId,
+        long attackId,
+        string weaponInstanceId,
+        Vector2 origin,
+        MeleeAttackResult result)
+    {
+        if (!Multiplayer.HasMultiplayerPeer())
+        {
+            return;
+        }
+
+        int localPeerId = Multiplayer.GetUniqueId();
+        if (attackerPeerId == localPeerId || attacker.Visible)
+        {
+            ReceiveMeleeAttackResult(
+                attackerPeerId, attackId, weaponInstanceId, origin,
+                result.Hit, result.HitPosition, result.HitNormal, result.Direction);
+        }
+
+        foreach (int peerId in Multiplayer.GetPeers())
+        {
+            if (peerId != attackerPeerId && !attacker.IsReplicationVisibleTo(peerId))
+            {
+                continue;
+            }
+
+            RpcId(peerId, MethodName.ReceiveMeleeAttackResult,
+                attackerPeerId, attackId, weaponInstanceId, origin,
+                result.Hit, result.HitPosition, result.HitNormal, result.Direction);
+        }
     }
 
     private void RejectMeleeAttack(int senderPeerId, CharacterController character, long attackId)
@@ -247,7 +273,7 @@ public partial class CombatNetwork : Node
 
     [Rpc(
         MultiplayerApi.RpcMode.Authority,
-        CallLocal = true,
+        CallLocal = false,
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ReceiveMeleeAttackResult(
         int attackerPeerId,
@@ -356,17 +382,43 @@ public partial class CombatNetwork : Node
             return result;
         }
 
-        Rpc(
-            MethodName.ReceiveShotResult,
-            senderPeerId,
-            shotId,
-            weaponInstanceId,
-            origin,
-            result.Hit,
-            result.HitPosition,
-            result.HitNormal,
-            result.Direction);
+        BroadcastShotResult(
+            character, senderPeerId, shotId, weaponInstanceId, origin, result);
         return result;
+    }
+
+    private void BroadcastShotResult(
+        CharacterController shooter,
+        int shooterPeerId,
+        long shotId,
+        string weaponInstanceId,
+        Vector2 origin,
+        ShotResult result)
+    {
+        if (!Multiplayer.HasMultiplayerPeer())
+        {
+            return;
+        }
+
+        int localPeerId = Multiplayer.GetUniqueId();
+        if (shooterPeerId == localPeerId || shooter.Visible)
+        {
+            ReceiveShotResult(
+                shooterPeerId, shotId, weaponInstanceId, origin,
+                result.Hit, result.HitPosition, result.HitNormal, result.Direction);
+        }
+
+        foreach (int peerId in Multiplayer.GetPeers())
+        {
+            if (peerId != shooterPeerId && !shooter.IsReplicationVisibleTo(peerId))
+            {
+                continue;
+            }
+
+            RpcId(peerId, MethodName.ReceiveShotResult,
+                shooterPeerId, shotId, weaponInstanceId, origin,
+                result.Hit, result.HitPosition, result.HitNormal, result.Direction);
+        }
     }
 
     private void RejectShot(int senderPeerId, CharacterController character, long shotId)
@@ -382,7 +434,7 @@ public partial class CombatNetwork : Node
 
     [Rpc(
         MultiplayerApi.RpcMode.Authority,
-        CallLocal = true,
+        CallLocal = false,
         TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ReceiveShotResult(
         int shooterPeerId,

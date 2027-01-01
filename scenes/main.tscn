@@ -1,4 +1,4 @@
-[gd_scene load_steps=21 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/arena/test_arena.tscn" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/Main.cs" id="2_main"]
@@ -20,6 +20,7 @@
 [ext_resource type="Script" path="res://scripts/vision/VisibilityRenderer.cs" id="17_vision_renderer"]
 [ext_resource type="Script" path="res://scripts/HostPlayerVisibilityCoordinator.cs" id="18_host_visibility"]
 [ext_resource type="Theme" path="res://resources/ui/game_ui_theme.tres" id="19_ui_theme"]
+[ext_resource type="Script" path="res://scripts/shop/ShopCompositionRoot.cs" id="21_shop_composition"]
 
 
 [node name="Main" type="Node2D"]
@@ -238,3 +239,6 @@ layout_mode = 2
 disabled = true
 text = "Disconnect"
 
+
+[node name="ShopCompositionRoot" type="Control" parent="CanvasLayer"]
+script = ExtResource("21_shop_composition")

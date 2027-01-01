@@ -69,6 +69,24 @@ public sealed class MatchEconomyRuntime
         return _balances.TryGetValue(matchPlayerId, out balance);
     }
 
+    /// <summary>
+    /// Debits one MatchPlayer wallet without publishing a projection. The caller publishes only
+    /// after the corresponding gameplay mutation has committed.
+    /// </summary>
+    public bool TrySpend(int matchPlayerId, long amount)
+    {
+        if (amount <= 0
+            || _roster.IsForfeited(matchPlayerId)
+            || !_balances.TryGetValue(matchPlayerId, out long balance)
+            || balance < amount)
+        {
+            return false;
+        }
+
+        _balances[matchPlayerId] = balance - amount;
+        return true;
+    }
+
     public int GetTeamLossStreak(int teamId)
     {
         ValidateTeamId(teamId);

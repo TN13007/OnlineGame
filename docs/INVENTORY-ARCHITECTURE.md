@@ -46,6 +46,7 @@ Capacity rules:
 - A non-stackable entry consumes one slot. Each stack consumes one slot up to its definition `MaxStack`.
 - `TryAddInstance` accepts only valid definitions with `MaxStack == 1`, a non-empty unique InstanceId and an available slot. Duplicate ItemIds are allowed; duplicate InstanceIds are rejected.
 - `TryAddQuantity` accepts only stackable definitions (`MaxStack > 1`), fills existing matching stacks first, then allocates additional stacks in free slots. It reports `acceptedQuantity` and can partially accept the requested quantity when capacity runs out.
+- `ContentChanged` is raised only when entry membership or stack quantity changes. Selection changes continue to raise `InventoryChanged` for existing action/UI consumers but do not raise `ContentChanged`. Shop loadout replication listens to the content event.
 - `TryRemoveQuantity` rejects zero/negative amounts, missing entries and over-removal. Removing the complete quantity removes the entry and frees its slot.
 - `RemoveItem` selects a fallback entry if the removed entry was selected.
 
@@ -152,10 +153,10 @@ Inventory cannot independently grant or transfer Bomb ownership. `BombWorldObjec
 |---|---|---|
 | Mutations | `TryAddInstance`, `TryAddQuantity`, `TryRemoveQuantity`, `RemoveItem`, `AddBombItem`, `RemoveBombItem`, `ResetForRound`, `TrySelectItem` | Public state operations; none authenticates a peer or independently proves Host authority |
 | Queries | `UsedSlots`, `FreeSlots`, `HasFreeSlot`, `HasBombItem`, `IsBombSelected`, `GetInstanceIdAt`, `GetQuantity`, `GetCycledInstanceId` | Read the local collection; internal runtime lookup is used by CharacterWeaponActions and (in PR #111 candidate) CharacterMeleeActions. No public immutable full-membership/quantity snapshot exists |
-| Notification | `InventoryChanged` | Payload-free invalidation signal, not a typed delta or transaction result |
+| Notification | `InventoryChanged` / `ContentChanged` | `InventoryChanged` covers selection and content for existing consumers; `ContentChanged` is raised only for membership/quantity changes and feeds Shop loadout replication |
 | Selection intent | Player input → `InventoryItemSelectionRequested` → `CharacterInventoryNetwork` | Separate from the collection notification; Host validates participant and then calls `TrySelectItem` |
 
-`InventoryChanged` is emitted for more than membership changes: changing `SelectedItemInstanceId` also emits it. CharacterController forwards it without additional data, MatchCharacterManager relays it, and Main uses it to refresh the local HUD. Consumers must therefore re-query the Inventory; they cannot infer whether a slot, quantity or selection changed from the event itself.
+`InventoryChanged` is emitted for selection and content changes. `ContentChanged` is emitted only for membership/quantity mutations. CharacterController forwards both without additional data; consumers re-query Inventory rather than infer a typed delta. This lets Shop avoid publishing loadouts when only `SelectedItemInstanceId` changes.
 
 The exported `SelectedItemInstanceId` setter is also the property replicated by Godot. It accepts any string and does not enforce membership. The current network request path does not use that setter: `CharacterInventoryNetwork.ProcessSelection` calls `TrySelectItem`, which checks membership. Treat the exported property as a replication-facing state field, not as the public selection command API. This is a local API/invariant risk for direct callers, not evidence that a remote client can write the Host's authoritative property.
 
@@ -183,16 +184,32 @@ Issue [#90](https://github.com/TN13007/OnlineGame/issues/90) defines stackable t
 
 The stacked branch now matches the approved Pistol + permanent Dagger starting loadout and records the Dagger persistence policy. Actual death-drop, free Pistol reissue, survivor retention, world pickup/looting and utility persistence remain separate #87–#93 integration work; do not claim those transitions are implemented by this weapon-content change.
 
-## 8. Inventory-to-Shop transaction seam
+## 8. Shop purchase ownership and transaction seam
 
-Issue [#87](https://github.com/TN13007/OnlineGame/issues/87) requires a Host-authoritative buy transaction: validate the entire request, price, wallet, phase and Inventory capacity before mutation; successful purchase must commit wallet deduction and Inventory addition together; a rejection must leave both unchanged; duplicate/replayed requests must not charge or add twice.
+Issue [#87](https://github.com/TN13007/OnlineGame/issues/87) is implemented as a Host-authoritative purchase path.
 
-Current Inventory APIs are immediate mutations:
-- `TryAddInstance` adds one entry and raises `InventoryChanged` immediately.
-- `TryAddQuantity` can partially accept and reports the accepted amount; it does not promise all-or-nothing behavior.
-- There is no current preflight/transaction API that coordinates Inventory mutation with a Wallet mutation.
+| Concern | Owner | Responsibility |
+|---|---|---|
+| Purchasable definitions and price | `InventoryItemDefinition.ShopPrice` + existing `WeaponCatalog` | The authored definition carries its price. A zero price means it is not sold. Shop filters valid non-permanent `FirearmDefinition` entries; it does not maintain a second price catalog. |
+| Wallet balance and debit | `MatchEconomyRuntime` | Owns the balance and exposes `TrySpend`. It does not know about Inventory or Shop UI. |
+| Item membership and slot capacity | `CharacterInventory` | Owns the four shared slots. `TryAddRuntimeNode` registers a runtime-backed item and can defer `InventoryChanged` until the coordinating operation commits. |
+| Purchase workflow | `ShopPurchaseCoordinator` | Validates sender-derived MatchPlayer, current Character, Prepare deadline, trusted definition, funds and free slot; then adds the Host-created runtime and debits the wallet synchronously. |
+| RPC and replication | `ShopNetwork` | Derives remote sender from RPC context, applies per-MatchPlayer quota/idempotency, returns the result privately, and sends Host-authored Shop firearm projections only to recipients currently allowed to see each Character. |
+| Local presentation | `ShopViewController` | Displays cash, the current Prepare countdown, four-slot contents and authored items. It sends intent only; it has no gameplay authority. |
+| Composition | `ShopCompositionRoot` | Resolves sibling owners and creates the three Shop objects. It is a scene child under `CanvasLayer`; `Main.cs` does not call or wire Shop methods. |
 
-The future Shop owner should coordinate the transaction with Match Economy and use Inventory as the capacity/membership authority. Do not move wallet, catalog, Prepare eligibility or purchase rules into CharacterInventory. If existing APIs cannot provide the required all-or-nothing operation, define the smallest Inventory API change as part of the approved Shop design rather than adding a generic transaction framework now.
+Transaction order is synchronous on the Host:
+1. Resolve authenticated sender `PeerId` to the current stable `MatchPlayerId`; reject disconnected, forfeited, dead or otherwise unbound Players.
+2. Validate the existing `RoundController` Prepare phase and elapsed Prepare deadline, the catalog definition, wallet and one free Inventory slot.
+3. Create the runtime using the shared hitscan scene and add its Inventory entry without publishing a change.
+4. Debit the exact `ShopPrice` through `MatchEconomyRuntime.TrySpend`. If that unexpectedly fails, remove the unannounced entry and free the runtime; no success projection is emitted.
+5. Publish the committed `ContentChanged` event (which also raises the existing `InventoryChanged` notification). `ShopNetwork` observes content changes and sends the affected Shop-firearm projection only to recipients currently allowed to see that Character. Publish the buyer's private wallet balance through `MatchEconomyNetwork` and return the purchase result privately.
+
+The Inventory add and wallet debit occur in one synchronous Host call with no await or externally visible Inventory notification between them. A request replay within the same Match epoch and MatchPlayer returns the cached result rather than performing the transaction again.
+
+The current v1 catalog intentionally exposes only Light Rifle ($2,700), Heavy Rifle ($3,300) and Sniper ($4,500). Pistol and Dagger remain free-issued; HE, Flashbang, Smoke and Armor remain unavailable until their definitions, runtime behavior or approved price rules exist. No Shop placeholder entries are created for unfinished items.
+
+This is a firearm purchase path, not a generic transaction framework. Stack purchases should be added when the relevant utility definitions and runtime behavior are integrated; the existing partial-acceptance `TryAddQuantity` must not be used as an all-or-nothing purchase operation.
 
 ## 9. Verified findings and risks
 
@@ -203,7 +220,7 @@ The future Shop owner should coordinate the transaction with Match Economy and u
 | HUD formatting lives in Inventory | `GetHudText()` builds labels and selection glyph; `Main` assigns it to a Label | Inventory owns a presentation string rather than exposing a structured read-only view | Move formatting to a view/projection only when Inventory HUD changes or a second consumer needs structured data |
 | Firearm shot correlation lives in CharacterWeaponActions | CharacterWeaponActions stores shotId → IFirearmAction and prunes removed runtimes on InventoryChanged | Inventory remains membership/quantity/selection only | Keep other mechanism correlation in its own action owner, not CharacterInventory |
 | Entry membership does not own Node lifecycle | Add/remove methods update collections but do not reparent/free usable Nodes | Future pickup/death-drop cannot be implemented by calling these APIs alone | Define one Host-side transfer owner for world Node and carried entry lifecycle in #89 |
-| Dynamic membership is not a replication contract yet | Player synchronizer replicates selection; no generic entry/quantity snapshot exists | Future purchase, pickup and utility stack updates need explicit authoritative replication | Define membership/quantity replication with the concrete feature; do not broadcast client-authored Inventory state |
+| Shop firearm membership projection | ShopNetwork sends revisioned Host-authored Shop-priced firearm membership only to peers whose authoritative MultiplayerSynchronizer visibility includes that Character; it sends reliable invalidation when visibility is lost and fresh state on visibility return, Match start, reconnect or Character replacement | This is feature-specific, not a generic Inventory entry/quantity protocol for utility stacks or arbitrary pickups; firearm death-drop/looting lifecycle remains owned by #89 | Extend each dynamic item feature's replication path; do not broadcast client-authored Inventory state |
 | Public selection property can bypass membership validation | Exported `SelectedItemInstanceId` setter stores arbitrary strings; safe operation is `TrySelectItem` | Callers can create an invalid selected ID if they bypass the validated method | Keep authoritative mutation behind `TrySelectItem`; review setter scope if the replication contract is changed |
 | Starting loadout | #85 says Pistol + Dagger; stacked branch now has those two ordered defaults | Death-drop and reissue transitions are not implemented in this branch | Keep Dagger permanent; let #89 own firearm/world transfer and free Pistol reissue |
 

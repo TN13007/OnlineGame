@@ -212,6 +212,12 @@ public partial class PlayerInputAdapter : Node
             return;
         }
 
+        if (suspended && _ownsLocalInput)
+        {
+            MovementUpdated?.Invoke(Vector2.Zero, _requestedRotation);
+            SetInteractHeld(false);
+        }
+
         _inputSuspended = suspended;
         RefreshLocalInputOwnership();
     }
