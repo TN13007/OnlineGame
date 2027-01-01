@@ -808,9 +808,9 @@ public partial class NetworkPeerIntegrationTest : Node
             () => File.Exists(Marker(readyFile, "host-shop-purchased-while-hidden")),
             "Host buying a Heavy Rifle while the Client observer cannot see the Host");
         string hostShopInstanceId = File.ReadAllText(Marker(readyFile, "host-shop-instance"));
-        CharacterController hiddenHostBeforeReveal = GetPlayerForTeam(spawnedCharacters, 0);
+        CharacterController? hiddenHostBeforeReveal = TryGetPlayerForTeam(spawnedCharacters, 0);
         if (shopNetwork.HasReceivedLoadoutForPeer(1, hostShopInstanceId)
-            || hiddenHostBeforeReveal.Visible)
+            || (hiddenHostBeforeReveal is not null && hiddenHostBeforeReveal.Visible))
         {
             throw new InvalidOperationException(
                 "Client received the Host's purchased firearm or rendered the Host Character while it was hidden.");
@@ -835,9 +835,12 @@ public partial class NetworkPeerIntegrationTest : Node
             () => File.Exists(Marker(readyFile, "host-shop-hidden-again")),
             "Host removing visibility for the purchased Character");
         await WaitUntil(
-            () => !shopNetwork.HasReceivedLoadoutForPeer(1, hostShopInstanceId)
-                && TryGetPlayerForTeam(spawnedCharacters, 0) is CharacterController hiddenAgainHost
-                && !hiddenAgainHost.Visible,
+            () =>
+            {
+                CharacterController? hiddenAgainHost = TryGetPlayerForTeam(spawnedCharacters, 0);
+                return !shopNetwork.HasReceivedLoadoutForPeer(1, hostShopInstanceId)
+                    && (hiddenAgainHost is null || !hiddenAgainHost.Visible);
+            },
             "Client clearing the Host's loadout and Character after visibility is lost");
         WriteMarker(readyFile, "client-shop-hidden-again-confirmed");
 
