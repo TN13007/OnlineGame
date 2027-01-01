@@ -183,7 +183,7 @@ public partial class NetworkPeerIntegrationTest : Node
         await RunHostMeleeAcceptance(main, spawnedCharacters, readyFile);
 
         roundController.ResultDurationSeconds = 0.5;
-        roundController.PrepareDurationSeconds = 20.0;
+        roundController.PrepareDurationSeconds = 10.0;
         foreach (CharacterController player in characterManager.Characters)
         {
             RemoveSyntheticFirearmRuntime(player, "starting_sniper");
