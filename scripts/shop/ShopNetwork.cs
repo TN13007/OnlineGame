@@ -24,12 +24,13 @@ public partial class ShopNetwork : Node
         public double LastRefillSeconds { get; set; }
     }
 
-    private sealed record SentLoadoutState(long Revision, bool Visible, string Fingerprint);
+    private sealed record SentLoadoutState(bool Visible, string Fingerprint);
     private sealed record ReceivedLoadout(int OwnerPeerId, string[] ItemIds, string[] InstanceIds);
 
     private readonly Dictionary<PurchaseRequestKey, ShopPurchaseResult> _successfulRequests = new();
     private readonly Dictionary<int, RequestQuota> _requestQuotas = new();
     private readonly Dictionary<LoadoutRecipientKey, SentLoadoutState> _sentLoadouts = new();
+    private readonly Dictionary<int, long> _nextLoadoutRevisionByMatchPlayerId = new();
     private readonly Dictionary<int, ReceivedLoadout> _receivedLoadoutsByMatchPlayerId = new();
     private readonly Dictionary<int, long> _receivedLoadoutRevisionsByMatchPlayerId = new();
     private readonly HashSet<int> _pendingLoadoutApplies = new();
@@ -308,16 +309,8 @@ public partial class ShopNetwork : Node
             return;
         }
 
-        // Apply quota before cache/catalog lookup, including idempotent replays, so a cached
-        // success cannot become an unmetered response-amplification path.
-        double nowSeconds = Time.GetTicksMsec() * 0.001;
-        if (!TryConsumeRequestQuota(matchPlayerId, nowSeconds))
-        {
-            SendResult(senderPeerId, requestEpoch, ShopPurchaseResult.Rejected(
-                requestId, matchPlayerId, ShopPurchaseFailure.RateLimited, itemId));
-            return;
-        }
-
+        // Successful idempotent replays are cheap and must remain retryable after reconnect.
+        // New transaction attempts are rate-limited before catalog/Inventory validation.
         PurchaseRequestKey key = new(requestEpoch, matchPlayerId, requestId);
         if (_successfulRequests.TryGetValue(key, out ShopPurchaseResult cachedResult))
         {
@@ -333,6 +326,13 @@ public partial class ShopNetwork : Node
         }
 
         // Rejected attempts are not cached, so the same ID may succeed after conditions change.
+        double nowSeconds = Time.GetTicksMsec() * 0.001;
+        if (!TryConsumeRequestQuota(matchPlayerId, nowSeconds))
+        {
+            SendResult(senderPeerId, requestEpoch, ShopPurchaseResult.Rejected(
+                requestId, matchPlayerId, ShopPurchaseFailure.RateLimited, itemId));
+            return;
+        }
 
         ShopPurchaseResult result = _coordinator.TryPurchase(senderPeerId, requestId, itemId);
         if (result.Success)
@@ -471,6 +471,21 @@ public partial class ShopNetwork : Node
                 continue;
             }
 
+            int localPeerId = Multiplayer.GetUniqueId();
+            if (loadout.OwnerPeerId != localPeerId
+                && !_characterManager.TryGetCharacterByPeerId(loadout.OwnerPeerId, out CharacterController? visibleCharacter))
+            {
+                // Keep the Host-authorized state pending until MultiplayerSynchronizer creates
+                // the Character for this recipient. Never apply a remote loadout to an absent node.
+                continue;
+            }
+
+            if (loadout.OwnerPeerId != localPeerId
+                && (visibleCharacter is null || !GodotObject.IsInstanceValid(visibleCharacter)))
+            {
+                continue;
+            }
+
             List<ShopPurchasedItem> snapshot = new(loadout.ItemIds.Length);
             for (int index = 0; index < loadout.ItemIds.Length; index++)
             {
@@ -551,36 +566,52 @@ public partial class ShopNetwork : Node
         bool visible = visibilityOverride
             ?? (ownerPeerId == recipientPeerId || character.IsReplicationVisibleTo(recipientPeerId));
 
+        _sentLoadouts.TryGetValue(key, out SentLoadoutState? previous);
         if (!visible)
         {
-            if (!_sentLoadouts.TryGetValue(key, out SentLoadoutState? oldState) || !oldState.Visible)
+            if (previous is null || !previous.Visible)
             {
                 return;
             }
 
-            long revision = oldState.Revision + 1;
-            _sentLoadouts[key] = new SentLoadoutState(revision, false, string.Empty);
-            RpcId(recipientPeerId, MethodName.ReceiveLoadoutInvalidated,
-                _matchEpoch, matchPlayerId, ownerPeerId, revision);
+            // No purchased firearms were ever disclosed, so there is nothing to invalidate.
+            _sentLoadouts[key] = new SentLoadoutState(false, string.Empty);
+            if (string.IsNullOrEmpty(previous.Fingerprint))
+            {
+                return;
+            }
+
+            RpcId(
+                recipientPeerId,
+                MethodName.ReceiveLoadoutInvalidated,
+                _matchEpoch,
+                matchPlayerId,
+                ownerPeerId,
+                NextLoadoutRevision(matchPlayerId));
             return;
         }
 
         IReadOnlyList<ShopPurchasedItem> items =
             _coordinator.BuildPurchaseInventorySnapshot(matchPlayerId, ownerPeerId);
         string fingerprint = BuildFingerprint(items);
+
         if (!force
-            && _sentLoadouts.TryGetValue(key, out SentLoadoutState? lastSent)
-            && lastSent.Visible
-            && string.Equals(lastSent.Fingerprint, fingerprint, StringComparison.Ordinal))
+            && previous is not null
+            && previous.Visible
+            && string.Equals(previous.Fingerprint, fingerprint, StringComparison.Ordinal))
         {
             return;
         }
 
-        long nextRevision = _sentLoadouts.TryGetValue(key, out SentLoadoutState? previous)
-            ? previous.Revision + 1
-            : 1;
-        _sentLoadouts[key] = new SentLoadoutState(nextRevision, true, fingerprint);
+        // Empty inventories are the normal case in spectating/visibility tests. Do not emit
+        // reliable RPCs for them unless they clear a previously disclosed firearm list.
+        if (items.Count == 0 && (previous is null || !previous.Visible || string.IsNullOrEmpty(previous.Fingerprint)))
+        {
+            _sentLoadouts[key] = new SentLoadoutState(true, string.Empty);
+            return;
+        }
 
+        _sentLoadouts[key] = new SentLoadoutState(true, fingerprint);
         string[] itemIds = new string[items.Count];
         string[] instanceIds = new string[items.Count];
         for (int index = 0; index < items.Count; index++)
@@ -589,8 +620,29 @@ public partial class ShopNetwork : Node
             instanceIds[index] = items[index].InstanceId;
         }
 
-        RpcId(recipientPeerId, MethodName.ReceiveLoadout,
-            _matchEpoch, matchPlayerId, ownerPeerId, nextRevision, itemIds, instanceIds);
+        RpcId(
+            recipientPeerId,
+            MethodName.ReceiveLoadout,
+            _matchEpoch,
+            matchPlayerId,
+            ownerPeerId,
+            NextLoadoutRevision(matchPlayerId),
+            itemIds,
+            instanceIds);
+    }
+
+    private long NextLoadoutRevision(int matchPlayerId)
+    {
+        _nextLoadoutRevisionByMatchPlayerId.TryGetValue(matchPlayerId, out long current);
+        if (current == long.MaxValue)
+        {
+            throw new InvalidOperationException(
+                $"Shop loadout revision exhausted for MatchPlayerId {matchPlayerId}.");
+        }
+
+        long next = current + 1;
+        _nextLoadoutRevisionByMatchPlayerId[matchPlayerId] = next;
+        return next;
     }
 
     private bool TryAcceptLoadoutRevision(int matchPlayerId, long revision)
@@ -616,11 +668,26 @@ public partial class ShopNetwork : Node
         return builder.ToString();
     }
 
+    internal bool HasReceivedLoadoutForPeer(int ownerPeerId, string instanceId)
+    {
+        foreach (ReceivedLoadout loadout in _receivedLoadoutsByMatchPlayerId.Values)
+        {
+            if (loadout.OwnerPeerId == ownerPeerId
+                && Array.IndexOf(loadout.InstanceIds, instanceId) >= 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void ClearMatchState()
     {
         _successfulRequests.Clear();
         _requestQuotas.Clear();
         _sentLoadouts.Clear();
+        _nextLoadoutRevisionByMatchPlayerId.Clear();
         _receivedLoadoutsByMatchPlayerId.Clear();
         _receivedLoadoutRevisionsByMatchPlayerId.Clear();
         _pendingLoadoutApplies.Clear();

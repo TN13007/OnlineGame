@@ -123,7 +123,8 @@ public partial class ShopViewController : Control
         if (_retryPendingPurchase
             && _pendingRequestId is not null
             && _pendingItemId is not null
-            && _shopNetwork?.IsReady == true)
+            && _shopNetwork?.IsReady == true
+            && _coordinator?.CanOpenShop() == true)
         {
             _retryPendingPurchase = false;
             if (!_shopNetwork.SubmitPurchase(_pendingRequestId, _pendingItemId))
@@ -417,9 +418,16 @@ public partial class ShopViewController : Control
         if (phase != GameState.RoundPhase.Prepare)
         {
             SetPanelOpen(false);
-            _pendingRequestId = null;
-            _pendingItemId = null;
-            _retryPendingPurchase = false;
+            bool recoveringConnection = _networkConnection?.State is
+                NetworkConnection.ConnectionState.Connecting or
+                NetworkConnection.ConnectionState.Reconnecting;
+            if (!recoveringConnection)
+            {
+                _pendingRequestId = null;
+                _pendingItemId = null;
+                _retryPendingPurchase = false;
+            }
+
             if (_statusLabel is not null)
             {
                 _statusLabel.Text = "Shop closed.";
