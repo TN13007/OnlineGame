@@ -319,7 +319,7 @@ public sealed class ShopPurchaseCoordinator
                 inventory.UsedSlots);
         }
 
-        inventory.NotifyInventoryChanged();
+        inventory.NotifyContentChanged();
         return ShopPurchaseResult.Purchased(
             requestId,
             matchPlayerId,
@@ -430,7 +430,7 @@ public sealed class ShopPurchaseCoordinator
 
         if (changed)
         {
-            inventory.NotifyInventoryChanged();
+            inventory.NotifyContentChanged();
         }
 
         return true;
