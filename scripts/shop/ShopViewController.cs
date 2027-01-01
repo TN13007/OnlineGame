@@ -24,6 +24,7 @@ public partial class ShopViewController : Control
     private readonly Dictionary<string, Button> _purchaseButtons = new(StringComparer.Ordinal);
     private string? _pendingRequestId;
     private string? _pendingItemId;
+    private int _pendingMatchEpoch;
     private bool _panelOpen;
     private bool _retryPendingPurchase;
     private double _refreshElapsed;
@@ -79,6 +80,7 @@ public partial class ShopViewController : Control
 
         _pendingRequestId = null;
         _pendingItemId = null;
+        _pendingMatchEpoch = 0;
         _retryPendingPurchase = false;
     }
 
@@ -123,13 +125,27 @@ public partial class ShopViewController : Control
         if (_retryPendingPurchase
             && _pendingRequestId is not null
             && _pendingItemId is not null
-            && _shopNetwork?.IsReady == true
-            && _coordinator?.CanOpenShop() == true)
+            && _shopNetwork?.IsReady == true)
         {
-            _retryPendingPurchase = false;
-            if (!_shopNetwork.SubmitPurchase(_pendingRequestId, _pendingItemId))
+            if (_shopNetwork.CurrentMatchEpoch != _pendingMatchEpoch)
             {
-                _retryPendingPurchase = true;
+                // Do not replay a transaction from an ended Match into a new Match.
+                _pendingRequestId = null;
+                _pendingItemId = null;
+                _pendingMatchEpoch = 0;
+                _retryPendingPurchase = false;
+                if (_statusLabel is not null)
+                {
+                    _statusLabel.Text = "The previous Match ended; the pending purchase was cancelled.";
+                }
+            }
+            else if (_coordinator?.CanOpenShop() == true)
+            {
+                _retryPendingPurchase = false;
+                if (!_shopNetwork.SubmitPurchase(_pendingRequestId, _pendingItemId))
+                {
+                    _retryPendingPurchase = true;
+                }
             }
         }
 
@@ -347,6 +363,7 @@ public partial class ShopViewController : Control
         {
             _pendingRequestId = null;
             _pendingItemId = null;
+            _pendingMatchEpoch = 0;
             _retryPendingPurchase = false;
         }
 
@@ -363,6 +380,7 @@ public partial class ShopViewController : Control
         string requestId = Guid.NewGuid().ToString("N");
         _pendingRequestId = requestId;
         _pendingItemId = itemId;
+        _pendingMatchEpoch = _shopNetwork.CurrentMatchEpoch;
         if (_statusLabel is not null)
         {
             _statusLabel.Text = "Sending purchase request...";
@@ -382,6 +400,7 @@ public partial class ShopViewController : Control
             {
                 _pendingRequestId = null;
                 _pendingItemId = null;
+                _pendingMatchEpoch = 0;
                 if (_statusLabel is not null)
                 {
                     _statusLabel.Text = "Shop connection is not ready. Try again.";
@@ -402,6 +421,7 @@ public partial class ShopViewController : Control
 
         _pendingRequestId = null;
         _pendingItemId = null;
+        _pendingMatchEpoch = 0;
         _retryPendingPurchase = false;
         if (_statusLabel is not null)
         {
@@ -425,6 +445,7 @@ public partial class ShopViewController : Control
             {
                 _pendingRequestId = null;
                 _pendingItemId = null;
+                _pendingMatchEpoch = 0;
                 _retryPendingPurchase = false;
             }
 

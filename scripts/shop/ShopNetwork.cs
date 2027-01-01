@@ -50,6 +50,8 @@ public partial class ShopNetwork : Node
         && _matchEpoch > 0
         && _networkConnection?.IsConnectionEstablished == true;
 
+    public int CurrentMatchEpoch => _matchActive ? _matchEpoch : 0;
+
     public void Initialize(
         ShopPurchaseCoordinator coordinator,
         RoundController roundController,
@@ -482,7 +484,9 @@ public partial class ShopNetwork : Node
             }
 
             if (loadout.OwnerPeerId != localPeerId
-                && (visibleCharacter is null || !GodotObject.IsInstanceValid(visibleCharacter)))
+                && (visibleCharacter is null
+                    || !GodotObject.IsInstanceValid(visibleCharacter)
+                    || !visibleCharacter.Visible))
             {
                 continue;
             }
