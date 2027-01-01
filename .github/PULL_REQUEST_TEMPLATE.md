@@ -84,13 +84,6 @@ An assumption that could change gameplay behavior, ownership, an invariant, depe
 
 ## Acceptance criteria
 
-- [ ] Observable behavior is implemented.
-- [ ] Failure/boundary behavior is addressed.
-- [ ] Resource references and serialized data remain valid.
-- [ ] Canonical documentation and feature status are synchronized.
-
-## Acceptance criteria
-
 List observable outcomes and assign stable IDs AC1, AC2, etc. Each criterion must have an appropriate verification method in the mapping above. Do not use broad claims such as "works correctly" without observable conditions.
 
 - [ ] AC1: <observable outcome and expected result>
