@@ -808,11 +808,12 @@ public partial class NetworkPeerIntegrationTest : Node
             () => File.Exists(Marker(readyFile, "host-shop-purchased-while-hidden")),
             "Host buying a Heavy Rifle while the Client observer cannot see the Host");
         string hostShopInstanceId = File.ReadAllText(Marker(readyFile, "host-shop-instance"));
+        CharacterController hiddenHostBeforeReveal = GetPlayerForTeam(spawnedCharacters, 0);
         if (shopNetwork.HasReceivedLoadoutForPeer(1, hostShopInstanceId)
-            || TryGetPlayerForTeam(spawnedCharacters, 0) is not null)
+            || hiddenHostBeforeReveal.Visible)
         {
             throw new InvalidOperationException(
-                "Client received or spawned the Host's purchased firearm while the Host Character was hidden.");
+                "Client received the Host's purchased firearm or rendered the Host Character while it was hidden.");
         }
 
         WriteMarker(readyFile, "client-shop-hidden-confirmed");
@@ -822,6 +823,7 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => shopNetwork.HasReceivedLoadoutForPeer(1, hostShopInstanceId)
                 && TryGetPlayerForTeam(spawnedCharacters, 0) is CharacterController visibleHost
+                && visibleHost.Visible
                 && visibleHost.Inventory.TryGetItemDefinition(
                     hostShopInstanceId,
                     out InventoryItemDefinition? hostDefinition)
@@ -834,7 +836,8 @@ public partial class NetworkPeerIntegrationTest : Node
             "Host removing visibility for the purchased Character");
         await WaitUntil(
             () => !shopNetwork.HasReceivedLoadoutForPeer(1, hostShopInstanceId)
-                && TryGetPlayerForTeam(spawnedCharacters, 0) is null,
+                && TryGetPlayerForTeam(spawnedCharacters, 0) is CharacterController hiddenAgainHost
+                && !hiddenAgainHost.Visible,
             "Client clearing the Host's loadout and Character after visibility is lost");
         WriteMarker(readyFile, "client-shop-hidden-again-confirmed");
 
@@ -844,6 +847,7 @@ public partial class NetworkPeerIntegrationTest : Node
         await WaitUntil(
             () => shopNetwork.HasReceivedLoadoutForPeer(1, hostShopInstanceId)
                 && TryGetPlayerForTeam(spawnedCharacters, 0) is CharacterController revealedHost
+                && revealedHost.Visible
                 && revealedHost.Inventory.TryGetItemDefinition(
                     hostShopInstanceId,
                     out InventoryItemDefinition? revealedDefinition)
