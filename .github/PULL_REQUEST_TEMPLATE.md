@@ -12,6 +12,24 @@ Closes # / Part of # / Related to #
 - Player journey:
 - Owner decisions or approvals:
 
+## Design approval
+
+Complete this section independently of CI status.
+
+- **Approval required:** Yes / No
+- **Approval status:** Pending / Approved / Not required
+- **Approval scope:** Identify the exact gameplay, ownership, architecture, public contract, scene/resource contract, persisted data, network protocol, dependency or scope decision being approved. Write None when approval is not required.
+- **Approval evidence:** Link the explicit owner decision (Issue comment, PR review/comment, accepted ADR or other traceable owner instruction). Write Not applicable only when approval is not required.
+
+Rules:
+
+1. Determine whether approval is required using WORKFLOW §6. Do not infer approval from a passing CI run, a successful playtest, the existence of an Issue, or the fact that implementation has already started.
+2. Use **Not required** only when WORKFLOW §6 does not require owner approval. State the reason and the applicable approval-matrix category.
+3. Use **Approved** only when the required owner decision exists and its evidence is linked. The evidence must cover the exact scope implemented by this PR.
+4. Use **Pending** when approval is required but has not been explicitly granted, or when the evidence does not cover the implemented scope.
+5. While status is **Pending**, do not start or continue implementation that depends on the pending decision, and do not merge that change. Independent work that does not depend on the pending decision may continue if it remains within approved scope.
+6. CI and design approval are independent gates. CI success never changes Pending to Approved and never proves that architecture or behavior has been accepted.
+
 ## Scope
 
 ### In scope
@@ -104,7 +122,6 @@ List observable outcomes and assign stable IDs AC1, AC2, etc. Each criterion mus
 Record the exact PR head SHA and environment. A successful build is not proof of manual acceptance.
 
 ## Implementation checks and assets
-
 
 - [ ] Canonical docs updated, or reason recorded.
 - [ ] Asset provenance/license recorded for new assets.
