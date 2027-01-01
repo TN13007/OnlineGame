@@ -79,6 +79,38 @@ Analysis chọn **hướng giải quyết**; Detailed Design chốt **ai sở h�
 - Direct call cho request đến owner đã biết; event/signal để thông báo việc đã xảy ra. Không relay event nhiều tầng chỉ để routing request.
 - Không đánh dấu **Verified** nếu thiếu acceptance evidence.
 
+## STOP triggers và xử lý
+
+Các điều kiện STOP dưới đây áp dụng theo phạm vi và mức độ rủi ro của task. Không yêu cầu mọi task phải có đầy đủ mọi artifact thiết kế.
+
+### Phạm vi áp dụng
+
+- **Small:** chỉ yêu cầu thông tin cần để xác định thay đổi cục bộ và cách validate file đích. Không yêu cầu Ownership, Invariant, Detailed Design hoặc AC riêng nếu chúng không liên quan.
+- **Normal:** yêu cầu đủ thông tin cho behavior, owner, contract, invariant và acceptance bị ảnh hưởng. Chỉ yêu cầu phần thiết kế liên quan đến boundary đang thay đổi.
+- **Architectural:** phải hoàn tất Analysis, Detailed Design và các quyết định cần Owner Approval theo WORKFLOW trước khi implementation.
+
+### Bắt buộc STOP khi
+
+1. **Thiếu thông tin thiết kế bắt buộc.** Sau khi kiểm tra Issue, source, scene/resource, test và tài liệu liên quan, AI vẫn không xác định được thông tin cần thiết để thực hiện đúng scope — ví dụ authoritative owner, contract hiện hành, behavior cần giữ hoặc quyết định mà Approval Matrix giao cho owner. Không coi một block không liên quan là thông tin bắt buộc.
+2. **Không xác định được cách verification phù hợp.** Một invariant hoặc acceptance criterion bị ảnh hưởng không có phương pháp kiểm chứng có thể nêu rõ. Phương pháp hợp lệ có thể là unit, integration, contract, end-to-end, manual playtest, benchmark hoặc fault-injection scenario tùy loại yêu cầu. Không bắt buộc mọi yêu cầu phải có automated test. Nếu phương pháp đã xác định nhưng chưa chạy, ghi Not run/Blocked; không coi đó là lý do phải dừng thiết kế.
+3. **Mâu thuẫn với quyết định đã được chấp nhận.** Yêu cầu hoặc thiết kế đề xuất mâu thuẫn với ADR có trạng thái accepted hoặc quyết định thiết kế đã được owner duyệt trước đó. AI phải nêu quyết định và evidence liên quan; không tự chọn quyết định nào bị thay thế. Mâu thuẫn giữa tài liệu và implementation phải được điều tra theo quy tắc nguồn sự thật, không tự động kết luận ADR đã bị thay thế.
+4. **Chạm protected path/boundary hoặc thay đổi cần approval.** Task yêu cầu sửa path đã được owner chỉ định rõ là protected, hoặc thực hiện loại thay đổi cần Owner Approval theo WORKFLOW §6, nhưng chưa có approval tương ứng. Không tự suy ra Main.cs hay file nào khác là protected nếu chưa có chỉ định rõ. Việc liệt kê file trong PR không thay thế approval.
+5. **Vượt scope đã duyệt.** Để hoàn thành task, AI cần thêm behavior, thay đổi owner, dependency, public contract, persisted data, network behavior hoặc sửa file ngoài scope đã duyệt. Không tự đưa phần phát sinh vào implementation hiện tại.
+
+### Hành động khi STOP
+
+- Dừng phần implementation phụ thuộc vào thông tin hoặc quyết định đang thiếu. Không tiếp tục bằng cách tự chọn một phương án.
+- Nêu trigger số mấy, evidence cụ thể (file, symbol, Issue/PR, ADR hoặc test), tác động nếu tiếp tục và chính xác quyết định/thông tin còn thiếu.
+- Đề xuất tối đa các hướng giải quyết thực sự khả thi khi điều đó giúp owner quyết định; không trình bày giả định như quyết định đã được chấp nhận.
+- Chỉ tiếp tục phần công việc độc lập nếu phần đó không phụ thuộc vào vấn đề đang STOP và vẫn nằm trong scope đã duyệt.
+- Không hỏi lại thông tin đã có thể xác minh từ repository hoặc conversation hiện tại.
+
+### Giới hạn của assumptions
+
+AI chỉ được dùng assumption cho chi tiết kỹ thuật triển khai có rủi ro thấp và không làm thay đổi behavior đã duyệt, ownership, invariant, dependency direction, public contract, persisted data, network behavior hoặc scope. Phải liệt kê assumption trong PR và nêu lý do cần assumption đó.
+
+Nếu một assumption có thể làm thay đổi bất kỳ mục nào ở trên, đó là owner decision, không phải implementation assumption: STOP và xin duyệt trước khi triển khai. Không dùng mục Assumptions trong PR để hợp thức hóa quyết định sau khi đã code.
+
 ## Execution loop và kiểm chứng
 
 - Đọc AGENTS một lần; phân loại task; xác minh baseline/branch/PR; tìm source/test trước rồi mới mở tài liệu cần thiết.
