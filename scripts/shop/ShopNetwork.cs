@@ -472,8 +472,9 @@ public partial class ShopNetwork : Node
             }
 
             int localPeerId = Multiplayer.GetUniqueId();
+            CharacterController? visibleCharacter = null;
             if (loadout.OwnerPeerId != localPeerId
-                && !_characterManager.TryGetCharacterByPeerId(loadout.OwnerPeerId, out CharacterController? visibleCharacter))
+                && !_characterManager.TryGetCharacterByPeerId(loadout.OwnerPeerId, out visibleCharacter))
             {
                 // Keep the Host-authorized state pending until MultiplayerSynchronizer creates
                 // the Character for this recipient. Never apply a remote loadout to an absent node.

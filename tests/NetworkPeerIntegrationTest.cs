@@ -183,7 +183,12 @@ public partial class NetworkPeerIntegrationTest : Node
         await RunHostMeleeAcceptance(main, spawnedCharacters, readyFile);
 
         roundController.ResultDurationSeconds = 0.5;
-        roundController.PrepareDurationSeconds = 2.0;
+        roundController.PrepareDurationSeconds = 20.0;
+        foreach (CharacterController player in characterManager.Characters)
+        {
+            RemoveSyntheticFirearmRuntime(player, "starting_sniper");
+        }
+
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "client-offline-disconnect")),
             "client disconnecting during warm-up Combat");
@@ -293,6 +298,104 @@ public partial class NetworkPeerIntegrationTest : Node
             throw new InvalidOperationException(
                 "Reconnect after offline elimination did not restore the same Character and MatchPlayerId mapping.");
         }
+
+        // Host-authoritative Shop test: remote Client purchase, recipient visibility filtering,
+        // invalidation on hide, and fresh instance restoration when visibility returns.
+        int resumedClientPeerId = offlineResumedParticipant.PeerId;
+        string clientShopInstanceId = File.ReadAllText(Marker(readyFile, "client-shop-instance"));
+        if (string.IsNullOrWhiteSpace(clientShopInstanceId)
+            || matchController.Economy is not MatchEconomyRuntime shopEconomy
+            || !shopEconomy.TryGetBalance(teamBMatchPlayerId, out long clientBalanceAfterShop)
+            || clientBalanceAfterShop != 0
+            || !offlineResumedCharacter.Inventory.TryGetItemDefinition(
+                clientShopInstanceId,
+                out InventoryItemDefinition? clientPurchasedDefinition)
+            || clientPurchasedDefinition?.ItemId != "light_rifle")
+        {
+            throw new InvalidOperationException(
+                "Host did not observe the Client's Light Rifle purchase, unique InstanceId or exact wallet debit.");
+        }
+
+        CharacterController shopObserver = offlineResumedCharacter;
+        CharacterController hostShopTarget = GetPlayerForTeam(spawnedCharacters, teamId: 0);
+        Vector2 originalShopObserverPosition = shopObserver.GlobalPosition;
+        Vector2 originalShopTargetPosition = hostShopTarget.GlobalPosition;
+        float originalShopObserverRotation = shopObserver.Aim.Rotation;
+
+        shopObserver.GlobalPosition = new Vector2(100.0f, 0.0f);
+        shopObserver.Aim.Rotation = 0.0f;
+        hostShopTarget.GlobalPosition = new Vector2(100.0f, 200.0f);
+        await WaitUntil(
+            () => !hostShopTarget.IsReplicationVisibleTo(resumedClientPeerId),
+            "Host hiding its Player from the remote Shop observer before purchasing");
+
+        ShopNetwork shopNetwork = main.GetNode<ShopNetwork>(
+            "CanvasLayer/ShopCompositionRoot/ShopNetwork");
+        ShopPurchaseResult? hostShopResult = null;
+        void CaptureHostShopResult(ShopPurchaseResult result) => hostShopResult = result;
+        shopNetwork.PurchaseResultReceived += CaptureHostShopResult;
+        if (!shopNetwork.SubmitPurchase("network-peer-host-heavy-rifle", "heavy_rifle"))
+        {
+            shopNetwork.PurchaseResultReceived -= CaptureHostShopResult;
+            throw new InvalidOperationException("Host-local Heavy Rifle Shop purchase was not submitted.");
+        }
+
+        ShopPurchaseResult purchasedHostItem = hostShopResult
+            ?? throw new InvalidOperationException("Host-local Heavy Rifle Shop purchase returned no result.");
+        shopNetwork.PurchaseResultReceived -= CaptureHostShopResult;
+        if (!purchasedHostItem.Success
+            || purchasedHostItem.ItemId != "heavy_rifle"
+            || purchasedHostItem.Price != 3300
+            || !shopEconomy.TryGetBalance(1, out long hostBalanceAfterShop)
+            || hostBalanceAfterShop != 800
+            || !hostShopTarget.Inventory.TryGetItemDefinition(
+                purchasedHostItem.InstanceId,
+                out InventoryItemDefinition? hostPurchasedDefinition)
+            || hostPurchasedDefinition?.ItemId != "heavy_rifle")
+        {
+            throw new InvalidOperationException(
+                "Host-local Shop purchase did not commit the Heavy Rifle and exact $3,300 debit.");
+        }
+
+        File.WriteAllText(Marker(readyFile, "host-shop-instance"), purchasedHostItem.InstanceId);
+        WriteMarker(readyFile, "host-shop-purchased-while-hidden");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-shop-hidden-confirmed")),
+            "Client confirming an invisible Host's loadout was not received");
+
+        shopObserver.Aim.Rotation = Mathf.Pi;
+        hostShopTarget.GlobalPosition = new Vector2(200.0f, 200.0f);
+        await WaitUntil(
+            () => hostShopTarget.IsReplicationVisibleTo(resumedClientPeerId),
+            "Host revealing its purchased firearm to the Client");
+        WriteMarker(readyFile, "host-shop-visible");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-shop-visible-confirmed")),
+            "Client receiving the Host's current purchased firearm after visibility is restored");
+
+        shopObserver.Aim.Rotation = 0.0f;
+        hostShopTarget.GlobalPosition = new Vector2(100.0f, 200.0f);
+        await WaitUntil(
+            () => !hostShopTarget.IsReplicationVisibleTo(resumedClientPeerId),
+            "Host hiding the purchased firearm from the Client again");
+        WriteMarker(readyFile, "host-shop-hidden-again");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-shop-hidden-again-confirmed")),
+            "Client invalidating the Host's purchased firearm after visibility is lost");
+
+        shopObserver.Aim.Rotation = Mathf.Pi;
+        hostShopTarget.GlobalPosition = new Vector2(200.0f, 200.0f);
+        await WaitUntil(
+            () => hostShopTarget.IsReplicationVisibleTo(resumedClientPeerId),
+            "Host revealing the purchased firearm to the Client a second time");
+        WriteMarker(readyFile, "host-shop-visible-again");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "client-shop-visible-again-confirmed")),
+            "Client rebuilding the same Host firearm InstanceId after visibility returns");
+
+        shopObserver.GlobalPosition = originalShopObserverPosition;
+        shopObserver.Aim.Rotation = originalShopObserverRotation;
+        hostShopTarget.GlobalPosition = originalShopTargetPosition;
 
         // P1 regression: connected death -> disconnect during Result -> Prepare while
         // offline -> reconnect during that same Prepare, preserving the same Character instance.
@@ -660,7 +763,96 @@ public partial class NetworkPeerIntegrationTest : Node
             spawnedCharacters,
             expectedSide: 1,
             context: "client after offline elimination reset");
+
+        ShopNetwork shopNetwork = main.GetNode<ShopNetwork>(
+            "CanvasLayer/ShopCompositionRoot/ShopNetwork");
+        await WaitUntil(
+            () => shopNetwork.IsReady && clientEconomyNetwork.TryGetLocalBalance(out long balance) && balance == 2700,
+            "Client Shop network and $2,700 wallet being ready after reconnect");
+
+        ShopPurchaseResult? clientShopResult = null;
+        void CaptureClientShopResult(ShopPurchaseResult result) => clientShopResult = result;
+        shopNetwork.PurchaseResultReceived += CaptureClientShopResult;
+        const string clientShopRequestId = "network-peer-client-light-rifle";
+        if (!shopNetwork.SubmitPurchase(clientShopRequestId, "light_rifle"))
+        {
+            shopNetwork.PurchaseResultReceived -= CaptureClientShopResult;
+            throw new InvalidOperationException("Client Shop purchase request was not submitted.");
+        }
+
+        await WaitUntil(
+            () => clientShopResult is not null,
+            "Host returning the Client's Light Rifle purchase result");
+        ShopPurchaseResult clientPurchasedItem = clientShopResult!.Value;
+        shopNetwork.PurchaseResultReceived -= CaptureClientShopResult;
+        if (!clientPurchasedItem.Success
+            || clientPurchasedItem.ItemId != "light_rifle"
+            || clientPurchasedItem.Price != 2700)
+        {
+            throw new InvalidOperationException(
+                $"Client Shop purchase was rejected or used the wrong price: {clientPurchasedItem.Failure}.");
+        }
+
+        await WaitUntil(
+            () => clientEconomyNetwork.TryGetLocalBalance(out long balance) && balance == 0
+                && GetPlayerForTeam(spawnedCharacters, 1).Inventory.TryGetItemDefinition(
+                    clientPurchasedItem.InstanceId,
+                    out InventoryItemDefinition? definition)
+                && definition?.ItemId == "light_rifle",
+            "Client receiving the exact wallet debit and purchased Inventory item");
+        File.WriteAllText(Marker(readyFile, "client-shop-instance"), clientPurchasedItem.InstanceId);
         WriteMarker(readyFile, "client-offline-reconnected");
+        GD.Print($"E2E_CLIENT_SHOP_PURCHASE_PASS item={clientPurchasedItem.ItemId} instance={clientPurchasedItem.InstanceId}.");
+
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "host-shop-purchased-while-hidden")),
+            "Host buying a Heavy Rifle while the Client observer cannot see the Host");
+        string hostShopInstanceId = File.ReadAllText(Marker(readyFile, "host-shop-instance"));
+        if (shopNetwork.HasReceivedLoadoutForPeer(1, hostShopInstanceId)
+            || TryGetPlayerForTeam(spawnedCharacters, 0) is not null)
+        {
+            throw new InvalidOperationException(
+                "Client received or spawned the Host's purchased firearm while the Host Character was hidden.");
+        }
+
+        WriteMarker(readyFile, "client-shop-hidden-confirmed");
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "host-shop-visible")),
+            "Host restoring visibility for the purchased Character");
+        await WaitUntil(
+            () => shopNetwork.HasReceivedLoadoutForPeer(1, hostShopInstanceId)
+                && TryGetPlayerForTeam(spawnedCharacters, 0) is CharacterController visibleHost
+                && visibleHost.Inventory.TryGetItemDefinition(
+                    hostShopInstanceId,
+                    out InventoryItemDefinition? hostDefinition)
+                && hostDefinition?.ItemId == "heavy_rifle",
+            "Client receiving the Host's purchased Heavy Rifle after visibility is restored");
+        WriteMarker(readyFile, "client-shop-visible-confirmed");
+
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "host-shop-hidden-again")),
+            "Host removing visibility for the purchased Character");
+        await WaitUntil(
+            () => !shopNetwork.HasReceivedLoadoutForPeer(1, hostShopInstanceId)
+                && TryGetPlayerForTeam(spawnedCharacters, 0) is null,
+            "Client clearing the Host's loadout and Character after visibility is lost");
+        WriteMarker(readyFile, "client-shop-hidden-again-confirmed");
+
+        await WaitUntil(
+            () => File.Exists(Marker(readyFile, "host-shop-visible-again")),
+            "Host showing the purchased Character a second time");
+        await WaitUntil(
+            () => shopNetwork.HasReceivedLoadoutForPeer(1, hostShopInstanceId)
+                && TryGetPlayerForTeam(spawnedCharacters, 0) is CharacterController revealedHost
+                && revealedHost.Inventory.TryGetItemDefinition(
+                    hostShopInstanceId,
+                    out InventoryItemDefinition? revealedDefinition)
+                && revealedDefinition?.ItemId == "heavy_rifle",
+            "Client receiving the same Host InstanceId after a second visibility restore");
+        WriteMarker(readyFile, "client-shop-visible-again-confirmed");
+
+        GD.Print("E2E_CLIENT_SHOP_VISIBILITY_PASS hidden_not_received=true invalidated_on_hide=true same_instance_restored=true.");
+
         GD.Print($"E2E_CLIENT_OFFLINE_PLAYER_RESUMED peer={main.Multiplayer.GetUniqueId()}.");
 
         // P1 regression: die while connected, disconnect in Result, reconnect during Prepare.
@@ -946,6 +1138,24 @@ public partial class NetworkPeerIntegrationTest : Node
         {
             runtime.QueueFree();
             throw new InvalidOperationException($"Could not add synthetic firearm instance '{instanceId}' to the test Inventory.");
+        }
+    }
+
+    private static void RemoveSyntheticFirearmRuntime(CharacterController player, string instanceId)
+    {
+        if (!player.Inventory.TryGetRuntime(instanceId, out IInventoryItemRuntime? runtime))
+        {
+            return;
+        }
+
+        if (!player.Inventory.RemoveItem(instanceId))
+        {
+            throw new InvalidOperationException($"Could not remove synthetic firearm '{instanceId}'.");
+        }
+
+        if (runtime is Node runtimeNode && GodotObject.IsInstanceValid(runtimeNode))
+        {
+            runtimeNode.QueueFree();
         }
     }
 
