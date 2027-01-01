@@ -308,6 +308,16 @@ public partial class ShopNetwork : Node
             return;
         }
 
+        // Apply quota before cache/catalog lookup, including idempotent replays, so a cached
+        // success cannot become an unmetered response-amplification path.
+        double nowSeconds = Time.GetTicksMsec() * 0.001;
+        if (!TryConsumeRequestQuota(matchPlayerId, nowSeconds))
+        {
+            SendResult(senderPeerId, requestEpoch, ShopPurchaseResult.Rejected(
+                requestId, matchPlayerId, ShopPurchaseFailure.RateLimited, itemId));
+            return;
+        }
+
         PurchaseRequestKey key = new(requestEpoch, matchPlayerId, requestId);
         if (_successfulRequests.TryGetValue(key, out ShopPurchaseResult cachedResult))
         {
@@ -323,13 +333,6 @@ public partial class ShopNetwork : Node
         }
 
         // Rejected attempts are not cached, so the same ID may succeed after conditions change.
-        double nowSeconds = Time.GetTicksMsec() * 0.001;
-        if (!TryConsumeRequestQuota(matchPlayerId, nowSeconds))
-        {
-            SendResult(senderPeerId, requestEpoch, ShopPurchaseResult.Rejected(
-                requestId, matchPlayerId, ShopPurchaseFailure.RateLimited, itemId));
-            return;
-        }
 
         ShopPurchaseResult result = _coordinator.TryPurchase(senderPeerId, requestId, itemId);
         if (result.Success)
