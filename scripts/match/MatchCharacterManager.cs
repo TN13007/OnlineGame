@@ -28,6 +28,8 @@ public partial class MatchCharacterManager : Node
     public event Action<CharacterController, bool>? PlayerInteractUpdated;
     public event Action<CharacterController, string>? CharacterInventoryItemSelectionRequested;
     public event Action<CharacterController>? CharacterInventoryChanged;
+    public event Action<CharacterController>? CharacterInventoryContentChanged;
+    public event Action<CharacterController, int, bool>? CharacterReplicationVisibilityChanged;
     public event Action<CharacterController>? PlayerDropItemRequested;
     public event Action<int, CharacterController>? CharacterEliminated;
     public event Action<int, DamageInfo>? CharacterKilled;
@@ -336,6 +338,8 @@ public partial class MatchCharacterManager : Node
             character.InteractUpdated += OnPlayerInteractUpdated;
             character.InventoryItemSelectionRequested += OnCharacterInventoryItemSelectionRequested;
             character.InventoryChanged += OnCharacterInventoryChanged;
+            character.InventoryContentChanged += OnCharacterInventoryContentChanged;
+            character.ReplicationVisibilityChanged += OnCharacterReplicationVisibilityChanged;
             character.DropItemRequested += OnPlayerDropItemRequested;
             character.EliminatedBy += OnCharacterEliminatedBy;
             character.Eliminated += OnCharacterDepleted;
@@ -401,6 +405,8 @@ public partial class MatchCharacterManager : Node
             character.InteractUpdated -= OnPlayerInteractUpdated;
             character.InventoryItemSelectionRequested -= OnCharacterInventoryItemSelectionRequested;
             character.InventoryChanged -= OnCharacterInventoryChanged;
+            character.InventoryContentChanged -= OnCharacterInventoryContentChanged;
+            character.ReplicationVisibilityChanged -= OnCharacterReplicationVisibilityChanged;
             character.DropItemRequested -= OnPlayerDropItemRequested;
             character.EliminatedBy -= OnCharacterEliminatedBy;
             character.Eliminated -= OnCharacterDepleted;
@@ -525,6 +531,19 @@ public partial class MatchCharacterManager : Node
     private void OnCharacterInventoryChanged(CharacterController character)
     {
         CharacterInventoryChanged?.Invoke(character);
+    }
+
+    private void OnCharacterInventoryContentChanged(CharacterController character)
+    {
+        CharacterInventoryContentChanged?.Invoke(character);
+    }
+
+    private void OnCharacterReplicationVisibilityChanged(
+        CharacterController character,
+        int peerId,
+        bool visible)
+    {
+        CharacterReplicationVisibilityChanged?.Invoke(character, peerId, visible);
     }
 
     private void OnPlayerDropItemRequested(CharacterController character)

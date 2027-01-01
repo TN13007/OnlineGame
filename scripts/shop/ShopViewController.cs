@@ -12,6 +12,9 @@ public partial class ShopViewController : Control
     private ShopNetwork? _shopNetwork;
     private MatchEconomyNetwork? _economyNetwork;
     private RoundController? _roundController;
+    private MatchCharacterManager? _characterManager;
+    private NetworkConnection? _networkConnection;
+    private CharacterController? _shopLockedCharacter;
     private Button? _openButton;
     private PanelContainer? _panel;
     private Label? _countdownLabel;
@@ -20,28 +23,40 @@ public partial class ShopViewController : Control
     private Label? _statusLabel;
     private readonly Dictionary<string, Button> _purchaseButtons = new(StringComparer.Ordinal);
     private string? _pendingRequestId;
+    private string? _pendingItemId;
+    private bool _panelOpen;
+    private bool _retryPendingPurchase;
+    private double _refreshElapsed;
     private bool _initialized;
+    private const double RefreshIntervalSeconds = 0.1;
 
     public void Initialize(
         ShopPurchaseCoordinator coordinator,
         ShopNetwork shopNetwork,
         MatchEconomyNetwork economyNetwork,
-        RoundController roundController)
+        RoundController roundController,
+        MatchCharacterManager characterManager,
+        NetworkConnection networkConnection)
     {
         _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
         _shopNetwork = shopNetwork ?? throw new ArgumentNullException(nameof(shopNetwork));
         _economyNetwork = economyNetwork ?? throw new ArgumentNullException(nameof(economyNetwork));
         _roundController = roundController ?? throw new ArgumentNullException(nameof(roundController));
+        _characterManager = characterManager ?? throw new ArgumentNullException(nameof(characterManager));
+        _networkConnection = networkConnection ?? throw new ArgumentNullException(nameof(networkConnection));
 
         BuildView();
         _shopNetwork.PurchaseResultReceived += HandlePurchaseResult;
         _roundController.PhaseChanged += HandlePhaseChanged;
+        _characterManager.CharacterEliminated += HandleCharacterEliminated;
+        _networkConnection.StateChanged += HandleNetworkStateChanged;
         _initialized = true;
         RefreshView();
     }
 
     public void Unsubscribe()
     {
+        SetPanelOpen(false);
         if (_shopNetwork is not null)
         {
             _shopNetwork.PurchaseResultReceived -= HandlePurchaseResult;
@@ -52,14 +67,78 @@ public partial class ShopViewController : Control
             _roundController.PhaseChanged -= HandlePhaseChanged;
         }
 
+        if (_characterManager is not null)
+        {
+            _characterManager.CharacterEliminated -= HandleCharacterEliminated;
+        }
+
+        if (_networkConnection is not null)
+        {
+            _networkConnection.StateChanged -= HandleNetworkStateChanged;
+        }
+
         _pendingRequestId = null;
+        _pendingItemId = null;
+        _retryPendingPurchase = false;
+    }
+
+    public override void _Input(InputEvent inputEvent)
+    {
+        if (!_initialized || inputEvent is not InputEventKey keyEvent
+            || !keyEvent.Pressed || keyEvent.Echo)
+        {
+            return;
+        }
+
+        if (keyEvent.Keycode == Key.B)
+        {
+            SetPanelOpen(!_panelOpen);
+        }
+        else if (keyEvent.Keycode == Key.Escape && _panelOpen)
+        {
+            SetPanelOpen(false);
+        }
+        else
+        {
+            return;
+        }
+
+        GetViewport().SetInputAsHandled();
     }
 
     public override void _Process(double delta)
     {
-        if (_initialized)
+        if (!_initialized)
+        {
+            return;
+        }
+
+        _refreshElapsed += delta;
+        if (_refreshElapsed < RefreshIntervalSeconds)
+        {
+            return;
+        }
+
+        _refreshElapsed = 0.0;
+        if (_retryPendingPurchase
+            && _pendingRequestId is not null
+            && _pendingItemId is not null
+            && _shopNetwork?.IsReady == true)
+        {
+            _retryPendingPurchase = false;
+            if (!_shopNetwork.SubmitPurchase(_pendingRequestId, _pendingItemId))
+            {
+                _retryPendingPurchase = true;
+            }
+        }
+
+        if (_panelOpen)
         {
             RefreshView();
+        }
+        else
+        {
+            RefreshAvailability();
         }
     }
 
@@ -125,7 +204,7 @@ public partial class ShopViewController : Control
         };
         heading.AddChild(title);
         Button closeButton = new() { Text = "Close" };
-        closeButton.Pressed += () => panel.Visible = false;
+        closeButton.Pressed += () => SetPanelOpen(false);
         heading.AddChild(closeButton);
 
         Label countdownLabel = new();
@@ -184,14 +263,93 @@ public partial class ShopViewController : Control
 
     private void TogglePanel()
     {
-        PanelContainer? panel = _panel;
-        if (panel is null || _coordinator?.CanOpenShop() != true)
+        SetPanelOpen(!_panelOpen);
+    }
+
+    private void SetPanelOpen(bool open)
+    {
+        if (_panel is null)
         {
             return;
         }
 
-        panel.Visible = !panel.Visible;
-        RefreshView();
+        if (open)
+        {
+            if (_panelOpen
+                || _coordinator is null
+                || !_coordinator.CanOpenShop()
+                || !_coordinator.TryGetLocalCharacter(out CharacterController? character)
+                || character is null
+                || character.IsInputBlockedBy(CharacterInputBlocker.PauseMenu))
+            {
+                return;
+            }
+
+            _shopLockedCharacter = character;
+            character.SetLocalInputBlocked(CharacterInputBlocker.Shop, true);
+            _panelOpen = true;
+            _panel.Visible = true;
+        }
+        else
+        {
+            _panelOpen = false;
+            _panel.Visible = false;
+            if (_shopLockedCharacter is not null
+                && GodotObject.IsInstanceValid(_shopLockedCharacter))
+            {
+                _shopLockedCharacter.SetLocalInputBlocked(CharacterInputBlocker.Shop, false);
+            }
+
+            _shopLockedCharacter = null;
+        }
+
+        RefreshAvailability();
+        if (_panelOpen)
+        {
+            RefreshView();
+        }
+    }
+
+    private bool CanOpenShopLocally()
+    {
+        if (_coordinator is null
+            || !_coordinator.CanOpenShop()
+            || !_coordinator.TryGetLocalCharacter(out CharacterController? character)
+            || character is null)
+        {
+            return false;
+        }
+
+        return !character.IsInputBlockedBy(CharacterInputBlocker.PauseMenu);
+    }
+
+    private void HandleCharacterEliminated(int matchPlayerId, CharacterController character)
+    {
+        if (ReferenceEquals(character, _shopLockedCharacter))
+        {
+            SetPanelOpen(false);
+        }
+    }
+
+    private void HandleNetworkStateChanged(NetworkConnection.ConnectionState state)
+    {
+        if (state != NetworkConnection.ConnectionState.Connected)
+        {
+            SetPanelOpen(false);
+        }
+
+        if (state == NetworkConnection.ConnectionState.Connected && _pendingRequestId is not null)
+        {
+            _retryPendingPurchase = true;
+        }
+        else if (state == NetworkConnection.ConnectionState.Disconnected)
+        {
+            _pendingRequestId = null;
+            _pendingItemId = null;
+            _retryPendingPurchase = false;
+        }
+
+        RefreshAvailability();
     }
 
     private void RequestPurchase(string itemId)
@@ -203,6 +361,7 @@ public partial class ShopViewController : Control
 
         string requestId = Guid.NewGuid().ToString("N");
         _pendingRequestId = requestId;
+        _pendingItemId = itemId;
         if (_statusLabel is not null)
         {
             _statusLabel.Text = "Sending purchase request...";
@@ -211,10 +370,21 @@ public partial class ShopViewController : Control
         RefreshPurchaseButtons();
         if (!_shopNetwork.SubmitPurchase(requestId, itemId))
         {
-            _pendingRequestId = null;
-            if (_statusLabel is not null)
+            bool reconnecting = _networkConnection?.State is
+                NetworkConnection.ConnectionState.Connecting or
+                NetworkConnection.ConnectionState.Reconnecting;
+            if (reconnecting)
             {
-                _statusLabel.Text = "Shop connection is not ready. Try again.";
+                _retryPendingPurchase = true;
+            }
+            else
+            {
+                _pendingRequestId = null;
+                _pendingItemId = null;
+                if (_statusLabel is not null)
+                {
+                    _statusLabel.Text = "Shop connection is not ready. Try again.";
+                }
             }
 
             RefreshPurchaseButtons();
@@ -230,6 +400,8 @@ public partial class ShopViewController : Control
         }
 
         _pendingRequestId = null;
+        _pendingItemId = null;
+        _retryPendingPurchase = false;
         if (_statusLabel is not null)
         {
             _statusLabel.Text = result.Success
@@ -242,27 +414,41 @@ public partial class ShopViewController : Control
 
     private void HandlePhaseChanged(GameState.RoundPhase phase)
     {
-        PanelContainer? panel = _panel;
         if (phase != GameState.RoundPhase.Prepare)
         {
-            if (panel is not null)
-            {
-                panel.Visible = false;
-            }
-
+            SetPanelOpen(false);
             _pendingRequestId = null;
+            _pendingItemId = null;
+            _retryPendingPurchase = false;
             if (_statusLabel is not null)
             {
                 _statusLabel.Text = "Shop closed.";
             }
         }
 
-        RefreshView();
+        RefreshAvailability();
+    }
+
+    private void RefreshAvailability()
+    {
+        if (_openButton is null || _panel is null || _coordinator is null)
+        {
+            return;
+        }
+
+        if (_panelOpen && !CanOpenShopLocally())
+        {
+            SetPanelOpen(false);
+            return;
+        }
+
+        _openButton.Visible = !_panelOpen && CanOpenShopLocally();
     }
 
     private void RefreshView()
     {
-        if (_coordinator is null
+        if (!_panelOpen
+            || _coordinator is null
             || _economyNetwork is null
             || _roundController is null
             || _openButton is null
@@ -271,13 +457,7 @@ public partial class ShopViewController : Control
             return;
         }
 
-        bool available = _coordinator.CanOpenShop();
-        _openButton.Visible = available;
-        if (!available)
-        {
-            _panel.Visible = false;
-        }
-
+        _openButton.Visible = false;
         double remaining = _coordinator.GetPrepareSecondsRemaining();
         if (_countdownLabel is not null)
         {
@@ -399,6 +579,8 @@ public partial class ShopViewController : Control
             ShopPurchaseFailure.InsufficientFunds => "Not enough cash.",
             ShopPurchaseFailure.InventoryFull => "Inventory is full.",
             ShopPurchaseFailure.RuntimeCreationFailed => "The item could not be added. No cash was charged.",
+            ShopPurchaseFailure.RequestIdReused => "This request ID was already used for another item.",
+            ShopPurchaseFailure.RateLimited => "Too many purchase requests. Try again shortly.",
             _ => "Purchase failed."
         };
     }

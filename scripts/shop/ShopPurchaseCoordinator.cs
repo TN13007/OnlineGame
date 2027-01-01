@@ -154,44 +154,40 @@ public sealed class ShopPurchaseCoordinator
     }
 
     /// <summary>
-    /// Captures current Shop-priced firearms from Host Character inventories for a peer snapshot.
+    /// Captures one MatchPlayer's Shop-priced firearms after ShopNetwork authorizes the recipient.
     /// </summary>
-    public IReadOnlyList<ShopPurchasedItem> BuildPurchaseInventorySnapshot()
+    public IReadOnlyList<ShopPurchasedItem> BuildPurchaseInventorySnapshot(
+        int matchPlayerId,
+        int ownerPeerId)
     {
-        List<ShopPurchasedItem> snapshot = new();
         if (!_matchController.HasRoster
             || _matchController.IsComplete
-            || _matchController.Roster is not MatchRoster roster)
+            || _matchController.IsForfeited(matchPlayerId)
+            || !_matchController.TryGetPeerId(matchPlayerId, out int currentPeerId)
+            || currentPeerId != ownerPeerId
+            || !_characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? character)
+            || character is null
+            || !GodotObject.IsInstanceValid(character))
         {
-            return snapshot;
+            return Array.Empty<ShopPurchasedItem>();
         }
 
-        foreach (MatchPlayer matchPlayer in roster.Players)
+        CharacterInventory inventory = character.Inventory;
+        List<ShopPurchasedItem> snapshot = new();
+        for (int slot = 0; slot < inventory.UsedSlots; slot++)
         {
-            int matchPlayerId = matchPlayer.MatchPlayerId;
-            if (_matchController.IsForfeited(matchPlayerId)
-                || !_matchController.TryGetPeerId(matchPlayerId, out int ownerPeerId)
-                || !_characterManager.TryGetCharacterByMatchPlayerId(matchPlayerId, out CharacterController? character)
-                || character is null
-                || !GodotObject.IsInstanceValid(character))
+            InventoryItemDefinition? definition = inventory.GetDefinitionAt(slot);
+            if (definition is not FirearmDefinition firearm
+                || !_purchasableFirearms.TryGetValue(firearm.ItemId, out FirearmDefinition? catalogDefinition)
+                || !ReferenceEquals(catalogDefinition, firearm))
             {
                 continue;
             }
 
-            CharacterInventory inventory = character.Inventory;
-            for (int slot = 0; slot < inventory.UsedSlots; slot++)
+            string instanceId = inventory.GetInstanceIdAt(slot);
+            if (!string.IsNullOrWhiteSpace(instanceId))
             {
-                InventoryItemDefinition? definition = inventory.GetDefinitionAt(slot);
-                if (definition is not FirearmDefinition firearm || firearm.ShopPrice <= 0)
-                {
-                    continue;
-                }
-
-                string instanceId = inventory.GetInstanceIdAt(slot);
-                if (!string.IsNullOrWhiteSpace(instanceId))
-                {
-                    snapshot.Add(new ShopPurchasedItem(matchPlayerId, ownerPeerId, firearm.ItemId, instanceId));
-                }
+                snapshot.Add(new ShopPurchasedItem(matchPlayerId, ownerPeerId, firearm.ItemId, instanceId));
             }
         }
 
@@ -208,7 +204,10 @@ public sealed class ShopPurchaseCoordinator
     /// </summary>
     public ShopPurchaseResult TryPurchase(int senderPeerId, string requestId, string itemId)
     {
-        if (string.IsNullOrWhiteSpace(requestId) || requestId.Length > 64 || string.IsNullOrWhiteSpace(itemId))
+        if (string.IsNullOrWhiteSpace(requestId)
+            || requestId.Length > 64
+            || string.IsNullOrWhiteSpace(itemId)
+            || itemId.Length > 64)
         {
             return ShopPurchaseResult.Rejected(
                 requestId ?? string.Empty,

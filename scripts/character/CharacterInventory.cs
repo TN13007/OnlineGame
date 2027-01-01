@@ -57,6 +57,7 @@ public partial class CharacterInventory : Node2D
     }
 
     public event Action? InventoryChanged;
+    public event Action? ContentChanged;
 
     public int UsedSlots => _items.Count;
     public int FreeSlots => SlotCapacity - UsedSlots;
@@ -158,20 +159,14 @@ public partial class CharacterInventory : Node2D
         Entry entry = new(definition, instanceId, 1, runtime);
         _items.Add(entry);
         _itemsByInstanceId.Add(instanceId, entry);
-        if (!_itemsByInstanceId.ContainsKey(SelectedItemInstanceId))
+        if (!_itemsByInstanceId.ContainsKey(_selectedItemInstanceId))
         {
-            if (notifyChanged)
-            {
-                SelectedItemInstanceId = instanceId;
-            }
-            else
-            {
-                _selectedItemInstanceId = instanceId;
-            }
+            _selectedItemInstanceId = instanceId;
         }
-        else if (notifyChanged)
+
+        if (notifyChanged)
         {
-            InventoryChanged?.Invoke();
+            NotifyContentChanged();
         }
 
         return true;
@@ -212,8 +207,9 @@ public partial class CharacterInventory : Node2D
     /// <summary>
     /// Publishes one Inventory change after a coordinated multi-owner operation commits.
     /// </summary>
-    internal void NotifyInventoryChanged()
+    internal void NotifyContentChanged()
     {
+        ContentChanged?.Invoke();
         InventoryChanged?.Invoke();
     }
 
@@ -287,20 +283,14 @@ public partial class CharacterInventory : Node2D
             return false;
         }
 
-        if (!_itemsByInstanceId.ContainsKey(SelectedItemInstanceId) && _items.Count > 0)
+        if (!_itemsByInstanceId.ContainsKey(_selectedItemInstanceId) && _items.Count > 0)
         {
-            if (notifyChanged)
-            {
-                SelectedItemInstanceId = _items[0].InstanceId;
-            }
-            else
-            {
-                _selectedItemInstanceId = _items[0].InstanceId;
-            }
+            _selectedItemInstanceId = _items[0].InstanceId;
         }
-        else if (notifyChanged)
+
+        if (notifyChanged)
         {
-            InventoryChanged?.Invoke();
+            NotifyContentChanged();
         }
 
         return true;
@@ -323,8 +313,9 @@ public partial class CharacterInventory : Node2D
         entry.Quantity -= quantity;
         if (notifyChanged)
         {
-            InventoryChanged?.Invoke();
+            NotifyContentChanged();
         }
+
         return true;
     }
 
@@ -336,22 +327,15 @@ public partial class CharacterInventory : Node2D
         }
 
         _items.Remove(entry);
-        if (string.Equals(SelectedItemInstanceId, instanceId, StringComparison.Ordinal))
+        if (string.Equals(_selectedItemInstanceId, instanceId, StringComparison.Ordinal))
         {
             Entry? fallback = FindFirstRuntimeItem() ?? (_items.Count > 0 ? _items[0] : null);
-            string fallbackId = fallback?.InstanceId ?? string.Empty;
-            if (notifyChanged)
-            {
-                SelectedItemInstanceId = fallbackId;
-            }
-            else
-            {
-                _selectedItemInstanceId = fallbackId;
-            }
+            _selectedItemInstanceId = fallback?.InstanceId ?? string.Empty;
         }
-        else if (notifyChanged)
+
+        if (notifyChanged)
         {
-            InventoryChanged?.Invoke();
+            NotifyContentChanged();
         }
 
         return true;

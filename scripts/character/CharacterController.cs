@@ -1,6 +1,14 @@
 using System;
 using Godot;
 
+[Flags]
+public enum CharacterInputBlocker
+{
+    None = 0,
+    PauseMenu = 1,
+    Shop = 2
+}
+
 /// <summary>
 /// Godot composition root and actor facade for the Character subsystem.
 /// CharacterHealthService and CharacterDamageService own Character health/damage use cases;
@@ -11,7 +19,7 @@ public partial class CharacterController : CharacterBody2D, IDamageable
     private int _teamId;
     private Color _bodyColor = new(0.2f, 0.72f, 0.92f, 1.0f);
     private bool _sessionStopping;
-    private bool _localInputSuspended;
+    private CharacterInputBlocker _inputBlockers;
     private DamageInfo? _pendingEliminationDamage;
 
     private CharacterHealthService? _healthService;
@@ -74,12 +82,36 @@ public partial class CharacterController : CharacterBody2D, IDamageable
     public CharacterAim Aim => _aim ?? GetNode<CharacterAim>("Inventory/AimOrigin");
     public bool IsCameraActive => _localView?.IsCameraActive == true;
 
-    public bool IsLocalInputSuspended => _localInputSuspended;
+    public bool IsLocalInputSuspended => _inputBlockers != CharacterInputBlocker.None;
 
-    public void SetLocalInputSuspended(bool suspended)
+    public bool IsInputBlockedBy(CharacterInputBlocker blocker)
     {
-        _localInputSuspended = suspended;
-        _inputAdapter?.SetInputSuspended(suspended);
+        return blocker != CharacterInputBlocker.None
+            && (_inputBlockers & blocker) != CharacterInputBlocker.None;
+    }
+
+    public void SetLocalInputBlocked(CharacterInputBlocker blocker, bool blocked)
+    {
+        if (blocker == CharacterInputBlocker.None)
+        {
+            return;
+        }
+
+        CharacterInputBlocker next = blocked
+            ? _inputBlockers | blocker
+            : _inputBlockers & ~blocker;
+        if (next == _inputBlockers)
+        {
+            return;
+        }
+
+        bool wasSuspended = IsLocalInputSuspended;
+        _inputBlockers = next;
+        bool isSuspended = IsLocalInputSuspended;
+        if (wasSuspended != isSuspended)
+        {
+            _inputAdapter?.SetInputSuspended(isSuspended);
+        }
     }
 
     private bool _avatarHealthLabelVisible = true;
@@ -120,6 +152,8 @@ public partial class CharacterController : CharacterBody2D, IDamageable
     public event Action<CharacterController, bool>? InteractUpdated;
     public event Action<CharacterController, string>? InventoryItemSelectionRequested;
     public event Action<CharacterController>? InventoryChanged;
+    public event Action<CharacterController>? InventoryContentChanged;
+    public event Action<CharacterController, int, bool>? ReplicationVisibilityChanged;
     public event Action<CharacterController>? DropItemRequested;
     public event Action<CharacterController>? Eliminated;
     public event Action<CharacterController, DamageInfo>? EliminatedBy;
@@ -138,7 +172,7 @@ public partial class CharacterController : CharacterBody2D, IDamageable
         _avatar.SetHealthLabelVisible(_avatarHealthLabelVisible);
         _inputAdapter = GetNode<PlayerInputAdapter>("PlayerInput");
         _localView = GetNode<PlayerLocalViewAdapter>("LocalView");
-        _inputAdapter.SetInputSuspended(_localInputSuspended);
+        _inputAdapter.SetInputSuspended(IsLocalInputSuspended);
         _simulation = GetNode<CharacterSimulationAdapter>("Simulation");
         _physics = GetNode<CharacterPhysicsAdapter>("Physics");
 
@@ -158,6 +192,7 @@ public partial class CharacterController : CharacterBody2D, IDamageable
         _weaponActions = new CharacterWeaponActions(_inventory);
         _meleeActions = new CharacterMeleeActions(_inventory);
         _inventory.InventoryChanged += OnInventoryChanged;
+        _inventory.ContentChanged += OnInventoryContentChanged;
 
         _inputAdapter.MovementUpdated += OnLocalMovementUpdated;
         _inputAdapter.ShotRequested += OnLocalShotRequested;
@@ -246,6 +281,22 @@ public partial class CharacterController : CharacterBody2D, IDamageable
         }
 
         synchronizer.SetVisibilityFor(peerId, visible);
+        ReplicationVisibilityChanged?.Invoke(this, peerId, visible);
+    }
+
+    public bool IsReplicationVisibleTo(int peerId)
+    {
+        if (peerId <= 0)
+        {
+            return false;
+        }
+
+        if (ControlBinding.OwnerPeerId == peerId)
+        {
+            return true;
+        }
+
+        return ResolveVisibilitySynchronizer()?.GetVisibilityFor(peerId) == true;
     }
 
     public void ResetForRound(int teamId, Vector2 spawnPosition)
@@ -418,6 +469,7 @@ public partial class CharacterController : CharacterBody2D, IDamageable
         if (_inventory is not null)
         {
             _inventory.InventoryChanged -= OnInventoryChanged;
+            _inventory.ContentChanged -= OnInventoryContentChanged;
         }
 
         if (_localView is not null)
@@ -539,6 +591,11 @@ public partial class CharacterController : CharacterBody2D, IDamageable
         _weaponActions?.HandleInventoryChanged();
         _meleeActions?.HandleInventoryChanged();
         InventoryChanged?.Invoke(this);
+    }
+
+    private void OnInventoryContentChanged()
+    {
+        InventoryContentChanged?.Invoke(this);
     }
 
     private void OnLocalDropItemRequested()

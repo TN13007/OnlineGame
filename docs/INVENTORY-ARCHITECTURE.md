@@ -46,6 +46,7 @@ Capacity rules:
 - A non-stackable entry consumes one slot. Each stack consumes one slot up to its definition `MaxStack`.
 - `TryAddInstance` accepts only valid definitions with `MaxStack == 1`, a non-empty unique InstanceId and an available slot. Duplicate ItemIds are allowed; duplicate InstanceIds are rejected.
 - `TryAddQuantity` accepts only stackable definitions (`MaxStack > 1`), fills existing matching stacks first, then allocates additional stacks in free slots. It reports `acceptedQuantity` and can partially accept the requested quantity when capacity runs out.
+- `ContentChanged` is raised only when entry membership or stack quantity changes. Selection changes continue to raise `InventoryChanged` for existing action/UI consumers but do not raise `ContentChanged`. Shop loadout replication listens to the content event.
 - `TryRemoveQuantity` rejects zero/negative amounts, missing entries and over-removal. Removing the complete quantity removes the entry and frees its slot.
 - `RemoveItem` selects a fallback entry if the removed entry was selected.
 
@@ -152,10 +153,10 @@ Inventory cannot independently grant or transfer Bomb ownership. `BombWorldObjec
 |---|---|---|
 | Mutations | `TryAddInstance`, `TryAddQuantity`, `TryRemoveQuantity`, `RemoveItem`, `AddBombItem`, `RemoveBombItem`, `ResetForRound`, `TrySelectItem` | Public state operations; none authenticates a peer or independently proves Host authority |
 | Queries | `UsedSlots`, `FreeSlots`, `HasFreeSlot`, `HasBombItem`, `IsBombSelected`, `GetInstanceIdAt`, `GetQuantity`, `GetCycledInstanceId` | Read the local collection; internal runtime lookup is used by CharacterWeaponActions and (in PR #111 candidate) CharacterMeleeActions. No public immutable full-membership/quantity snapshot exists |
-| Notification | `InventoryChanged` | Payload-free invalidation signal, not a typed delta or transaction result |
+| Notification | `InventoryChanged` / `ContentChanged` | `InventoryChanged` covers selection and content for existing consumers; `ContentChanged` is raised only for membership/quantity changes and feeds Shop loadout replication |
 | Selection intent | Player input → `InventoryItemSelectionRequested` → `CharacterInventoryNetwork` | Separate from the collection notification; Host validates participant and then calls `TrySelectItem` |
 
-`InventoryChanged` is emitted for more than membership changes: changing `SelectedItemInstanceId` also emits it. CharacterController forwards it without additional data, MatchCharacterManager relays it, and Main uses it to refresh the local HUD. Consumers must therefore re-query the Inventory; they cannot infer whether a slot, quantity or selection changed from the event itself.
+`InventoryChanged` is emitted for selection and content changes. `ContentChanged` is emitted only for membership/quantity mutations. CharacterController forwards both without additional data; consumers re-query Inventory rather than infer a typed delta. This lets Shop avoid publishing loadouts when only `SelectedItemInstanceId` changes.
 
 The exported `SelectedItemInstanceId` setter is also the property replicated by Godot. It accepts any string and does not enforce membership. The current network request path does not use that setter: `CharacterInventoryNetwork.ProcessSelection` calls `TrySelectItem`, which checks membership. Treat the exported property as a replication-facing state field, not as the public selection command API. This is a local API/invariant risk for direct callers, not evidence that a remote client can write the Host's authoritative property.
 

@@ -192,7 +192,7 @@ public sealed class PauseMenuController : IDisposable
         {
             if (GodotObject.IsInstanceValid(character))
             {
-                character.SetLocalInputSuspended(_menuOpen);
+                character.SetLocalInputBlocked(CharacterInputBlocker.PauseMenu, _menuOpen);
             }
         }
     }

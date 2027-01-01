@@ -11,7 +11,9 @@ public enum ShopPurchaseFailure
     ItemUnavailable = 5,
     InsufficientFunds = 6,
     InventoryFull = 7,
-    RuntimeCreationFailed = 8
+    RuntimeCreationFailed = 8,
+    RequestIdReused = 9,
+    RateLimited = 10
 }
 
 public readonly record struct ShopPurchaseResult(

@@ -481,6 +481,60 @@ public partial class NetworkSessionLifecycleTest : Node
                 void CaptureShopResult(ShopPurchaseResult result) => lastShopResult = result;
                 shopNetwork.PurchaseResultReceived += CaptureShopResult;
 
+                resetPlayer.SetLocalInputBlocked(CharacterInputBlocker.PauseMenu, true);
+                resetPlayer.SetLocalInputBlocked(CharacterInputBlocker.Shop, true);
+                resetPlayer.SetLocalInputBlocked(CharacterInputBlocker.Shop, false);
+                if (!resetPlayer.IsLocalInputSuspended
+                    || !resetPlayer.IsInputBlockedBy(CharacterInputBlocker.PauseMenu))
+                {
+                    throw new InvalidOperationException("Clearing the Shop blocker also cleared the Pause Menu blocker.");
+                }
+
+                resetPlayer.SetLocalInputBlocked(CharacterInputBlocker.PauseMenu, false);
+                if (resetPlayer.IsLocalInputSuspended)
+                {
+                    throw new InvalidOperationException("Clearing the final input blocker did not restore local input.");
+                }
+
+                int contentChangeCount = 0;
+                void CaptureContentChange() => contentChangeCount++;
+                resetPlayer.Inventory.ContentChanged += CaptureContentChange;
+                string selectedBefore = resetPlayer.Inventory.SelectedItemInstanceId;
+                string alternateSelection = resetPlayer.Inventory.GetInstanceIdAt(0) == selectedBefore
+                    ? resetPlayer.Inventory.GetInstanceIdAt(1)
+                    : resetPlayer.Inventory.GetInstanceIdAt(0);
+                if (string.IsNullOrWhiteSpace(alternateSelection)
+                    || !resetPlayer.Inventory.TrySelectItem(alternateSelection)
+                    || contentChangeCount != 0)
+                {
+                    resetPlayer.Inventory.ContentChanged -= CaptureContentChange;
+                    throw new InvalidOperationException("Changing selected item was reported as a content change.");
+                }
+
+                if (!string.IsNullOrWhiteSpace(selectedBefore))
+                {
+                    resetPlayer.Inventory.TrySelectItem(selectedBefore);
+                }
+
+                resetPlayer.Inventory.ContentChanged -= CaptureContentChange;
+
+                const int quotaPlayerA = 9001;
+                const int quotaPlayerB = 9002;
+                for (int request = 0; request < 10; request++)
+                {
+                    if (!shopNetwork.TryConsumeRequestQuota(quotaPlayerA, 1000.0))
+                    {
+                        throw new InvalidOperationException("Shop quota rejected an allowed burst request.");
+                    }
+                }
+
+                if (shopNetwork.TryConsumeRequestQuota(quotaPlayerA, 1000.0)
+                    || !shopNetwork.TryConsumeRequestQuota(quotaPlayerB, 1000.0)
+                    || !shopNetwork.TryConsumeRequestQuota(quotaPlayerA, 1000.21))
+                {
+                    throw new InvalidOperationException("Shop quota did not throttle/refill independently per MatchPlayer.");
+                }
+
                 const string shopRequestId = "lifecycle-shop-buy-light-rifle";
                 if (!shopNetwork.SubmitPurchase(shopRequestId, "light_rifle"))
                 {
@@ -505,7 +559,7 @@ public partial class NetworkSessionLifecycleTest : Node
                 }
 
                 lastShopResult = null;
-                if (!shopNetwork.SubmitPurchase(shopRequestId, "heavy_rifle"))
+                if (!shopNetwork.SubmitPurchase(shopRequestId, "light_rifle"))
                 {
                     shopNetwork.PurchaseResultReceived -= CaptureShopResult;
                     throw new InvalidOperationException("Duplicate Shop request was not processed.");
@@ -520,8 +574,26 @@ public partial class NetworkSessionLifecycleTest : Node
                     || balanceAfterReplay != balanceAfterPurchase)
                 {
                     shopNetwork.PurchaseResultReceived -= CaptureShopResult;
-                    throw new InvalidOperationException(
-                        "Replaying one Match-scoped request ID charged or added a second firearm.");
+                    throw new InvalidOperationException("Replaying one request ID charged or added a second firearm.");
+                }
+
+                lastShopResult = null;
+                if (!shopNetwork.SubmitPurchase(shopRequestId, "heavy_rifle"))
+                {
+                    shopNetwork.PurchaseResultReceived -= CaptureShopResult;
+                    throw new InvalidOperationException("Reused Shop request ID was not processed.");
+                }
+
+                ShopPurchaseResult mismatch = lastShopResult
+                    ?? throw new InvalidOperationException("Reused Shop request ID returned no result.");
+                if (mismatch.Success
+                    || mismatch.Failure != ShopPurchaseFailure.RequestIdReused
+                    || resetPlayer.Inventory.UsedSlots != 3
+                    || !shopEconomy.TryGetBalance(shopMatchPlayerId, out long balanceAfterMismatch)
+                    || balanceAfterMismatch != balanceAfterPurchase)
+                {
+                    shopNetwork.PurchaseResultReceived -= CaptureShopResult;
+                    throw new InvalidOperationException("A successful request ID was reused for a different item.");
                 }
 
                 lastShopResult = null;

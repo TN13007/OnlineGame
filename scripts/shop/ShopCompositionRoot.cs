@@ -77,7 +77,13 @@ public partial class ShopCompositionRoot : Control
         ShopViewController shopView = new() { Name = "ShopViewController" };
         _shopView = shopView;
         AddChild(shopView);
-        shopView.Initialize(coordinator, shopNetwork, economyNetwork, roundController);
+        shopView.Initialize(
+            coordinator,
+            shopNetwork,
+            economyNetwork,
+            roundController,
+            characterManager,
+            networkConnection);
 
         _initialized = true;
     }
