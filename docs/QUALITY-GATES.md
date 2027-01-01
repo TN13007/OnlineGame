@@ -57,5 +57,6 @@ Checked against the active repository ruleset on 2026-12-18:
 - Pull requests are required; branch deletion and non-fast-forward updates are blocked.
 - Required status checks are currently empty, and the ruleset requires zero approving reviews.
 - Therefore CI passing is a documented process gate, not yet a GitHub-enforced merge gate. The owner-only merge rule is also process-level, not technically enforced by this ruleset.
+- The CI workflow also runs the repository's mechanical agent-contract checks for declared generated-artifact paths, configured domain type references, configured role constraints and PR-body approval/traceability completeness. These checks fail the CI job when violated, but they are not merge-blocking status checks until MainProtect requires the corresponding check.
 
 Do not describe CI or owner-only merge as technically enforced until the repository settings actually enforce them.

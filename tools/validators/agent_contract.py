@@ -45,6 +45,7 @@ def _subsystem_for_path(path: str, subsystems: list[dict[str, Any]]) -> str | No
 
 
 def _load_config(root: Path, errors: list[str]) -> dict[str, Any] | None:
+    initial_error_count = len(errors)
     path = root / CONFIG_PATH
     try:
         config = json.loads(path.read_text(encoding="utf-8"))
@@ -74,7 +75,7 @@ def _load_config(root: Path, errors: list[str]) -> dict[str, Any] | None:
     for section in required_sections:
         if section not in config:
             errors.append(f"Agent contract: configuration is missing '{section}'.")
-    if errors:
+    if len(errors) > initial_error_count:
         return None
 
     if not isinstance(config["forbidden_paths"], list):
@@ -157,7 +158,7 @@ def _load_config(root: Path, errors: list[str]) -> dict[str, Any] | None:
             "the merged PR template records explicit test/scenario mappings."
         )
 
-    return config if not errors else None
+    return config if len(errors) == initial_error_count else None
 
 
 def _strip_comments_and_literals(source: str) -> str:
@@ -224,10 +225,10 @@ def _validate_domain_dependencies(
     for scope in config["domain_dependency_scopes"]:
         caller = scope["subsystem"]
         for pattern in scope["paths"]:
-            for path in root.glob(pattern):
-                if not path.is_file() or path.suffix != ".cs":
-                    continue
+            for path in _source_files(root):
                 relative = path.relative_to(root).as_posix()
+                if not _matches_path(relative, [pattern]):
+                    continue
                 source = _strip_comments_and_literals(path.read_text(encoding="utf-8"))
                 for type_name, owners in type_owners.items():
                     if len(owners) != 1:
