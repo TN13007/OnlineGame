@@ -1,128 +1,128 @@
 # AGENTS.md
 
-Đây là entry point AI duy nhất của repo. Đọc file này đúng một lần đầu task; sau đó điều hướng đến đúng source và tài liệu theo hướng dẫn bên dưới.
+This is the repository's single AI entry point. Read this file once at the start of a task. Then navigate to the relevant source code and documentation using the rules below.
 
-## Nguồn sự thật và quyền quyết định
+## Sources of truth and decision authority
 
-- Chủ repo quyết định gameplay, kiến trúc, acceptance và merge. AI chỉ triển khai scope đã được duyệt.
-- Code, scene và resource trên `main` là implementation tích hợp. Issue mô tả yêu cầu; PR/branch chưa merge là đề xuất; Vision là ý định sản phẩm.
-- Khi docs lệch code, xác minh source/scene/test liên quan. Không tự sửa ADR hoặc suy diễn quyết định chưa được owner xác nhận.
-- Test/log chỉ chứng minh đúng kịch bản đã chạy. CI xanh không thay manual playtest.
-- Không tuyên bố đã đọc, sửa, chạy hoặc xác minh thứ không có bằng chứng.
+- The repository owner decides gameplay, architecture, acceptance criteria and merge approval. AI may implement only the approved scope.
+- Code, scenes and resources on \`main\` represent the integrated implementation. An Issue describes a requirement; an unmerged PR or branch is a proposal; Vision describes product intent.
+- When documentation conflicts with code, inspect the relevant source, scene and tests. Do not modify an ADR or infer an owner decision that has not been confirmed.
+- A test or log proves only the scenario that was actually executed. Passing CI does not replace manual playtesting.
+- Never claim to have read, changed, run or verified anything without evidence.
 
-## Task level
+## Task levels
 
-| Mức | Ví dụ | Quy trình đọc |
+| Level | Examples | Reading procedure |
 |---|---|---|
-| **Small** | Typo, link, một đoạn docs, sửa cục bộ hiển nhiên | Chỉ đọc file đích và validator liên quan. |
-| **Normal** | Bug/feature có scope rõ trong boundary hiện hữu | Đọc Issue/PR, tìm source/test bị ảnh hưởng trước. Chỉ mở domain doc nếu cần xác nhận contract, ownership, invariant hoặc lifecycle mà source chưa làm rõ. |
-| **Architectural** | Đổi ownership/lifecycle, API, persisted data, network protocol, dependency, scene contract hoặc quyết định khó đảo ngược | Chạy Analysis (§4) và Detailed Design (§5) trong WORKFLOW; đọc đúng các mục liên quan của SYSTEM-LIFECYCLE, ADR và domain docs; nghiên cứu/so sánh phương án, rủi ro, validation; xin owner duyệt trước khi implement. |
+| **Small** | Typo, link, one documentation passage, an obvious local fix | Read only the target file and the relevant validator. |
+| **Normal** | Bug or feature with clear scope inside an existing boundary | Read the Issue/PR and locate affected source/tests first. Open a domain document only when needed to confirm a contract, ownership, invariant or lifecycle that the source does not establish. |
+| **Architectural** | Change to ownership/lifecycle, API, persisted data, network protocol, dependency, scene contract or a difficult-to-reverse decision | Perform Analysis (§4) and Detailed Design (§5) in WORKFLOW; read only the relevant sections of SYSTEM-LIFECYCLE, ADRs and domain documents; investigate and compare alternatives, risks and validation; obtain owner approval before implementation. |
 
-## Luồng đọc
+## Reading workflow
 
-1. Phân loại task, xác định subsystem và tìm code bị ảnh hưởng trước (tìm class/method trong `scripts/`, scene/resource liên quan và `tests/`).
-2. Mở **một** tài liệu domain theo bảng dưới khi cần hiểu ownership, invariant, lifecycle hoặc contract; tìm heading trước rồi chỉ đọc mục liên quan.
-3. Chỉ đọc thêm tài liệu khi task thực sự vượt sang boundary khác; nêu rõ dependency/câu hỏi cần xác minh.
-4. Không đọc mặc định: `docs/history/`, `SESSION-LOG`, `PROJECT-STATUS`, `FEATURE-CATALOG`, `PROJECT-VISION`.
-5. Dừng khi đã có đủ evidence cho scope và acceptance. Không tải lại file chưa thay đổi hoặc đã có đầy đủ trong context.
+1. Classify the task, identify the subsystem and locate affected code first (search classes/methods under \`scripts/\`, related scenes/resources and \`tests/\`).
+2. Open **one** domain document from the table below when ownership, invariants, lifecycle or contracts need clarification. Find the relevant heading first, then read only the applicable section.
+3. Open additional documents only when the task actually crosses another boundary. State which dependency or question requires the additional source.
+4. Do not read these by default: \`docs/history/\`, \`SESSION-LOG\`, \`PROJECT-STATUS\`, \`FEATURE-CATALOG\`, \`PROJECT-VISION\`.
+5. Stop reading when sufficient evidence exists for the scope and acceptance criteria. Do not reload unchanged files or files already fully available in the current context.
 
-| Task chạm tới | Source cần tìm trước | Domain doc chính |
+| Task area | Source to inspect first | Primary domain document |
 |---|---|---|
-| Character, máu, di chuyển, Player control | `scripts/character/`, `scripts/player/` | [CHARACTER](docs/CHARACTER-ARCHITECTURE.md) |
-| Inventory, slot, stack, chọn item | `scripts/character/CharacterInventory.cs` | [INVENTORY](docs/INVENTORY-ARCHITECTURE.md) |
-| Item, súng, dao và item runtime | `scripts/items/`, `scripts/combat/` | [ITEM](docs/ITEM-ARCHITECTURE.md) |
-| Match, Round, điểm, economy | `scripts/match/`, `scripts/round/` | [MATCH](docs/MATCH-ARCHITECTURE.md) |
-| Room, lobby, reconnect | `scripts/lobby/` | [ROOM](docs/ROOM-ARCHITECTURE.md) |
-| Bomb và mode objective | `scripts/modes/` | [MODE](docs/MODE-ARCHITECTURE.md) |
-| RPC, authority, replication | `scripts/network/`, `*Network.cs` | [NETWORK](docs/NETWORK-ARCHITECTURE.md) |
-| Vision, FOV, visibility production | `scripts/vision/` | [ARCHITECTURE-MAP – Vision and visibility](docs/ARCHITECTURE-MAP.md#vision-and-visibility); lifecycle chi tiết: [SYSTEM-LIFECYCLE](docs/SYSTEM-LIFECYCLE.md) |
-| Vision standalone prototype | `scripts/vision/`, `scenes/tests/` | [VISION-PROTOTYPE](docs/VISION-PROTOTYPE.md) |
+| Character, health, movement, Player control | \`scripts/character/\`, \`scripts/player/\` | [CHARACTER](docs/CHARACTER-ARCHITECTURE.md) |
+| Inventory, slots, stacks, item selection | \`scripts/character/CharacterInventory.cs\` | [INVENTORY](docs/INVENTORY-ARCHITECTURE.md) |
+| Items, firearms, melee weapons and item runtimes | \`scripts/items/\`, \`scripts/combat/\` | [ITEM](docs/ITEM-ARCHITECTURE.md) |
+| Match, Round, score, economy | \`scripts/match/\`, \`scripts/round/\` | [MATCH](docs/MATCH-ARCHITECTURE.md) |
+| Room, lobby, reconnect | \`scripts/lobby/\` | [ROOM](docs/ROOM-ARCHITECTURE.md) |
+| Bomb and objective mode | \`scripts/modes/\` | [MODE](docs/MODE-ARCHITECTURE.md) |
+| RPC, authority, replication | \`scripts/network/\`, \`*Network.cs\` | [NETWORK](docs/NETWORK-ARCHITECTURE.md) |
+| Vision, FOV, production visibility | \`scripts/vision/\` | [ARCHITECTURE-MAP – Vision and visibility](docs/ARCHITECTURE-MAP.md#vision-and-visibility); detailed lifecycle: [SYSTEM-LIFECYCLE](docs/SYSTEM-LIFECYCLE.md) |
+| Standalone Vision prototype | \`scripts/vision/\`, \`scenes/tests/\` | [VISION-PROTOTYPE](docs/VISION-PROTOTYPE.md) |
 
-### Chỉ mở thêm khi cần
+### Open additional references only when needed
 
-- C# naming, class responsibility, encapsulation, folder/scene convention: [GODOT-DEVELOPMENT](docs/GODOT-DEVELOPMENT.md).
-- Analysis, Detailed Design, approval và workflow: [WORKFLOW](docs/WORKFLOW.md); branch/commit/PR: [CONTRIBUTING](CONTRIBUTING.md).
-- Ownership, startup/shutdown, reset, disconnect, reconnect, late callback: [SYSTEM-LIFECYCLE](docs/SYSTEM-LIFECYCLE.md), chỉ mục liên quan.
-- Điều phối tổng thể hoặc dependency xuyên subsystem: [ARCHITECTURE-MAP](docs/ARCHITECTURE-MAP.md), [DEPENDENCY-MATRIX](docs/DEPENDENCY-MATRIX.md).
-- Contract Player/Character đang đề xuất: [PLAYER-CHARACTER-FLOW-CONTRACTS](docs/PLAYER-CHARACTER-FLOW-CONTRACTS.md). Đây là proposal; đối chiếu source để biết implementation hiện tại.
-- Test strategy/manual playtest: [GODOT-TESTING](docs/GODOT-TESTING.md); command/validator: [VALIDATION](docs/VALIDATION.md); evidence/Ready/Done: [QUALITY-GATES](docs/QUALITY-GATES.md).
-- Audit/refactor prioritization: [ARCHITECTURE-AUDIT-MATRIX](docs/ARCHITECTURE-AUDIT-MATRIX.md), [SUBSYSTEM-ARCHITECTURE-REVIEW](docs/SUBSYSTEM-ARCHITECTURE-REVIEW.md). Đây là review baseline, không tự động là target architecture.
-- Product intent/feature state/backlog: [PROJECT-VISION](docs/PROJECT-VISION.md), [FEATURE-CATALOG](docs/FEATURE-CATALOG.md), [PROJECT-MANAGEMENT](docs/PROJECT-MANAGEMENT.md); chỉ mở đúng nguồn cần thiết.
-- Brief/template: [PRODUCT-BRIEF-TEMPLATE](docs/PRODUCT-BRIEF-TEMPLATE.md), [IMPLEMENTATION-BRIEF-TEMPLATE](docs/IMPLEMENTATION-BRIEF-TEMPLATE.md). Dùng đúng template theo loại task.
+- C# naming, class responsibilities, encapsulation, folder/scene conventions: [GODOT-DEVELOPMENT](docs/GODOT-DEVELOPMENT.md).
+- Analysis, Detailed Design, approval and workflow: [WORKFLOW](docs/WORKFLOW.md); branches, commits and PRs: [CONTRIBUTING](CONTRIBUTING.md).
+- Ownership, startup/shutdown, reset, disconnect, reconnect and late callbacks: [SYSTEM-LIFECYCLE](docs/SYSTEM-LIFECYCLE.md), relevant sections only.
+- Overall orchestration or cross-subsystem dependencies: [ARCHITECTURE-MAP](docs/ARCHITECTURE-MAP.md), [DEPENDENCY-MATRIX](docs/DEPENDENCY-MATRIX.md).
+- Proposed Player/Character contracts: [PLAYER-CHARACTER-FLOW-CONTRACTS](docs/PLAYER-CHARACTER-FLOW-CONTRACTS.md). This is a proposal; inspect source to determine the current implementation.
+- Test strategy/manual playtesting: [GODOT-TESTING](docs/GODOT-TESTING.md); commands/validators: [VALIDATION](docs/VALIDATION.md); evidence/Ready/Done: [QUALITY-GATES](docs/QUALITY-GATES.md).
+- Audit/refactor prioritization: [ARCHITECTURE-AUDIT-MATRIX](docs/ARCHITECTURE-AUDIT-MATRIX.md), [SUBSYSTEM-ARCHITECTURE-REVIEW](docs/SUBSYSTEM-ARCHITECTURE-REVIEW.md). These are review baselines, not automatically the target architecture.
+- Product intent/feature state/backlog: [PROJECT-VISION](docs/PROJECT-VISION.md), [FEATURE-CATALOG](docs/FEATURE-CATALOG.md), [PROJECT-MANAGEMENT](docs/PROJECT-MANAGEMENT.md); open only the source required for the task.
+- Briefs/templates: [PRODUCT-BRIEF-TEMPLATE](docs/PRODUCT-BRIEF-TEMPLATE.md), [IMPLEMENTATION-BRIEF-TEMPLATE](docs/IMPLEMENTATION-BRIEF-TEMPLATE.md). Use the template appropriate to the task type.
 - Map authoring: [MAP-AUTHORING](docs/MAP-AUTHORING.md); asset/license: [ASSET-PIPELINE](docs/ASSET-PIPELINE.md); release/export: [RELEASE](docs/RELEASE.md); balance: [BALANCE-SIMULATION](docs/BALANCE-SIMULATION.md).
-- ADR: [Decision Records](docs/decisions/README.md) và ADR cụ thể liên quan; không đọc mọi ADR mặc định.
-- Finding/handoff: [SESSION-LOG](docs/SESSION-LOG.md); archive chỉ tra theo Issue, subsystem, lỗi hoặc commit cụ thể.
-- `docs/ai/` là workflow kit tham khảo chung, không phải entry point hay nguồn canonical thứ hai. Chỉ mở khi cần chủ đề dùng chung chưa được tài liệu OnlineGame quy định.
+- ADRs: [Decision Records](docs/decisions/README.md) and the specific relevant ADR; do not read every ADR by default.
+- Findings/handoff: [SESSION-LOG](docs/SESSION-LOG.md); consult archives only for a specific Issue, subsystem, defect or commit.
+- \`docs/ai/\` is a shared reference workflow kit. It is not an entry point or a second canonical source. Open it only when a shared topic is not defined by the OnlineGame documentation.
 
-## Điều hướng theo phase
+## Phase navigation
 
-| Phase | Mục tiêu | Nguồn/đầu ra |
+| Phase | Objective | Source/output |
 |---|---|---|
-| **Context Check** | Hiểu yêu cầu, scope, baseline, Issue/PR và source liên quan | AGENTS + yêu cầu/Issue/PR + source/test cần thiết. |
-| **System & Architecture Analysis** | Hiểu vấn đề, nghiên cứu, so sánh hướng giải quyết và rủi ro | [WORKFLOW §4](docs/WORKFLOW.md#4-system-architecture-analysis). Architectural chạy đầy đủ; Normal chỉ áp dụng lens liên quan. Chốt vấn đề/evidence/phương án, chưa thiết kế từng class. |
-| **Detailed Design** | Chốt class responsibility, state owner, contract, dependency, flow, lifecycle, file placement | [WORKFLOW §5](docs/WORKFLOW.md#5-detailed-design-and-class-boundaries) và [GODOT-DEVELOPMENT](docs/GODOT-DEVELOPMENT.md). Architectural phải có class map; Normal áp dụng phần liên quan khi đổi boundary. |
-| **Owner Approval** | Duyệt thay đổi cần quyền quyết định của owner | [WORKFLOW §6](docs/WORKFLOW.md#6-approval-matrix). |
-| **Implementation** | Code đúng scope và thiết kế đã duyệt | [WORKFLOW §7](docs/WORKFLOW.md#7-branch-and-implementation), [CONTRIBUTING](CONTRIBUTING.md). |
-| **Verification** | Kiểm chứng acceptance và boundary bị ảnh hưởng | [WORKFLOW §8](docs/WORKFLOW.md#8-verification), GODOT-TESTING, VALIDATION. |
-| **Handoff / PR** | Ghi thay đổi, evidence, giới hạn và việc còn lại | [WORKFLOW §9](docs/WORKFLOW.md#9-reflection-handoff-and-pr). Cập nhật status/log chỉ khi trạng thái hoặc finding thực sự thay đổi. |
+| **Context Check** | Understand the request, scope, baseline, Issue/PR and relevant source | AGENTS + request/Issue/PR + necessary source/tests. |
+| **System & Architecture Analysis** | Understand the problem, research alternatives, compare solutions and assess risks | [WORKFLOW §4](docs/WORKFLOW.md#4-system-architecture-analysis). Architectural tasks require the full phase; Normal tasks apply only relevant analysis lenses. Record the problem, evidence and alternatives. Do not design every class yet. |
+| **Detailed Design** | Specify class responsibilities, state owners, contracts, dependencies, flows, lifecycle and file placement | [WORKFLOW §5](docs/WORKFLOW.md#5-detailed-design-and-class-boundaries) and [GODOT-DEVELOPMENT](docs/GODOT-DEVELOPMENT.md). Architectural tasks require a class map; Normal tasks apply the relevant parts when changing a boundary. |
+| **Owner Approval** | Obtain approval for changes that require owner decision authority | [WORKFLOW §6](docs/WORKFLOW.md#6-approval-matrix). |
+| **Implementation** | Implement only the approved scope and design | [WORKFLOW §7](docs/WORKFLOW.md#7-branch-and-implementation), [CONTRIBUTING](CONTRIBUTING.md). |
+| **Verification** | Verify acceptance criteria and affected boundaries | [WORKFLOW §8](docs/WORKFLOW.md#8-verification), GODOT-TESTING, VALIDATION. |
+| **Handoff / PR** | Record changes, evidence, limitations and remaining work | [WORKFLOW §9](docs/WORKFLOW.md#9-reflection-handoff-and-pr). Update status/log only when a status or finding actually changes. |
 
-Analysis chọn **hướng giải quyết**; Detailed Design chốt **ai sở hữu dữ liệu, ai gọi ai, contract nào đi qua boundary và file nào chứa trách nhiệm**. Không gộp hai phase hoặc chạy full architectural workflow cho Small task.
+Analysis selects **the solution direction**. Detailed Design specifies **who owns the data, who calls whom, which contracts cross boundaries and which files contain each responsibility**. Do not merge the two phases or run the full architectural workflow for a Small task.
 
-## Ranh giới bắt buộc
+## Mandatory boundaries
 
-- Xác minh branch, worktree, remote và latest `main`; không ghi đè work chưa xác nhận.
-- Không sửa/push `main`, rewrite history, force-push hoặc tự merge.
-- Tạo branch từ latest `main`. Docs-only có thể dùng `docs/<kebab-case-description>`; các branch khác phải có Issue ID theo CONTRIBUTING.
-- Xin owner duyệt trước khi đổi gameplay, ownership/architecture, public contract, persisted data, network protocol, dependency hoặc scope đáng kể.
-- Không thêm abstraction/framework, interface, layer hoặc cleanup nếu chưa có nhu cầu được chứng minh.
-- Mỗi mutable fact có một authoritative owner. Projection/cache/snapshot không phải nguồn sự thật thứ hai.
-- Direct call cho request đến owner đã biết; event/signal để thông báo việc đã xảy ra. Không relay event nhiều tầng chỉ để routing request.
-- Không đánh dấu **Verified** nếu thiếu acceptance evidence.
+- Verify the branch, worktree, remote and latest \`main\`; do not overwrite unverified work.
+- Do not modify or push to \`main\`, rewrite history, force-push or merge on your own.
+- Create branches from the latest \`main\`. Docs-only work may use \`docs/<kebab-case-description>\`; other branches must include an Issue ID as required by CONTRIBUTING.
+- Obtain owner approval before changing gameplay, ownership/architecture, public contracts, persisted data, network protocols, dependencies or materially expanding scope.
+- Do not add abstractions/frameworks, interfaces, layers or cleanup without a demonstrated need.
+- Each mutable fact has exactly one authoritative owner. A projection/cache/snapshot is not a second source of truth.
+- Use a direct call for a request to a known owner. Use an event/signal to announce something that has already happened. Do not relay events through multiple layers merely to route a request.
+- Do not mark work **Verified** without acceptance evidence.
 
-## STOP triggers và xử lý
+## STOP triggers and handling
 
-Các điều kiện STOP dưới đây áp dụng theo phạm vi và mức độ rủi ro của task. Không yêu cầu mọi task phải có đầy đủ mọi artifact thiết kế.
+The STOP conditions below apply in proportion to the task level and risk. A task is not required to provide every design artifact when that artifact is irrelevant to the task.
 
-### Phạm vi áp dụng
+### Applicability by task level
 
-- **Small:** chỉ yêu cầu thông tin cần để xác định thay đổi cục bộ và cách validate file đích. Không yêu cầu Ownership, Invariant, Detailed Design hoặc AC riêng nếu chúng không liên quan.
-- **Normal:** yêu cầu đủ thông tin cho behavior, owner, contract, invariant và acceptance bị ảnh hưởng. Chỉ yêu cầu phần thiết kế liên quan đến boundary đang thay đổi.
-- **Architectural:** phải hoàn tất Analysis, Detailed Design và các quyết định cần Owner Approval theo WORKFLOW trước khi implementation.
+- **Small:** Require only the information needed to identify the local change and validate the target file. Do not require separate Ownership, Invariant, Detailed Design or Acceptance Criteria artifacts when they are not relevant.
+- **Normal:** Require enough information to establish affected behavior, owner, contract, invariants and acceptance criteria. Require design detail only for the boundaries affected by the change.
+- **Architectural:** Complete Analysis, Detailed Design and all required Owner Approval decisions under WORKFLOW before implementation.
 
-### Bắt buộc STOP khi
+### Mandatory STOP conditions
 
-1. **Thiếu thông tin thiết kế bắt buộc.** Sau khi kiểm tra Issue, source, scene/resource, test và tài liệu liên quan, AI vẫn không xác định được thông tin cần thiết để thực hiện đúng scope — ví dụ authoritative owner, contract hiện hành, behavior cần giữ hoặc quyết định mà Approval Matrix giao cho owner. Không coi một block không liên quan là thông tin bắt buộc.
-2. **Không xác định được cách verification phù hợp.** Một invariant hoặc acceptance criterion bị ảnh hưởng không có phương pháp kiểm chứng có thể nêu rõ. Phương pháp hợp lệ có thể là unit, integration, contract, end-to-end, manual playtest, benchmark hoặc fault-injection scenario tùy loại yêu cầu. Không bắt buộc mọi yêu cầu phải có automated test. Nếu phương pháp đã xác định nhưng chưa chạy, ghi Not run/Blocked; không coi đó là lý do phải dừng thiết kế.
-3. **Mâu thuẫn với quyết định đã được chấp nhận.** Yêu cầu hoặc thiết kế đề xuất mâu thuẫn với ADR có trạng thái accepted hoặc quyết định thiết kế đã được owner duyệt trước đó. AI phải nêu quyết định và evidence liên quan; không tự chọn quyết định nào bị thay thế. Mâu thuẫn giữa tài liệu và implementation phải được điều tra theo quy tắc nguồn sự thật, không tự động kết luận ADR đã bị thay thế.
-4. **Chạm protected path/boundary hoặc thay đổi cần approval.** Task yêu cầu sửa path đã được owner chỉ định rõ là protected, hoặc thực hiện loại thay đổi cần Owner Approval theo WORKFLOW §6, nhưng chưa có approval tương ứng. Không tự suy ra Main.cs hay file nào khác là protected nếu chưa có chỉ định rõ. Việc liệt kê file trong PR không thay thế approval.
-5. **Vượt scope đã duyệt.** Để hoàn thành task, AI cần thêm behavior, thay đổi owner, dependency, public contract, persisted data, network behavior hoặc sửa file ngoài scope đã duyệt. Không tự đưa phần phát sinh vào implementation hiện tại.
+1. **Required design information is missing.** After inspecting the Issue, source, scenes/resources, tests and relevant documentation, the AI still cannot establish information required to implement the approved scope correctly. Examples include the authoritative owner, current contract, behavior that must be preserved or a decision assigned to the owner by the Approval Matrix. Do not treat an irrelevant design artifact as missing required information.
+2. **No suitable verification method can be identified.** An affected invariant or acceptance criterion has no identifiable verification method. Valid methods may include unit, integration, contract, end-to-end, manual playtest, benchmark or fault-injection scenarios, depending on the requirement. Automated tests are not mandatory for every requirement. If a method is defined but has not yet been executed, record it as Not run/Blocked; that alone is not a reason to stop design work.
+3. **The proposed change conflicts with an accepted decision.** A requirement or proposed design conflicts with an ADR whose status is accepted or with a design decision previously approved by the owner. Identify the decision and supporting evidence. Do not choose on your own which decision is superseded. If documentation conflicts with implementation, investigate according to the repository's source-of-truth rules; do not automatically conclude that the ADR has been superseded.
+4. **A protected path/boundary is touched or approval is required but missing.** The task requires modifying a path explicitly designated as protected by the owner, or making a change that requires Owner Approval under WORKFLOW §6, and the corresponding approval has not been granted. Do not infer that \`Main.cs\` or any other file is protected unless it has been explicitly designated. Listing a file in the PR does not constitute approval.
+5. **The implementation would exceed the approved scope.** Completing the task requires additional behavior, a change to ownership, dependencies, public contracts, persisted data, network behavior or files outside the approved scope. Do not silently include the additional work in the current implementation.
 
-### Hành động khi STOP
+### Required action when STOP is triggered
 
-- Dừng phần implementation phụ thuộc vào thông tin hoặc quyết định đang thiếu. Không tiếp tục bằng cách tự chọn một phương án.
-- Nêu trigger số mấy, evidence cụ thể (file, symbol, Issue/PR, ADR hoặc test), tác động nếu tiếp tục và chính xác quyết định/thông tin còn thiếu.
-- Đề xuất tối đa các hướng giải quyết thực sự khả thi khi điều đó giúp owner quyết định; không trình bày giả định như quyết định đã được chấp nhận.
-- Chỉ tiếp tục phần công việc độc lập nếu phần đó không phụ thuộc vào vấn đề đang STOP và vẫn nằm trong scope đã duyệt.
-- Không hỏi lại thông tin đã có thể xác minh từ repository hoặc conversation hiện tại.
+- Stop the implementation work that depends on the missing information or decision. Do not continue by selecting an option on your own.
+- Identify the trigger number, specific evidence (file, symbol, Issue/PR, ADR or test), the impact of continuing and the exact information or decision that is missing.
+- Suggest only genuinely viable resolution paths when doing so helps the owner decide. Do not present an assumption as an approved decision.
+- Continue independent work only when it does not depend on the blocked issue and remains within the approved scope.
+- Do not ask for information that can already be verified from the repository or the current conversation.
 
-### Giới hạn của assumptions
+### Limits on implementation assumptions
 
-AI chỉ được dùng assumption cho chi tiết kỹ thuật triển khai có rủi ro thấp và không làm thay đổi behavior đã duyệt, ownership, invariant, dependency direction, public contract, persisted data, network behavior hoặc scope. Phải liệt kê assumption trong PR và nêu lý do cần assumption đó.
+The AI may make assumptions only about low-risk technical implementation details that do not change approved behavior, ownership, invariants, dependency direction, public contracts, persisted data, network behavior or task scope. List each such assumption in the PR and explain why it was necessary.
 
-Nếu một assumption có thể làm thay đổi bất kỳ mục nào ở trên, đó là owner decision, không phải implementation assumption: STOP và xin duyệt trước khi triển khai. Không dùng mục Assumptions trong PR để hợp thức hóa quyết định sau khi đã code.
+If an assumption could change any of those items, it is an owner decision, not an implementation assumption. STOP and obtain approval before implementation. Do not use the PR Assumptions section to justify a decision retroactively after coding.
 
-## Execution loop và kiểm chứng
+## Execution loop and verification
 
-- Đọc AGENTS một lần; phân loại task; xác minh baseline/branch/PR; tìm source/test trước rồi mới mở tài liệu cần thiết.
-- Normal: ghi outcome, scope/non-goals, acceptance và test plan ngắn; preview flow trước khi đổi behavior.
-- Architectural: hoàn tất Analysis → Detailed Design → Owner Approval trước Implementation.
-- Khi nhiều nguồn độc lập cần đọc, truy vấn song song; ưu tiên symbol/heading cụ thể. Không đọc archive hàng loạt.
-- Gom thay đổi cùng mục tiêu thành một PR có thể review độc lập. Không commit riêng từng file chỉ để chia nhỏ cùng một mục tiêu.
-- Dùng `python tools/run_tests.py <mode>` theo boundary: `quick` cho docs/validator, `logic` cho logic/scene/lifecycle cục bộ, `network` cho network/session/reconnect/replication, `full` cho thay đổi rộng hoặc không phân loại được. Với thay đổi hỗn hợp, lấy tier cao nhất. CI selector là nguồn chọn tier cho PR; không tự hạ tier.
-- Nếu local toolchain không có, ghi local checks là Blocked/Not run và dùng CI làm evidence; không tuyên bố test chưa chạy thành đã chạy.
-- Sau push, kiểm tra CI trên đúng head SHA mới nhất. Khi fail, đọc log và xác định nguyên nhân; chỉ rerun khi có bằng chứng lỗi hạ tầng/tạm thời.
-- Không chạy tier cao hơn nếu không có thay đổi/rủi ro mới chứng minh cần thiết. Không bỏ acceptance test bắt buộc để tiết kiệm thời gian.
+- Read AGENTS once; classify the task; verify the baseline/branch/PR; locate source/tests before opening documentation.
+- Normal tasks: record the outcome, scope/non-goals, acceptance criteria and a concise test plan; preview the flow before changing behavior.
+- Architectural tasks: complete Analysis → Detailed Design → Owner Approval before Implementation.
+- When multiple independent sources need inspection, query them in parallel; prefer specific symbols/headings. Do not read archives in bulk.
+- Group changes that serve one objective into one independently reviewable PR. Do not create one commit per file merely to split work serving the same objective.
+- Use \`python tools/run_tests.py <mode>\` according to the affected boundary: \`quick\` for documentation/validators, \`logic\` for local logic/scene/lifecycle changes, \`network\` for network/session/reconnect/replication changes, and \`full\` for broad or unclassified changes. For mixed changes, use the highest applicable tier. The CI selector is the source of truth for PR tier selection; do not lower the tier yourself.
+- If the local toolchain is unavailable, record local checks as Blocked/Not run and use CI as evidence. Never report an unexecuted test as executed.
+- After pushing, inspect CI for the exact latest head SHA. On failure, read the logs and identify the cause. Rerun only when there is evidence of an infrastructure/transient failure.
+- Do not run a higher tier unless a new change/risk demonstrates that it is necessary. Do not omit mandatory acceptance tests to save time.
 
-## Verification và handoff
+## Verification and handoff
 
-Chọn test theo boundary; exact commands ở VALIDATION/GODOT-TESTING. Ghi commit, command, môi trường và kết quả trung thực; bàn giao thay đổi, acceptance còn thiếu, rủi ro và bước tiếp theo.
+Select tests according to the affected boundary; exact commands are documented in VALIDATION/GODOT-TESTING. Record the commit, command, environment and result accurately. Handoff must identify the changes, missing acceptance evidence, risks and next steps.
