@@ -132,13 +132,13 @@ def _validate_agents_document(content: str, errors: list[str]) -> None:
             if task_level not in applicability:
                 errors.append(
                     "Workflow contract: AGENTS.md task-level applicability "
-                    f"must define {task_level[:-1]}."
+                    f"must define {task_level.strip('*').rstrip(':')} tasks."
                 )
 
     stop_section = sections["Mandatory STOP conditions"]
     if stop_section is not None:
         actual_titles = [
-            match.group(2).strip()
+            match.group(2).strip().rstrip(".")
             for line in stop_section.splitlines()
             if (match := NUMBERED_BOLD_ITEM.match(line))
         ]
