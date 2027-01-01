@@ -6,6 +6,7 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
+from .agent_contract import validate_agent_contract
 from .github_metadata import validate_github_metadata
 from .markdown import validate_markdown
 from .project_naming import validate_input_actions, validate_paths
@@ -26,6 +27,7 @@ def validate_project(
         validate_markdown(root),
         validate_github_metadata(root, selected_environment),
         validate_workflow_contract(root),
+        validate_agent_contract(root, selected_environment),
     )
     return [error for check_errors in checks for error in check_errors]
 

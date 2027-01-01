@@ -39,6 +39,11 @@ The compatibility entry point delegates to focused checks under tools/validators
 - Markdown: balanced code fences and resolvable relative links.
 - GitHub metadata: `docs/<kebab-case-description>` and `docs/<issue>-<kebab-case-description>` are valid documentation branch names. `feat/`, `fix/`, `test/`, `refactor/` and `chore/` branches require `<issue>-<kebab-case-description>`. These checks run on push and PR; PR titles must follow Conventional Commits.
 - Workflow contract: the five numbered STOP trigger categories, task-level applicability and STOP handling in `AGENTS.md`; required PR-template sections, approval fields, traceability table columns, stable acceptance IDs and verification metadata. This check validates document structure only; it does not decide whether a design is correct, infer protected paths or grant owner approval.
+- Agent contract: `.agent-contract.yaml` declares generated artifact paths, subsystem ownership/path baselines, explicitly accepted dependency edges, role markers, PR headings/tables, approval fields and AC/I verification mapping. CI rejects changes to declared forbidden paths, disallowed project-type references from the configured domain scopes, configured role violations and incomplete PR bodies.
+
+The dependency gate is a bounded lexical scan of declared C# domain scopes, not a Roslyn call-graph analysis. It does not prove all dynamic calls, event flows, reflection or transitive runtime behavior. Role checks apply only to configured role paths; they do not infer a role for every source file. The gates do not judge architecture correctness, automatically designate protected source files or replace human diff review. Test names do not require AC/I prefixes; the PR mapping must instead identify a concrete test or manual scenario for each AC/invariant.
+
+The PR validation also runs when a PR title or body is edited. This ensures a change to approval status or acceptance mapping is rechecked without requiring a code push.
 
 ## Validator regression tests
 

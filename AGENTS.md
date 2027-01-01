@@ -78,6 +78,8 @@ Analysis selects **the solution direction**. Detailed Design specifies **who own
 - Each mutable fact has exactly one authoritative owner. A projection/cache/snapshot is not a second source of truth.
 - Use a direct call for a request to a known owner. Use an event/signal to announce something that has already happened. Do not relay events through multiple layers merely to route a request.
 - Do not mark work **Verified** without acceptance evidence.
+- Read the repository enforcement configuration [`.agent-contract.yaml`](.agent-contract.yaml) before changing code or preparing a PR. It declares subsystem path/ownership baselines, the currently accepted domain dependency edges, explicitly classified role checks, generated artifact paths and PR traceability requirements.
+- Treat `.agent-contract.yaml` as a mechanical baseline, not a substitute for source review or owner decisions. Do not add ownership, dependency, role or protected-path entries by inference; changes to this configuration require explicit design approval recorded in the PR.
 
 ## STOP triggers and handling
 
