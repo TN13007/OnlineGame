@@ -1,0 +1,383 @@
+{
+  "version": 1,
+  "format": "JSON-compatible YAML 1.2; parse with Python standard-library json",
+  "forbidden_paths": [
+    ".godot/**",
+    "bin/**",
+    "obj/**"
+  ],
+  "subsystems": [
+    {
+      "name": "Main",
+      "paths": [
+        "scripts/Main.cs"
+      ],
+      "owns": [
+        "application composition",
+        "scene initialization order",
+        "integration and UI controller lifetimes",
+        "direct event-to-owner wiring"
+      ]
+    },
+    {
+      "name": "Arena",
+      "paths": [
+        "scripts/arena/**"
+      ],
+      "owns": [
+        "arena grid and map geometry"
+      ]
+    },
+    {
+      "name": "Avatar",
+      "paths": [
+        "scripts/avatar/**"
+      ],
+      "owns": [
+        "character visual presentation"
+      ]
+    },
+    {
+      "name": "Character",
+      "paths": [
+        "scripts/character/**"
+      ],
+      "owns": [
+        "character HP and alive state",
+        "directional armor durability",
+        "movement runtime",
+        "inventory membership and selected item"
+      ]
+    },
+    {
+      "name": "Combat",
+      "paths": [
+        "scripts/combat/**"
+      ],
+      "owns": [
+        "firearm and melee runtime behavior",
+        "combat request and result transport"
+      ]
+    },
+    {
+      "name": "Items",
+      "paths": [
+        "scripts/items/**"
+      ],
+      "owns": [
+        "authored inventory item identity and configuration"
+      ]
+    },
+    {
+      "name": "Room",
+      "paths": [
+        "scripts/lobby/**"
+      ],
+      "owns": [
+        "room membership",
+        "room configuration",
+        "room lifecycle",
+        "room UI and replication projection"
+      ]
+    },
+    {
+      "name": "Match",
+      "paths": [
+        "scripts/match/**"
+      ],
+      "owns": [
+        "match identity and roster",
+        "score and side rotation",
+        "match economy and settlement",
+        "character registry lifecycle"
+      ]
+    },
+    {
+      "name": "Bomb",
+      "paths": [
+        "scripts/modes/bomb/**"
+      ],
+      "owns": [
+        "bomb objective state and transitions",
+        "bomb round outcome ordering",
+        "bomb feature composition and RPC projection"
+      ]
+    },
+    {
+      "name": "Network",
+      "paths": [
+        "scripts/network/**"
+      ],
+      "owns": [
+        "ENet connection and transport lifecycle",
+        "movement, inventory and economy RPC boundaries"
+      ]
+    },
+    {
+      "name": "Player",
+      "paths": [
+        "scripts/player/**"
+      ],
+      "owns": [
+        "local player input and control binding adapters"
+      ]
+    },
+    {
+      "name": "Round",
+      "paths": [
+        "scripts/round/**"
+      ],
+      "owns": [
+        "round phase and timer",
+        "round elimination",
+        "accepted sequential round result"
+      ]
+    },
+    {
+      "name": "Session",
+      "paths": [
+        "scripts/session/**"
+      ],
+      "owns": [
+        "disconnect, connection-loss and user-exit reset workflow"
+      ]
+    },
+    {
+      "name": "UI",
+      "paths": [
+        "scripts/ui/**"
+      ],
+      "owns": [
+        "local session, HUD and pause-menu presentation"
+      ]
+    },
+    {
+      "name": "Vision",
+      "paths": [
+        "scripts/vision/**",
+        "scripts/HostPlayerVisibilityCoordinator.cs"
+      ],
+      "owns": [
+        "vision geometry and local presentation",
+        "host per-recipient visibility policy"
+      ]
+    }
+  ],
+  "dependency_edges": [
+    {
+      "from": "Bomb",
+      "to": "Match",
+      "evidence": "BombRoundOutcomeEvaluator references RoleAssignmentRules and CombatRole."
+    },
+    {
+      "from": "Bomb",
+      "to": "Round",
+      "evidence": "BombRoundOutcomeEvaluator and BombRoundRuntime reference RoundResult and RoundOutcomeReason."
+    }
+  ],
+  "domain_dependency_scopes": [
+    {
+      "subsystem": "Character",
+      "paths": [
+        "scripts/character/domain/**"
+      ]
+    },
+    {
+      "subsystem": "Match",
+      "paths": [
+        "scripts/match/domain/**"
+      ]
+    },
+    {
+      "subsystem": "Round",
+      "paths": [
+        "scripts/round/domain/**"
+      ]
+    },
+    {
+      "subsystem": "Bomb",
+      "paths": [
+        "scripts/modes/bomb/domain/**"
+      ]
+    }
+  ],
+  "role_markers": {
+    "domain": {
+      "paths": [
+        "scripts/character/domain/**",
+        "scripts/match/domain/**",
+        "scripts/round/domain/**",
+        "scripts/modes/bomb/domain/**"
+      ],
+      "forbidden_patterns": [
+        "\\busing\\s+Godot\\s*;",
+        "\\bGodot\\s*\\.",
+        "\\b(?:GetNode|GetNodeOrNull|GetTree|FindChild)\\s*(?:<[^;{}]*>)?\\s*\\(",
+        "\\bGD\\s*\\.\\s*Print(?:Err|Rich)?\\s*\\(",
+        "\\bInput\\s*\\.",
+        "\\bTime\\s*\\.\\s*(?:GetTicks|GetUnix|GetDate|GetTime)",
+        "\\bEngine\\s*\\."
+      ]
+    },
+    "coordinator": {
+      "paths": [
+        "scripts/match/integration/**",
+        "scripts/lobby/*IntegrationController.cs",
+        "scripts/session/SessionLifecycle.cs",
+        "scripts/modes/bomb/integration/**"
+      ],
+      "forbidden_patterns": [
+        "\\b(?:GetNode|GetNodeOrNull|GetTree|FindChild)\\s*(?:<[^;{}]*>)?\\s*\\("
+      ]
+    },
+    "adapter": {
+      "paths": [
+        "scripts/character/adapters/**",
+        "scripts/player/adapters/**",
+        "scripts/network/**",
+        "scripts/modes/bomb/adapters/**",
+        "scripts/combat/CombatNetwork.cs",
+        "scripts/lobby/RoomLobbyNetwork.cs",
+        "scripts/lobby/RoomLobbyView.cs",
+        "scripts/ui/**",
+        "scripts/vision/LocalVisionAdapter.cs"
+      ],
+      "forbidden_patterns": []
+    }
+  },
+  "ci_gates": {
+    "forbidden_paths": true,
+    "dependency_direction": true,
+    "role_discipline": true,
+    "test_id_mapping": true,
+    "pr_template_complete": true
+  },
+  "test_id_policy": {
+    "acceptance_pattern": "\\bAC\\d+\\b",
+    "invariant_pattern": "\\bI\\d+\\b",
+    "require_test_name_prefix": false,
+    "require_mapped_verification": true,
+    "accepted_verification_markers": [
+      "test",
+      "playtest",
+      "manual",
+      "scenario",
+      "benchmark",
+      "end-to-end",
+      "e2e",
+      "fault injection"
+    ]
+  },
+  "pr_template": {
+    "required_headings": [
+      {
+        "level": 2,
+        "text": "Summary"
+      },
+      {
+        "level": 2,
+        "text": "Related Issues"
+      },
+      {
+        "level": 2,
+        "text": "Context and decisions"
+      },
+      {
+        "level": 2,
+        "text": "Design approval"
+      },
+      {
+        "level": 2,
+        "text": "Scope"
+      },
+      {
+        "level": 3,
+        "text": "In scope"
+      },
+      {
+        "level": 3,
+        "text": "Out of scope"
+      },
+      {
+        "level": 2,
+        "text": "Implementation"
+      },
+      {
+        "level": 2,
+        "text": "Design traceability"
+      },
+      {
+        "level": 3,
+        "text": "Ownership changes"
+      },
+      {
+        "level": 3,
+        "text": "Invariant and acceptance → verification mapping"
+      },
+      {
+        "level": 3,
+        "text": "Protected / approval-sensitive paths touched"
+      },
+      {
+        "level": 3,
+        "text": "Documentation changes"
+      },
+      {
+        "level": 3,
+        "text": "Assumptions made during implementation"
+      },
+      {
+        "level": 2,
+        "text": "Acceptance criteria"
+      },
+      {
+        "level": 2,
+        "text": "Verification"
+      },
+      {
+        "level": 2,
+        "text": "Implementation checks and assets"
+      },
+      {
+        "level": 2,
+        "text": "Risks / limitations"
+      }
+    ],
+    "table_headers": {
+      "Ownership changes": [
+        "State / behavior",
+        "Previous authoritative owner",
+        "New authoritative owner",
+        "Design decision / approval reference"
+      ],
+      "Invariant and acceptance → verification mapping": [
+        "ID",
+        "Invariant / acceptance criterion",
+        "Verification method and exact test / scenario",
+        "Result / evidence"
+      ],
+      "Protected / approval-sensitive paths touched": [
+        "Path",
+        "Classification (Protected / Approval-sensitive)",
+        "Exact basis (owner policy or WORKFLOW §6 category)",
+        "Approval evidence"
+      ],
+      "Documentation changes": [
+        "Document path",
+        "Section / claim changed",
+        "Why the change is required",
+        "Related approved design / code / test"
+      ],
+      "Assumptions made during implementation": [
+        "Assumption",
+        "Why it was necessary",
+        "Why it does not change an owner decision or approved scope"
+      ],
+      "Verification": [
+        "Check",
+        "Command / scenario",
+        "Result"
+      ]
+    }
+  }
+}
