@@ -38,6 +38,7 @@ The compatibility entry point delegates to focused checks under tools/validators
 - Scenes: explicit res:// references and PascalCase node names.
 - Markdown: balanced code fences and resolvable relative links.
 - GitHub metadata: `docs/<kebab-case-description>` and `docs/<issue>-<kebab-case-description>` are valid documentation branch names. `feat/`, `fix/`, `test/`, `refactor/` and `chore/` branches require `<issue>-<kebab-case-description>`. These checks run on push and PR; PR titles must follow Conventional Commits.
+- Workflow contract: the five numbered STOP trigger categories, task-level applicability and STOP handling in `AGENTS.md`; required PR-template sections, approval fields, traceability table columns, stable acceptance IDs and verification metadata. This check validates document structure only; it does not decide whether a design is correct, infer protected paths or grant owner approval.
 
 ## Validator regression tests
 
