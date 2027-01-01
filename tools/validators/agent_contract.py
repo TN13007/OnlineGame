@@ -29,7 +29,9 @@ ID_PATTERN = re.compile(r"\b(?:AC\d+|I\d+)\b")
 
 
 def _matches_path(path: str, patterns: list[str]) -> bool:
-    normalized = path.replace("\\", "/").lstrip("./")
+    normalized = path.replace("\\", "/")
+    if normalized.startswith("./"):
+        normalized = normalized[2:]
     return any(fnmatch.fnmatchcase(normalized, pattern) for pattern in patterns)
 
 
