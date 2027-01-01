@@ -474,10 +474,10 @@ public partial class NetworkPeerIntegrationTest : Node
             "client reconnecting during P1 Prepare");
         await WaitUntil(
             () => File.Exists(Marker(readyFile, "client-p1-wallet-confirmed")),
-            "reconnected client receiving its preserved $5,100 wallet");
-        if (!hostEconomyNetwork.TryGetLocalBalance(out long hostAfterSecondWin) || hostAfterSecondWin != 7400)
+            "reconnected client receiving its $2,400 wallet after the previous Shop purchase and second-loss payout");
+        if (!hostEconomyNetwork.TryGetLocalBalance(out long hostAfterSecondWin) || hostAfterSecondWin != 4100)
         {
-            throw new InvalidOperationException($"Host wallet after second Team win and Pistol kill expected $7,400, got ${hostAfterSecondWin}.");
+            throw new InvalidOperationException($"Host wallet after second Team win and Pistol kill expected $4,100, got ${hostAfterSecondWin}.");
         }
         RoomParticipant p1Participant = GetParticipantForTeam(roomLobby, teamId: 1);
         if (!p1Participant.IsConnected
@@ -902,7 +902,7 @@ public partial class NetworkPeerIntegrationTest : Node
             () => IsResumedClientReady(main, roomLobby, spawnedCharacters),
             "client reconnecting in P1 Prepare");
         await WaitUntil(
-            () => clientEconomyNetwork.TryGetLocalBalance(out long balance) && balance == 5100,
+            () => clientEconomyNetwork.TryGetLocalBalance(out long balance) && balance == 2400,
             "reconnected client receiving the second-loss payout and preserved wallet");
         WriteMarker(readyFile, "client-p1-wallet-confirmed");
         await WaitUntil(
