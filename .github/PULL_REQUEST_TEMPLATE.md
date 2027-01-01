@@ -66,15 +66,20 @@ This table is a **review entry point**, not proof that a test passed or adequate
 |---|---|---|---|
 | AC1 / I1 | Replace with the actual criterion or invariant | Name the test or exact scenario and verification type | Pending / link to evidence |
 
-### Protected paths touched
+### Protected / approval-sensitive paths touched
 
-List paths explicitly designated as protected by the owner, task instructions or an existing repository policy that this PR changes. Do not infer that a path is protected from its filename, role or architectural importance. If no designated protected path is changed, state None. This disclosure is not an approval.
+List every changed path that falls into either category:
 
-| Path | Why it is protected / approval-sensitive | Required approval reference |
-|---|---|---|
-| None, or list each affected path | State the existing policy or approval category; do not invent one | Link the explicit approval, or state Not required with reason |
+- **Protected:** The owner, task instructions or an existing repository policy explicitly designated this path as protected.
+- **Approval-sensitive:** The change falls under an approval category in WORKFLOW §6, such as an architecture/ownership, public API/contract, scene/resource contract, persisted-data, network-protocol, compatibility or dependency change.
 
-Any change requiring owner approval under WORKFLOW §6 must be approved before implementation. Listing a path here does not grant approval.
+Do not infer that a path is protected from its filename, role, location or architectural importance. A path may be approval-sensitive without being designated protected. If no changed path falls into either category, state None. This disclosure is not an approval.
+
+| Path | Classification (Protected / Approval-sensitive) | Exact basis (owner policy or WORKFLOW §6 category) | Approval evidence |
+|---|---|---|---|
+| None, or list each affected path | Select one classification | Link the explicit protected-path designation or name the exact WORKFLOW §6 category | Link the explicit approval, or state Pending / Not required with reason |
+
+Any change requiring owner approval under WORKFLOW §6 must be approved before implementation. A path listed here does not grant approval. If approval is Pending, the Design approval section must also say Pending.
 
 ### Documentation changes
 
