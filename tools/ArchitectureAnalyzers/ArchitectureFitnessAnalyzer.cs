@@ -512,36 +512,49 @@ public sealed class ArchitectureFitnessAnalyzer : DiagnosticAnalyzer
         }
 
         public bool IsCharacterDomainSource(INamedTypeSymbol type, string sourcePath) =>
-            type.Name == "CharacterInventory"
-            || IsInDomainScope(type, sourcePath, "Character");
+            IsInDomain(type, sourcePath, "Character");
 
         public bool IsWorldItemDomainSource(INamedTypeSymbol type, string sourcePath) =>
-            type.Name == "WorldItemWorld"
-            || MatchesAny(GetDeclaredPaths(type, sourcePath), GetDomainPaths("WorldItem"))
-            || MatchesPath(sourcePath, "scripts/world-item/**");
+            IsInDomain(type, sourcePath, "WorldItem");
 
         public bool IsShopSource(INamedTypeSymbol type, string sourcePath) =>
             type.Name is "ShopNetwork" or "ShopPurchaseCoordinator"
             || MatchesAny(GetDeclaredPaths(type, sourcePath), GetSubsystemPaths("Shop"))
             || MatchesPath(sourcePath, "scripts/shop/**");
 
-        public bool IsDomainSource(INamedTypeSymbol type, string sourcePath)
+        public bool IsDomainSource(INamedTypeSymbol type, string sourcePath) =>
+            IsInDomain(type, sourcePath, "Character")
+            || IsInDomain(type, sourcePath, "WorldItem")
+            || IsInDomain(type, sourcePath, "Economy")
+            || IsInDomain(type, sourcePath, "Match")
+            || IsInDomain(type, sourcePath, "Round")
+            || IsInDomain(type, sourcePath, "Bomb");
+
+        public bool IsInDomain(INamedTypeSymbol type, string sourcePath, string domainName)
         {
-            if (type.Name is "CharacterInventory" or "WorldItemWorld" or "MatchEconomyRuntime")
+            if (IsLegacyDomainType(type, domainName)
+                || IsInDomainScope(type, sourcePath, domainName))
             {
                 return true;
             }
 
-            return IsInDomainScope(type, sourcePath, "Character", "Match", "Round", "Bomb", "WorldItem")
-                || MatchesPath(sourcePath, "scripts/world-item/**");
+            return string.Equals(domainName, "WorldItem", StringComparison.Ordinal)
+                && MatchesPath(sourcePath, "scripts/world-item/**");
         }
+
+        private static bool IsLegacyDomainType(INamedTypeSymbol type, string domainName) =>
+            domainName switch
+            {
+                "Character" => type.Name == "CharacterInventory",
+                "WorldItem" => type.Name == "WorldItemWorld",
+                "Economy" => type.Name == "MatchEconomyRuntime",
+                _ => false
+            };
 
         public bool IsWorldItemType(INamedTypeSymbol type)
         {
-            if (type.Name == "WorldItemWorld"
-                || MatchesAny(GetDeclaredPaths(type, string.Empty), GetDomainPaths("WorldItem"))
-                || MatchesAny(GetDeclaredPaths(type, string.Empty), GetSubsystemPaths("WorldItem"))
-                || MatchesPathForType(type, "scripts/world-item/**"))
+            if (IsInDomain(type, string.Empty, "WorldItem")
+                || MatchesAny(GetDeclaredPaths(type, string.Empty), GetSubsystemPaths("WorldItem")))
             {
                 return true;
             }
@@ -579,10 +592,11 @@ public sealed class ArchitectureFitnessAnalyzer : DiagnosticAnalyzer
                 return true;
             }
 
-            if (type.Name.EndsWith("View", StringComparison.Ordinal)
-                || type.Name.EndsWith("ViewController", StringComparison.Ordinal)
-                || type.Name.EndsWith("Network", StringComparison.Ordinal)
-                || type.Name.EndsWith("CompositionRoot", StringComparison.Ordinal))
+            if (type.DeclaringSyntaxReferences.Length > 0
+                && (type.Name.EndsWith("View", StringComparison.Ordinal)
+                    || type.Name.EndsWith("ViewController", StringComparison.Ordinal)
+                    || type.Name.EndsWith("Network", StringComparison.Ordinal)
+                    || type.Name.EndsWith("CompositionRoot", StringComparison.Ordinal)))
             {
                 return true;
             }
