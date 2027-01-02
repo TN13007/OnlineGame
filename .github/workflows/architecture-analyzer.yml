@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: architecture-analyzer-\${{ github.workflow }}-\${{ github.ref }}
+  group: architecture-analyzer-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -32,9 +32,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: \${{ runner.os }}-architecture-analyzer-\${{ hashFiles('**/*.csproj', '**/global.json') }}
+          key: ${{ runner.os }}-architecture-analyzer-${{ hashFiles('**/*.csproj', '**/global.json') }}
           restore-keys: |
-            \${{ runner.os }}-architecture-analyzer-
+            ${{ runner.os }}-architecture-analyzer-
 
       - name: Run Roslyn analyzer tests
         run: dotnet test tools/ArchitectureAnalyzers.Tests/ArchitectureAnalyzers.Tests.csproj --configuration Release
