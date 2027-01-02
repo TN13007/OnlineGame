@@ -132,11 +132,14 @@ public class ShopNetwork
                 "scripts/character/CharacterInventory.cs",
                 "public class CharacterInventory { public void TryAddQuantity() { } }"),
             new SourceFile(
+                "scripts/shop/EquipmentTransferCoordinator.cs",
+                "public class EquipmentTransferCoordinator { public void Transfer() { } }"),
+            new SourceFile(
                 "scripts/shop/PurchaseItemUseCase.cs",
-                "public class PurchaseItemUseCase { public void Execute(CharacterInventory inventory) { inventory.TryAddQuantity(); } }"),
+                "public class PurchaseItemUseCase { public void Execute(EquipmentTransferCoordinator coordinator) { coordinator.Transfer(); } }"),
             new SourceFile(
                 "scripts/shop/ShopNetwork.cs",
-                "public class ShopNetwork { public void Buy(PurchaseItemUseCase useCase, CharacterInventory inventory) { useCase.Execute(inventory); } }"));
+                "public class ShopNetwork { public void Buy(PurchaseItemUseCase useCase, EquipmentTransferCoordinator coordinator) { useCase.Execute(coordinator); } }"));
 
         AssertNoDiagnostic(diagnostics, "OGAF005");
     }
