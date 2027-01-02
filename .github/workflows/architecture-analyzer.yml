@@ -1,0 +1,40 @@
+name: Architecture Analyzer
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: architecture-analyzer-\${{ github.workflow }}-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyzer-tests:
+    name: Roslyn architecture analyzer tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: \${{ runner.os }}-architecture-analyzer-\${{ hashFiles('**/*.csproj', '**/global.json') }}
+          restore-keys: |
+            \${{ runner.os }}-architecture-analyzer-
+
+      - name: Run Roslyn analyzer tests
+        run: dotnet test tools/ArchitectureAnalyzers.Tests/ArchitectureAnalyzers.Tests.csproj --configuration Release
